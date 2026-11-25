@@ -3,9 +3,9 @@ meta:
   supersedes: board@4
   status: draft
   revision: 5
-  revised: 2026-11-23
-  revision_note: '033：区分规格、独立需求、依赖需求三种对象；新增交付唯一性与先后规则（C1/C2/C3）；「冻结」限定为交付记录；新增规格当前修订指针。036：测试验收改以执行结果为主判据，新增执行行放行标记（批准人/理由），结论一经记录不得被后续版本改写。'
-  updated: '2026-11-23'
+  revised: 2026-11-25
+  revision_note: '033：区分规格、独立需求、依赖需求三种对象；新增交付唯一性与先后规则（C1/C2/C3）；「冻结」限定为交付记录；新增规格当前修订指针。036：测试验收改以执行结果为主判据，新增执行行放行标记（批准人/理由），结论一经记录不得被后续版本改写。046/047：缺陷表新增解决版本号；开发节点闸门要求缺陷脱离 open、变更单脱离 todo；开发验收闸门要求规格+回归+缺陷三项同时成立（此前仅规格）。'
+  updated: 2026-11-25
   project: tableflow
   scope:
   - 六张表的字段：语义键、名称、类型、枚举、必填、只读/可写、是否闸门
@@ -171,7 +171,7 @@ rules:
   test_accept_gate: ver.stage.test_accept 置 done 要求同时满足：本版执行记录全部 执行状态=done；每条 执行结果=pass 或带有效放行标记；本版变更单全部 回归状态=passed；本版缺陷全部 状态=closed。任一不满足返回 400。
   version_stage_serial: '六节点串行推进：ver.stage.plan → ver.stage.test_design → ver.stage.dev → ver.stage.dev_accept → ver.stage.test → ver.stage.test_accept。后一节点不得早于前一节点到达 done（写入期校验）；前一节点处于 failed 时，后一节点不得推进。'
   version_stage_failure: 节点置 failed 后必须返工并改回 doing 再重新推进；不提供"跳过"取值。失败影响哪个下游节点由人判断，契约不自动回退其他节点。
-  version_stage_gate_consistency: '写入期校验，防止人工把六节点改成全 done 绕过自动判定：ver.stage.test 置 done 要求 ver.case_done 为真；ver.stage.test_accept 置 done 要求 ver.bug_clear 与 ver.change_done 都为真；ver.stage.dev_accept 置 done 要求 ver.spec_done、ver.change_done 与 ver.bug_clear 都为真（v1.0.1 起，开发验收同时覆盖回归与缺陷清零）。任一不满足返回 400。'
+  version_stage_gate_consistency: '写入期校验，防止人工把六节点改成全 done 绕过自动判定：ver.stage.test 置 done 要求 ver.case_done 为真；ver.stage.test_accept 置 done 要求 ver.bug_clear 与 ver.change_done 都为真；ver.stage.dev 置 done 要求本版缺陷不得停留在 open、变更单不得停留在 todo/failed（v1.0.2 起）；ver.stage.dev_accept 置 done 要求 ver.spec_done、ver.change_done 与 ver.bug_clear 都为真（v1.0.1 起，开发验收同时覆盖回归与缺陷清零）。任一不满足返回 400。'
   version_stage_done: ver.stage_done = 六节点全部 done 之与（闸门字段）
   release_gate: ver.gate = and(ver.stage_done == true)；三布尔（spec_done/change_done/bug_clear）自 board@4 起降为展示字段，不再直接参与 gate。
   version_not_shipped: 允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，不用"六节点未齐"表达"不做了"。
@@ -806,3 +806,7 @@ decisions:
 - 用例行 id 采用场景号，执行记录行 id 采用 <版本号>--<用例号>，均只含安全字符
 - 测试进度只统计本版本已纳入的用例（ver.runs）；未纳入的用例不进分母、不影响判定，覆盖率由"测试设计"节点把关
 - 版本表三个用例字段沿用 empty_set 语义：本版一条用例都没纳入时，用例总数 0、已完成 0、用例是否完成为真
+
+- 开发节点闸门（047，v1.0.2）：ver.stage.dev 置 done 要求本版缺陷不得停留在 open、变更单不得停留在 todo/failed；开发是「本版开发工作收口」，不是「代码写完」
+- 开发验收闸门（DEP-08-BR，v1.0.1）：ver.stage.dev_accept 置 done 要求规格全部 accepted、缺陷全部 closed、变更单全部 passed，三项同时成立
+- 缺陷表新增「解决版本号」（046）：紧随发现版本号、非必填，与发现版本号成对，不参与任何闸门

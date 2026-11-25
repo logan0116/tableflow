@@ -1,0 +1,7 @@
+- [x] T001 节点闸门引擎支持集合判据（`_unsatisfied` 的 expected 支持 frozenset）（覆盖场景：047-US1-AS3、047-US2-AS3）
+- [x] T002 `NODE_REQUIREMENTS` 新增 `dev` 键：缺陷不得停留 open（覆盖场景：047-US1-AS1、047-US1-AS2）
+- [x] T003 `dev` 判据再加：变更单不得停留 todo/failed（覆盖场景：047-US2-AS1、047-US2-AS2）
+- [x] T004 契约两版同步 dev 闸门说明，并补 decisions / revision_note / revised（覆盖场景：047-US1-AS1、047-US2-AS1）
+- [x] T005 `tf-dev-implement` 推进前预检并报告未清项（覆盖场景：047-US1-AS1、047-US2-AS1）
+- [x] T006 新增 `test_dev_requires_bug_leave_open` / `test_dev_requires_change_leave_todo`，并调整受影响的两条既有用例（覆盖上述全部实现项）
+- [x] T007 跑通全量测试（456 passed）（覆盖上述全部实现项）

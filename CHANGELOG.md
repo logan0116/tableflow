@@ -2,6 +2,19 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.0.2] - 2026-11-25
+
+### 变更
+
+- **开发节点闸门**（047-AR）：`ver.stage.dev` 置 `done` 现在要求本版缺陷**不得停留在 `open`**、变更单**不得停留在 `todo` / `failed`**。此前开发节点只判 plan/tasks 回链与单测，有独立需求时完全不看挂账缺陷与变更单，最后一刻才由开发验收兜住。
+- 节点闸门引擎支持**集合判据**（值不在给定集合内才算不满足），不再只能表达「等于某值」。
+- `tf-dev-implement` 推进前预检并输出「本版缺陷已进入修复 / 本版变更单已合入」，不再只等服务端 400。
+- 契约两版（`board@4.yaml` / `board@5.yaml`）同步 dev 闸门说明，`decisions` 追加 3 条、`revision_note` 与 `revised` 更新。
+
+### 升级
+
+- 行为变化：本版有 `open` 缺陷或 `todo`/`failed` 变更单时，推进「开发」会返回 400；先把缺陷置 `fixing` 以上、变更单置 `doing` 以上。
+
 ## [1.0.1] - 2026-11-25
 
 ### 变更

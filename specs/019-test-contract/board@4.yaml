@@ -3,9 +3,9 @@ meta:
   supersedes: board@3
   status: draft
   revision: 4
-  revised: 2026-11-22
-  revision_note: 019：六表（ver/indep/dep/case/run/bug）；新增测试用例表与用例执行情况表；版本表新增六节点四态进度、用例关联与用例三字段；发布条件改由六节点之与判定；不设测试计划表，关联用例即建执行记录。
-  updated: '2026-11-22'
+  revised: 2026-11-25
+  revision_note: 019：六表（ver/indep/dep/case/run/bug）；新增测试用例表与用例执行情况表；版本表新增六节点四态进度、用例关联与用例三字段；发布条件改由六节点之与判定；不设测试计划表，关联用例即建执行记录。046/047：缺陷表新增解决版本号；开发节点闸门要求缺陷脱离 open、变更单脱离 todo；开发验收闸门要求规格+回归+缺陷三项同时成立（此前仅规格）。
+  updated: 2026-11-25
   project: tableflow
   scope:
   - 六张表的字段：语义键、名称、类型、枚举、必填、只读/可写、是否闸门
@@ -138,7 +138,7 @@ rules:
   run_one_per_version_case: 同一版本内同一用例只允许一条执行记录；重跑就地更新该行（结果/证据/时间/执行人），不新建。
   version_stage_serial: '六节点串行推进：ver.stage.plan → ver.stage.test_design → ver.stage.dev → ver.stage.dev_accept → ver.stage.test → ver.stage.test_accept。后一节点不得早于前一节点到达 done（写入期校验）；前一节点处于 failed 时，后一节点不得推进。'
   version_stage_failure: 节点置 failed 后必须返工并改回 doing 再重新推进；不提供"跳过"取值。失败影响哪个下游节点由人判断，契约不自动回退其他节点。
-  version_stage_gate_consistency: '写入期校验，防止人工把六节点改成全 done 绕过自动判定：ver.stage.test 置 done 要求 ver.case_done 为真；ver.stage.test_accept 置 done 要求 ver.bug_clear 与 ver.change_done 都为真；ver.stage.dev_accept 置 done 要求 ver.spec_done、ver.change_done 与 ver.bug_clear 都为真。任一不满足返回 400。'
+  version_stage_gate_consistency: '写入期校验，防止人工把六节点改成全 done 绕过自动判定：ver.stage.test 置 done 要求 ver.case_done 为真；ver.stage.test_accept 置 done 要求 ver.bug_clear 与 ver.change_done 都为真；ver.stage.dev 置 done 要求本版缺陷不得停留在 open、变更单不得停留在 todo/failed（v1.0.2 起）；ver.stage.dev_accept 置 done 要求 ver.spec_done、ver.change_done 与 ver.bug_clear 都为真。任一不满足返回 400。'
   version_stage_done: ver.stage_done = 六节点全部 done 之与（闸门字段）
   release_gate: ver.gate = and(ver.stage_done == true)；三布尔（spec_done/change_done/bug_clear）自 board@4 起降为展示字段，不再直接参与 gate。
   version_not_shipped: 允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，不用"六节点未齐"表达"不做了"。
@@ -706,3 +706,7 @@ decisions:
 - 用例行 id 采用场景号，执行记录行 id 采用 <版本号>--<用例号>，均只含安全字符
 - 测试进度只统计本版本已纳入的用例（ver.runs）；未纳入的用例不进分母、不影响判定，覆盖率由"测试设计"节点把关
 - 版本表三个用例字段沿用 empty_set 语义：本版一条用例都没纳入时，用例总数 0、已完成 0、用例是否完成为真
+
+- 开发节点闸门（047，v1.0.2）：ver.stage.dev 置 done 要求本版缺陷不得停留在 open、变更单不得停留在 todo/failed；开发是「本版开发工作收口」，不是「代码写完」
+- 开发验收闸门（DEP-08-BR，v1.0.1）：ver.stage.dev_accept 置 done 要求规格全部 accepted、缺陷全部 closed、变更单全部 passed，三项同时成立
+- 缺陷表新增「解决版本号」（046）：紧随发现版本号、非必填，与发现版本号成对，不参与任何闸门

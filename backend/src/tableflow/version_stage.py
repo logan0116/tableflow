@@ -12,6 +12,8 @@ board@4 把版本进度拆成六个四态 enum 节点（契约 `status_definitio
    `failed` 时，该节点不得向前推进（`doing`/`done` 都不行，返工改回 `doing` 才能再走）。
    反向移动（例如把后序节点改回 `todo`）不拦，也**不会自动回退下游节点**。
 2. **节点闸门一致性**：三个关键节点到达 `done` 时，还要有数据支撑：
+   - `开发`（dev，v1.0.2 起）：本版缺陷（`ver.bugs`）不得停留在 `open`，
+     本版变更单（`ver.changes`）不得停留在 `todo` 或 `failed`；
    - `开发验收`（dev_accept，v1.0.1 起收紧）：本版规格（`ver.specs`）全部
      `spec.acceptance == accepted`，且本版缺陷（`ver.bugs`）全部 `bug.status == closed`，
      且本版变更单（`ver.changes`）全部 `change.regress == passed`；
@@ -73,6 +75,10 @@ ACCEPTANCE_DOMAINS = frozenset({
 
 # 节点钥匙 → (来源角色, 判据字段取值, 人读说明)。
 NODE_REQUIREMENTS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "dev": (
+        ("bug", frozenset({"fixing", "verifying", "closed"}), "本版缺陷必须已进入修复（脱离 open）"),
+        ("dep", frozenset({"doing", "passed"}), "本版变更单必须已合入（脱离 todo，回归未失败）"),
+    ),
     "dev_accept": (
         ("indep", "accepted", "本版规格必须全部 accepted"),
         ("bug", "closed", "本版缺陷必须全部 closed"),
@@ -260,7 +266,7 @@ def _unsatisfied(
     table_id: str,
     ids: list[str],
     completion_field: sqlite3.Row,
-    expected: str,
+    expected: "str | frozenset[str]",
 ) -> list[str]:
     if not ids:
         return []  # 空集为真（board@4 empty_set）
@@ -272,7 +278,11 @@ def _unsatisfied(
             problems.append(f"{row_id}=<行不存在>")
             continue
         actual = data.get(completion_field["id"])
-        if actual != expected:
+        # 集合判据（047）：值域之外才算不满足，例如缺陷不得停留在 {open}
+        if isinstance(expected, frozenset):
+            if actual not in expected:
+                problems.append(f"{row_id}={actual}")
+        elif actual != expected:
             problems.append(f"{row_id}={actual}")
     return problems
 

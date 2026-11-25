@@ -283,6 +283,40 @@ def _close_fix_version(
     if not ok:
         raise SkillFailure(f"单测未通过，不能置开发完成：`{command}`")
 
+    # 047：开发节点是「本版开发工作收口」，先自检本版的缺陷与变更单，别等服务端 400
+    dep_table = client.table("dep")
+    dep_table.require(["编号", "回归状态"])
+    bug_table = client.table("bug")
+    bug_table.require(["编号", "状态"])
+
+    bug_open = [b for b in version_bugs if bug_table.value(b, "状态") == "open"]
+    dep_todo = [
+        d for d in version_deps
+        if dep_table.value(d, "回归状态") in ("todo", "failed")
+    ]
+    report.check(
+        "本版缺陷已进入修复",
+        not bug_open,
+        "0 条" if not version_bugs else (
+            f"{len(version_bugs)} 条已全部脱离 open" if not bug_open
+            else "仍待修：" + "、".join(bug_open)
+        ),
+    )
+    report.check(
+        "本版变更单已合入",
+        not dep_todo,
+        "0 条" if not version_deps else (
+            f"{len(version_deps)} 条已全部脱离 todo" if not dep_todo
+            else "未合入：" + "、".join(dep_todo)
+        ),
+    )
+    if bug_open or dep_todo:
+        raise SkillFailure(
+            "开发节点不能收口："
+            + ("缺陷仍待修：" + "、".join(bug_open) + "；" if bug_open else "")
+            + ("变更单未合入：" + "、".join(dep_todo) if dep_todo else "")
+        )
+
     advance_node(
         client, ver, args.version, NODE, report,
         dry_run=args.dry_run, no_stage=args.no_stage,
