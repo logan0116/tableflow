@@ -3,7 +3,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    image: tableflow:${TABLEFLOW_VERSION:-1.0.0}
+    image: tableflow:${TABLEFLOW_VERSION:-1.0.1}
     container_name: tableflow
     restart: unless-stopped
     ports:

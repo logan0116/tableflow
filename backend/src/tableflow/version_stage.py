@@ -12,7 +12,9 @@ board@4 把版本进度拆成六个四态 enum 节点（契约 `status_definitio
    `failed` 时，该节点不得向前推进（`doing`/`done` 都不行，返工改回 `doing` 才能再走）。
    反向移动（例如把后序节点改回 `todo`）不拦，也**不会自动回退下游节点**。
 2. **节点闸门一致性**：三个关键节点到达 `done` 时，还要有数据支撑：
-   - `开发验收`（dev_accept）：本版规格（`ver.specs`）全部 `spec.acceptance == accepted`；
+   - `开发验收`（dev_accept，v1.0.1 起收紧）：本版规格（`ver.specs`）全部
+     `spec.acceptance == accepted`，且本版缺陷（`ver.bugs`）全部 `bug.status == closed`，
+     且本版变更单（`ver.changes`）全部 `change.regress == passed`；
    - `测试`（test）：本版用例（`ver.runs`）全部 `run.state == done`；
    - `测试验收`（test_accept）：本版缺陷（`ver.bugs`）全部 `bug.status == closed`，
      且本版变更单（`ver.changes`）全部 `change.regress == passed`。
@@ -71,7 +73,11 @@ ACCEPTANCE_DOMAINS = frozenset({
 
 # 节点钥匙 → (来源角色, 判据字段取值, 人读说明)。
 NODE_REQUIREMENTS: dict[str, tuple[tuple[str, str, str], ...]] = {
-    "dev_accept": (("indep", "accepted", "本版规格必须全部 accepted"),),
+    "dev_accept": (
+        ("indep", "accepted", "本版规格必须全部 accepted"),
+        ("bug", "closed", "本版缺陷必须全部 closed"),
+        ("dep", "passed", "本版变更单必须全部 passed（回归通过）"),
+    ),
     "test": (("run", "done", "本版用例必须全部执行"),),
     "test_accept": (
         ("run", "done", "本版用例必须全部执行"),

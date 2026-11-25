@@ -118,7 +118,7 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
         "run": (fid("r-case_no"), fid("r-state")),
     }
 
-    def rel(target: str, *, required: bool = False) -> dict:
+    def rel(target: str, *, required: bool = False, result: str | None = None) -> dict:
         display, status = relation_columns[target]
         options: dict = {
             "table_id": tid(target),
@@ -129,6 +129,8 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
             options["constraints"]["required"] = True
         if status is not None:
             options["status_field"] = status
+        if result is not None:
+            options["result_field"] = result
         return options
 
     stage_fields = [
@@ -200,7 +202,7 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                     "equals": "passed",
                     **YES_NO,
                 }),
-                (fid("v-runs"), "测试用例", "relation", rel("run")),
+                (fid("v-runs"), "测试用例", "relation", rel("run", result=fid("r-result"))),
                 (fid("v-case-total"), "用例总数", "computed", {
                     "kind": "count",
                     "source": fid("v-runs"),
@@ -325,11 +327,12 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 (fid("b-status"), "状态", "enum", {
                     "items": BUG_STATUS, "constraints": {"required": True}}),
                 (fid("b-severity"), "严重度", "enum", {
-                    "items": BUG_SEVERITY, "constraints": {"required": True}}),
+                    "items": BUG_SEVERITY}),
                 (fid("b-source"), "来源", "enum", {
-                    "items": BUG_SOURCE, "constraints": {"required": True}}),
+                    "items": BUG_SOURCE}),
                 (fid("b-indep"), "关联规格", "relation", rel("indep")),
                 (fid("b-found-ver"), "发现版本号", "text", None),
+                (fid("b-fixed-ver"), "解决版本号", "text", None),
                 (fid("b-evidence"), "证据", "text", None),
                 (fid("b-rest"), "剩余事项", "text", None),
                 (fid("b-ms"), "MS用例号", "text", None),

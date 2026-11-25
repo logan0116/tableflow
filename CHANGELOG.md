@@ -2,6 +2,19 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.0.1] - 2026-11-25
+
+### 变更
+
+- **开发验收闸门收紧**（DEP-08-BR）：`ver.stage.dev_accept` 置 `done` 现在要求本版规格全部 `accepted` **且**缺陷全部 `closed` **且**变更单全部 `passed`。此前只校验规格，导致「依赖没回归完、缺陷没清零」的版本也能让第四个灯变绿。
+- **缺陷新增「解决版本号」**（046-AR）：`bug.fixed_version`（text，非必填），位置紧随「发现版本号」。8 个已迁移项目全部补齐，建表模板自带，迁移脚本 `backend/scripts/migrate_bug_fixed_version.py` 幂等。
+- **模板与契约对齐**（DEP-09-BR）：`data/template_board5.py` 的 `ver.runs` 补上 `result_field`（此前新项目弹窗缺「执行结果」列）；`b-severity` / `b-source` 去掉多余的 `required`（契约不要求，且会拦住自动登记缺陷）。
+
+### 升级
+
+- 存量项目补字段：`python backend/scripts/migrate_bug_fixed_version.py --apply`（幂等，已有字段跳过）。
+- 行为变化：本版依赖需求或缺陷未清时，`tf-dev-check` 与写接口都会返回 400；先推进回归与缺陷状态再验收。
+
 ## [1.0.0] - 2026-11-25
 
 首个稳定版。`board@5` 看板契约与 `/api/agent`、`/api/admin` 接口从这一版起按语义化版本演进：MINOR 只新增，MAJOR 才改语义并附迁移脚本。

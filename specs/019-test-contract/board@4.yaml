@@ -138,7 +138,7 @@ rules:
   run_one_per_version_case: 同一版本内同一用例只允许一条执行记录；重跑就地更新该行（结果/证据/时间/执行人），不新建。
   version_stage_serial: '六节点串行推进：ver.stage.plan → ver.stage.test_design → ver.stage.dev → ver.stage.dev_accept → ver.stage.test → ver.stage.test_accept。后一节点不得早于前一节点到达 done（写入期校验）；前一节点处于 failed 时，后一节点不得推进。'
   version_stage_failure: 节点置 failed 后必须返工并改回 doing 再重新推进；不提供"跳过"取值。失败影响哪个下游节点由人判断，契约不自动回退其他节点。
-  version_stage_gate_consistency: '写入期校验，防止人工把六节点改成全 done 绕过自动判定：ver.stage.test 置 done 要求 ver.case_done 为真；ver.stage.test_accept 置 done 要求 ver.bug_clear 与 ver.change_done 都为真；ver.stage.dev_accept 置 done 要求 ver.spec_done 为真。任一不满足返回 400。'
+  version_stage_gate_consistency: '写入期校验，防止人工把六节点改成全 done 绕过自动判定：ver.stage.test 置 done 要求 ver.case_done 为真；ver.stage.test_accept 置 done 要求 ver.bug_clear 与 ver.change_done 都为真；ver.stage.dev_accept 置 done 要求 ver.spec_done、ver.change_done 与 ver.bug_clear 都为真。任一不满足返回 400。'
   version_stage_done: ver.stage_done = 六节点全部 done 之与（闸门字段）
   release_gate: ver.gate = and(ver.stage_done == true)；三布尔（spec_done/change_done/bug_clear）自 board@4 起降为展示字段，不再直接参与 gate。
   version_not_shipped: 允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，不用"六节点未齐"表达"不做了"。
@@ -645,6 +645,10 @@ tables:
     - key: bug.found_version
       name: 发现版本号
       type: text
+    - key: bug.fixed_version
+      name: 解决版本号
+      type: text
+      note: 046：缺陷在哪个版本被修复，与发现版本号成对；不设必填
       note: 017：由 relation 改文本，避免与版本表双向；用于定位默认进入哪一版的 Bug 管理集合
     - key: bug.evidence
       name: 证据

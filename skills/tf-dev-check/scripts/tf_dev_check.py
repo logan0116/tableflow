@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """tf-dev-check：推进版本第 4 节点「开发验收」（软件开发角色）。
 
-判据是客观的、不含人的判断：**本版每份规格的实现完成且单测通过**。本技能据此
-把 ``indep.验收状态`` 写成 ``accepted``，再推进 ``ver.开发验收``。
+判据是客观的、不含人的判断：**本版每份规格的实现完成且单测通过，且本版依赖需求
+全部回归通过、缺陷全部关闭**。本技能据此把 ``indep.验收状态`` 写成 ``accepted``，
+再推进 ``ver.开发验收``。
+
+v1.0.1（DEP-08-BR）起收紧：依赖需求未回归完或缺陷未清零时，开发验收不得置 done——
+开发验收是「本版可以交付」的判定，不只是「代码写完」。
 
 两层分工（不叠加、不互相复核）：
 
@@ -29,7 +33,7 @@ from _tf_common import (
     stage_done,
 )
 
-ALLOWED = ("ver", "indep")
+ALLOWED = ("ver", "indep", "dep", "bug")
 NODE = "开发验收"
 IMPLEMENT_FIELD = "speckit-implement状态"
 ACCEPT_FIELD = "验收状态"
@@ -79,6 +83,45 @@ def main(args, report) -> None:
             continue
         if acceptance != "accepted":
             to_accept.append(spec_id)
+
+    # 依赖需求与缺陷：开发验收同时要求本版变更单全部 passed、缺陷全部 closed
+    dep_table = client.table("dep")
+    dep_table.require(["编号", "回归状态"])
+    bug_table = client.table("bug")
+    bug_table.require(["编号", "状态"])
+
+    changes = (
+        ver.relation(args.version, "依赖需求管理")
+        if ver.fid("依赖需求管理", required=False)
+        else []
+    )
+    bugs = (
+        ver.relation(args.version, "Bug管理")
+        if ver.fid("Bug管理", required=False)
+        else []
+    )
+    report.check(
+        "本版依赖需求已回归",
+        not changes or all(dep_table.value(cid, "回归状态") == "passed" for cid in changes),
+        f"{len(changes)} 条：" + "、".join(
+            f"{cid}={dep_table.value(cid, '回归状态')}" for cid in changes
+        ) if changes else "0 条（空集）",
+    )
+    report.check(
+        "本版缺陷已清零",
+        not bugs or all(bug_table.value(bid, "状态") == "closed" for bid in bugs),
+        f"{len(bugs)} 条：" + "、".join(
+            f"{bid}={bug_table.value(bid, '状态')}" for bid in bugs
+        ) if bugs else "0 条（空集）",
+    )
+    for change_id in changes:
+        state = dep_table.value(change_id, "回归状态")
+        if state != "passed":
+            blockers.append(f"变更单 {change_id} 回归未通过（回归状态={state}）")
+    for bug_id in bugs:
+        state = bug_table.value(bug_id, "状态")
+        if state != "closed":
+            blockers.append(f"缺陷 {bug_id} 未关闭（状态={state}）")
 
     report.readback(f"indep#status/{args.version}", statuses)
     if blockers:

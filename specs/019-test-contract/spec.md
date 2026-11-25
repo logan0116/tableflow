@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-22
 
-**Status**: Draft
+**Status**: Implemented（v1.0.1 修订：开发验收闸门扩为 spec/change/bug 三项）
 
 **Input**: 需求 019-AR。看板停在 board@3 四张表，测试域的输出没有落点：SE 的规格有 `indep`、变更单有 `dep`、缺陷有 `bug`，而测试的**用例、执行记录**在 tableflow 里无处安放，只能挤在 MeterSphere 那个缺「计划↔用例关联写入端点」的实例里（`specs/014-ms-skills/spec.md` 实测 18 个候选路径全 500）。结果是谁都答不上「这条验收场景在本版本跑过没有」。本规格把契约从四表扩到六表，并给版本表加六节点进度，使测试进度可判定。
 
@@ -92,8 +92,9 @@
 2. **Given** 「版本需求设计」到「开发验收」五个节点均为 `done`，**When** 把「测试」置 `done` 而本版用例尚未全部执行，**Then** 返回 400，指出用例未执行完。
 3. **Given** 用例已全部执行、但本版 Bug 管理集合内仍有未关闭缺陷，**When** 把「测试验收」置 `done`，**Then** 返回 400，指出缺陷未清零。
 4. **Given** 「开发验收」节点，**When** 本版规格尚有未验收的就把它置 `done`，**Then** 返回 400。
-5. **Given** 某节点为 `failed`，**When** 推进其后一个节点，**Then** 返回 400；把失败节点改回 `doing` 后重新置 `done`，才允许继续。
-6. **Given** 六节点全部 `done`，**When** 重算 `stage_done` 与 `gate`，**Then** 两者均为真；任一节点退回非 `done`，两者转假。
+5. **Given** 「开发验收」节点，**When** 本版仍有未关闭的缺陷或未回归通过的变更单，**Then** 返回 400 并指名未完成项（DEP-08-BR 收紧）。
+6. **Given** 某节点为 `failed`，**When** 推进其后一个节点，**Then** 返回 400；把失败节点改回 `doing` 后重新置 `done`，才允许继续。
+7. **Given** 六节点全部 `done`，**When** 重算 `stage_done` 与 `gate`，**Then** 两者均为真；任一节点退回非 `done`，两者转假。
 
 ### User Story 5 - 存量迁移不丢数据 (Priority: P2)
 

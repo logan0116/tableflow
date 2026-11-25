@@ -25,6 +25,7 @@ for path in (REPO_ROOT / "data", SCRIPTS_DIR):
         sys.path.insert(0, str(path))
 
 import migrate_board4  # noqa: E402
+import migrate_bug_fixed_version  # noqa: E402
 import migrate_board4_gate  # noqa: E402
 
 from tableflow import calculation  # noqa: E402
@@ -166,6 +167,12 @@ def _build_board3_db(db: Path) -> None:
 def _migrate_full(db: Path, tmp_path: Path) -> tuple[dict, dict]:
     board4 = migrate_board4.migrate(db, artifact=tmp_path / "board4.json", backup=False)
     gate = migrate_board4_gate.migrate(db, artifact=tmp_path / "gate.json", backup=False)
+    # 046：board@4 之上的增量字段，迁移链最后一环
+    conn = connect_write(db)
+    try:
+        migrate_bug_fixed_version.apply(conn, migrate_bug_fixed_version.plan(conn))
+    finally:
+        conn.close()
     return board4, gate
 
 

@@ -1,0 +1,7 @@
+- [x] T001 契约两版（board@4 / board@5）的 bug 段增加 `bug.fixed_version`（覆盖场景：046-US1-AS1、046-US1-AS2）
+- [x] T002 建表模板 `data/template_board5.py` 增加「解决版本号」字段（覆盖场景：046-US2-AS2）
+- [x] T003 新增幂等迁移脚本 `backend/scripts/migrate_bug_fixed_version.py`（覆盖场景：046-US2-AS3）
+- [x] T004 8 个存量项目补齐该字段并回读字段顺序（覆盖场景：046-US1-AS1、046-US1-AS3、046-US2-AS1）
+- [x] T005 一致性门禁测试链接入迁移脚本，模板断言更新为 12 字段（覆盖场景：046-US2-AS2、046-US2-AS3）
+- [x] T006 新增 `test_contract_046.py`：契约声明、模板字段、模板 result_field、严重度/来源不得 required（覆盖上述全部实现项）
+- [x] T007 跑通全量测试（450 passed）（覆盖上述全部实现项）

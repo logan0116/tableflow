@@ -306,6 +306,18 @@ def _satisfy_evidence(client) -> None:
     ).status_code == 200
 
 
+def _clear_gate_items(client) -> None:
+    """v1.0.1 起开发验收还要求缺陷清零、变更回归通过；测试里先单独做到。"""
+    assert client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-01",
+        json={"values": {"b-status": "closed"}}, headers=HEADERS,
+    ).status_code == 200
+    assert client.patch(
+        "/api/agent/tables/t-dep/rows/D01",
+        json={"values": {"d-regress": "passed"}}, headers=HEADERS,
+    ).status_code == 200
+
+
 def _advance_all_six(client) -> None:
     for key in ("版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收"):
         resp = _patch_ver(client, _stage(**{key: "done"}))
@@ -395,6 +407,8 @@ def test_dev_accept_requires_specs_accepted(env):
     client, db = env
     for key in ("版本需求设计", "测试设计", "开发"):
         assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
+    # v1.0.1 起开发验收另要求缺陷清零与变更回归，先做到，隔离「规格未验收」这一项
+    _clear_gate_items(client)
 
     resp = _patch_ver(client, _stage(开发验收="done"))
 
@@ -408,6 +422,42 @@ def test_dev_accept_requires_specs_accepted(env):
         json={"values": {"i-acceptance": "accepted"}}, headers=HEADERS,
     ).status_code == 200
     assert _patch_ver(client, _stage(开发验收="done")).status_code == 200
+
+
+def test_dev_accept_requires_bug_closed(env):
+    """DEP-08-BR：本版缺陷未关闭时，开发验收不得置 done。"""
+    client, db = env
+    _satisfy_evidence(client)
+    assert client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-01",
+        json={"values": {"b-status": "open"}}, headers=HEADERS,
+    ).status_code == 200
+    for key in ("版本需求设计", "测试设计", "开发"):
+        assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
+
+    resp = _patch_ver(client, _stage(开发验收="done"))
+
+    assert resp.status_code == 400
+    assert "BUG-01" in resp.json()["error"] and "closed" in resp.json()["error"]
+    assert _row(db, "t-ver", "v0.7.0")[DEV_ACCEPT] == "todo"
+
+
+def test_dev_accept_requires_change_regressed(env):
+    """DEP-08-BR：本版变更单未回归通过时，开发验收不得置 done。"""
+    client, db = env
+    _satisfy_evidence(client)
+    assert client.patch(
+        "/api/agent/tables/t-dep/rows/D01",
+        json={"values": {"d-regress": "doing"}}, headers=HEADERS,
+    ).status_code == 200
+    for key in ("版本需求设计", "测试设计", "开发"):
+        assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
+
+    resp = _patch_ver(client, _stage(开发验收="done"))
+
+    assert resp.status_code == 400
+    assert "D01" in resp.json()["error"] and "passed" in resp.json()["error"]
+    assert _row(db, "t-ver", "v0.7.0")[DEV_ACCEPT] == "todo"
 
 
 def test_test_requires_all_runs_done(env):
@@ -438,12 +488,13 @@ def test_test_accept_requires_bug_clear(env):
     """US2-AS3：测试验收置 done 而缺陷未清零 → 400（错误指名未关闭缺陷）。"""
     client, db = env
     _satisfy_evidence(client)
+    for key in ("版本需求设计", "测试设计", "开发", "开发验收", "测试"):
+        assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
+    # 推进完再把缺陷回退，验证测试验收独立拦截（开发验收只在到达 done 那一刻校验）
     assert client.patch(
         "/api/agent/tables/t-bug/rows/BUG-01",
         json={"values": {"b-status": "fixing"}}, headers=HEADERS,
     ).status_code == 200
-    for key in ("版本需求设计", "测试设计", "开发", "开发验收", "测试"):
-        assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
 
     resp = _patch_ver(client, _stage(测试验收="done"))
 
@@ -456,12 +507,12 @@ def test_test_accept_requires_change_regressed(env):
     """US2-AS4：缺陷清零但变更回归未通过 → 400（错误指名变更单）。"""
     client, db = env
     _satisfy_evidence(client)
+    for key in ("版本需求设计", "测试设计", "开发", "开发验收", "测试"):
+        assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
     assert client.patch(
         "/api/agent/tables/t-dep/rows/D01",
         json={"values": {"d-regress": "doing"}}, headers=HEADERS,
     ).status_code == 200
-    for key in ("版本需求设计", "测试设计", "开发", "开发验收", "测试"):
-        assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
 
     resp = _patch_ver(client, _stage(测试验收="done"))
 

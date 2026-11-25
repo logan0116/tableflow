@@ -98,7 +98,7 @@ def test_template_seeds_a_working_board(template, tmp_path):
         assert len([f for f in fields if f.startswith("t-d-")]) == 9
         assert len([f for f in fields if f.startswith("t-c-")]) == 8
         assert len([f for f in fields if f.startswith("t-r-")]) == 9
-        assert len([f for f in fields if f.startswith("t-b-")]) == 11
+        assert len([f for f in fields if f.startswith("t-b-")]) == 12  # 046：加「解决版本号」
         assert fields["t-v-cond"] == ("发布条件", "computed")
         assert fields["t-v-stage-done"] == ("六节点是否全部完成", "computed")
         # 旧 board@2 字段不得复活
