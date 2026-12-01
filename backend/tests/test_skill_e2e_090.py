@@ -55,7 +55,8 @@ def _board_node(base: str, version: str, index: int) -> str:
 
 # ---------- BUG-090-05 纯回归版本可进第三节点 ----------
 
-def test_regression_only_version_reaches_dev_node(tmp_path) -> None:
+def test_regression_only_version_rejected_at_dev_node(tmp_path) -> None:
+    """055：只有执行记录、没有需求或缺陷的版本，第三节点同样拒绝。"""
     run_id = f"{VERSION}--042-US1-AS1"
     data = skill_board(
         version_indep=[],
@@ -64,13 +65,13 @@ def test_regression_only_version_reaches_dev_node(tmp_path) -> None:
     )
     _set_nodes(data, 2)
     with running_board(data, tmp_path) as (base, _db):
-        code, report, raw = run_skill(
+        code, _report, raw = run_skill(
             "tf-dev-implement",
             ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--plan-only"],
             base=base,
         )
-        assert code == 0, raw[-3000:]
-        assert report and report["result"] == "success"
+        assert code != 0
+        assert "未关联任何独立规格需求" in raw
 
 
 # ---------- BUG-090-19 有独立需求时拒绝 --reuse-from --case ----------

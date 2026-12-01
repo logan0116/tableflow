@@ -356,8 +356,8 @@ def test_s5_apply_with_dry_run_writes_nothing(tmp_path) -> None:
         assert code == 0, raw[-1500:]
 
 
-def test_s4_regression_only_version_proceeds(tmp_path) -> None:
-    """版本不挂任何需求、只收录版本外用例（035 解耦），应当能推进需求设计。"""
+def test_s4_regression_only_version_requires_work(tmp_path) -> None:
+    """055：只收录执行记录、不挂需求或缺陷的版本不能推进需求设计。"""
     run_id = "v0.8.3--042-US1-AS1"
     data = skill_board(
         version_indep=[],
@@ -369,7 +369,8 @@ def test_s4_regression_only_version_proceeds(tmp_path) -> None:
         code, report, raw = run_skill(
             "tf-dev-plan", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"], base=base,
         )
-        assert code == 0, f"纯回归版本被拒：\n{raw[-2000:]}"
+        assert code != 0
+        assert "版本范围未确定" in raw
 
 
 def test_s4b_dep_only_version_proceeds(tmp_path) -> None:

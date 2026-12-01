@@ -131,14 +131,17 @@ def main(args, report) -> None:
     bugs = ver.relation(args.version, "Bug管理")
     runs = ver.relation(args.version, "测试用例")
     report.count(specs=len(specs), changes=len(changes), bugs=len(bugs), runs=len(runs))
+    # 055：执行记录不再单独构成版本范围；范围必须由需求（独立/变更单）或缺陷界定。
     report.check(
         "版本范围已确定",
-        bool(specs or changes or bugs or runs),
-        f"规格 {len(specs)} 条 / 变更单 {len(changes)} 条 / 缺陷 {len(bugs)} 条 / 用例 {len(runs)} 条",
+        bool(specs or changes or bugs),
+        f"规格 {len(specs)} 条 / 变更单 {len(changes)} 条 / 缺陷 {len(bugs)} 条"
+        + (f"（另有执行记录 {len(runs)} 条，不作为范围依据）" if runs else ""),
     )
-    if not (specs or changes or bugs or runs):
+    if not (specs or changes or bugs):
         raise SkillFailure(
-            "本版未挂任何需求、变更单、缺陷或用例，版本范围未确定，不能推进「版本需求设计」"
+            "本版未关联任何需求（独立需求或变更单）或缺陷，版本范围未确定，不能推进「版本需求设计」；"
+            "只为复测而建的版本也要先建一条测试专用需求并挂到本版，执行记录本身不构成范围"
         )
 
     # 035/034：修复版与回归版没有新规格，范围由缺陷或已收录用例界定。

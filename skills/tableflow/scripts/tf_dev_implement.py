@@ -242,13 +242,15 @@ def _close_fix_version(
     单测真的过了。
     """
     report.check(
-        "版本已关联缺陷、变更单或既有用例",
-        bool(bug_ids or dep_ids or run_ids),
-        f"缺陷 {len(bug_ids)} 条 / 变更单 {len(dep_ids)} 条 / 执行记录 {len(run_ids)} 条",
+        "版本已关联缺陷或变更单",
+        bool(bug_ids or dep_ids),
+        f"缺陷 {len(bug_ids)} 条 / 变更单 {len(dep_ids)} 条"
+        + (f"（另有执行记录 {len(run_ids)} 条，不作为范围依据）" if run_ids else ""),
     )
-    if not (bug_ids or dep_ids or run_ids):
+    if not (bug_ids or dep_ids):
         raise SkillFailure(
-            "版本未关联任何独立规格需求、缺陷、变更单或既有用例，没有可推进的开发工作"
+            "版本未关联任何独立规格需求、缺陷或变更单，没有可推进的开发工作；"
+            "只为复测的版本也要先建一条测试专用需求"
         )
 
     if bug_ids:
