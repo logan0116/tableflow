@@ -31,7 +31,7 @@ from _tf_common import (
     spec_file,
 )
 
-ALLOWED = ("ver", "indep", "case", "run")
+ALLOWED = ("ver", "indep", "case", "run", "bug")
 NODE = "测试设计"
 CASE_FIELDS = ("用例号", "用例名", "来源规格", "前置条件", "操作步骤", "预期结果", "优先级")
 RUN_FIELDS = ("执行编号", "用例号", "用例", "执行状态", "执行结果")
@@ -219,6 +219,95 @@ def _reuse_cases(args, report, client, ver, repo_root, indep) -> None:
     report.finish("success")
 
 
+
+def _include_bug_cases(args, report, client, ver) -> None:
+    """052：版本挂了缺陷时，把缺陷关联的验证用例硬性纳入本版执行清单。
+
+    缺陷没有关联用例就失败——静默跳过等于这条缺陷没人验。
+    """
+    bugs = (
+        ver.relation(args.version, "Bug管理")
+        if ver.fid("Bug管理", required=False)
+        else []
+    )
+    if not bugs:
+        report.check("缺陷验证用例", True, "本版未挂缺陷（空集）")
+        return
+    bug_table = client.table("bug")
+    bug_table.require(["编号"])
+    if not bug_table.fid("验证用例", required=False):
+        report.check("缺陷验证用例", True, "缺陷表无「验证用例」字段，跳过（未迁移项目）")
+        return
+    missing: list[str] = []
+    case_ids: set[str] = set()
+    for bug_id in bugs:
+        raw = bug_table.value(bug_id, "验证用例") or []
+        ids = [str(item) for item in (raw if isinstance(raw, list) else [raw]) if item]
+        if not ids:
+            missing.append(bug_id)
+        case_ids.update(ids)
+    report.check(
+        "缺陷都有关联用例",
+        not missing,
+        f"{len(bugs)} 条缺陷均有用例" if not missing else f"缺用例：{'、'.join(missing)}",
+    )
+    if missing:
+        raise SkillFailure(
+            "本版缺陷缺少验证用例，无法纳入执行清单："
+            + "、".join(missing)
+            + "；请先给缺陷补「验证用例」，或从版本移除该缺陷"
+        )
+
+    run_table = client.table("run")
+    run_table.require(list(RUN_FIELDS))
+    case_table = client.table("case")
+    case_table.require(list(CASE_FIELDS))
+
+    new_runs: list[str] = []
+    created = 0
+    for case_no in sorted(case_ids):
+        if not case_table.row_exists(case_no):
+            raise SkillFailure(f"缺陷验证用例 {case_no} 在用例表中不存在")
+        run_id = f"{args.version}--{case_no}"
+        new_runs.append(run_id)
+        if run_table.row_exists(run_id):
+            continue
+        created += 1
+        values = {
+            run_table.fid("执行编号"): run_id,
+            run_table.fid("用例号"): case_no,
+            run_table.fid("用例"): [case_no],
+            run_table.fid("执行状态"): "todo",
+        }
+        expected = {"执行编号": run_id, "用例号": case_no, "执行状态": "todo"}
+        if args.dry_run:
+            report.write(f"run/{run_id}", "<create>", case_no, "skipped", error="dry-run：未写")
+            continue
+        detail = client.write_verified("create", "run", run_id, values, expected)
+        report.write(f"run/{run_id}", "<create>", case_no, detail["state"],
+                     detail.get("http"), detail.get("error"))
+        if detail["state"] != "success":
+            raise SkillFailure(
+                f"创建缺陷验证执行记录 {run_id} 失败：{detail.get('error') or '回读不一致'}",
+                state=detail["state"],
+            )
+
+    current = ver.relation(args.version, "测试用例")
+    merged = sorted(set(current) | set(new_runs))
+    if merged != list(current):
+        report.check("缺陷用例已纳入本版", True, f"{len(current)} → {len(merged)} 条")
+        if not args.dry_run:
+            detail = client.write_verified(
+                "update", "ver", args.version,
+                {ver.fid("测试用例"): merged}, {"测试用例": merged},
+            )
+            if detail["state"] != "success":
+                raise SkillFailure("纳入缺陷验证用例后回读失败", state=detail["state"])
+    else:
+        report.check("缺陷用例已纳入本版", True, f"{len(merged)} 条（已存在）")
+    report.count(bug_cases=len(case_ids), bug_run_created=created)
+
+
 def main(args, report) -> None:
     report.note("role", "软件测试")
     report.note("node", NODE)
@@ -231,6 +320,7 @@ def main(args, report) -> None:
     require_version(ver, args.version, report)
     require_run_version(args.version)
     ensure_prior_nodes(ver, args.version, NODE, report)
+    _include_bug_cases(args, report, client, ver)
 
     version_specs = ver.relation(args.version, "独立需求管理")
     wanted = list(dict.fromkeys(args.spec)) or list(version_specs)

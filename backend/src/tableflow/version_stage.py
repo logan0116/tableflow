@@ -85,10 +85,10 @@ NODE_REQUIREMENTS: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("dep", "passed", "本版变更单必须全部 passed（回归通过）"),
     ),
     "test": (("run", "done", "本版用例必须全部执行"),),
+    # 052：缺陷的验证由用例承载，测试验收回到「用例全部执行」这一条主判据；
+    # 缺陷与变更单状态只作旁证展示，不在此处阻断。
     "test_accept": (
         ("run", "done", "本版用例必须全部执行"),
-        ("bug", "closed", "本版缺陷必须全部 closed"),
-        ("dep", "passed", "本版变更单必须全部 passed（回归通过）"),
     ),
 }
 

@@ -546,13 +546,12 @@ def test_test_requires_all_runs_done(env):
     assert _patch_ver(client, _stage(测试="done")).status_code == 200
 
 
-def test_test_accept_requires_bug_clear(env):
-    """US2-AS3：测试验收置 done 而缺陷未清零 → 400（错误指名未关闭缺陷）。"""
+def test_test_accept_ignores_bug_state(env):
+    """052-US3：缺陷未关闭不再阻断测试验收（验证已由用例承载，缺陷状态只作旁证）。"""
     client, db = env
     _satisfy_evidence(client)
     for key in ("版本需求设计", "测试设计", "开发", "开发验收", "测试"):
         assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
-    # 推进完再把缺陷回退，验证测试验收独立拦截（开发验收只在到达 done 那一刻校验）
     assert client.patch(
         "/api/agent/tables/t-bug/rows/BUG-01",
         json={"values": {"b-status": "fixing"}}, headers=HEADERS,
@@ -560,13 +559,12 @@ def test_test_accept_requires_bug_clear(env):
 
     resp = _patch_ver(client, _stage(测试验收="done"))
 
-    assert resp.status_code == 400
-    assert "BUG-01" in resp.json()["error"] and "closed" in resp.json()["error"]
-    assert _row(db, "t-ver", "v0.7.0")[TEST_ACCEPT] == "todo"
+    assert resp.status_code == 200, resp.text
+    assert _row(db, "t-ver", "v0.7.0")[TEST_ACCEPT] == "done"
 
 
-def test_test_accept_requires_change_regressed(env):
-    """US2-AS4：缺陷清零但变更回归未通过 → 400（错误指名变更单）。"""
+def test_test_accept_ignores_change_state(env):
+    """052-US3：变更单未回归通过不再阻断测试验收（旁证而非闸门）。"""
     client, db = env
     _satisfy_evidence(client)
     for key in ("版本需求设计", "测试设计", "开发", "开发验收", "测试"):
@@ -578,9 +576,8 @@ def test_test_accept_requires_change_regressed(env):
 
     resp = _patch_ver(client, _stage(测试验收="done"))
 
-    assert resp.status_code == 400
-    assert "D01" in resp.json()["error"] and "passed" in resp.json()["error"]
-    assert _row(db, "t-ver", "v0.7.0")[TEST_ACCEPT] == "todo"
+    assert resp.status_code == 200, resp.text
+    assert _row(db, "t-ver", "v0.7.0")[TEST_ACCEPT] == "done"
 
 
 def test_gate_computed_true_when_all_six_done(env):

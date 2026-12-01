@@ -251,17 +251,18 @@ def main(args, report) -> None:
         case_done,
         f"{len(run_ids)} 条全部 done" if case_done else f"未执行 {pending_runs}",
     )
+    # 052：缺陷与变更单状态降为旁证——缺陷的验证已由用例承载，测试验收只看用例。
     report.check(
-        "变更回归全部通过",
-        change_done,
-        f"{len(change_ids)} 条全部 passed（空集为真）"
-        if change_done
-        else f"未通过 {failed_changes}",
+        "变更回归（旁证）",
+        True,
+        f"{len(change_ids)} 条，未通过 {failed_changes}" if failed_changes
+        else f"{len(change_ids)} 条全部 passed（空集为真）",
     )
     report.check(
-        "本版 Bug 全部关闭",
-        bug_clear,
-        f"{len(bug_ids)} 条全部 closed（空集为真）" if bug_clear else f"未关闭 {open_bugs}",
+        "本版 Bug 状态（旁证）",
+        True,
+        f"未关闭 {open_bugs}" if open_bugs
+        else f"{len(bug_ids)} 条全部 closed（空集为真）",
     )
     report.readback(
         f"run#state/{args.version}",
@@ -282,10 +283,7 @@ def main(args, report) -> None:
         blockers.append(f"执行结果未通过且未放行：{not_passed_runs}")
     if pending_runs:
         blockers.append(f"用例未全部执行：{pending_runs}")
-    if failed_changes:
-        blockers.append(f"变更回归未通过：{failed_changes}")
-    if open_bugs:
-        blockers.append(f"缺陷未关闭：{open_bugs}")
+    # 052：变更单与缺陷只作旁证，不再阻断测试验收
     if blockers:
         # 044：判定不通过时按「版本 + 类别」汇总登记缺陷（未关闭缺陷不重复登记）。
         categories: list[tuple[str, list[str]]] = []

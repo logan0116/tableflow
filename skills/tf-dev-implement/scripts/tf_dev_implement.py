@@ -272,6 +272,40 @@ def _close_fix_version(
                 + "；先改到 fixing（或 verifying），并留下修复证据"
             )
 
+        # 053：缺陷修复同样要有单测支撑；空值与 fail 分开列出，na 要有理由。
+        if bug.fid("单测结果", required=False):
+            no_unit = [b for b in bug_ids if not bug.value(b, "单测结果")]
+            failed_unit = [b for b in bug_ids if bug.value(b, "单测结果") == "fail"]
+            na_no_reason = [
+                b for b in bug_ids
+                if bug.value(b, "单测结果") == "na"
+                and not (bug.value(b, "剩余事项") or "").strip()
+            ]
+            report.check(
+                "缺陷单测结果",
+                not (no_unit or failed_unit or na_no_reason),
+                f"{len(bug_ids)} 条已记录"
+                if not (no_unit or failed_unit or na_no_reason)
+                else "；".join(
+                    item for item in (
+                        f"未跑单测 {no_unit}" if no_unit else "",
+                        f"单测未通过 {failed_unit}" if failed_unit else "",
+                        f"不可测但缺理由 {na_no_reason}" if na_no_reason else "",
+                    ) if item
+                ),
+            )
+            if no_unit or failed_unit or na_no_reason:
+                raise SkillFailure(
+                    "缺陷单测未收口，开发节点不能推进："
+                    + "；".join(
+                        item for item in (
+                            f"未跑单测：{'、'.join(no_unit)}" if no_unit else "",
+                            f"单测未通过：{'、'.join(failed_unit)}" if failed_unit else "",
+                            f"不可测但缺理由：{'、'.join(na_no_reason)}" if na_no_reason else "",
+                        ) if item
+                    )
+                )
+
     if args.plan_only:
         report.check("缺陷修复范围", True, "已确认本版工作项，未推进版本节点（--plan-only）")
         report.finish("success")
