@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """tf-dev-check：推进版本第 4 节点「开发验收」（软件开发角色）。
 
-判据是客观的、不含人的判断：**本版每份规格的实现完成且单测通过，且本版依赖需求
-全部回归通过、缺陷全部关闭**。本技能据此把 ``indep.验收状态`` 写成 ``accepted``，
-再推进 ``ver.开发验收``。
+判据是客观的、不含人的判断：**本版每份规格的 speckit 流程完备（八个阶段状态齐全、
+产物文件齐备且任务全勾选、结构满足 039 下限），且本版依赖需求全部回归通过、缺陷
+全部关闭**。本技能据此把 ``indep.验收状态`` 写成 ``accepted``，再推进 ``ver.开发验收``。
+
+049-AR 起判据从「认可 implement=done」改为「审查 speckit 流程完备」：先前只读
+``speckit-implement状态``，另外七个阶段字段写入后无人再查，空计划骨架也能通过。
+现在八个阶段逐个检查（除 implement 外允许 na），并核对 ``spec.md``/``plan.md``/
+``tasks.md`` 三份产物、任务勾选状态与结构下限。
 
 v1.0.1（DEP-08-BR）起收紧：依赖需求未回归完或缺陷未清零时，开发验收不得置 done——
 开发验收是「本版可以交付」的判定，不只是「代码写完」。
@@ -21,6 +26,9 @@ v1.0.1（DEP-08-BR）起收紧：依赖需求未回归完或缺陷未清零时�
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 from _tf_common import (
     SkillFailure,
     advance_node,
@@ -28,8 +36,13 @@ from _tf_common import (
     ensure_prior_nodes,
     entry,
     make_client,
+    parse_spec,
+    parse_tasks,
     readback_nodes,
     require_version,
+    resolve_repo_root,
+    scenario_count,
+    spec_dir_of,
     stage_done,
 )
 
@@ -37,6 +50,113 @@ ALLOWED = ("ver", "indep", "dep", "bug")
 NODE = "开发验收"
 IMPLEMENT_FIELD = "speckit-implement状态"
 ACCEPT_FIELD = "验收状态"
+
+# 049-AR：开发验收审查 speckit 流程完备，八个阶段字段全部要看到。
+# `implement` 是「实现+单测成立」的落点，必须 done；其余阶段允许 na（未启用）。
+STAGE_FIELDS: dict[str, str] = {
+    "constitution": "speckit-constitution状态",
+    "specify": "speckit-specify状态",
+    "clarify": "speckit-clarify状态",
+    "analyze": "speckit-analyze状态",
+    "checklist": "speckit-checklist状态",
+    "plan": "speckit-plan状态",
+    "task": "speckit-task状态",
+    "implement": IMPLEMENT_FIELD,
+}
+# 需求 039-AR 的结构下限，与 tf-dev-plan 保持同一口径。
+STRUCT_FLOOR = {"us": 2, "scen": 5, "fr": 6, "edge": 3}
+
+HEADING_RE = re.compile(r"^(#{1,4})\s+(.*?)\s*$")
+FR_RE = re.compile(r"^\s*[-*]\s+\*\*FR-\d+\*\*")
+BULLET_RE = re.compile(r"^\s*[-*]\s+\S")
+FR_SECTION_TITLES = ("functional requirements", "功能需求", "需求")
+EDGE_SECTION_TITLES = ("edge cases", "边界情况", "边界")
+
+
+def structure_numbers(path: Path) -> dict:
+    """统计功能需求与边界情况条数；章节名兼容中英文，FR 段计 0 时按 `FR-N` 直数。"""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    fr = edge = 0
+    section_level = None
+    section = None
+    for line in lines:
+        match = HEADING_RE.match(line)
+        if match:
+            level, title = len(match.group(1)), match.group(2).strip()
+            if section_level is not None and level <= section_level:
+                section_level, section = None, None
+            low = title.lower()
+            if any(low.startswith(item) for item in FR_SECTION_TITLES):
+                section, section_level = "fr", level
+            elif any(low.startswith(item) for item in EDGE_SECTION_TITLES):
+                section, section_level = "edge", level
+            continue
+        if section == "fr" and FR_RE.match(line):
+            fr += 1
+        elif section == "edge" and BULLET_RE.match(line):
+            edge += 1
+    if fr == 0:
+        fr = sum(1 for line in lines if FR_RE.match(line))
+    return {"fr": fr, "edge": edge}
+
+
+def stage_problems(indep, spec_id: str, report) -> list[str]:
+    """八个阶段的状态检查：除 implement 外允许 na，其余必须是 done。"""
+    problems: list[str] = []
+    for key, field in STAGE_FIELDS.items():
+        value = indep.value(spec_id, field)
+        allowed = {"done"} if key == "implement" else {"done", "na"}
+        ok = value in allowed
+        report.check(f"规格 {spec_id} 阶段 {key}", ok, f"{field}={value if value not in (None, '') else '空'}")
+        if not ok:
+            expected = "done" if key == "implement" else "done 或 na"
+            problems.append(f"{spec_id} 的「{key}」阶段为 {value if value not in (None, '') else '空'}（要求 {expected}）")
+    return problems
+
+
+def artifact_problems(repo_root: Path, indep, spec_id: str, report) -> list[str]:
+    """产物文件与结构：spec/plan/tasks 存在且非空、任务全勾选、满足 039 下限。"""
+    problems: list[str] = []
+    base = repo_root / spec_dir_of(indep, spec_id)
+    for name in ("spec.md", "plan.md", "tasks.md"):
+        path = base / name
+        exists = path.is_file()
+        size = path.stat().st_size if exists else 0
+        ok = exists and size > 0
+        report.check(f"规格 {spec_id} 产物 {name}", ok, f"{path}" if ok else f"缺失或为空：{path}")
+        if not ok:
+            problems.append(f"{spec_id} 的 {name} 缺失或为空：{path}")
+    if problems:
+        return problems
+
+    tasks = parse_tasks(base / "tasks.md")
+    ok = not tasks["unchecked"] and tasks["checked"] > 0
+    report.check(
+        f"规格 {spec_id} 任务全部勾选",
+        ok,
+        f"已勾选 {tasks['checked']} 条，未勾选 {len(tasks['unchecked'])} 条",
+    )
+    if not ok:
+        problems.append(
+            f"{spec_id} 的 tasks.md 有 {len(tasks['unchecked'])} 条未勾选任务"
+            + (f"（如：{tasks['unchecked'][0]}）" if tasks["unchecked"] else "（空清单不算完成）")
+        )
+
+    spec_path = base / "spec.md"
+    stories = parse_spec(spec_path)
+    numbers = structure_numbers(spec_path)
+    actual = {"us": len(stories), "scen": scenario_count(stories), **numbers}
+    short = {k: f"{actual[k]}/{STRUCT_FLOOR[k]}" for k in STRUCT_FLOOR if actual[k] < STRUCT_FLOOR[k]}
+    report.check(
+        f"规格 {spec_id} 结构达标",
+        not short,
+        "US/scen/FR/edge = {us}/{scen}/{fr}/{edge}".format(**actual)
+        if not short
+        else "低于下限：" + "、".join(f"{k} {v}" for k, v in short.items()),
+    )
+    if short:
+        problems.append(f"{spec_id} 结构未达下限（039）：" + "、".join(f"{k} {v}" for k, v in short.items()))
+    return problems
 
 
 def build_parser():
@@ -58,10 +178,11 @@ def main(args, report) -> None:
     ensure_prior_nodes(ver, args.version, NODE, report)
 
     indep = client.table("indep")
-    indep.require(["编号", IMPLEMENT_FIELD, ACCEPT_FIELD])
+    indep.require(["编号", ACCEPT_FIELD, "规格目录", *STAGE_FIELDS.values()])
     specs = ver.relation(args.version, "独立需求管理")
     report.check("版本已关联规格", True, f"{len(specs)} 份：{'、'.join(specs) or '无（空集语义）'}")
 
+    repo_root = resolve_repo_root(args.repo_root)
     blockers: list[str] = []
     statuses: dict[str, dict] = {}
     to_accept: list[str] = []
@@ -73,13 +194,12 @@ def main(args, report) -> None:
         implement = indep.value(spec_id, IMPLEMENT_FIELD)
         acceptance = indep.value(spec_id, ACCEPT_FIELD)
         statuses[spec_id] = {IMPLEMENT_FIELD: implement, ACCEPT_FIELD: acceptance}
-        report.check(
-            f"规格 {spec_id} 实现完成且单测通过",
-            implement == "done",
-            f"{IMPLEMENT_FIELD}={implement}",
-        )
-        if implement != "done":
-            blockers.append(f"{spec_id} 实现未完成（{IMPLEMENT_FIELD}={implement}）")
+        # 049：先审 speckit 流程完备（八阶段），再审产物与结构；不跑单测。
+        stage_issues = stage_problems(indep, spec_id, report)
+        artifact_issues = artifact_problems(repo_root, indep, spec_id, report)
+        if stage_issues or artifact_issues:
+            blockers.extend(stage_issues)
+            blockers.extend(artifact_issues)
             continue
         if acceptance != "accepted":
             to_accept.append(spec_id)

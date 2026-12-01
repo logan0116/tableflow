@@ -1085,6 +1085,10 @@ def update_row(
     fields = _fields_map(conn, table_id)
     _validate_values(conn, table_id, fields, values)
     old_values = _loads(row["data"]) or {}
+    # 048：六节点回退联动。注入的字段随本次写入一起落库、记业务变更与审计；
+    # 先复制一份，避免改动调用方传进来的请求体。
+    values = dict(values)
+    version_stage.apply_rollback(fields, values, old_values)
     merged = {**old_values, **values}
     run_protocol.validate_row_write(
         conn, fields, row_id, merged=merged, submitted=values, creating=False

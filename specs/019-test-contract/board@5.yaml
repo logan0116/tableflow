@@ -170,7 +170,9 @@ rules:
   acceptance_conclusion_immutable: 版本测试验收结论一经记录，不因后续版本修复同一缺陷而改变；重新验收必须在本版本内补齐证据后进行，并保留前后两次结论与证据。
   test_accept_gate: ver.stage.test_accept 置 done 要求同时满足：本版执行记录全部 执行状态=done；每条 执行结果=pass 或带有效放行标记；本版变更单全部 回归状态=passed；本版缺陷全部 状态=closed。任一不满足返回 400。
   version_stage_serial: '六节点串行推进：ver.stage.plan → ver.stage.test_design → ver.stage.dev → ver.stage.dev_accept → ver.stage.test → ver.stage.test_accept。后一节点不得早于前一节点到达 done（写入期校验）；前一节点处于 failed 时，后一节点不得推进。'
-  version_stage_failure: 节点置 failed 后必须返工并改回 doing 再重新推进；不提供"跳过"取值。失败影响哪个下游节点由人判断，契约不自动回退其他节点。
+  version_stage_failure: 节点置 failed 后必须返工并改回 doing 再重新推进；不提供"跳过"取值。除 048 定义的开发验收回退外，失败影响哪个下游节点由人判断，契约不自动回退其他节点。
+  version_stage_rollback: '048：开发验收失败自动回退到开发，一次写入完成联动。第4节点置 failed 且写前第3节点为 done 时，第3节点同时置 doing；回退态「第3节点=doing + 第4节点=failed」是合法组合，不受 version_stage_serial 的跳级限制。第3节点置 done 且写前第4节点为 failed 时，第4节点置 todo，可重新推进验收。调用方显式提交目标字段时不覆盖，已 released 版本不回改。'
+  version_stage_completeness: '049：开发验收审查 speckit 流程完备，不再只认 implement=done。每份规格八个阶段（constitution/specify/clarify/analyze/checklist/plan/task/implement）状态须为 done 或 na，其中 implement 必须 done；规格目录下 spec.md、plan.md、tasks.md 须存在且非空；tasks.md 未勾选任务为 0；结构满足 039 下限（US≥2、场景≥5、FR≥6、边界≥3）。开发验收不执行任何测试命令，单测证据由开发节点采集。任一不满足返回 400，并逐项指明缺哪个阶段、哪个文件、几条未勾选。'
   version_stage_gate_consistency: '写入期校验，防止人工把六节点改成全 done 绕过自动判定：ver.stage.test 置 done 要求 ver.case_done 为真；ver.stage.test_accept 置 done 要求 ver.bug_clear 与 ver.change_done 都为真；ver.stage.dev 置 done 要求本版缺陷不得停留在 open、变更单不得停留在 todo/failed（v1.0.2 起）；ver.stage.dev_accept 置 done 要求 ver.spec_done、ver.change_done 与 ver.bug_clear 都为真（v1.0.1 起，开发验收同时覆盖回归与缺陷清零）。任一不满足返回 400。'
   version_stage_done: ver.stage_done = 六节点全部 done 之与（闸门字段）
   release_gate: ver.gate = and(ver.stage_done == true)；三布尔（spec_done/change_done/bug_clear）自 board@4 起降为展示字段，不再直接参与 gate。

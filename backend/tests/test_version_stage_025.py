@@ -323,6 +323,12 @@ def _advance_all_six(client) -> None:
         resp = _patch_ver(client, _stage(**{key: "done"}))
         assert resp.status_code == 200, (key, resp.text)
 
+def _advance_to_dev_done(client) -> None:
+    """只推进到第3节点 done；第4节点留给回退用例自己制造失败。"""
+    for key in ("版本需求设计", "测试设计", "开发"):
+        resp = _patch_ver(client, _stage(**{key: "done"}))
+        assert resp.status_code == 200, (key, resp.text)
+
 
 # ---------- 一、串行推进 ----------
 
@@ -692,3 +698,108 @@ def test_stage_nodes_resolved_by_name_when_ids_unconventional(env):
     assert patch_odd({"s1": "done"}).status_code == 200
     assert patch_odd({"s2": "done"}).status_code == 200
     assert _row(db, "t-ver-odd", "v9.9.9")["s2"] == "done"
+
+
+# ---------- 四、048 回退状态机 ----------
+
+def test_dev_accept_failure_rolls_back_dev(env):
+    """048-US1-AS1：第4灯置 failed 时，第3灯从 done 回到 doing，一次写入完成。"""
+    client, db = env
+    _satisfy_evidence(client)
+    _advance_to_dev_done(client)
+
+    resp = _patch_ver(client, _stage(开发验收="failed"))
+
+    assert resp.status_code == 200, resp.text
+    values = _row(db, "t-ver", "v0.7.0")
+    assert values[DEV] == "doing"
+    assert values[DEV_ACCEPT] == "failed"
+    # 回退只发生在相邻两节点，更下游保持未推进
+    assert values[TEST] == "todo"
+    assert values[TEST_ACCEPT] == "todo"
+
+
+def test_dev_rework_reopens_dev_accept(env):
+    """048-US2-AS3：回退后把第3灯置 done，第4灯从 failed 回到 todo，可重新推进。"""
+    client, db = env
+    _satisfy_evidence(client)
+    _advance_to_dev_done(client)
+    assert _patch_ver(client, _stage(开发验收="failed")).status_code == 200
+
+    resp = _patch_ver(client, _stage(开发="done"))
+
+    assert resp.status_code == 200, resp.text
+    values = _row(db, "t-ver", "v0.7.0")
+    assert values[DEV] == "done"
+    assert values[DEV_ACCEPT] == "todo"
+
+
+def test_rollback_cycle_repeatable(env):
+    """048-US2-AS1/AS2：失败→回退→重做→再失败，两轮都成立，状态不冲突。"""
+    client, db = env
+    _satisfy_evidence(client)
+    _advance_to_dev_done(client)
+
+    for _round in range(2):
+        assert _patch_ver(client, _stage(开发验收="failed")).status_code == 200
+        values = _row(db, "t-ver", "v0.7.0")
+        assert values[DEV] == "doing"
+        assert values[DEV_ACCEPT] == "failed"
+
+        assert _patch_ver(client, _stage(开发="done")).status_code == 200
+        values = _row(db, "t-ver", "v0.7.0")
+        assert values[DEV] == "done"
+        assert values[DEV_ACCEPT] == "todo"
+
+
+def test_rollback_records_two_business_changes(env):
+    """048-US1-AS1：联动写入的两处字段变化都进业务变更记录，审计可倒查。"""
+    client, db = env
+    _satisfy_evidence(client)
+    _advance_to_dev_done(client)
+
+    resp = _patch_ver(client, _stage(开发验收="failed"))
+
+    assert resp.status_code == 200, resp.text
+    conn = sqlite3.connect(db)
+    try:
+        fields = {
+            row[0]
+            for row in conn.execute(
+                "SELECT field_id FROM business_changes WHERE table_id = ? AND row_id = ?",
+                ("t-ver", "v0.7.0"),
+            )
+        }
+    finally:
+        conn.close()
+    assert DEV in fields
+    assert DEV_ACCEPT in fields
+
+
+def test_explicit_dev_value_not_overwritten(env):
+    """048 边界：同时显式提交第3灯时，联动不覆盖调用方的选择。"""
+    client, db = env
+    _satisfy_evidence(client)
+    _advance_to_dev_done(client)
+
+    resp = _patch_ver(client, _stage(开发="todo", 开发验收="failed"))
+
+    assert resp.status_code == 200, resp.text
+    values = _row(db, "t-ver", "v0.7.0")
+    assert values[DEV] == "todo"
+    assert values[DEV_ACCEPT] == "failed"
+
+
+def test_done_accept_cannot_go_failed(env):
+    """048-US2-AS3：第4灯已是 done 时改 failed → 400，验收结论不可撤销。"""
+    client, db = env
+    _satisfy_evidence(client)
+    _advance_all_six(client)
+
+    resp = _patch_ver(client, _stage(开发验收="failed"))
+
+    assert resp.status_code == 400
+    assert "不可撤销" in resp.json()["error"]
+    values = _row(db, "t-ver", "v0.7.0")
+    assert values[DEV_ACCEPT] == "done"
+    assert values[DEV] == "done"

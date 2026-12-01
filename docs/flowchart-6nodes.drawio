@@ -1,0 +1,62 @@
+<mxfile host="Electron">
+  <diagram id="flow6nodes" name="六节点流程图">
+    <mxGraphModel dx="1400" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="560" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="frame-dev" parent="1" style="rounded=1;whiteSpace=wrap;html=1;roundedPerimeter=1;fillColor=none;dashed=1;dashPattern=8 8;verticalAlign=top;fontSize=16;" value="开发环境（之前没有完全明确的开发环境测试环境隔离）" vertex="1">
+          <mxGeometry height="430" width="460" x="480" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="frame-test" parent="1" style="rounded=1;whiteSpace=wrap;html=1;roundedPerimeter=1;fillColor=none;dashed=1;dashPattern=8 8;verticalAlign=top;fontSize=16;" value="测试环境" vertex="1">
+          <mxGeometry height="430" width="460" x="940" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="e-back" edge="1" parent="1" source="n4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4A5568;strokeWidth=1.5;endArrow=block;endFill=1;" target="n3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="830" y="170" />
+              <mxPoint x="600" y="170" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-back-label" connectable="0" parent="e-back" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" value="dev check不通过：第3灯doing、第4灯failed&lt;br&gt;执行dev implement后：第3灯done、第4灯todo&lt;br&gt;再跑dev check" vertex="1">
+          <mxGeometry relative="1" x="-0.04" y="2" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;strokeWidth=1.5;fontColor=#1F2A37;" value="&lt;b style=&quot;font-size:16px&quot;&gt;1&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:13px&quot;&gt;版本需求设计&lt;br&gt;通过判断依据：&lt;br&gt;1. 本版需求已挂载&lt;br&gt;2. 规格目录存在&lt;/span&gt;" vertex="1">
+          <mxGeometry height="260" width="200" x="40" y="215" as="geometry" />
+        </mxCell>
+        <mxCell id="n2" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;strokeWidth=1.5;fontColor=#1F2A37;" value="&lt;b style=&quot;font-size:16px&quot;&gt;2&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:13px&quot;&gt;测试设计&lt;br&gt;通过判断依据：&lt;br&gt;1. 本版规格场景全部派生用例&lt;br&gt;2. 本版挂了bug时，&lt;br&gt;必须纳入bug关联用例（硬性）&lt;/span&gt;" vertex="1">
+          <mxGeometry height="260" width="200" x="270" y="215" as="geometry" />
+        </mxCell>
+        <mxCell id="n3" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;strokeWidth=1.5;fontColor=#1F2A37;" value="&lt;b style=&quot;font-size:16px&quot;&gt;3&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:13px&quot;&gt;开发&lt;br&gt;通过判断依据：&lt;br&gt;1. 当前版本需求完成（含单测）&lt;br&gt;2. 关联bug处理（含单测）&lt;/span&gt;" vertex="1">
+          <mxGeometry height="260" width="200" x="500" y="215" as="geometry" />
+        </mxCell>
+        <mxCell id="n4" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;strokeWidth=1.5;fontColor=#1F2A37;" value="&lt;b style=&quot;font-size:16px&quot;&gt;4&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:13px&quot;&gt;开发验收&lt;br&gt;通过判断依据：&lt;br&gt;speckit流程完备&lt;br&gt;1. 8阶段齐全、implement=done&lt;br&gt;2. spec/plan/tasks齐全且勾完&lt;br&gt;3. 变更单passed、缺陷closed&lt;br&gt;不跑单测&lt;br&gt;→ 发布测试版本（版本号加test）&lt;/span&gt;" vertex="1">
+          <mxGeometry height="260" width="200" x="730" y="215" as="geometry" />
+        </mxCell>
+        <mxCell id="n5" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;strokeWidth=1.5;fontColor=#1F2A37;" value="&lt;b style=&quot;font-size:16px&quot;&gt;5&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:13px&quot;&gt;测试&lt;br&gt;通过判断依据：&lt;br&gt;1. 所有用例必须完成测试&lt;/span&gt;" vertex="1">
+          <mxGeometry height="260" width="200" x="960" y="215" as="geometry" />
+        </mxCell>
+        <mxCell id="n6" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;strokeWidth=1.5;fontColor=#1F2A37;" value="&lt;b style=&quot;font-size:16px&quot;&gt;6&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:13px&quot;&gt;测试验收&lt;br&gt;通过判断依据：&lt;br&gt;1. 所有用例是否通过&lt;br&gt;→ 发布正式版本&lt;/span&gt;" vertex="1">
+          <mxGeometry height="260" width="200" x="1190" y="215" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="n1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4A5568;strokeWidth=1.5;endArrow=block;endFill=1;" target="n2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="n2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4A5568;strokeWidth=1.5;endArrow=block;endFill=1;" target="n3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="n3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4A5568;strokeWidth=1.5;endArrow=block;endFill=1;" target="n4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="n4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4A5568;strokeWidth=1.5;endArrow=block;endFill=1;" target="n5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="n5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4A5568;strokeWidth=1.5;endArrow=block;endFill=1;" target="n6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

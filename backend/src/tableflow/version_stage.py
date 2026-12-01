@@ -371,6 +371,69 @@ def _run_result_problems(
     return problems
 
 
+def apply_rollback(
+    fields: dict[str, sqlite3.Row],
+    values: dict[str, Any],
+    previous: dict[str, Any],
+) -> None:
+    """048 回退状态机：就地改写本次提交值，让「开发验收失败 → 回到开发」成为一次写入。
+
+    两条联动，都只在调用方没有显式提交目标字段时生效，不覆盖人的选择：
+
+    1. 提交「开发验收=failed」，写前「开发」为 done → 注入「开发=doing」，
+       版本不会停在「开发 done + 验收 failed」的矛盾态。
+    2. 提交「开发=done」，写前「开发验收」为 failed → 注入「开发验收=todo」，
+       改完代码再验收时灯位已经是可重新推进的状态。
+
+    改写值随后走正常写入路径：落库、记 `business_changes`、进审计。
+    """
+    nodes = stage_nodes(fields)
+    if nodes is None:
+        return
+    by_key = {key: field for field, key in nodes if key is not None}
+    dev = by_key.get("dev")
+    accept = by_key.get("dev_accept")
+    if dev is None or accept is None:
+        return
+    dev_id, accept_id = dev["id"], accept["id"]
+    # 已 done 的验收不能被改回 failed（由 _check_accept_frozen 拒绝），这里只管未通过的那次
+    if (
+        values.get(accept_id) == "failed"
+        and dev_id not in values
+        and previous.get(dev_id) == "done"
+        and previous.get(accept_id) != "done"
+    ):
+        values[dev_id] = "doing"
+    if (
+        values.get(dev_id) == "done"
+        and accept_id not in values
+        and previous.get(accept_id) == "failed"
+    ):
+        values[accept_id] = "todo"
+
+
+def _check_accept_frozen(
+    nodes: list[tuple[sqlite3.Row, str | None]],
+    merged: dict[str, Any],
+    previous: dict[str, Any],
+) -> None:
+    """048：开发验收的结论不可撤销——已是 done 的「开发验收」不得改回 failed。
+
+    回退只发生在验收「尚未通过」的那一次；已通过的版本要返工，应把「开发」置
+    failed 或按发布流程处理，而不是把验收结论抹掉。
+    """
+    by_key = {key: field for field, key in nodes if key is not None}
+    accept = by_key.get("dev_accept")
+    if accept is None:
+        return
+    accept_id = accept["id"]
+    if previous.get(accept_id) == "done" and merged.get(accept_id) == "failed":
+        raise WriteError(
+            "「开发验收」已通过，不得改回 failed：验收结论一经记录不可撤销；"
+            "需要返工时请把「开发」置 failed 由人判断影响面"
+        )
+
+
 def _check_serial(
     nodes: list[tuple[sqlite3.Row, str | None]],
     merged: dict[str, Any],
@@ -503,5 +566,6 @@ def validate_row_write(
     if nodes is None:
         return
     _check_released_frozen(fields, row_id, merged, previous, nodes)
+    _check_accept_frozen(nodes, merged, previous)
     _check_serial(nodes, merged, previous)
     _check_gate(conn, fields, nodes, merged, previous, _relation_sources(conn, fields), row_id)
