@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# 把 tableflow 的九个技能安装到指定技能目录。
+#
+# 用法：
+#   bash scripts/install-skills.sh <目标技能目录>              # 装全部九个
+#   bash scripts/install-skills.sh <目标技能目录> tf-dev-plan  # 只装指定技能
+#
+# 例：
+#   bash scripts/install-skills.sh ~/.dsh/skills               # 用户级，所有项目可用
+#   bash scripts/install-skills.sh .dsh/skills                 # 项目级，随项目走
+#
+# 目标目录由调用者决定；重复执行即升级（覆盖），不会产生重复目录，也不会带缓存。
+set -euo pipefail
+
+TARGET="${1:-}"
+shift || true
+
+if [ -z "$TARGET" ]; then
+  echo "用法：bash scripts/install-skills.sh <目标技能目录> [技能名...]" >&2
+  echo "例：  bash scripts/install-skills.sh ~/.dsh/skills" >&2
+  echo "      bash scripts/install-skills.sh .dsh/skills tf-dev-plan tf-dev-check" >&2
+  echo >&2
+  echo "可用技能：" >&2
+  for name in $(ls "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/skills"); do
+    echo "  - $name" >&2
+  done
+  exit 2
+fi
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SKILLS_DIR="$ROOT/skills"
+ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release-status tf-lifecycle)
+
+if [ "$#" -gt 0 ]; then
+  SELECTED=("$@")
+else
+  SELECTED=("${ALL[@]}")
+fi
+
+for name in "${SELECTED[@]}"; do
+  if [ ! -f "$SKILLS_DIR/$name/SKILL.md" ]; then
+    echo "缺少技能：$name（$SKILLS_DIR/$name/SKILL.md 不存在）" >&2
+    exit 1
+  fi
+done
+
+mkdir -p "$TARGET"
+
+for name in "${SELECTED[@]}"; do
+  src="$SKILLS_DIR/$name"
+  dst="$TARGET/$name"
+  if [ -e "$dst" ] && ! cmp -s "$src/SKILL.md" "$dst/SKILL.md"; then
+    echo "覆盖已存在的技能：$dst"
+  fi
+  rm -rf "$dst"
+  cp -R "$src" "$dst"
+  find "$dst" -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
+  find "$dst" -type f -name "*.pyc" -delete 2>/dev/null || true
+done
+
+echo "已安装 ${#SELECTED[@]} 个技能到：$TARGET"
+for name in "${SELECTED[@]}"; do
+  echo "  - $name"
+done

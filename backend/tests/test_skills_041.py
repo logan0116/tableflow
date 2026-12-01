@@ -17,21 +17,24 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILLS = REPO_ROOT / "skills"
 
-PACKAGE = SKILLS / "tableflow"
-if str(PACKAGE / "scripts") not in sys.path:
-    sys.path.insert(0, str(PACKAGE / "scripts"))
+PACKAGE = SKILLS
+if str(SKILLS / "tf-register" / "scripts") not in sys.path:
+    sys.path.insert(0, str(SKILLS / "tf-register" / "scripts"))
+if str(SKILLS / "tf-lifecycle" / "scripts") not in sys.path:
+    sys.path.insert(0, str(SKILLS / "tf-lifecycle" / "scripts"))
 
 import tf_register  # noqa: E402
 import tf_lifecycle  # noqa: E402
 
-# 054：九个技能已合并进一个 tableflow 包，旧目录一律不再存在。
+# 056：九个技能恢复为独立目录，合并包已移除。
 DEPRECATED = (
-    "tf-update", "tf-status", "ms-update", "ms-implement", "ms-summary",
+    "tf-update", "tf-status", "ms-update", "ms-implement", "ms-summary", "tableflow-board",
+)
+ACTIVE = (
     "tf-dev-plan", "tf-dev-implement", "tf-dev-check",
     "tf-test-plan", "tf-test-implement", "tf-test-check",
-    "tf-register", "tf-release-status", "tf-lifecycle", "tableflow-board",
+    "tf-register", "tf-release-status", "tf-lifecycle",
 )
-ACTIVE = ("tableflow",)
 
 
 class StubIndep:
@@ -54,24 +57,20 @@ def test_active_skills_exist() -> None:
     assert missing == [], f"缺少技能：{missing}"
 
 
-def test_no_stale_path_references_in_package() -> None:
-    """合并后的包不得再引用旧技能目录路径（命令名本身允许出现）。"""
+def test_no_stale_path_references_in_skills() -> None:
+    """恢复独立目录后，说明文档不得再引用已删除的技能目录路径。"""
     offenders: list[str] = []
-    for path in (PACKAGE / "SKILL.md", *sorted((PACKAGE / "references").glob("*.md"))):
+    for name in ACTIVE:
+        path = SKILLS / name / "SKILL.md"
         text = path.read_text(encoding="utf-8")
         for line in text.splitlines():
-            if any(f"skills/{old}/" in line or f"skills\\{old}\\" in line for old in DEPRECATED):
-                offenders.append(f"{path.name}: {line.strip()[:60]}")
-    assert offenders == [], "仍有指向旧技能目录的路径：" + "；".join(offenders)
+            if any(f"skills/{old}/" in line for old in DEPRECATED):
+                offenders.append(f"{name}: {line.strip()[:60]}")
+    assert offenders == [], "仍有指向已删除技能的路径：" + "；".join(offenders)
 
 
-def test_package_has_single_common_module() -> None:
-    """054-SC-001：公共模块只有一份。"""
-    assert len(list(SKILLS.rglob("_tf_common.py"))) == 1
-
-
-def test_package_ships_no_cache() -> None:
-    """054-SC-002：缓存不入库（运行时生成不可避免，入库不含即可）。"""
+def test_skills_ship_no_cache() -> None:
+    """056-SC-003：缓存不入库（运行时生成不可避免，入库不含即可）。"""
     import subprocess
 
     tracked = subprocess.run(

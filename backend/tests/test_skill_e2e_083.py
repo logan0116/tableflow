@@ -284,8 +284,7 @@ def running_board(data: dict, tmp_path: Path):
 
 def run_skill(name: str, args: list[str], *, base: str, timeout: float = 120.0):
     """按用户用法跑技能脚本，返回 (退出码, 报告 dict | None, 原始输出)。"""
-    # 054：九个技能已合并进一个包，脚本按命令名定位
-    script = SKILLS / "tableflow" / "scripts" / f"{name.replace('-', '_')}.py"
+    script = SKILLS / name / "scripts" / f"{name.replace('-', '_')}.py"
     env = {
         **os.environ,
         "TF_BASE": base,

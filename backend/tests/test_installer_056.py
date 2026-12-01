@@ -1,0 +1,105 @@
+"""056：技能一键安装脚本。
+
+九个独立技能 + `scripts/install-skills.sh`：一条命令装齐、目标目录由调用者决定、
+重复安装即升级、不带缓存。
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+INSTALLER = REPO_ROOT / "scripts" / "install-skills.sh"
+SKILLS = REPO_ROOT / "skills"
+
+EXPECTED = (
+    "tf-dev-plan", "tf-dev-implement", "tf-dev-check",
+    "tf-test-plan", "tf-test-implement", "tf-test-check",
+    "tf-register", "tf-release-status", "tf-lifecycle",
+)
+
+
+def _run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["bash", str(INSTALLER), *args],
+        capture_output=True, text=True, cwd=cwd or REPO_ROOT, timeout=120,
+    )
+
+
+def test_nine_independent_skills_exist() -> None:
+    """056-FR-001：九个技能目录各自带 SKILL.md 与脚本。"""
+    for name in EXPECTED:
+        assert (SKILLS / name / "SKILL.md").is_file(), name
+        assert any((SKILLS / name / "scripts").glob("*.py")), name
+
+
+def test_merged_package_removed() -> None:
+    """056-FR-007：合并包已移除，不并存两套入口。"""
+    assert not (SKILLS / "tableflow").exists()
+
+
+def test_install_all_into_target(tmp_path: Path) -> None:
+    """056-US1-AS1：一条命令装出九个技能目录。"""
+    result = _run(str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    installed = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
+    assert installed == sorted(EXPECTED)
+    for name in EXPECTED:
+        assert (tmp_path / name / "SKILL.md").is_file()
+
+
+def test_install_creates_missing_target(tmp_path: Path) -> None:
+    """056-US2-AS3：目标目录不存在时自动创建。"""
+    target = tmp_path / "nested" / "skills"
+    result = _run(str(target))
+    assert result.returncode == 0, result.stderr
+    assert (target / "tf-dev-plan" / "SKILL.md").is_file()
+
+
+def test_install_without_target_prints_usage() -> None:
+    """056-US1-AS3：不给目标目录时打印用法并非零退出。"""
+    result = _run()
+    assert result.returncode == 2
+    assert "用法" in result.stderr
+
+
+def test_install_excludes_cache(tmp_path: Path) -> None:
+    """056-US3-AS2：安装结果不带 __pycache__。"""
+    source = SKILLS / "tf-dev-plan" / "scripts"
+    cache = source / "__pycache__"
+    cache.mkdir(exist_ok=True)
+    try:
+        result = _run(str(tmp_path))
+        assert result.returncode == 0, result.stderr
+        assert not list(tmp_path.rglob("__pycache__"))
+        assert not list(tmp_path.rglob("*.pyc"))
+    finally:
+        for item in cache.glob("*"):
+            item.unlink()
+        cache.rmdir()
+
+
+def test_reinstall_is_idempotent(tmp_path: Path) -> None:
+    """056-US3-AS1/AS3：重复安装目录数量不变。"""
+    assert _run(str(tmp_path)).returncode == 0
+    first = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
+    assert _run(str(tmp_path)).returncode == 0
+    second = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
+    assert first == second
+
+
+def test_install_subset(tmp_path: Path) -> None:
+    """056 边界：只装指定技能。"""
+    result = _run(str(tmp_path), "tf-dev-plan", "tf-register")
+    assert result.returncode == 0, result.stderr
+    installed = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
+    assert installed == ["tf-dev-plan", "tf-register"]
+
+
+def test_install_unknown_skill_fails(tmp_path: Path) -> None:
+    """056 边界：技能名不存在时报错而不是静默跳过。"""
+    result = _run(str(tmp_path), "tf-not-exist")
+    assert result.returncode != 0
+    assert "缺少技能" in result.stderr
