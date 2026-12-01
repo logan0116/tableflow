@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import os
+
 from _tf_common import (
     RUN_RESULT_VALUES,
     SkillFailure,
@@ -25,6 +27,29 @@ from _tf_common import (
 
 ALLOWED = ("ver", "run", "case")
 NODE = "测试"
+
+
+ENV_VAR = "TF_ENV"
+
+
+def require_test_env(report) -> None:
+    """051：执行记录只属于测试环境。显式声明 dev 时拒绝；未声明时放行并提示。"""
+    env = (os.environ.get(ENV_VAR) or "").strip().lower()
+    if env == "dev":
+        raise SkillFailure(
+            "用例执行记录只能在测试环境产生（当前 TF_ENV=dev）："
+            "请到测试环境执行，或在测试机设 TF_ENV=test"
+        )
+    if env:
+        report.note("env", env)
+        report.check("执行环境为测试环境", True, f"{ENV_VAR}={env}")
+    else:
+        report.note("env", "未声明")
+        report.check(
+            "执行环境为测试环境",
+            True,
+            f"未声明 {ENV_VAR}：按未隔离处理，建议在测试环境设 {ENV_VAR}=test",
+        )
 
 
 def build_parser():
@@ -50,6 +75,7 @@ def _run_id(version: str, raw: str) -> str:
 def main(args, report) -> None:
     report.note("role", "软件测试")
     report.note("node", NODE)
+    require_test_env(report)
     if args.case and args.all_pending:
         raise SkillFailure("--case 与 --all-pending 只能二选一，避免执行范围歧义")
     if not args.case and not args.all_pending:

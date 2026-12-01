@@ -167,6 +167,37 @@ def build_parser():
     )
 
 
+TEST_VERSION_FIELD = "测试版本号"
+
+
+def record_test_version(client, ver, args, report) -> None:
+    """050：把本版的测试版本号写进版本行（`<正式版本号>test`），不建独立版本行。
+
+    字段不存在时跳过——旧项目没迁移过，不让它阻断开发验收；写入幂等，已有值不动。
+    """
+    if not ver.fid(TEST_VERSION_FIELD, required=False):
+        report.check("测试版本号已记录", True, "版本表无「测试版本号」字段，跳过（未迁移项目）")
+        return
+    expected = f"{args.version}test"
+    current = ver.value(args.version, TEST_VERSION_FIELD)
+    if current:
+        report.check("测试版本号已记录", True, f"已有值 {current}（幂等，不覆盖）")
+        return
+    if args.dry_run:
+        report.check("测试版本号已记录", True, f"dry-run：将写 {expected}")
+        return
+    detail = client.write_verified(
+        "update", "ver", args.version,
+        {ver.fid(TEST_VERSION_FIELD): expected}, {TEST_VERSION_FIELD: expected},
+    )
+    report.write(f"ver/{args.version}", TEST_VERSION_FIELD, expected, detail["state"], detail.get("http"), detail.get("error"))
+    if detail["state"] != "success":
+        raise SkillFailure(
+            f"写测试版本号失败：{detail.get('error') or '回读不一致'}",
+            state=detail["state"],
+        )
+    report.check("测试版本号已记录", True, expected)
+
 def main(args, report) -> None:
     report.note("role", "软件开发")
     report.note("node", NODE)
@@ -277,6 +308,9 @@ def main(args, report) -> None:
     )
     if pending and not args.dry_run:
         raise SkillFailure(f"读回后仍有规格未验收：{pending}")
+
+    # 050：开发验收通过即产出测试版本标识；写入版本行字段，不建独立版本行。
+    record_test_version(client, ver, args, report)
 
     advance_node(
         client,

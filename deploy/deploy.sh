@@ -2,10 +2,12 @@
 # 把 tableflow 部署到远端主机（docker compose，单端口，前后端同容器）。
 #
 # 用法：
-#   HOST=user@your-host bash deploy/deploy.sh          # 只更新代码，不动数据（默认）
-#   HOST=user@your-host bash deploy/deploy.sh --seed   # 同时重建数据（seed.sh 会先备份旧库）
+#   bash deploy/deploy.sh --env dev                  # 部署到开发环境（117 本机）
+#   bash deploy/deploy.sh --env test                 # 部署到测试环境（155）
+#   bash deploy/deploy.sh --env test --seed          # 同时重建数据（seed.sh 会先备份旧库）
 #
-# 也可以把 HOST 写进 deploy/.env（不入库，已 gitignore），脚本会自动读取。
+# 环境到主机的映射写在 deploy/.env（不入库，已 gitignore）：DEV_HOST / TEST_HOST。
+# 未指定 --env 且没有显式 HOST 时直接报错，避免把构建推到错误的机器。
 # 默认不 seed：线上可能有通过 Agent 写入的项目，重建会把它们清掉。
 set -euo pipefail
 
@@ -15,19 +17,47 @@ if [ -f "$SCRIPT_DIR/.env" ]; then
   . "$SCRIPT_DIR/.env"
 fi
 
-HOST="${HOST:?请设置 HOST（环境变量或 deploy/.env），例如 HOST=user@your-host}"
 DEST="${DEST:-/srv/tableflow}"
 PORT="${PORT:-8090}"
 SSH_OPTS=(-F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 
+# 051：环境到主机的映射。地址只从显式配置来，脚本不猜默认值。
 SEED=0
-for arg in "$@"; do
-  case "$arg" in
-    --seed) SEED=1 ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
-    *) echo "未知参数：$arg（可用：--seed）" >&2; exit 2 ;;
+ENV_NAME=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --env) ENV_NAME="${2:-}"; shift 2 ;;
+    --env=*) ENV_NAME="${1#*=}"; shift ;;
+    --seed) SEED=1; shift ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    *) echo "未知参数：$1（可用：--env dev|test、--seed）" >&2; exit 2 ;;
   esac
 done
+
+case "$ENV_NAME" in
+  dev)
+    HOST="${DEV_HOST:?开发环境地址未配置：请在 deploy/.env 设 DEV_HOST（如 root@host）}"
+    ;;
+  test)
+    HOST="${TEST_HOST:?测试环境地址未配置：请在 deploy/.env 设 TEST_HOST（如 root@host）}"
+    ;;
+  "")
+    if [ -n "${HOST:-}" ]; then
+      echo "警告：未指定 --env，按显式 HOST=$HOST 部署（兼容旧用法）" >&2
+      ENV_NAME="unspecified"
+    else
+      echo "必须指定目标环境：bash deploy/deploy.sh --env dev|test" >&2
+      exit 2
+    fi
+    ;;
+  *) echo "--env 只能是 dev 或 test，当前：$ENV_NAME" >&2; exit 2 ;;
+esac
+
+if [ -n "${DEV_HOST:-}" ] && [ "${DEV_HOST}" = "${TEST_HOST:-}" ]; then
+  echo "警告：开发环境与测试环境指向同一主机（$DEV_HOST），硬件隔离未生效" >&2
+fi
+
+echo "== 目标环境：$ENV_NAME（$HOST）"
 
 # 远端命令里拼接的路径/端口先转义，避免 .env 里的值被当成 shell 语法执行。
 QDEST=$(printf %q "$DEST")
@@ -87,4 +117,4 @@ fi
 echo "== 4/4 验证"
 ssh "${SSH_OPTS[@]}" "$HOST" "curl -sS -o /dev/null -w 'api=%{http_code}\n' http://127.0.0.1:${QPORT}/api/projects; curl -sS -o /dev/null -w 'ui=%{http_code}\n' http://127.0.0.1:${QPORT}/; curl -sS http://127.0.0.1:${QPORT}/api/projects"
 echo
-echo "部署完成：http://${HOST#*@}:$PORT/"
+echo "部署完成：环境=$ENV_NAME 主机=$HOST http://${HOST#*@}:$PORT/"
