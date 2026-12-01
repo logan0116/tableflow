@@ -31,10 +31,10 @@ description: "推进 tableflow 版本第 4 节点「开发验收」（软件开�
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow TF_AGENT=agent-tf-role
 
 # 只读预览：会写哪几份 accepted
-python3 skills/tf-dev-check/scripts/tf_dev_check.py --version v0.8.0 --dry-run
+python3 scripts/tf_dev_check.py --version v0.8.0 --dry-run
 
 # 写入并推进节点
-python3 skills/tf-dev-check/scripts/tf_dev_check.py --version v0.8.0
+python3 scripts/tf_dev_check.py --version v0.8.0
 ```
 
 ## 写与回读

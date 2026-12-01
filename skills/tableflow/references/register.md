@@ -25,15 +25,15 @@ description: "按契约 classify 的五种情况分派一条需求落在哪张�
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow TF_AGENT=agent-tf-role
 
 # 先看会怎么分派（不写）
-python3 skills/tf-register/scripts/tf_register.py --version v0.8.0 \
+python3 scripts/tf_register.py --version v0.8.0 \
   --clause "..." --spec 026-AR --dry-run
 
 # 新规格
-python3 skills/tf-register/scripts/tf_register.py --version v0.8.0 \
+python3 scripts/tf_register.py --version v0.8.0 \
   --clause "..." --id 043-AR --dir specs/043-xxx/
 
 # 变更单（可多份规格）
-python3 skills/tf-register/scripts/tf_register.py --version v0.8.0 \
+python3 scripts/tf_register.py --version v0.8.0 \
   --clause "..." --spec 026-AR --spec 027-AR --id DEP-07-BR \
   --impact "..." --affected "026-AR US1-AS1"
 ```

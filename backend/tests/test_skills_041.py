@@ -17,20 +17,21 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILLS = REPO_ROOT / "skills"
 
-for name in ("tf-register", "tf-lifecycle"):
-    path = SKILLS / name / "scripts"
-    if str(path) not in sys.path:
-        sys.path.insert(0, str(path))
+PACKAGE = SKILLS / "tableflow"
+if str(PACKAGE / "scripts") not in sys.path:
+    sys.path.insert(0, str(PACKAGE / "scripts"))
 
 import tf_register  # noqa: E402
 import tf_lifecycle  # noqa: E402
 
-DEPRECATED = ("tf-update", "tf-status", "ms-update", "ms-implement", "ms-summary")
-ACTIVE = (
+# 054：九个技能已合并进一个 tableflow 包，旧目录一律不再存在。
+DEPRECATED = (
+    "tf-update", "tf-status", "ms-update", "ms-implement", "ms-summary",
     "tf-dev-plan", "tf-dev-implement", "tf-dev-check",
     "tf-test-plan", "tf-test-implement", "tf-test-check",
-    "tf-register", "tf-release-status", "tf-lifecycle",
+    "tf-register", "tf-release-status", "tf-lifecycle", "tableflow-board",
 )
+ACTIVE = ("tableflow",)
 
 
 class StubIndep:
@@ -53,14 +54,32 @@ def test_active_skills_exist() -> None:
     assert missing == [], f"缺少技能：{missing}"
 
 
-def test_no_stale_references_in_active_docs() -> None:
+def test_no_stale_path_references_in_package() -> None:
+    """合并后的包不得再引用旧技能目录路径（命令名本身允许出现）。"""
     offenders: list[str] = []
-    for name in ACTIVE:
-        text = (SKILLS / name / "SKILL.md").read_text(encoding="utf-8")
+    for path in (PACKAGE / "SKILL.md", *sorted((PACKAGE / "references").glob("*.md"))):
+        text = path.read_text(encoding="utf-8")
         for line in text.splitlines():
-            if any(old in line for old in DEPRECATED) and "取代" not in line and "已废弃" not in line:
-                offenders.append(f"{name}: {line.strip()[:60]}")
-    assert offenders == [], "仍有指向旧技能的引用：" + "；".join(offenders)
+            if any(f"skills/{old}/" in line or f"skills\\{old}\\" in line for old in DEPRECATED):
+                offenders.append(f"{path.name}: {line.strip()[:60]}")
+    assert offenders == [], "仍有指向旧技能目录的路径：" + "；".join(offenders)
+
+
+def test_package_has_single_common_module() -> None:
+    """054-SC-001：公共模块只有一份。"""
+    assert len(list(SKILLS.rglob("_tf_common.py"))) == 1
+
+
+def test_package_ships_no_cache() -> None:
+    """054-SC-002：缓存不入库（运行时生成不可避免，入库不含即可）。"""
+    import subprocess
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "skills/"], capture_output=True, text=True, cwd=REPO_ROOT
+    )
+    assert tracked.returncode == 0
+    assert "__pycache__" not in tracked.stdout
+    assert "skills/**/__pycache__" in (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
 
 
 def test_classify_new_spec_without_spec() -> None:

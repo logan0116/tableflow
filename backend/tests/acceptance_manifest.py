@@ -111,7 +111,7 @@ COVERED: dict[str, tuple[str, ...]] = {
     "041-US2-AS3": ("test_release_status_041.py::test_every_check_carries_its_basis",),
     "041-US2-AS4": ("test_release_status_041.py::test_every_check_carries_its_basis",),
     "041-US3-AS1": ("test_skills_041.py::test_deprecated_skills_are_gone",),
-    "041-US3-AS2": ("test_skills_041.py::test_no_stale_references_in_active_docs",),
+    "041-US3-AS2": ("test_skills_041.py::test_no_stale_path_references_in_package",),
     "041-US3-AS3": ("test_skills_041.py::test_active_skills_exist",),
     "041-US4-AS1": ("test_spec_lifecycle_034.py::test_split_allowed_before_accepted",),
     "041-US4-AS2": ("test_cleanup_033.py::test_cleanup_requires_036_effective",),

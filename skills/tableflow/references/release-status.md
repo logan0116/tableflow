@@ -21,7 +21,7 @@ description: "只读报告 tableflow board@5 某版本能不能发：按发布�
 
 ```bash
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow TF_AGENT=agent-tf-role
-python3 skills/tf-release-status/scripts/tf_release_status.py --version v0.8.0
+python3 scripts/tf_release_status.py --version v0.8.0
 ```
 
 `released` / `dropped` 也能报——`dropped` 会直接给「已终止」并说明红灯与证据保留。

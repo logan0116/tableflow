@@ -64,16 +64,16 @@ export TF_PROJECT=tableflow
 export TF_AGENT=agent-tf-role
 
 # 1. 生成 plan.md 与 tasks.md 骨架，写两个阶段状态，不推进节点
-python3 skills/tf-dev-implement/scripts/tf_dev_implement.py --version v0.8.0 --spec 042-AR --plan-only
+python3 scripts/tf_dev_implement.py --version v0.8.0 --spec 042-AR --plan-only
 
 # 2. 只读预览：看会生成什么、还差什么
-python3 skills/tf-dev-implement/scripts/tf_dev_implement.py --version v0.8.0 --spec 042-AR --dry-run
+python3 scripts/tf_dev_implement.py --version v0.8.0 --spec 042-AR --dry-run
 
 # 3. 收口：任务已勾选，跑单测，写 implement 并推进节点
-python3 skills/tf-dev-implement/scripts/tf_dev_implement.py --version v0.8.0
+python3 scripts/tf_dev_implement.py --version v0.8.0
 
 # 只用指定命令跑单测 / 延长超时
-python3 skills/tf-dev-implement/scripts/tf_dev_implement.py --version v0.8.0 \
+python3 scripts/tf_dev_implement.py --version v0.8.0 \
   --test-cmd ".venv/bin/python -m pytest -q" --test-timeout 1800
 ```
 

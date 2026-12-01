@@ -23,17 +23,17 @@ description: "执行独立需求的生命周期动作：drop（先摘版本再�
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow TF_AGENT=agent-tf-role
 
 # 放弃（默认 dry-run）
-python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --version v0.8.0 \
+python3 scripts/tf_lifecycle.py --version v0.8.0 \
   --action drop --spec 043-AR --reason "能力取消" --dry-run
-python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --version v0.8.0 \
+python3 scripts/tf_lifecycle.py --version v0.8.0 \
   --action drop --spec 043-AR --reason "能力取消" --apply
 
 # 拆分
-python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --version v0.8.0 \
+python3 scripts/tf_lifecycle.py --version v0.8.0 \
   --action split --spec 043-AR --to 044-AR --clauses "US3、US4"
 
 # 历史去重
-python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --version v0.8.0 --action cleanup --dry-run
+python3 scripts/tf_lifecycle.py --version v0.8.0 --action cleanup --dry-run
 ```
 
 `cleanup` 不针对单个版本，`--version` 只是满足统一参数，可传任一存在的版本号。

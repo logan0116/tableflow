@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-for path in (REPO_ROOT / "backend" / "src", REPO_ROOT / "skills" / "tf-test-plan" / "scripts"):
+for path in (REPO_ROOT / "backend" / "src", REPO_ROOT / "skills" / "tableflow" / "scripts"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 

@@ -47,3 +47,4 @@ data/backups/
 
 # 本地临时工作区（评审材料、缓存、凭据副本，不入库）
 .tmp-*/
+skills/**/__pycache__

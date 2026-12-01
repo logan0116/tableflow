@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEV_CHECK = REPO_ROOT / "skills" / "tf-dev-check" / "scripts"
+DEV_CHECK = REPO_ROOT / "skills" / "tableflow" / "scripts"
 if str(DEV_CHECK) not in sys.path:
     sys.path.insert(0, str(DEV_CHECK))
 

@@ -54,16 +54,16 @@ export TF_PROJECT=tableflow
 export TF_AGENT=agent-tf-role
 
 # 只读：看会新建/更新多少条、会建哪些 run、会挂哪些清单
-python3 skills/tf-test-plan/scripts/tf_test_plan.py --version v0.7.0 --spec 019-AR --dry-run
+python3 scripts/tf_test_plan.py --version v0.7.0 --spec 019-AR --dry-run
 
 # 真正派生 + 纳入版本 + 推进节点
-python3 skills/tf-test-plan/scripts/tf_test_plan.py --version v0.7.0 --spec 019-AR --apply   # 显式确认写入（等价于上一行）
+python3 scripts/tf_test_plan.py --version v0.7.0 --spec 019-AR --apply   # 显式确认写入（等价于上一行）
 
 # 版本内全部规格；只做用例不推进节点
-python3 skills/tf-test-plan/scripts/tf_test_plan.py --version v0.7.0 --no-stage
+python3 scripts/tf_test_plan.py --version v0.7.0 --no-stage
 
 # 修复版：复用上一版的用例，只挑与本版缺陷相关的几条
-python3 skills/tf-test-plan/scripts/tf_test_plan.py --version v0.8.5 \
+python3 scripts/tf_test_plan.py --version v0.8.5 \
   --reuse-from v0.8.3 --case 083-US2-AS1 --case 083-US3-AS1 --apply
 ```
 
@@ -87,8 +87,8 @@ python3 skills/tf-test-plan/scripts/tf_test_plan.py --version v0.8.5 \
 对同一规格连续跑两次 `--apply`：
 
 ```bash
-python3 skills/tf-test-plan/scripts/tf_test_plan.py --version v0.7.0 --spec 019-AR > /tmp/plan1.json
-python3 skills/tf-test-plan/scripts/tf_test_plan.py --version v0.7.0 --spec 019-AR > /tmp/plan2.json
+python3 scripts/tf_test_plan.py --version v0.7.0 --spec 019-AR > /tmp/plan1.json
+python3 scripts/tf_test_plan.py --version v0.7.0 --spec 019-AR > /tmp/plan2.json
 python3 - <<'PY'
 import json
 second = json.load(open('/tmp/plan2.json'))

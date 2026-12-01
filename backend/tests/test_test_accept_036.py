@@ -255,7 +255,7 @@ def test_waiver_flag_expires_after_pass() -> None:
     import sys
     from pathlib import Path
 
-    skill = Path(__file__).resolve().parents[2] / "skills" / "tf-test-check" / "scripts"
+    skill = Path(__file__).resolve().parents[2] / "skills" / "tableflow" / "scripts"
     if str(skill) not in sys.path:
         sys.path.insert(0, str(skill))
     import tf_test_check

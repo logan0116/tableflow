@@ -46,10 +46,10 @@ export TF_PROJECT=tableflow
 export TF_AGENT=agent-tf-role
 
 # 只读预览
-python3 skills/tf-test-check/scripts/tf_test_check.py --version v0.7.0 --dry-run
+python3 scripts/tf_test_check.py --version v0.7.0 --dry-run
 
 # 推进节点
-python3 skills/tf-test-check/scripts/tf_test_check.py --version v0.7.0 --apply   # 显式确认写入（等价于上一行）
+python3 scripts/tf_test_check.py --version v0.7.0 --apply   # 显式确认写入（等价于上一行）
 ```
 
 > `--apply` 是写模式的显式别名（不传也写）；`--dry-run` 优先于 `--apply`。

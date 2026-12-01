@@ -49,13 +49,13 @@ export TF_ORIGIN=human-request        # 可选：agent/human-request/seed
 # export TF_API_KEY=...               # 可选；只发送，任何输出都不打印
 
 # 只读预览（零写入，验证/排障默认用这个）
-python3 skills/tf-dev-plan/scripts/tf_dev_plan.py --version v0.7.0 --dry-run
+python3 scripts/tf_dev_plan.py --version v0.7.0 --dry-run
 
 # 真正推进节点（写后回读）
-python3 skills/tf-dev-plan/scripts/tf_dev_plan.py --version v0.7.0 --apply   # 显式确认写入（等价于上一行）
+python3 scripts/tf_dev_plan.py --version v0.7.0 --apply   # 显式确认写入（等价于上一行）
 
 # 只校验不推进
-python3 skills/tf-dev-plan/scripts/tf_dev_plan.py --version v0.7.0 --no-stage
+python3 scripts/tf_dev_plan.py --version v0.7.0 --no-stage
 ```
 
 > `--apply` 是写模式的显式别名（不传也写）；`--dry-run` 优先于 `--apply`。

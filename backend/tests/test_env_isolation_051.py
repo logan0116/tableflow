@@ -16,7 +16,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY = REPO_ROOT / "deploy" / "deploy.sh"
-TEST_IMPL = REPO_ROOT / "skills" / "tf-test-implement" / "scripts"
+TEST_IMPL = REPO_ROOT / "skills" / "tableflow" / "scripts"
 if str(TEST_IMPL) not in sys.path:
     sys.path.insert(0, str(TEST_IMPL))
 
@@ -113,7 +113,7 @@ def test_version_regex_accepts_test_suffix(value: str, expected: bool) -> None:
 
 # ---------- 050：测试版本号写入 ----------
 
-DEV_CHECK = REPO_ROOT / "skills" / "tf-dev-check" / "scripts"
+DEV_CHECK = REPO_ROOT / "skills" / "tableflow" / "scripts"
 if str(DEV_CHECK) not in sys.path:
     sys.path.insert(0, str(DEV_CHECK))
 

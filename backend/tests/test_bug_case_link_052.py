@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TEST_PLAN = REPO_ROOT / "skills" / "tf-test-plan" / "scripts"
+TEST_PLAN = REPO_ROOT / "skills" / "tableflow" / "scripts"
 if str(TEST_PLAN) not in sys.path:
     sys.path.insert(0, str(TEST_PLAN))
 

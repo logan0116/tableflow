@@ -42,20 +42,20 @@ export TF_PROJECT=tableflow
 export TF_AGENT=agent-tf-role
 
 # 执行一条
-python3 skills/tf-test-implement/scripts/tf_test_implement.py \
+python3 scripts/tf_test_implement.py \
   --version v0.7.0 --case 019-US1-AS1 --result pass \
   --evidence .tmp-shots/019/us1-as1.png --executor agent-tf-role --apply
 
 # 执行本版所有待执行用例（证据目录统一给）
-python3 skills/tf-test-implement/scripts/tf_test_implement.py \
+python3 scripts/tf_test_implement.py \
   --version v0.7.0 --all-pending --result pass --evidence .tmp-shots/019/
 
 # 只读预览：列出待执行记录，不写
-python3 skills/tf-test-implement/scripts/tf_test_implement.py \
+python3 scripts/tf_test_implement.py \
   --version v0.7.0 --all-pending --result pass --evidence .tmp-shots/019/ --dry-run
 
 # 只写执行记录，不推进节点
-python3 skills/tf-test-implement/scripts/tf_test_implement.py \
+python3 scripts/tf_test_implement.py \
   --version v0.7.0 --case 019-US1-AS1 --result pass --evidence ... --no-stage
 ```
 
