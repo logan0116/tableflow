@@ -83,7 +83,7 @@
 
 ## F 文档与流程（批次 5）
 
-- [ ] F1`README.md`技能数量 10 改 9，两行描述按 049/052 口径重写 ｜ 验收：与`skills/`目录一致
+- [ ] F1`README.md`技能数量 10 改 9，两行描述按 049/052 口径重写 ｜ 验收：与`skills/`目录一致gai
 - [ ] F2`CHANGELOG.md`补 1.1.3 未发布说明 ｜ 验收：版本序列无断点
 - [ ] F3`specs/048-060`的 Status 由 Draft 改 Accepted ｜ 验收：13 份一致
 - [ ] F4 更新`docs/verify-v080-recheck.md`：S5 结论统一、B5/B7/S5 改为已修并链测试 ｜ 验收：文档内部无矛盾
