@@ -58,8 +58,8 @@ def _template_tables(template, table_prefix: str = "tf", field_prefix: str = "tf
     return tables
 
 
-def test_template_matches_board4(template, gate):
-    contract = gate.load_contract(ROOT / "specs/019-test-contract/board@4.yaml")
+def test_template_matches_board5(template, gate):
+    contract = gate.load_contract(ROOT / "specs/019-test-contract/board@5.yaml")
     assert gate.check_tables("template", _template_tables(template), contract) == []
 
 
@@ -93,12 +93,12 @@ def test_template_seeds_a_working_board(template, tmp_path):
         assert kinds["t-run"] == "detail"
         assert all(kinds[table_id] == "board" for table_id in ids - {"t-run"})
         fields = {row[0]: (row[1], row[2]) for row in conn.execute("SELECT id, name, type FROM fields")}
-        assert len([f for f in fields if f.startswith("t-v-")]) == 26
-        assert len([f for f in fields if f.startswith("t-i-")]) == 16
-        assert len([f for f in fields if f.startswith("t-d-")]) == 9
+        assert len([f for f in fields if f.startswith("t-v-")]) == 29
+        assert len([f for f in fields if f.startswith("t-i-")]) == 20
+        assert len([f for f in fields if f.startswith("t-d-")]) == 15
         assert len([f for f in fields if f.startswith("t-c-")]) == 8
-        assert len([f for f in fields if f.startswith("t-r-")]) == 9
-        assert len([f for f in fields if f.startswith("t-b-")]) == 12  # 046：加「解决版本号」
+        assert len([f for f in fields if f.startswith("t-r-")]) == 13
+        assert len([f for f in fields if f.startswith("t-b-")]) == 13  # 057：删MS用例号，加关联用例与单测结果
         assert fields["t-v-cond"] == ("发布条件", "computed")
         assert fields["t-v-stage-done"] == ("六节点是否全部完成", "computed")
         # 旧 board@2 字段不得复活
@@ -117,7 +117,8 @@ def test_template_seeds_a_working_board(template, tmp_path):
     assert gated == {"六节点是否全部完成", "发布条件"}
     assert gate_rows["六节点是否全部完成"]["conditions"]
     assert gate_rows["六节点是否全部完成"]["conditions"][0]["equals"] == "done"
-    assert gate_rows["发布条件"]["conditions"][0]["equals"] is True
+    # 057/062：发布条件 = 六节点完成 且 本版发现数为 0
+    assert [c["equals"] for c in gate_rows["发布条件"]["conditions"]] == [True, 0]
 
 
 def _dict_rows(db: Path, sql: str):

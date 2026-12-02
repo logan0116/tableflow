@@ -2,10 +2,10 @@ meta:
   id: board@5
   supersedes: board@4
   status: draft
-  revision: 5
-  revised: 2026-11-25
-  revision_note: '033：区分规格、独立需求、依赖需求三种对象；新增交付唯一性与先后规则（C1/C2/C3）；「冻结」限定为交付记录；新增规格当前修订指针。036：测试验收改以执行结果为主判据，新增执行行放行标记（批准人/理由），结论一经记录不得被后续版本改写。046/047：缺陷表新增解决版本号；开发节点闸门要求缺陷脱离 open、变更单脱离 todo；开发验收闸门要求规格+回归+缺陷三项同时成立（此前仅规格）。'
-  updated: 2026-11-25
+  revision: 6
+  revised: 2026-12-02
+  revision_note: '033：区分规格、独立需求、依赖需求三种对象；新增交付唯一性与先后规则（C1/C2/C3）；「冻结」限定为交付记录；新增规格当前修订指针。036：测试验收改以执行结果为主判据，新增执行行放行标记（批准人/理由），结论一经记录不得被后续版本改写。046/047：缺陷表新增解决版本号；开发节点闸门要求缺陷脱离 open、变更单脱离 todo；开发验收闸门要求规格+回归+缺陷三项同时成立（此前仅规格）。057/060：删 MS用例号，发现与解决版本改关联，新增关联用例、单测结果、本版发现、本版发现数、测试版本号；发布条件追加本版发现数为 0。059：执行记录新增验证方式。062：契约与建表模板对齐，冲突表述收敛为单一口径。'
+  updated: 2026-12-02
   project: tableflow
   scope:
   - 六张表的字段：语义键、名称、类型、枚举、必填、只读/可写、是否闸门
@@ -29,7 +29,7 @@ conventions:
   relation_status_column: 'relation字段options.status_field（关联弹层第三列）指向目标表的完成判据字段，不是表里第一个enum：indep→验收状态（spec.acceptance）、dep→回归状态（change.regress）、bug→状态（bug.status）、run→执行状态（run.state）、case→不给状态列（用例是资产，无完成判据）。'
   object_boundary: '规格、独立需求、依赖需求是三种对象，不是同一种东西的三个叫法：规格是某项能力的行为约定，长期存在并可修订；独立需求是首次建立该能力的一次交付；依赖需求是其后基于既有规格的一次增量。冻结的是交付记录（范围、结论、证据），不是规格内容。'
   delivery_once: '一次交付工作不得重复计入版本：同一独立需求在所有版本的独立需求管理中出现次数不超过 1；同一依赖需求在所有版本的依赖需求管理中出现次数不超过 1。判定取全部 ver 行关联的并集计次。'
-  relation_direction: '全域关系单向且无环（引擎禁双向）：ver→indep、ver→dep、ver→bug、ver→run、run→case、case→indep、dep→indep、bug→indep。默认任何一对表之间只允许一条边；057 起缺陷与版本是唯一例外——缺陷持有发现版本与解决版本两条边、版本持有待清集合一条边，三者语义不同（时间位置与工作范围），不构成同一条边的双向复制。执行记录不得再有指向版本的字段，版本是执行清单的唯一持有者。'
+  relation_direction: '全域关系单向且无环（引擎禁双向）：ver→indep、ver→dep、ver→bug、ver→run、run→case、case→indep、dep→indep、bug→indep。默认任何一对表之间只允许一条边；057 起缺陷与版本是唯一例外——缺陷持有发现版本与解决版本两条边，版本持有待清集合与本版发现两条边，四条边语义不同（时间位置、工作范围、系统聚合集合），不构成同一条边的双向复制。其中本版发现由系统按缺陷的发现版本维护，不接受人工直接改写。执行记录不得再有指向版本的字段，版本是执行清单的唯一持有者。'
   table_kind: '表级元数据 kind：board 进表导航，detail 不进导航但仍可经接口读取与被 relation 弹层展示。run 表为 detail，其余五表为 board。该标记落在 tables 表的新字段上，属实现范围。'
   run_two_step_write: '把一个用例纳入某版本是两步：先 POST run 行（带 case 与 result=todo），再 PATCH 版本行的 runs 数组追加该 run 行 id。第二步失败会留下"记录存在但版本看不到"的悬空行，客户端必须回读版本行确认；不得只说第一步成功就报完成。'
   run_one_per_version_case: 同一版本内同一用例只允许一条执行记录；重跑就地更新该行的结果/证据/时间/执行人，不新建行。
@@ -151,15 +151,14 @@ rules:
   bug_flow: open(待修) → fixing(修复中) → verifying(已修待验) → closed(已关闭)；closed是唯一终态，没有na
   bug_closed_evidence: closed必须满足其一——修复版本有值且证据指向可核验的修复（提交号/构建/用例号）；或证据写明"不修复"的结论与依据，且剩余事项为空。两者都不满足不得置closed（写入期校验，后续需求实现）
   bug_fix_record: 修复版本只记录"修在哪一版"，不参与完成判定；不修复时留空
-  bug_severity_record: 严重度只记录影响程度，不进任何闸门；发布条件只数未解决数，避免同一问题两个真相
+  bug_severity_record: 严重度只记录影响程度，不进任何闸门；发布条件只看六节点与本版发现数，不数未解决数，避免同一问题两个真相
   bug_unattributed: 关联规格为空数组即"暂未归因"，允许存在；归因不改变缺陷状态与任何判定
   bug_intake: 缺陷不走需求分类树，发现即进bug表；缺陷引发的规格改动才按classify走（改已accepted规格→dep）
-  bug_set_meaning: '版本表的 Bug 管理 关联的集合是"本版本需要清零的缺陷"。默认取发现于上一版本的缺陷（bug.found == 上一版本），但不强求来源：人工把本版新发现的缺陷挂进来同样有效，判定只看集合内成员的 status。'
+  bug_set_meaning: '版本表的 Bug 管理 关联的集合是"本版本需要清零的缺陷"。默认取发现于上一版本的缺陷（bug.found_version == 上一版本），但不强求来源：人工把本版新发现的缺陷挂进来同样有效，判定只看集合内成员的 status。'
   bug_prev_version: 版本vX的"上一版本"= 版本号按v<主>.<次>.<修>语义序严格小于vX的最大版本；不看发布时间、不看发布状态；无上一版本或版本号无法解析时集合为空
-  ver_bug_total: ver.bug_total = count({bug | bug 属于该版本的 Bug 管理集合})
-  ver_bug_open: ver.bug_open = count({bug | 属于该集合 and bug.status != closed})；已解决数 = 总数 − 未解决数，不单独存
+  ver_bug_fields: 版本表的 Bug 两列由 ver.bug_ratio = ratio(ver.bugs, bug.status == closed) 与 ver.bug_clear = rollup(ver.bugs, bug.status, all == closed) 表达；不单独存总数与未解决数，避免同一问题两个真相。两者都是展示字段，不直接参与发布条件。
   case_projection: '测试用例是规格验收场景的派生投影，不是真源。一条 Acceptance Scenario 对应一条用例，行 id 即场景号（如 008-US1-AS1）；spec 改动后由同步脚本按场景号幂等更新，禁止在看板上手工改写步骤与预期。真源永远是 specs/<dir>/spec.md。'
-  case_needs_spec: 每条用例必须能指回一份规格（case.indep 非空），指不到规格的用例不得登记。
+  case_needs_spec: 058 起用例的归属放宽为「关联独立需求」或「被缺陷引用」二者至少其一，来源规格可为空；创建时即校验归属，不允许先建后补。
   case_scope_independent: '035：交付范围与测试范围分离。版本内的用例可以来自未挂在本版本的独立需求；「独立需求管理」只记录本版新增/修改/补齐的交付工作，不因复测而追加。复测历史能力时只纳入用例（ver.测试用例），不重复挂载需求。055 起复测仍须有一条测试专用需求界定版本范围。'
   delivery_scope_only: 版本的两个关联字段各自只表达一件事：独立需求管理与依赖需求管理记录本版交付工作；测试用例记录本版要验证的能力集合。两者不得互相推导。
   version_scope_requires_work: '055：版本范围必须由需求（独立需求或变更单）或缺陷界定，执行记录（ver.runs）不单独构成范围。只为复测而建的版本同样要先建一条测试专用需求并挂到版本，通过需求把用例纳进来。推进第1节点时校验，四项关联里只有需求、变更单、缺陷三项有效。'
@@ -179,7 +178,7 @@ rules:
   version_stage_done: ver.stage_done = 六节点全部 done 之与（闸门字段）
   release_gate: '057 起 ver.gate = and(ver.stage_done == true, ver.found_count == 0)；三布尔（spec_done/change_done/bug_clear）自 board@4 起降为展示字段，不再直接参与 gate。found_count 是本版发现缺陷数：只要本版发现了缺陷，本版就不发布，缺陷由后续版本承接。'
   version_not_shipped: 允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，不用"六节点未齐"表达"不做了"。057 起本版发现缺陷时本版不发布是常规路径，缺陷移交下一个版本。
-  bug_columns: '057：版本表的缺陷在界面上分两列。新增bug = 发现版本等于本版的缺陷，由系统按缺陷的发现版本自动聚合，不需要人工挂载；bug修复 = 人工挂载的待清集合（ver.bug）。发布条件同时看两处：挂载的缺陷全部关闭，且本版发现缺陷数为 0。'
+  bug_columns: '057：版本表的缺陷在界面上分两列。新增bug = 发现版本等于本版的缺陷（ver.found），由系统按缺陷的发现版本自动维护，不需要人工挂载；bug修复 = 人工挂载的待清集合（ver.bugs）。发布条件只由六节点全部完成与本版发现数为 0 决定；挂载缺陷是否全部关闭属测试验收旁证，不单独参与发布条件。'
 classify:
   question: 一条新需求落在哪张表
   bug_note: 缺陷不是需求，不进这棵树；直接进bug表（见rules.bug_intake）
@@ -285,12 +284,6 @@ tables:
       gate: true
       rule: and(ver.stage.plan == done, ver.stage.test_design == done, ver.stage.dev == done, ver.stage.dev_accept == done, ver.stage.test == done, ver.stage.test_accept == done)
       note: 'and 的条件项支持「字段 == 取值」的严格相等比较，枚举字段可直接与 done 比较；023 补齐的是配置期类型校验（域外取值或类型不符在配置时 400），不改变运行时比较语义。不需要中间布尔字段。'
-    - key: ver.gate
-      name: 发布条件
-      type: computed
-      gate: true
-      rule: and(ver.stage_done == true)
-      note: board@4 起只由六节点决定
     - key: ver.release_status
       name: 发布状态
       type: enum
@@ -355,6 +348,19 @@ tables:
       type: relation
       target: bug
       note: 本版需要清零的缺陷；默认来自上一版本，也可人工挂入本版新发现的缺陷
+    - key: ver.found
+      name: 本版发现
+      type: relation
+      target: bug
+      display_field: bug.title
+      status_field: bug.status
+      system_maintained: true
+      note: 057：发现版本等于本版的缺陷集合，由系统按缺陷的发现版本自动维护，不接受人工直接改写；界面上的「新增bug」列即此集合
+    - key: ver.found_count
+      name: 本版发现数
+      type: computed
+      rule: count(ver.found)
+      note: 057：本版新增缺陷条数；参与发布条件，界面显示为单个数字，空集为 0
     - key: ver.bug_ratio
       name: Bug已修复/总数
       type: computed
@@ -364,12 +370,22 @@ tables:
       type: computed
       rule: rollup(ver.bugs, bug.status, all == closed)
       note: 展示字段，不直接参与 gate；但测试验收节点置 done 时要求它为真
+    - key: ver.gate
+      name: 发布条件
+      type: computed
+      gate: true
+      rule: and(ver.stage_done == true, ver.found_count == 0)
+      note: 057 起同时看六节点与本版发现缺陷数；本版发现了缺陷，本版就不发布，缺陷移交后续版本处理
     - key: ver.owner
       name: 负责人
       type: text
     - key: ver.note
       name: 变更说明
       type: text
+    - key: ver.test_version
+      name: 测试版本号
+      type: text
+      note: 050：开发验收通过后记录（正式版本号加 test 后缀），不单独建版本行
   indep:
     id: <前缀>-indep
     name: 独立规格需求
@@ -464,25 +480,9 @@ tables:
       - doing
       - done
       - na
-    - key: spec.stage_evidence
-      name: 阶段证据
-      type: text
-      note: 每行一条 `<阶段>=<证据>`，阶段键取阶段字段名的中段（constitution/specify/plan/task/implement/clarify/analyze/checklist）。证据必须是可定位的产物路径或命令结论；复用既有产物写 `reused:<来源路径>@<版本>`。阶段置 done 时必须有对应行，否则视为无法证明。
     - key: spec.constitution_version
       name: 宪法版本
       type: text
-    - key: spec.abandon_reason
-      name: 放弃理由
-      type: text
-      note: 置 dropped 时必填；为什么不做
-    - key: spec.abandoned_at
-      name: 放弃时间
-      type: datetime
-      note: 置 dropped 时必填；放弃的时点
-    - key: spec.split_log
-      name: 拆分记录
-      type: text
-      note: 拆分留痕，一行一条：`<时间> 移交 <条款或场景号清单> -> <承接方编号>`；仅在需求未 accepted 时允许写入
     - key: spec.acceptance
       name: 验收状态
       type: enum
@@ -496,6 +496,22 @@ tables:
     - key: spec.owner
       name: 负责人
       type: text
+    - key: spec.abandon_reason
+      name: 放弃理由
+      type: text
+      note: 置 dropped 时必填；为什么不做
+    - key: spec.abandoned_at
+      name: 放弃时间
+      type: datetime
+      note: 置 dropped 时必填；放弃的时点
+    - key: spec.split_log
+      name: 拆分记录
+      type: text
+      note: 拆分留痕，一行一条：`<时间> 移交 <条款或场景号清单> -> <承接方编号>`；仅在需求未 accepted 时允许写入
+    - key: spec.stage_evidence
+      name: 阶段证据
+      type: text
+      note: 每行一条 `<阶段>=<证据>`，阶段键取阶段字段名的中段（constitution/specify/plan/task/implement/clarify/analyze/checklist）。证据必须是可定位的产物路径或命令结论；复用既有产物写 `reused:<来源路径>@<版本>`。阶段置 done 时必须有对应行，否则视为无法证明。
   dep:
     id: <前缀>-dep
     name: 依赖变更需求
@@ -542,6 +558,17 @@ tables:
       name: 剩余事项
       type: text
       note: 未完成的部分与阻塞；空表示无
+    - key: change.spec_revision
+      name: 规格修订
+      type: enum
+      values:
+      - not_needed
+      - pending
+      - done
+      note: 改动是否已写回 spec；不参与完成判定，只为防文档与代码脱节
+    - key: change.owner
+      name: 负责人
+      type: text
     - key: change.increment
       name: 增量说明
       type: text
@@ -566,17 +593,6 @@ tables:
       name: 集成验收
       type: text
       note: 跨规格集成验收的结论与证据，与单规格验证分开记录
-    - key: change.spec_revision
-      name: 规格修订
-      type: enum
-      values:
-      - not_needed
-      - pending
-      - done
-      note: 改动是否已写回 spec；不参与完成判定，只为防文档与代码脱节
-    - key: change.owner
-      name: 负责人
-      type: text
   case:
     id: <前缀>-case
     name: 测试用例
@@ -598,8 +614,7 @@ tables:
       name: 来源规格
       type: relation
       target: indep
-      required: true
-      note: 单值；指不到规格的用例不得登记
+      note: 单值；058 起可为空，归属由「关联独立需求」或「被缺陷引用」二者之一满足
     - key: case.precondition
       name: 前置条件
       type: text
@@ -692,7 +707,13 @@ tables:
       name: 放行理由
       type: text
       note: 置 waived 时必填；为什么这次失败不阻塞发布
-      note: 失败或阻塞的原因
+    - key: run.mode
+      name: 验证方式
+      type: enum
+      values:
+      - code
+      - interface
+      note: 059：代码测试或界面验证；界面验证类用例的证据不得是代码测试文件
   bug:
     id: <前缀>-bug
     name: 缺陷
@@ -742,24 +763,40 @@ tables:
       note: 可多份、可暂未归因
     - key: bug.found_version
       name: 发现版本号
-      type: text
-      note: 017：由 relation 改文本，避免与版本表双向；用于定位默认进入哪一版的 Bug 管理集合
+      type: relation
+      target: ver
+      constraints:
+        relation_must_exist: true
+      note: 057：关联版本表，单值；决定该缺陷进入哪一版的本版发现集合。017 的文本口径已被本版取代
     - key: bug.fixed_version
       name: 解决版本号
-      type: text
-      note: 046：缺陷在哪个版本被修复，与发现版本号成对；不设必填，历史已关闭缺陷可空
+      type: relation
+      target: ver
+      constraints:
+        relation_must_exist: true
+      note: 046/057：缺陷在哪个版本被修复，与发现版本成对；不设必填，历史已关闭缺陷可空
     - key: bug.evidence
       name: 证据
       type: text
     - key: bug.rest
       name: 剩余事项
       type: text
-    - key: bug.ms_case
-      name: MS用例号
-      type: text
     - key: bug.owner
       name: 负责人
       type: text
+    - key: bug.cases
+      name: 关联用例
+      type: relation
+      target: case
+      note: 057：原「验证用例」改名；缺陷关联的用例，测试设计时强制纳入本版执行清单
+    - key: bug.unit_result
+      name: 单测结果
+      type: enum
+      values:
+      - pass
+      - fail
+      - na
+      note: 053：开发节点分别列出未跑、未通过、不可测缺理由三种情况
 migrations:
 - id: gate-tag-existing
   status: 已执行（2026-11-19）
@@ -769,40 +806,63 @@ migrations:
   status: 已执行（2026-11-19，仅 tableflow）
   target: 见 board@3 同名条目
 - id: add-bug-fixed-version
-  status: 未执行
+  status: 已执行（2026-11-25）
   what: 缺陷表增加「解决版本号」文本字段
   target: 各项目 bug 表加一列，order 紧随「发现版本号」
   scope: 8 个已迁到 board@5 的项目
   owner: 046-AR 实现
   note: 存量已关闭缺陷留空，不回填历史版本
 - id: add-case-run
-  status: 未执行
+  status: 已执行（2026-11-25）
   what: 为存量项目增加 case/run 两张表
   target: 按本契约 tables.case/run 建表；表级 kind 落库（run=detail）
   scope: 7个已迁到 board@3 的项目
   owner: 019 实现
   note: 建表属于结构变更，须经 019 的规格与门禁校验后执行；本契约只登记
 - id: ver-add-stage-and-runs
-  status: 未执行
+  status: 已执行（2026-11-25）
   what: 版本表增加六个四态节点字段、用例关联与三个用例字段，改 gate
   target: 六节点 enum + ver.runs relation + case_total/case_done_count/case_done + stage_done + gate 改为 and(ver.stage_done == true)
   scope: 同 add-case-run
   owner: 019 实现
   note: '存量版本行需给定初始值：已 released 的行六节点置 done，planned 的行置 todo，dropped 的行保持 todo；写入期串行校验与节点闸门一致性校验对存量行放行一次。'
 - id: rename-bug-fields
-  status: 未执行
+  status: 已执行（2026-11-25）
   what: 版本表两个 Bug 字段改名
   target: '上一版本Bug已修复/总数 → Bug已修复/总数；上一版本Bug是否清空 → Bug是否清空'
   scope: 同 add-case-run
   owner: 019 实现
   note: 只改名称不改口径；语义键不变，判定规则见 rules.bug_set_meaning
+- id: bug-fields-057
+  status: 已执行（2026-12-02，8 个项目）
+  what: 删 MS用例号，验证用例改名关联用例，发现与解决版本由文本改关联并迁移数据，新增单测结果
+  target: 缺陷表字段级改造
+  scope: 8 个项目
+  owner: 057-AR 实现
+  note: 旧文本不是纯版本号的行迁移会失败并丢描述（jishu_cloud 14 条），迁移留痕见 business_changes；后续迁移必须先导出旧值再删字段
+- id: ver-found-057
+  status: 已执行（2026-12-02，8 个项目）
+  what: 版本表新增本版发现与本版发现数，发布条件追加本版发现数为 0
+  target: ver.found / ver.found_count / ver.gate
+  scope: 8 个项目
+  owner: 057-AR 实现
+  note: 字段建好后需回填历史聚合，见 backend/scripts/backfill_found_bugs.py
+- id: run-mode-059
+  status: 部分执行（2026-12-02，仅 tableflow）
+  what: 执行记录表新增验证方式
+  target: run.mode
+  scope: 8 个项目
+  owner: 059-AR 实现
+  note: 其余 7 个项目仍缺该字段，属 062 发现的遗留，列入数据补偿批次
 decisions:
 - 不设测试计划表：版本直接持有执行记录，一条执行记录对应一条用例，关联用例即建执行记录行
 - 用例表是规格场景的派生投影，不是真源；真源始终是 specs/<dir>/spec.md
 - 用例执行情况表不进表导航（kind=detail），只经版本行的弹层展示
 - 执行清单只由 ver.runs 持有，run 不得反向指版本（引擎禁双向）
 - 同一版本内同一用例只有一条执行记录，重跑就地更新，不新建行
-- 进度与结论分两个字段：run.state 表达是否执行，run.result 表达通过与否；版本表只消费 state，不消费 result
+- 进度与结论分两个字段：run.state 表达是否执行，run.result 表达通过与否；版本表三个用例字段只消费 state，测试验收节点消费 result
+- 本版发现（ver.found）由系统按缺陷的发现版本维护，是发布条件的输入，不接受人工直接改写；人工只改缺陷的发现版本
+- 本版发现缺陷属于常规路径：不发布、缺陷移交后续版本，不用「六节点未齐」表达「本版不做」
 - 六节点串行推进，不提供"跳过"；failed 不是终态，返工改回 doing
 - 节点闸门一致性由写入期校验保证：测试节点要求用例全部执行、测试验收要求缺陷清零与回归通过、开发验收要求规格全部验收
 - 发布条件自 board@4 起只由六节点之与决定，三布尔降为展示字段

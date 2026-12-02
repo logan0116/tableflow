@@ -121,11 +121,18 @@ def _field_by_name(table: dict | None, name: str) -> dict | None:
 
 
 def _expected_display(table: dict) -> str | None:
-    """关联弹层第二列：目标表第 2 个 text 字段（第 1 个是行 id）；不足两列时取第 1 个。"""
+    """关联弹层第二列：目标表第 2 个 text 字段（第 1 个是行 id）；不足两列时取第 1 个。
+
+    版本表例外：行 id 本身是版本号，它就是要展示的文本，取第 1 个 text 字段。
+    """
     texts = [f["id"] for f in table.get("fields") or [] if f["type"] == "text"]
+    if not texts:
+        return None
+    if str(table.get("id", "")).endswith("-ver") or table.get("name") == "版本管理":
+        return texts[0]
     if len(texts) >= 2:
         return texts[1]
-    return texts[0] if texts else None
+    return texts[0]
 
 
 def _split_args(raw: str) -> list[str]:

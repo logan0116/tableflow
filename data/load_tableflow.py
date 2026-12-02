@@ -48,6 +48,15 @@ ROWS = {
             "tf-i-constitution-version": "v5.0.0",
             "tf-i-acceptance": "accepted",
             "tf-i-owner": "captain",
+            "tf-i-stage-evidence": (
+                "constitution=specs/001-readonly-dashboard/plan.md 宪法约束章节\n"
+                "specify=specs/001-readonly-dashboard/spec.md\n"
+                "plan=specs/001-readonly-dashboard/plan.md\n"
+                "task=specs/001-readonly-dashboard/tasks.md 全部勾选\n"
+                "clarify=specs/001-readonly-dashboard/spec.md Clarifications\n"
+                "analyze=specs/001-readonly-dashboard/plan.md 场景全覆盖\n"
+                "checklist=specs/001-readonly-dashboard/tasks.md\n"
+            ),
         }),
     ],
     "tf-dep": [],

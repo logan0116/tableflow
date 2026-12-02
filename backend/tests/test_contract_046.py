@@ -60,7 +60,8 @@ def test_template_has_bug_fixed_version() -> None:
     """US1-AS2：新建项目的模板必须带该字段，否则新项目会再缺一次。"""
     name, ftype, _ = _bug_field(_load_template().build_tables("tf", "tf"), "b-fixed-ver")
     assert name == "解决版本号"
-    assert ftype == "text"
+    # 057 起改为关联版本表，不再用文本
+    assert ftype == "relation"
 
 
 def test_template_runs_declares_result_field() -> None:

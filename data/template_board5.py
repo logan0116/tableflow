@@ -50,6 +50,7 @@ ACCEPTANCE_STATUS = [
     {"value": "pending", "label": "未验收", "tone": "neutral"},
     {"value": "accepted", "label": "已验收", "tone": "success"},
     {"value": "rejected", "label": "不通过", "tone": "danger"},
+    {"value": "dropped", "label": "已放弃", "tone": "neutral"},
 ]
 
 SPEC_REVISION = [
@@ -97,6 +98,22 @@ CASE_PRIORITY = [
     {"value": "P2", "label": "低", "tone": "neutral"},
 ]
 
+RUN_MODE = [
+    {"value": "code", "label": "代码测试", "tone": "info"},
+    {"value": "interface", "label": "界面验证", "tone": "warning"},
+]
+
+UNIT_RESULT = [
+    {"value": "pass", "label": "通过", "tone": "success"},
+    {"value": "fail", "label": "未通过", "tone": "danger"},
+    {"value": "na", "label": "不可测", "tone": "neutral"},
+]
+
+WAIVER_STATE = [
+    {"value": "none", "label": "未放行", "tone": "neutral"},
+    {"value": "waived", "label": "已放行", "tone": "warning"},
+]
+
 YES_NO = {"true_label": "是", "false_label": "否"}
 
 
@@ -116,6 +133,7 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
         "bug": (fid("b-title"), fid("b-status")),
         "case": (fid("c-name"), None),
         "run": (fid("r-case_no"), fid("r-state")),
+        "ver": (fid("v-ver"), None),
     }
 
     def rel(target: str, *, required: bool = False, result: str | None = None) -> dict:
@@ -160,14 +178,6 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                     "conditions": [
                         {"field_id": field_id, "equals": "done"}
                         for field_id, _ in stage_fields
-                    ],
-                    "gate": True,
-                    **YES_NO,
-                }),
-                (fid("v-cond"), "发布条件", "computed", {
-                    "kind": "and",
-                    "conditions": [
-                        {"field_id": fid("v-stage-done"), "equals": True},
                     ],
                     "gate": True,
                     **YES_NO,
@@ -221,6 +231,11 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                     **YES_NO,
                 }),
                 (fid("v-bug"), "Bug管理", "relation", rel("bug")),
+                (fid("v-found"), "本版发现", "relation", rel("bug")),
+                (fid("v-found-count"), "本版发现数", "computed", {
+                    "kind": "count",
+                    "source": fid("v-found"),
+                }),
                 (fid("v-bug-ratio"), "Bug已修复/总数", "computed", {
                     "kind": "ratio",
                     "source": fid("v-bug"),
@@ -234,8 +249,18 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                     "equals": "closed",
                     **YES_NO,
                 }),
+                (fid("v-cond"), "发布条件", "computed", {
+                    "kind": "and",
+                    "conditions": [
+                        {"field_id": fid("v-stage-done"), "equals": True},
+                        {"field_id": fid("v-found-count"), "equals": 0},
+                    ],
+                    "gate": True,
+                    **YES_NO,
+                }),
                 (fid("v-owner"), "负责人", "text", None),
                 (fid("v-note"), "变更说明", "text", None),
+                (fid("v-test-version"), "测试版本号", "text", None),
             ],
         },
         {
@@ -262,6 +287,10 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 (fid("i-acceptance"), "验收状态", "enum", {
                     "items": ACCEPTANCE_STATUS, "constraints": {"required": True}}),
                 (fid("i-owner"), "负责人", "text", None),
+                (fid("i-drop-reason"), "放弃理由", "text", None),
+                (fid("i-dropped-at"), "放弃时间", "datetime", None),
+                (fid("i-split-note"), "拆分记录", "text", None),
+                (fid("i-stage-evidence"), "阶段证据", "text", None),
             ],
         },
         {
@@ -280,6 +309,12 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 (fid("d-rest"), "剩余事项", "text", None),
                 (fid("d-spec-revision"), "规格修订", "enum", {"items": SPEC_REVISION}),
                 (fid("d-owner"), "负责人", "text", None),
+                (fid("d-increment"), "增量说明", "text", None),
+                (fid("d-baseline"), "基线修订", "text", None),
+                (fid("d-affected"), "受影响条款", "text", None),
+                (fid("d-design"), "设计与任务", "text", None),
+                (fid("d-consistency"), "一致性检查", "text", None),
+                (fid("d-integration"), "集成验收", "text", None),
             ],
         },
         {
@@ -290,7 +325,7 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
             "fields": [
                 (fid("c-id"), "用例号", "text", {"constraints": {"required": True}}),
                 (fid("c-name"), "用例名", "text", {"constraints": {"required": True}}),
-                (fid("c-indep"), "来源规格", "relation", rel("indep", required=True)),
+                (fid("c-indep"), "来源规格", "relation", rel("indep")),
                 (fid("c-precondition"), "前置条件", "text", None),
                 (fid("c-steps"), "操作步骤", "text", None),
                 (fid("c-expect"), "预期结果", "text", None),
@@ -314,6 +349,11 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 (fid("r-executed_at"), "执行时间", "datetime", {"with_time": True}),
                 (fid("r-executor"), "执行人", "text", None),
                 (fid("r-note"), "备注", "text", None),
+                (fid("r-waived"), "放行标记", "enum", {
+                    "items": WAIVER_STATE, "constraints": {"required": True}}),
+                (fid("r-waiver-by"), "放行批准人", "text", None),
+                (fid("r-waiver-reason"), "放行理由", "text", None),
+                (fid("r-mode"), "验证方式", "enum", {"items": RUN_MODE}),
             ],
         },
         {
@@ -331,12 +371,13 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 (fid("b-source"), "来源", "enum", {
                     "items": BUG_SOURCE}),
                 (fid("b-indep"), "关联规格", "relation", rel("indep")),
-                (fid("b-found-ver"), "发现版本号", "text", None),
-                (fid("b-fixed-ver"), "解决版本号", "text", None),
+                (fid("b-found-ver"), "发现版本号", "relation", rel("ver")),
+                (fid("b-fixed-ver"), "解决版本号", "relation", rel("ver")),
                 (fid("b-evidence"), "证据", "text", None),
                 (fid("b-rest"), "剩余事项", "text", None),
-                (fid("b-ms"), "MS用例号", "text", None),
                 (fid("b-owner"), "负责人", "text", None),
+                (fid("b-cases"), "关联用例", "relation", rel("case")),
+                (fid("b-unit"), "单测结果", "enum", {"items": UNIT_RESULT}),
             ],
         },
     ]

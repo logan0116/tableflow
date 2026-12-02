@@ -269,7 +269,9 @@ def test_fully_migrated_project_passes_board4_gate(tmp_path: Path) -> None:
 
 
 def test_template_artifact_passes_same_gate() -> None:
-    issues = GATE.check_tables("template", GATE.template_tables(), CONTRACT)
+    # 062：模板已按 board@5 建，校验基准同步到 board@5。
+    contract = GATE.load_contract(REPO_ROOT / "specs/019-test-contract/board@5.yaml")
+    issues = GATE.check_tables("template", GATE.template_tables(), contract)
     assert issues == [], "\n".join(issues)
 
 

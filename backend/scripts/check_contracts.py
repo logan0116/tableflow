@@ -29,13 +29,14 @@ from tableflow.contracts import (  # noqa: E402
 DEFAULT_CONTRACTS = (
     REPO_ROOT / "specs" / "008-board-contract" / "board@1.yaml",
     REPO_ROOT / "specs" / "011-bug-table" / "board@2.yaml",
+    REPO_ROOT / "specs" / "019-test-contract" / "board@5.yaml",
 )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="校验契约YAML（解析/重复键/结构），可选原子写")
     parser.add_argument("--contracts", nargs="+", default=[str(p) for p in DEFAULT_CONTRACTS],
-                        help="要校验的契约路径（默认board@1与board@2）")
+                        help="要校验的契约路径（默认board@1、board@2与board@5）")
     parser.add_argument("--pre-write", metavar="TARGET",
                         help="从stdin读新内容，校验通过后原子替换TARGET；失败不写")
     args = parser.parse_args(argv)
@@ -52,13 +53,16 @@ def main(argv: list[str] | None = None) -> int:
 
     paths = [Path(p) for p in args.contracts]
     issues: list[str] = []
-    if len(paths) == 2 and paths == list(DEFAULT_CONTRACTS):
-        issues = check_contract_pair(paths[0], paths[1])
-    else:
-        from tableflow.contracts import check_contract
+    from tableflow.contracts import check_contract, check_contract_pair
 
-        for path in paths:
-            issues += [f"{path}：{issue}" for issue in check_contract(path)]
+    pair = list(DEFAULT_CONTRACTS[:2])
+    if paths[:2] == pair:
+        issues = check_contract_pair(paths[0], paths[1])
+        rest = paths[2:]
+    else:
+        rest = paths
+    for path in rest:
+        issues += [f"{path}：{issue}" for issue in check_contract(path)]
     if issues:
         for issue in issues:
             print(f"[问题] {issue}", file=sys.stderr)

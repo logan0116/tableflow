@@ -24,6 +24,16 @@ if os.environ.get("TF_API_KEY"):
 GOVERNANCE = {
     "tf-i-constitution-version": "v6.0.0",
     "tf-i-acceptance": "accepted",
+    # 038：阶段置 done 必须留证据；此处按规格目录给出可定位路径。
+    "tf-i-stage-evidence": (
+        "constitution=docs/constitution.md v6.0.0\n"
+        "specify=spec.md\n"
+        "plan=plan.md\n"
+        "task=tasks.md 全部勾选\n"
+        "clarify=spec.md Clarifications\n"
+        "analyze=plan.md 场景覆盖核对\n"
+        "checklist=tasks.md 检查清单\n"
+    ),
 }
 
 SPECS = [
@@ -103,8 +113,11 @@ DEP = ("DEP-01-BR", {
     "tf-d-clause": "宪法 v6.0.0（计算字段、人经 Agent 写）与 v7.0.0（只读筛选）修订",
     "tf-d-indep": ["003-AR"],
     "tf-d-impact": "003 全部；004 的状态色依赖 002 的 tone 字段；筛选受 v7.0.0 约束",
-    # 该项目的 dep 表没有变更流三字段，D1 不生效（不猜、不阻断）——保持历史值。
+    # 062 起模板补全变更流字段，D1 校验生效，这里按真实结论填。
     "tf-d-regress": "passed",
+    "tf-d-affected": "003-AR 计算字段与发布判定；004-AR 界面筛选",
+    "tf-d-consistency": "已核对 003 全部场景与 004 筛选场景，结论一致",
+    "tf-d-integration": "集成验收：demo 项目重建与全量单测通过",
 })
 
 

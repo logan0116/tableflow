@@ -38,6 +38,7 @@ ROWS = {
             "i-scenes": 3,
             "i-tasks": 8,
             "i-implement": "done",
+            "i-stage-evidence": "implement=data/load_demo_project.py 演示数据装载\n",
             "i-acceptance": "accepted",
         }),
     ],
