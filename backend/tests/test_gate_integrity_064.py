@@ -173,3 +173,9 @@ def test_single_value_relation_is_enforced(client):
     )
     assert response.status_code == 400
     assert "只允许一个值" in response.json()["error"]
+
+
+def test_delete_semantic_field_is_rejected(client):
+    response = client.delete("/api/agent/fields/v-found", headers=HEADERS)
+    assert response.status_code == 400
+    assert "不能删除" in response.json()["error"]
