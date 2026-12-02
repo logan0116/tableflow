@@ -2,14 +2,15 @@
 
 来源：本轮对代码、契约、模板、8 个项目库、9 个技能、文档的全面审查。共 63 项，其中 57 项可执行、6 项需要先定口径。
 
-进度（2026-12-02）：批次1 已完成并发布 v1.5.2；批次2 待开始；批次3 至批次5 待做；G1–G6 待定口径。
+进度（2026-12-02）：批次1 已完成并发布 v1.5.2；批次2 的 B1–B12 已完成并发布 v1.5.3，C1–C6 待做；批次3 至批次5 待做；G1–G6 待定口径。
 
 ## 批次总览
 
 | 批次 | 主题 | 事项 | 完成判据 | 状态 |
 |---|---|---|---|---|
 | 1 | 发布链闭环 | A1–A7 | 从 v1.5.2 tag 重建可运行，镜像带 git SHA | 已完成（v1.5.2） |
-| 2 | 单一真相 | B1–B12、C1–C6 | 契约/模板/实现三方比对通过并进 CI | 待开始 |
+| 2a | 单一真相：契约与模板 | B1–B12 | 契约/模板/实现三方比对通过并进 CI | 已完成（v1.5.3） |
+| 2b | 单一真相：技能口径 | C1–C6、C9 | 技能按现行口径输出结论 | 待做 |
 | 3 | 一致性保护 | D1–D13 | 删缺陷/改字段名/直接改本版发现都不能让闸门变绿 | 待做 |
 | 4 | 数据补偿 | E1–E9、D6 | 8 个项目无悬空、无丢失、闸门可解释 | 待做 |
 | 5 | 文档与流程 | F1–F7 | 文档与代码一致，发布规程可执行 | 待做 |
@@ -25,20 +26,20 @@
 - [x] A6`deploy/deploy.sh`部署前检查脏工作区，构建时注入 git SHA 并在健康接口返回 ｜ 验收：脏工作区被拒；`/api/health`能读出 SHA ｜ 完成：脏工作树实测被拒并列出未提交文件；health 返回`version`与`commit`
 - [x] A7 部署 155 并验证 ｜ 验收：镜像 tag=1.5.2，页面版本表两列正常，容器内 SHA 与 tag 一致 ｜ 完成：镜像`tableflow:1.5.2`，health `commit=4d3b309c1ff5615457221715aec3625784118d7c`，页面两列正常，快照存`docs/assets/v1.5.2-version-table.png`
 
-## B 契约与建表模板（批次 2）
+## B 契约与建表模板（批次 2a）已完成，随 v1.5.3 发布
 
-- [ ] B1`board@5.yaml`的`ver.gate.rule`改为`and(ver.stage_done == true, ver.found_count == 0)` ｜ 验收：与`:180`的`rules.release_gate`一致
-- [ ] B2`board@5.yaml`删除`bug.ms_case`字段定义 ｜ 验收：grep 无`ms_case`字段
-- [ ] B3`board@5.yaml`的发现/解决版本由`text`改`relation`（带`relation_must_exist`） ｜ 验收：字段定义与库一致
-- [ ] B4`board@5.yaml`补字段定义：关联用例、单测结果、验证方式、测试版本号、本版发现、本版发现数 ｜ 验收：字段数与库一致（bug 13、ver 29、run 12/13）
-- [ ] B5`board@5.yaml`的`relation_direction`补第 4 条 bug↔ver 边，注明「本版发现由系统维护、不得人工改」 ｜ 验收：与`write_service.py`白名单一致
-- [ ] B6`board@5.yaml`统一`bug_columns`与 057 FR-008 的口径（补六节点条件） ｜ 验收：全文只有一种发布条件表述
-- [ ] B7 修复`board@5.yaml`重复 YAML 键（`run.waiver_reason`两个`note`） ｜ 验收：`check_contracts.py --contracts board@5.yaml`退出 0
-- [ ] B8 更新`board@5.yaml`的 migration 登记状态与`meta.revised` ｜ 验收：状态与库事实一致
-- [ ] B9`data/template_board5.py`同步 057/060/059 字段与闸门 ｜ 验收：seed 重建后字段与闸门同存量库
-- [ ] B10 改掉`backend/tests/test_template_dep05.py`里锁定旧口径的断言（26 字段、闸门只有 stage_done） ｜ 验收：断言按新契约
-- [ ] B11`check_contracts.py`默认纳入 board@5，CI 增加契约检查 ｜ 验收：契约漂移时 CI 红
-- [ ] B12 新增三方比对命令：契约字段 ↔ 模板字段 ↔ 实际库字段 ｜ 验收：能列出差异并非零退出
+- [x] B1`board@5.yaml`的`ver.gate.rule`改为`and(ver.stage_done == true, ver.found_count == 0)` ｜ 验收：与`rules.release_gate`一致 ｜ 完成：规则已改，`bugs_severity_record`与`bug_columns`同步为同一口径
+- [x] B2`board@5.yaml`删除`bug.ms_case`字段定义 ｜ 验收：grep 无`ms_case`字段 ｜ 完成：已删除，全文件无`ms_case`字段定义
+- [x] B3`board@5.yaml`的发现/解决版本由`text`改`relation`（带`relation_must_exist`） ｜ 验收：字段定义与库一致 ｜ 完成：两条均为`type: relation`、`target: ver`、`constraints.relation_must_exist: true`
+- [x] B4`board@5.yaml`补字段定义：关联用例、单测结果、验证方式、测试版本号、本版发现、本版发现数 ｜ 验收：字段数与库一致（bug 13、ver 29、run 12/13） ｜ 完成：六个字段已定义，模板字段数 ver 29、bug 13、run 13
+- [x] B5`board@5.yaml`的`relation_direction`补第 4 条 bug↔ver 边，注明「本版发现由系统维护、不得人工改」 ｜ 验收：与`write_service.py`白名单一致 ｜ 完成：四条边写明，`ver.found`标`system_maintained: true`
+- [x] B6`board@5.yaml`统一`bug_columns`与 057 FR-008 的口径（补六节点条件） ｜ 验收：全文只有一种发布条件表述 ｜ 完成：`bug_columns`、`bug_severity_record`、`release_gate`三处口径一致
+- [x] B7 修复`board@5.yaml`重复 YAML 键（`run.waiver_reason`两个`note`） ｜ 验收：`check_contracts.py --contracts board@5.yaml`退出 0 ｜ 完成：重复`note`已删，检查输出「无重复键」退出 0
+- [x] B8 更新`board@5.yaml`的 migration 登记状态与`meta.revised` ｜ 验收：状态与库事实一致 ｜ 完成：四条旧迁移改已执行，新增`bug-fields-057`、`ver-found-057`、`run-mode-059`；`revision`改 6
+- [x] B9`data/template_board5.py`同步 057/060/059 字段与闸门 ｜ 验收：seed 重建后字段与闸门同存量库 ｜ 完成：模板与库字段完全一致，发布条件含发现数为 0
+- [x] B10 改掉`backend/tests/test_template_dep05.py`里锁定旧口径的断言（26 字段、闸门只有 stage_done） ｜ 验收：断言按新契约 ｜ 完成：字段数改 29/20/15/8/13/13，闸门断言改两条，测试基准改 board@5
+- [x] B11`check_contracts.py`默认纳入 board@5，CI 增加契约检查 ｜ 验收：契约漂移时 CI 红 ｜ 完成：默认输出三个契约 OK；`ci.yml` 后端加「契约结构与漂移」，前端加「前端单测」
+- [x] B12 新增三方比对命令：契约字段 ↔ 模板字段 ↔ 实际库字段 ｜ 验收：能列出差异并非零退出 ｜ 完成：`backend/scripts/check_contract_drift.py`；带`--db`实测检出 7 处「模板有、库缺」，退出 1
 
 ## C 技能（批次 2）
 
