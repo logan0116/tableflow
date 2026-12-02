@@ -17,7 +17,14 @@ interface GroupRatioCellProps {
  * 空集显示 `0/0` 且仍可点（026 US2-AS3）——点了看空清单，而不是死格。
  */
 export function GroupRatioCell({ relationField, ratio, done, row, onOpen }: GroupRatioCellProps) {
-  const text = typeof ratio === "string" && ratio ? ratio : "0/0";
+  // 060：计数类字段的值是数字，直接显示；比率类仍是「已完成/总数」文本。
+  // 字段缺失时留空，不再用 0/0 兜底（那会让人以为存在分子分母）。
+  const text =
+    typeof ratio === "number"
+      ? String(ratio)
+      : typeof ratio === "string" && ratio
+        ? ratio
+        : "";
   const ids = Array.isArray(row.values[relationField.id])
     ? (row.values[relationField.id] as unknown[]).map(String)
     : [];
