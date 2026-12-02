@@ -155,3 +155,13 @@ def test_dangling_reference_logs_warning(client, caplog):
         assert response.status_code == 200, response.text
     messages = [record.getMessage() for record in caplog.records]
     assert any("悬空" in message for message in messages), messages
+
+
+def test_unrelated_case_update_is_allowed(client):
+    """D7：有归属的用例，改无关字段不受影响。"""
+    response = client.patch(
+        "/api/agent/tables/t-case/rows/C1",
+        json={"values": {"c-name": "看板打开（改）"}},
+        headers=HEADERS,
+    )
+    assert response.status_code == 200, response.text
