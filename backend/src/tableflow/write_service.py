@@ -268,6 +268,30 @@ def _next_order(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...]) -> 
     return int(row[0] or 0) + 1
 
 
+# 057/059：系统按语义维护的字段，不接受人工直接改写（内部同步用 internal=True 绕过）。
+SYSTEM_MAINTAINED_FIELDS = frozenset({"本版发现"})
+
+# 057：发现与解决版本是单值——一条缺陷只属于一个发现版本，也只在一个版本解决。
+SINGLE_VALUE_RELATIONS = frozenset({"发现版本号", "解决版本号"})
+
+# 被技能与校验按名称引用的字段：改名会让同步静默停止，删除会拆掉校验。
+SEMANTIC_FIELDS = frozenset({
+    "发现版本号", "解决版本号", "本版发现", "本版发现数",
+    "关联用例", "执行编号", "执行状态", "执行结果", "证据", "验证方式",
+})
+
+
+def _reject_system_maintained(fields: dict[str, sqlite3.Row], values: dict[str, Any]) -> None:
+    """系统维护的字段不接受人工直接写入，否则会与缺陷侧形成两个真相。"""
+    for field_id in values:
+        field = fields.get(field_id)
+        if field is not None and field["name"] in SYSTEM_MAINTAINED_FIELDS:
+            raise WriteError(
+                f"字段「{field['name']}」由系统维护，不接受直接改写；"
+                "请改缺陷的发现版本，本版发现集合会随之更新"
+            )
+
+
 def _loads(raw: Any) -> Any:
     if raw is None:
         return None
@@ -641,11 +665,18 @@ def update_field(
     origin: str = "agent",
 ) -> str:
     field = conn.execute(
-        "SELECT table_id, type, options FROM fields WHERE id = ?", (field_id,)
+        "SELECT table_id, name, type, options FROM fields WHERE id = ?", (field_id,)
     ).fetchone()
     if field is None:
         raise WriteError("字段不存在")
     _reject_unknown_keys("field.update", body)
+
+    new_name = body.get("name")
+    if new_name and new_name != field["name"] and field["name"] in SEMANTIC_FIELDS:
+        raise WriteError(
+            f"字段「{field['name']}」被 057/058/059 的同步与校验按名称引用，不能改名；"
+            "改名会让本版发现聚合或证据校验静默停止"
+        )
 
     if "type" in body or "options" in body:
         field_type = body.get("type", field["type"])
@@ -713,6 +744,10 @@ def delete_field(
     ).fetchone()
     if field is None:
         raise WriteError("字段不存在")
+    if field["name"] in SEMANTIC_FIELDS:
+        raise WriteError(
+            f"字段「{field['name']}」被 057/058/059 的同步与校验按名称引用，不能删除"
+        )
     references = calculation.references_to_field(conn, field_id)
     if references:
         names = "、".join(ref["name"] for ref in references)
@@ -864,6 +899,11 @@ def _validate_values(
             continue
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise WriteError(f"relation 字段 {key} 的值必须是字符串数组")
+        if field["name"] in SINGLE_VALUE_RELATIONS and len(value) > 1:
+            raise WriteError(
+                f"字段「{field['name']}」只允许一个值，本次给了 {len(value)} 个："
+                "发现与解决版本是单值，一条缺陷只属于一个版本"
+            )
 
 
 def _validate_row_constraints(
@@ -1094,6 +1134,63 @@ def _link_case_to_bug(
         )
 
 
+def _detach_bug_from_versions(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    *,
+    actor: str,
+    origin: str,
+) -> None:
+    """057：删除缺陷时把它从所有版本行的「本版发现」移出。"""
+    ver_table = _sibling_table(conn, table_id, "ver")
+    if ver_table is None:
+        return
+    ver_fields = _fields_map(conn, ver_table["id"])
+    found = _field_by_name(ver_fields, "本版发现")
+    if found is None or found["type"] != "relation":
+        return
+    for row in conn.execute(
+        "SELECT id, data FROM row_records WHERE table_id = ?", (ver_table["id"],)
+    ).fetchall():
+        data = _loads(row["data"]) or {}
+        current = data.get(found["id"]) or []
+        if row_id not in current:
+            continue
+        update_row(
+            conn,
+            ver_table["id"],
+            row["id"],
+            {"values": {found["id"]: [item for item in current if item != row_id]}},
+            actor=actor,
+            origin=origin,
+            internal=True,
+        )
+
+
+def _reject_delete_of_referenced_version(
+    conn: sqlite3.Connection, table_id: str, row_id: str
+) -> None:
+    """057：版本行仍被缺陷的发现版本或解决版本引用时，不允许删除。"""
+    bug_table = _sibling_table(conn, table_id, "bug")
+    if bug_table is None:
+        return
+    bug_fields = _fields_map(conn, bug_table["id"])
+    for name in ("发现版本号", "解决版本号"):
+        field = _field_by_name(bug_fields, name)
+        if field is None or field["type"] != "relation":
+            continue
+        for row in conn.execute(
+            "SELECT id, data FROM row_records WHERE table_id = ?", (bug_table["id"],)
+        ).fetchall():
+            data = _loads(row["data"]) or {}
+            if row_id in (data.get(field["id"]) or []):
+                raise WriteError(
+                    f"版本 {row_id} 仍被缺陷 {row['id']} 的「{name}」引用，不能删除；"
+                    "先把该缺陷的版本关联改到别的版本或清空"
+                )
+
+
 def _sync_found_bugs(
     conn: sqlite3.Connection,
     table_id: str,
@@ -1141,6 +1238,7 @@ def _sync_found_bugs(
             update_row(
                 conn, ver_table["id"], ver_id,
                 {"values": {found["id"]: ordered}}, actor=actor, origin=origin,
+                internal=True,
             )
 
 
@@ -1153,6 +1251,7 @@ def create_row(
     actor: str = "-",
     origin: str = "agent",
     autofill_owner_by: str | None = None,
+    internal: bool = False,
 ) -> str:
     if conn.execute("SELECT 1 FROM tables WHERE id = ?", (table_id,)).fetchone() is None:
         raise WriteError("表格不存在")
@@ -1169,6 +1268,8 @@ def create_row(
         # 兼容期只有 key 鉴权的调用者填充负责人；旧 X-Agent-Id 调用保持原样。
         values = _fill_owner(fields, values, autofill_owner_by)
     _validate_values(conn, table_id, fields, values)
+    if not internal:
+        _reject_system_maintained(fields, values)
     declared_bug = _check_case_ownership(
         conn, table_id, fields, values, body.get("link_bug")
     )
@@ -1232,6 +1333,7 @@ def update_row(
     *,
     actor: str = "-",
     origin: str = "agent",
+    internal: bool = False,
 ) -> str:
     if "id" in body:
         raise WriteError("行 id 不可变")
@@ -1246,6 +1348,8 @@ def update_row(
         raise WriteError("values 必须是对象")
     fields = _fields_map(conn, table_id)
     _validate_values(conn, table_id, fields, values)
+    if not internal:
+        _reject_system_maintained(fields, values)
     old_values = _loads(row["data"]) or {}
     # 048：六节点回退联动。注入的字段随本次写入一起落库、记业务变更与审计；
     # 先复制一份，避免改动调用方传进来的请求体。
@@ -1344,6 +1448,12 @@ def delete_row(
             "执行记录是验收证据，不可物理删除；重跑请 PATCH 状态/结果，"
             "移除用例请改版本清单并说明（036：不得通过删除用例绕过失败项）"
         )
+    if _table_kind(table_id) == "bug":
+        # 057：删除缺陷时把它从版本行的本版发现移出，避免留下悬空引用。
+        _detach_bug_from_versions(conn, table_id, row_id, actor=actor, origin=origin)
+    elif _table_kind(table_id) == "ver":
+        # 057：版本行仍被缺陷的版本关联引用时不允许删除，要求先解绑。
+        _reject_delete_of_referenced_version(conn, table_id, row_id)
     for field_id, old_value in old_values.items():
         if _is_empty(old_value) or field_id not in fields:
             continue

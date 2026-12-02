@@ -19,6 +19,7 @@ from .errors import WriteError
 
 EVIDENCE_NAME = "证据"
 MODE_NAME = "验证方式"
+RESULT_NAME = "执行结果"
 CODE_SUFFIXES = (".py", ".pyc", ".ts", ".tsx", ".js")
 
 
@@ -73,11 +74,16 @@ def validate_row_write(
     evidence = _by_name(fields, EVIDENCE_NAME)
     if evidence is None:
         return
-    if evidence["id"] not in submitted:
-        return
-
     value = merged.get(evidence["id"])
     if value in (None, ""):
+        # 059：判定通过必须留下可核验的证据，空证据不能算通过。
+        result = _by_name(fields, RESULT_NAME)
+        if result is not None and merged.get(result["id"]) == "pass":
+            raise WriteError(
+                "执行结果为 pass 时必须填写证据：写清可核验的页面、日志路径或命令结论"
+            )
+        return
+    if evidence["id"] not in submitted:
         return
     value = str(value).strip()
 
