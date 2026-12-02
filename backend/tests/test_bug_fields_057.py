@@ -170,3 +170,17 @@ def test_same_found_version_is_allowed(env):
         headers=HEADERS,
     )
     assert resp.status_code == 200, resp.text
+
+
+def test_bug_can_be_recreated_after_delete(env):
+    """067：删除后可重建，创建路径不受不可变规则限制。"""
+    client, _ = env
+    assert client.delete("/api/agent/tables/t-bug/rows/BUG-01", headers=HEADERS).status_code == 200
+    resp = client.post(
+        "/api/agent/tables/t-bug/rows/BUG-01",
+        json={"values": {"b-id": "BUG-01", "b-found": ["v1.1.0"]}},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 200, resp.text
+    assert _row(client, "t-ver", "v1.1.0")["v-found"] == ["BUG-01"]
+    assert _row(client, "t-ver", "v1.0.0")["v-found"] == []
