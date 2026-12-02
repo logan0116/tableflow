@@ -224,6 +224,16 @@ def main() -> int:
     for line in report:
         print(" -", line)
     print(f"\n合计 {len(report)} 项")
+
+    # 建字段不会自动回填历史数据：同步完必须再跑一次发现集合的聚合，
+    # 否则「已建字段但值为空」会让界面上的新增bug 一直显示 0。
+    print("\n回填本版发现（backend/scripts/backfill_found_bugs.py）")
+    backfill = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backfill_found_bugs.py")
+    if os.path.exists(backfill):
+        import subprocess
+        subprocess.run([sys.executable, backfill, "--apply" if apply else "--dry-run"] + (
+            [arg for project in args.project for arg in ("--project", project)]
+        ), check=False)
     return 0
 
 
