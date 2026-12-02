@@ -22,8 +22,22 @@ description: "推进 tableflow 版本第 4 节点「开发验收」（软件开�
 
 - 角色：软件开发
 - 节点：`ver.stage.dev_accept`（字段名「开发验收」）
-- 表作用域：读/写 `版本管理`/`独立规格需求`
-- 口径来源：board@5 `rules.spec_done`、`rules.spec_done_precondition`
+- 表作用域：读/写 `版本管理`/`独立规格需求`，读 `依赖需求`/`缺陷`
+- 口径来源：board@5 `rules.spec_done`、`rules.spec_done_precondition`、`rules.version_stage_completeness`、`rules.version_stage_gate_consistency`
+
+## 判据清单
+
+脚本实际校验以下各项，任一不满足即 `failed`：
+
+| 项 | 判据 |
+|---|---|
+| 八阶段状态 | 每份规格的八个阶段为 `done` 或 `na`，`implement` 必须 `done` |
+| 三份产物 | `spec.md`、`plan.md`、`tasks.md` 存在且非空 |
+| 任务勾选与证据 | `tasks.md` 未勾选为 0；每条已勾选任务必须写「｜证据：」，空证据算假完成（059） |
+| 结构下限 | US≥2、场景≥5、FR≥6、边界≥3（039） |
+| 本版依赖需求 | 关联的变更单回归状态全部 `passed`（空集为真） |
+| 本版缺陷 | 关联的缺陷状态全部 `closed`（空集为真） |
+| 测试版本号 | 开发验收通过时写入版本行（050），已有值不覆盖 |
 
 ## 命令
 

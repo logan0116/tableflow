@@ -3,9 +3,9 @@
 
 board@5 口径下的发布就绪报告。取代已废弃的 `tf-status`。
 
-- 判定口径：`发布条件 = and(六节点全部 done)`（board@5 `rules.release_gate`）；
-  三布尔（独立需求是否完成 / 依赖需求是否完成 / Bug 是否清空）自 board@4 起降为
-  展示字段，**不参与**发布条件，这里只作对照列出来。
+- 判定口径：`发布条件 = and(六节点全部 done, 本版发现数 == 0)`（board@5 `rules.release_gate`）；
+  057 起本版发现缺陷就不发布，缺陷移交后续版本处理。三布尔（独立需求是否完成 /
+  依赖需求是否完成 / Bug 是否清空）自 board@4 起降为展示字段，不参与发布条件。
 - 只读硬承诺：全程只发 GET，不写任何字段。
 - 每条判定都给出复算口径与数据来源（041 FR-006）。
 
@@ -29,14 +29,19 @@ ALLOWED = ("ver", "indep", "dep", "bug", "run", "case")
 NODE = "发布就绪"
 
 
-def verdict(status: str, nodes: dict[str, object]) -> tuple[str, str]:
-    """根据发布状态与六节点给出（结论, 理由）。"""
+def verdict(status: str, nodes: dict[str, object], found_count: int) -> tuple[str, str]:
+    """根据发布状态、六节点与本版发现数给出（结论, 理由）。"""
     if status == "dropped":
         return "已终止", "发布状态=dropped：本版决定不发布，红灯与证据保留"
     unfinished = [(name, state) for name, state in nodes.items() if state != "done"]
-    if not unfinished:
-        return "可发布", "六节点全部 done，发布条件成立"
-    return "不可发布", "六节点未齐：" + "、".join(f"{k}={v}" for k, v in unfinished)
+    if unfinished:
+        return "不可发布", "六节点未齐：" + "、".join(f"{k}={v}" for k, v in unfinished)
+    if found_count:
+        return (
+            "不可发布",
+            f"本版发现 {found_count} 条缺陷：按 057 口径本版不发布，缺陷移交后续版本",
+        )
+    return "可发布", "六节点全部 done 且本版发现数为 0，发布条件成立"
 
 
 def build_parser():
@@ -70,10 +75,23 @@ def main(args, report) -> None:
     )
 
     board_gate = ver.value(args.version, "发布条件", default=None)
+    found_raw = ver.value(args.version, "本版发现数", default=None)
+    if found_raw is None:
+        found_count = 0
+        gate_ok = done
+        report.check(
+            "本版发现数可读",
+            False,
+            "字段缺失：按未迁移处理，发布条件退化为仅六节点；请先给版本表补「本版发现数」",
+        )
+    else:
+        found_count = int(found_raw)
+        gate_ok = done and found_count == 0
+        report.check("本版发现数可读", True, f"本版发现数={found_count}")
     report.check(
         "看板发布条件与复算一致",
-        board_gate is None or bool(board_gate) == done,
-        f"看板={board_gate}，复算={done}（口径：发布条件 = and(六节点全部 done)）",
+        board_gate is None or bool(board_gate) == gate_ok,
+        f"看板={board_gate}，复算={gate_ok}（口径：发布条件 = and(六节点全部 done, 本版发现数 == 0)）",
     )
 
     # 三布尔只作对照，不参与判定
@@ -101,11 +119,12 @@ def main(args, report) -> None:
         {
             "交付范围": f"独立需求 {len(specs)} 条、依赖需求 {len(changes)} 条",
             "测试范围": f"用例 {len(runs)} 条，其中结果 pass {passed} 条",
+            "本版发现": f"本版发现缺陷 {found_count} 条",
             "数据来源": f"版本行 {args.version} 及其四个关系目标表",
         },
     )
 
-    result, reason = verdict(str(status), nodes)
+    result, reason = verdict(str(status), nodes, found_count)
     report.note("verdict", result)
     report.note("reason", reason)
     report.finish("success")

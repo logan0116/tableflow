@@ -1,4 +1,4 @@
-"""041 US2：发布就绪报告的判定口径（board@5）。"""
+"""041 US2 / 063：发布就绪报告的判定口径（board@5）。"""
 
 from __future__ import annotations
 
@@ -21,25 +21,39 @@ BLOCKED = {**ALL_DONE, "开发": "todo", "开发验收": "todo",
 
 
 def test_all_nodes_done_reports_releasable() -> None:
-    verdict, reason = tf_release_status.verdict("planned", ALL_DONE)
+    verdict, reason = tf_release_status.verdict("planned", ALL_DONE, 0)
     assert verdict == "可发布"
     assert "六节点全部 done" in reason
+    assert "本版发现数为 0" in reason
 
 
 def test_blocked_version_lists_unfinished_nodes() -> None:
-    verdict, reason = tf_release_status.verdict("planned", BLOCKED)
+    verdict, reason = tf_release_status.verdict("planned", BLOCKED, 0)
     assert verdict == "不可发布"
     for name in ("开发", "开发验收", "测试", "测试验收"):
         assert f"{name}=todo" in reason
 
 
 def test_dropped_version_reports_terminated() -> None:
-    verdict, reason = tf_release_status.verdict("dropped", BLOCKED)
+    verdict, reason = tf_release_status.verdict("dropped", BLOCKED, 0)
     assert verdict == "已终止"
     assert "不发布" in reason
 
 
 def test_every_check_carries_its_basis() -> None:
     """结论里的每个未完成节点都带实际取值，不是只说「未完成」。"""
-    _verdict, reason = tf_release_status.verdict("planned", BLOCKED)
+    _verdict, reason = tf_release_status.verdict("planned", BLOCKED, 0)
     assert reason.count("=") >= 4
+
+
+def test_found_defects_blocks_release() -> None:
+    """057：六节点全 done 但本版发现了缺陷，不可发布，缺陷移交后续版本。"""
+    verdict, reason = tf_release_status.verdict("planned", ALL_DONE, 33)
+    assert verdict == "不可发布"
+    assert "33" in reason
+    assert "移交后续版本" in reason
+
+
+def test_release_needs_zero_found() -> None:
+    verdict, _reason = tf_release_status.verdict("planned", ALL_DONE, 1)
+    assert verdict == "不可发布"

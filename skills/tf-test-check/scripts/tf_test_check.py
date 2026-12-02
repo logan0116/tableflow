@@ -132,8 +132,11 @@ def _register_defects(
             bug.fid("状态"): "open",
             bug.fid("证据"): evidence,
         }
-        if bug.fid("发现版本号", required=False):
-            values[bug.fid("发现版本号")] = version
+        found_id = bug.fid("发现版本号", required=False)
+        if found_id:
+            # 057 起该字段是关联，值必须是字符串数组；未迁移项目仍是文本
+            field_type = (bug.fields.get("发现版本号") or {}).get("type")
+            values[found_id] = [version] if field_type == "relation" else version
         if bug.fid("剩余事项", required=False):
             values[bug.fid("剩余事项")] = f"{label}：{len(items)} 项待处理"
         report.check(f"登记缺陷 {bug_id}", True, f"{label} {len(items)} 项")
@@ -348,12 +351,19 @@ def main(args, report) -> None:
     fresh_ver = client.table("ver", refresh=True)
     snapshot = readback_nodes(fresh_ver, args.version, report)
     computed = stage_done(snapshot)
+    found_raw = fresh_ver.value(args.version, "本版发现数", default=None)
+    found_count = int(found_raw) if found_raw is not None else None
+    board_gate = fresh_ver.value(args.version, "发布条件", default=None)
+    recomputed_gate = None if found_count is None else (computed and found_count == 0)
     report.note(
         "gate",
         {
             "stage_done": computed,
             "board_stage_done": fresh_ver.value(args.version, "六节点是否全部完成", default=None),
-            "board_gate": fresh_ver.value(args.version, "发布条件", default=None),
+            "found_count": found_count,
+            "recomputed_release_gate": recomputed_gate,
+            "board_gate": board_gate,
+            "note": "测试验收 done 不等于可发布：发布条件还要求本版发现数为 0",
         },
     )
     report.finish("success")

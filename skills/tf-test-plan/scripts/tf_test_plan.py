@@ -238,8 +238,11 @@ def _include_bug_cases(args, report, client, ver) -> None:
     # 057：字段已改名「关联用例」，兼容尚未迁移的项目
     link_field_name = "关联用例" if bug_table.fid("关联用例", required=False) else "验证用例"
     if not bug_table.fid(link_field_name, required=False):
-        report.check("缺陷验证用例", True, "缺陷表无「关联用例」字段，跳过（未迁移项目）")
-        return
+        report.check("缺陷关联用例字段", False, "缺陷表既无「关联用例」也无「验证用例」字段")
+        raise SkillFailure(
+            "缺陷表缺少「关联用例」字段，052 的缺陷用例强制纳入无法执行；"
+            "先给缺陷表补该字段再跑测试设计"
+        )
     missing: list[str] = []
     case_ids: set[str] = set()
     for bug_id in bugs:
@@ -255,9 +258,9 @@ def _include_bug_cases(args, report, client, ver) -> None:
     )
     if missing:
         raise SkillFailure(
-            "本版缺陷缺少验证用例，无法纳入执行清单："
+            "本版缺陷缺少关联用例，无法纳入执行清单："
             + "、".join(missing)
-            + "；请先给缺陷补「验证用例」，或从版本移除该缺陷"
+            + "；请先给缺陷补「关联用例」，或从版本移除该缺陷"
         )
 
     run_table = client.table("run")

@@ -95,14 +95,14 @@ def test_no_bug_is_fine() -> None:
     assert any(name == "缺陷验证用例" and ok for name, ok, _ in report.checks)
 
 
-def test_field_missing_is_skipped() -> None:
-    """缺陷表没有「验证用例」字段时跳过，不阻断未迁移项目。"""
+def test_field_missing_fails() -> None:
+    """063：缺陷表没有任何用例关联字段时失败，不再静默跳过（静默等于缺陷没人验）。"""
     report = StubReport()
-    tf_test_plan._include_bug_cases(
-        Args(), report, StubClient(StubBugTable(False, {})), StubVer(["BUG-01"])
-    )
-    assert report.writes == []
-    assert any("未迁移" in detail for _, _, detail in report.checks)
+    with pytest.raises(tf_test_plan.SkillFailure) as exc:
+        tf_test_plan._include_bug_cases(
+            Args(), report, StubClient(StubBugTable(False, {})), StubVer(["BUG-01"])
+        )
+    assert "关联用例" in str(exc.value)
 
 
 def test_bug_without_case_fails() -> None:
@@ -113,4 +113,4 @@ def test_bug_without_case_fails() -> None:
             Args(), report, StubClient(StubBugTable(True, {"BUG-01": []})), StubVer(["BUG-01"])
         )
     assert "BUG-01" in str(exc.value)
-    assert "验证用例" in str(exc.value)
+    assert "关联用例" in str(exc.value)
