@@ -166,9 +166,9 @@ def test_pass_with_evidence_is_accepted(client):
 
 
 def test_single_value_relation_is_enforced(client):
-    response = client.patch(
-        "/api/agent/tables/t-bug/rows/BUG-01",
-        json={"values": {"b-found": ["v1.0.0", "v1.1.0"]}},
+    response = client.post(
+        "/api/agent/tables/t-bug/rows/BUG-02",
+        json={"values": {"b-id": "BUG-02", "b-found": ["v1.0.0", "v1.1.0"]}},
         headers=HEADERS,
     )
     assert response.status_code == 400

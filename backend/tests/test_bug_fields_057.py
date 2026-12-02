@@ -105,15 +105,17 @@ def test_found_version_syncs_into_version(env):
     assert _row(client, "t-ver", "v1.1.0")["v-found"] == ["BUG-02"]
 
 
-def test_found_version_move_updates_both_versions(env):
-    """057：发现版本变更时，旧版本移除、新版本加入。"""
+def test_found_version_is_immutable(env):
+    """067：发现版本只在创建时设定，改它等于改写历史，直接拒绝。"""
     client, _ = env
-    assert client.patch(
+    resp = client.patch(
         "/api/agent/tables/t-bug/rows/BUG-01",
         json={"values": {"b-found": ["v1.1.0"]}}, headers=HEADERS,
-    ).status_code == 200
-    assert _row(client, "t-ver", "v1.0.0")["v-found"] == []
-    assert _row(client, "t-ver", "v1.1.0")["v-found"] == ["BUG-01"]
+    )
+    assert resp.status_code == 400
+    assert "只在创建时设定" in resp.json()["error"]
+    assert _row(client, "t-ver", "v1.0.0")["v-found"] == ["BUG-01"]
+    assert _row(client, "t-ver", "v1.1.0")["v-found"] == []
 
 
 def test_found_version_must_exist(env):
@@ -155,5 +157,16 @@ def test_case_with_indep_still_allowed(env):
     resp = client.post(
         "/api/agent/tables/t-case/rows/C-03",
         json={"values": {"c-id": "C-03", "c-spec": ["001-AR"]}}, headers=HEADERS,
+    )
+    assert resp.status_code == 200, resp.text
+
+
+def test_same_found_version_is_allowed(env):
+    """067：提交与现值相同的发现版本放行，避免幂等重写被误伤。"""
+    client, _ = env
+    resp = client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-01",
+        json={"values": {"b-found": ["v1.0.0"]}},
+        headers=HEADERS,
     )
     assert resp.status_code == 200, resp.text

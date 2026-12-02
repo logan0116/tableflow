@@ -292,6 +292,28 @@ def _reject_system_maintained(fields: dict[str, sqlite3.Row], values: dict[str, 
             )
 
 
+# 缺陷的发现版本只在创建时设定：一条缺陷属于哪一版是历史事实，改了就是改写历史。
+IMMUTABLE_FIELDS = frozenset({"发现版本号"})
+
+
+def _reject_immutable_edit(
+    fields: dict[str, sqlite3.Row], values: dict[str, Any], old_values: dict[str, Any]
+) -> None:
+    """创建后不可修改的字段：有值即锁定，填错只能删除重建。"""
+    for field_id in values:
+        field = fields.get(field_id)
+        if field is None or field["name"] not in IMMUTABLE_FIELDS:
+            continue
+        old = old_values.get(field_id) or []
+        new = values.get(field_id) or []
+        if list(old) != list(new):
+            raise WriteError(
+                f"字段「{field['name']}」只在创建时设定，之后不能修改："
+                "缺陷属于哪一版是历史事实，改写它等于改写历史；"
+                "填错了请删除该缺陷后重建"
+            )
+
+
 def _loads(raw: Any) -> Any:
     if raw is None:
         return None
@@ -1355,6 +1377,8 @@ def update_row(
     if not internal:
         _reject_system_maintained(fields, values)
     old_values = _loads(row["data"]) or {}
+    if not internal:
+        _reject_immutable_edit(fields, values, old_values)
     # 048：六节点回退联动。注入的字段随本次写入一起落库、记业务变更与审计；
     # 先复制一份，避免改动调用方传进来的请求体。
     values = dict(values)
