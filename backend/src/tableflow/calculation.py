@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
@@ -27,6 +28,7 @@ from typing import Any
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
+_LOGGER = logging.getLogger(__name__)
 KINDS = {"count", "percent", "sum", "rollup", "and", "ratio"}
 AGGREGATES = {"all", "any", "none", "min", "max", "count_distinct"}
 BOOLEAN_AGGREGATES = {"all", "any", "none"}
@@ -566,6 +568,12 @@ def _compute_relation_kind(
 
     if kind == "count":
         # 数量描述"仍然存在的行"，悬空引用不计入（003 FR-016）。
+        if dangling:
+            # 064：悬空引用会让计数偏小、闸门偏松，必须留下可追的告警。
+            _LOGGER.warning(
+                "计算字段「%s」有 %d 个悬空关联引用未计入（字段 %s）",
+                field["name"], dangling, field["id"],
+            )
         return len(matched)
 
     if kind == "ratio":
@@ -922,6 +930,43 @@ def _ensure_value_row(
     ).fetchone()
 
 
+def _gate_closure(conn: sqlite3.Connection, table_id: str) -> set[str]:
+    """返回被发布条件（gate 字段）直接或间接引用的字段 id。"""
+    rows = conn.execute(
+        "SELECT id, options FROM fields WHERE table_id = ? AND type = 'computed'",
+        (table_id,),
+    ).fetchall()
+    edges: dict[str, set[str]] = {}
+    gates: set[str] = set()
+    for row in rows:
+        options = _loads(row["options"])
+        if not isinstance(options, dict):
+            continue
+        refs: set[str] = set()
+        for key in ("source", "field_id"):
+            value = options.get(key)
+            if isinstance(value, str):
+                refs.add(value)
+        where = options.get("where")
+        if isinstance(where, dict) and isinstance(where.get("field_id"), str):
+            refs.add(where["field_id"])
+        for condition in options.get("conditions") or []:
+            if isinstance(condition, dict) and isinstance(condition.get("field_id"), str):
+                refs.add(condition["field_id"])
+        edges[row["id"]] = refs
+        if options.get("gate") is True:
+            gates.add(row["id"])
+    closure: set[str] = set()
+    stack = list(gates)
+    while stack:
+        current = stack.pop()
+        for ref in edges.get(current, ()):
+            if ref not in closure:
+                closure.add(ref)
+                stack.append(ref)
+    return closure
+
+
 def set_override(
     conn: sqlite3.Connection,
     table_id: str,
@@ -934,6 +979,10 @@ def set_override(
     actor: str,
     origin: str,
 ) -> None:
+    if field["id"] in _gate_closure(conn, table_id):
+        raise WriteError(
+            f"计算字段「{field['name']}」是发布条件的输入，不允许人工覆盖"
+        )
     if not options.get("allow_override"):
         raise WriteError(f"计算字段「{field['name']}」不允许人工覆盖")
     if not isinstance(reason, str) or not reason.strip():

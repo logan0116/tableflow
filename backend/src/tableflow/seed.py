@@ -127,6 +127,61 @@ def validate_seed(data: dict[str, Any]) -> None:
                         raise SeedError(f"行 {rid} 的关联字段 {key} 必须是字符串数组")
 
 
+def _rebuild_found_bugs(conn) -> int:
+    """057：按缺陷的发现版本重建版本行的「本版发现」。
+
+    播种、导入、恢复都直接写行数据，绕过写入期同步；这里统一补一次，
+    避免「字段建好但集合为空」让本版发现数一直为 0。
+    """
+    updated = 0
+    for project in conn.execute("SELECT id FROM projects").fetchall():
+        tables = {
+            row["id"].rsplit("-", 1)[-1]: row["id"]
+            for row in conn.execute(
+                "SELECT id FROM tables WHERE project_id = ?", (project["id"],)
+            )
+        }
+        ver, bug = tables.get("ver"), tables.get("bug")
+        if not ver or not bug:
+            continue
+        ver_fields = {
+            row["name"]: row
+            for row in conn.execute("SELECT * FROM fields WHERE table_id = ?", (ver,))
+        }
+        bug_fields = {
+            row["name"]: row
+            for row in conn.execute("SELECT * FROM fields WHERE table_id = ?", (bug,))
+        }
+        found = ver_fields.get("本版发现")
+        ref = bug_fields.get("发现版本号")
+        if found is None or ref is None:
+            continue
+        if found["type"] != "relation" or ref["type"] != "relation":
+            continue
+        by_version: dict[str, list[str]] = {}
+        for row in conn.execute(
+            "SELECT id, data FROM row_records WHERE table_id = ?", (bug,)
+        ).fetchall():
+            data = json.loads(row["data"]) if row["data"] else {}
+            for version_id in data.get(ref["id"]) or []:
+                by_version.setdefault(str(version_id), []).append(row["id"])
+        for row in conn.execute(
+            "SELECT id, data FROM row_records WHERE table_id = ?", (ver,)
+        ).fetchall():
+            data = json.loads(row["data"]) if row["data"] else {}
+            expected = sorted(by_version.get(row["id"], []))
+            current = sorted(str(item) for item in (data.get(found["id"]) or []))
+            if expected == current:
+                continue
+            data[found["id"]] = expected
+            conn.execute(
+                "UPDATE row_records SET data = ? WHERE table_id = ? AND id = ?",
+                (json.dumps(data, ensure_ascii=False), ver, row["id"]),
+            )
+            updated += 1
+    return updated
+
+
 def write_seed(db_file: Path, data: dict[str, Any]) -> dict[str, int]:
     """全量替换业务四张表后写入。先校验，校验失败不落库。"""
     validate_seed(data)
@@ -186,6 +241,7 @@ def write_seed(db_file: Path, data: dict[str, Any]) -> dict[str, int]:
                         ),
                     )
                     counts["rows"] += 1
+        _rebuild_found_bugs(conn)
         conn.commit()
         return counts
     finally:

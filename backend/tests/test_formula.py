@@ -302,7 +302,8 @@ def test_dangling_relation_is_ignored(env):
         "kind": "percent", "source": "v-rel",
         "where": {"field_id": "s-status", "equals": "done"}, "decimals": 1,
     })
-    assert client.delete("/api/agent/tables/t-src/rows/S2", headers=HEADERS).json()["result"] == "success"
+    _resp = client.delete("/api/agent/tables/t-src/rows/S2", headers=HEADERS)
+    assert _resp.json()["result"] == "success", _resp.text
     values = _values(client)
     assert values["V1"]["c-count"] == 2
     assert values["V1"]["c-pct"] == 100.0

@@ -1079,25 +1079,29 @@ def _check_case_ownership(
     values: dict[str, Any],
     link_bug: Any,
 ) -> str | None:
-    """058：用例创建时必须有关联需求或声明所属缺陷，返回声明的缺陷编号。"""
+    """058：用例必须有关联需求或声明所属缺陷，返回声明的缺陷编号。
+
+    填了来源规格又声明了缺陷时，两者都成立：归属取并集，声明照样建立关联。
+    """
     if _table_kind(table_id) != "case":
         return None
+    declared = link_bug.strip() if isinstance(link_bug, str) else ""
     indep_field = _field_by_name(fields, "来源规格")
-    if indep_field is not None and values.get(indep_field["id"]):
-        return None
-    if not isinstance(link_bug, str) or not link_bug.strip():
+    has_spec = indep_field is not None and bool(values.get(indep_field["id"]))
+    if not declared:
+        if has_spec:
+            return None
         raise WriteError("用例必须关联独立需求或声明所属缺陷（link_bug），当前缺少归属")
-    bug_id = link_bug.strip()
     bug_table = _sibling_table(conn, table_id, "bug")
     if bug_table is None:
         raise WriteError("声明的所属缺陷无法校验：项目下没有缺陷表")
     row = conn.execute(
         "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
-        (bug_table["id"], bug_id),
+        (bug_table["id"], declared),
     ).fetchone()
     if row is None:
-        raise WriteError(f"声明的所属缺陷不存在：{bug_id}")
-    return bug_id
+        raise WriteError(f"声明的所属缺陷不存在：{declared}")
+    return declared
 
 
 def _link_case_to_bug(
@@ -1356,6 +1360,11 @@ def update_row(
     values = dict(values)
     version_stage.apply_rollback(fields, values, old_values)
     merged = {**old_values, **values}
+    declared_bug = (
+        _check_case_ownership(conn, table_id, fields, merged, body.get("link_bug"))
+        if _table_kind(table_id) == "case"
+        else None
+    )
     run_protocol.validate_row_write(
         conn, fields, row_id, merged=merged, submitted=values, creating=False
     )
@@ -1403,6 +1412,10 @@ def update_row(
         "UPDATE row_records SET data = ? WHERE table_id = ? AND id = ?",
         (json.dumps(merged, ensure_ascii=False), table_id, row_id),
     )
+    if declared_bug:
+        _link_case_to_bug(
+            conn, table_id, row_id, declared_bug, actor=actor, origin=origin
+        )
     _sync_found_bugs(conn, table_id, row_id, old_values, merged, actor=actor, origin=origin)
     calculation.recompute_for_write(conn, table_id, actor=actor, origin=origin)
     if "overrides" in body:
