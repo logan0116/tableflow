@@ -322,7 +322,8 @@ export default function App() {
         };
         const indep = new Set(bySuffix("-v-indep"));
         const dep = new Set(bySuffix("-v-dep"));
-        const bug = new Set(bySuffix("-v-bug"));
+        // 057：界面拆成新增bug与bug修复两列，筛选时两边的缺陷都要在
+        const bug = new Set([...bySuffix("-v-bug"), ...bySuffix("-v-found")]);
         const runIds = bySuffix("-v-runs");
         const caseIds = new Set<string>();
         if (runIds.length > 0 && runTableId) {
@@ -415,7 +416,7 @@ export default function App() {
       scope = versionScope.indep;
     } else if (id.endsWith("-dep")) {
       scope = versionScope.dep;
-    } else if (id.endsWith("-bug")) {
+    } else if (id.endsWith("-bug") || id.endsWith("-found") || id.endsWith("-found-count")) {
       scope = versionScope.bug;
     } else if (id.endsWith("-case")) {
       scope = versionScope.case;

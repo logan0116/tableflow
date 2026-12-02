@@ -29,7 +29,7 @@ conventions:
   relation_status_column: 'relation字段options.status_field（关联弹层第三列）指向目标表的完成判据字段，不是表里第一个enum：indep→验收状态（spec.acceptance）、dep→回归状态（change.regress）、bug→状态（bug.status）、run→执行状态（run.state）、case→不给状态列（用例是资产，无完成判据）。'
   object_boundary: '规格、独立需求、依赖需求是三种对象，不是同一种东西的三个叫法：规格是某项能力的行为约定，长期存在并可修订；独立需求是首次建立该能力的一次交付；依赖需求是其后基于既有规格的一次增量。冻结的是交付记录（范围、结论、证据），不是规格内容。'
   delivery_once: '一次交付工作不得重复计入版本：同一独立需求在所有版本的独立需求管理中出现次数不超过 1；同一依赖需求在所有版本的依赖需求管理中出现次数不超过 1。判定取全部 ver 行关联的并集计次。'
-  relation_direction: '全域关系单向且无环（引擎禁双向）：ver→indep、ver→dep、ver→bug、ver→run、run→case、case→indep、dep→indep、bug→indep。任何一对表之间只允许一条边；执行记录不得再有指向版本的字段，版本是执行清单的唯一持有者。'
+  relation_direction: '全域关系单向且无环（引擎禁双向）：ver→indep、ver→dep、ver→bug、ver→run、run→case、case→indep、dep→indep、bug→indep。默认任何一对表之间只允许一条边；057 起缺陷与版本是唯一例外——缺陷持有发现版本与解决版本两条边、版本持有待清集合一条边，三者语义不同（时间位置与工作范围），不构成同一条边的双向复制。执行记录不得再有指向版本的字段，版本是执行清单的唯一持有者。'
   table_kind: '表级元数据 kind：board 进表导航，detail 不进导航但仍可经接口读取与被 relation 弹层展示。run 表为 detail，其余五表为 board。该标记落在 tables 表的新字段上，属实现范围。'
   run_two_step_write: '把一个用例纳入某版本是两步：先 POST run 行（带 case 与 result=todo），再 PATCH 版本行的 runs 数组追加该 run 行 id。第二步失败会留下"记录存在但版本看不到"的悬空行，客户端必须回读版本行确认；不得只说第一步成功就报完成。'
   run_one_per_version_case: 同一版本内同一用例只允许一条执行记录；重跑就地更新该行的结果/证据/时间/执行人，不新建行。
@@ -177,8 +177,9 @@ rules:
   version_stage_completeness: '049：开发验收审查 speckit 流程完备，不再只认 implement=done。每份规格八个阶段（constitution/specify/clarify/analyze/checklist/plan/task/implement）状态须为 done 或 na，其中 implement 必须 done；规格目录下 spec.md、plan.md、tasks.md 须存在且非空；tasks.md 未勾选任务为 0；结构满足 039 下限（US≥2、场景≥5、FR≥6、边界≥3）。开发验收不执行任何测试命令，单测证据由开发节点采集。任一不满足返回 400，并逐项指明缺哪个阶段、哪个文件、几条未勾选。'
   version_stage_gate_consistency: '写入期校验，防止人工把六节点改成全 done 绕过自动判定：ver.stage.test 置 done 要求 ver.case_done 为真；ver.stage.test_accept 置 done 要求 ver.case_done 为真（v1.1.2 起缺陷与变更单降为旁证，不再要求 bug_clear/change_done）；ver.stage.dev 置 done 要求本版缺陷不得停留在 open、变更单不得停留在 todo/failed（v1.0.2 起）；ver.stage.dev_accept 置 done 要求 ver.spec_done、ver.change_done 与 ver.bug_clear 都为真（v1.0.1 起，开发验收同时覆盖回归与缺陷清零）。任一不满足返回 400。'
   version_stage_done: ver.stage_done = 六节点全部 done 之与（闸门字段）
-  release_gate: ver.gate = and(ver.stage_done == true)；三布尔（spec_done/change_done/bug_clear）自 board@4 起降为展示字段，不再直接参与 gate。
-  version_not_shipped: 允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，不用"六节点未齐"表达"不做了"。
+  release_gate: '057 起 ver.gate = and(ver.stage_done == true, ver.found_count == 0)；三布尔（spec_done/change_done/bug_clear）自 board@4 起降为展示字段，不再直接参与 gate。found_count 是本版发现缺陷数：只要本版发现了缺陷，本版就不发布，缺陷由后续版本承接。'
+  version_not_shipped: 允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，不用"六节点未齐"表达"不做了"。057 起本版发现缺陷时本版不发布是常规路径，缺陷移交下一个版本。
+  bug_columns: '057：版本表的缺陷在界面上分两列。新增bug = 发现版本等于本版的缺陷，由系统按缺陷的发现版本自动聚合，不需要人工挂载；bug修复 = 人工挂载的待清集合（ver.bug）。发布条件同时看两处：挂载的缺陷全部关闭，且本版发现缺陷数为 0。'
 classify:
   question: 一条新需求落在哪张表
   bug_note: 缺陷不是需求，不进这棵树；直接进bug表（见rules.bug_intake）

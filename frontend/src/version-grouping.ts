@@ -71,8 +71,16 @@ const GROUPS: Array<{
     done: { suffix: "-v-case-done-count", name: "已完成用例数" },
   },
   {
+    key: "ver-bug-new",
+    header: "新增bug",
+    fields: [
+      { suffix: "-v-found", name: "本版发现" },
+      { suffix: "-v-found-count", name: "本版发现数" },
+    ],
+  },
+  {
     key: "ver-bug",
-    header: "Bug",
+    header: "bug修复",
     fields: [
       { suffix: "-v-bug", name: "Bug管理" },
       { suffix: "-v-bug-ratio", name: "Bug已修复/总数" },

@@ -217,7 +217,7 @@ BODY_KEYS: dict[str, frozenset[str]] = {
     "table.update": frozenset({"name", "order", "kind"}),
     "field.create": frozenset({"id", "name", "type", "options", "order", "visible"}),
     "field.update": frozenset({"name", "type", "options", "order", "visible"}),
-    "row.create": frozenset({"id", "values"}),
+    "row.create": frozenset({"id", "values", "link_bug"}),
     "row.update": frozenset({"values", "overrides"}),
 }
 
@@ -420,6 +420,17 @@ def _reverse_relation_exists(
     return False
 
 
+# 057：允许成对关联的表组合（按表 id 后缀识别语义）。
+BIDIRECTIONAL_ALLOWED: frozenset[tuple[str, str]] = frozenset({
+    ("bug", "ver"),
+    ("ver", "bug"),
+})
+
+
+def _table_kind(table_id: str) -> str:
+    return str(table_id).rsplit("-", 1)[-1]
+
+
 def _validate_options(
     conn: sqlite3.Connection,
     table_id: str,
@@ -452,7 +463,12 @@ def _validate_options(
         ).fetchone()
         if current is None or target_row["project_id"] != current["project_id"]:
             raise WriteError("relation 的目标表必须与当前表同属一个项目")
-        if _reverse_relation_exists(conn, table_id, target, field_id):
+        # 057：缺陷与版本之间允许成对关联——缺陷记发现/解决版本，版本记待清集合。
+        # 两者语义不同（时间位置与工作范围），不是同一条边的双向复制。
+        if (
+            _reverse_relation_exists(conn, table_id, target, field_id)
+            and (_table_kind(table_id), _table_kind(target)) not in BIDIRECTIONAL_ALLOWED
+        ):
             raise WriteError("禁止双向关联：目标表已存在指向当前表的 relation 字段")
         _validate_constraints_spec(options, field_type)
         return options
@@ -993,6 +1009,140 @@ def split_spec_row(
     return {"result": "success", "id": row_id, **result}
 
 
+def _field_by_name(fields: dict[str, sqlite3.Row], name: str) -> sqlite3.Row | None:
+    for field in fields.values():
+        if field["name"] == name:
+            return field
+    return None
+
+
+def _sibling_table(conn: sqlite3.Connection, table_id: str, kind: str) -> sqlite3.Row | None:
+    """同一项目里按表 id 后缀找台账，例如缺陷表 <- 用例表。"""
+    row = conn.execute(
+        "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    for candidate in conn.execute(
+        "SELECT id, name FROM tables WHERE project_id = ?", (row["project_id"],)
+    ).fetchall():
+        if str(candidate["id"]).rsplit("-", 1)[-1] == kind:
+            return candidate
+    return None
+
+
+def _check_case_ownership(
+    conn: sqlite3.Connection,
+    table_id: str,
+    fields: dict[str, sqlite3.Row],
+    values: dict[str, Any],
+    link_bug: Any,
+) -> str | None:
+    """058：用例创建时必须有关联需求或声明所属缺陷，返回声明的缺陷编号。"""
+    if _table_kind(table_id) != "case":
+        return None
+    indep_field = _field_by_name(fields, "来源规格")
+    if indep_field is not None and values.get(indep_field["id"]):
+        return None
+    if not isinstance(link_bug, str) or not link_bug.strip():
+        raise WriteError("用例必须关联独立需求或声明所属缺陷（link_bug），当前缺少归属")
+    bug_id = link_bug.strip()
+    bug_table = _sibling_table(conn, table_id, "bug")
+    if bug_table is None:
+        raise WriteError("声明的所属缺陷无法校验：项目下没有缺陷表")
+    row = conn.execute(
+        "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
+        (bug_table["id"], bug_id),
+    ).fetchone()
+    if row is None:
+        raise WriteError(f"声明的所属缺陷不存在：{bug_id}")
+    return bug_id
+
+
+def _link_case_to_bug(
+    conn: sqlite3.Connection,
+    table_id: str,
+    case_id: str,
+    bug_id: str,
+    *,
+    actor: str,
+    origin: str,
+) -> None:
+    """把新建用例挂到缺陷的「关联用例」上，两侧一次写入完成。"""
+    bug_table = _sibling_table(conn, table_id, "bug")
+    if bug_table is None:
+        return
+    fields = _fields_map(conn, bug_table["id"])
+    link_field = _field_by_name(fields, "关联用例")
+    if link_field is None:
+        return
+    row = conn.execute(
+        "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
+        (bug_table["id"], bug_id),
+    ).fetchone()
+    current = (_loads(row["data"]) or {}).get(link_field["id"]) or [] if row else []
+    merged = sorted(set(current) | {case_id})
+    if merged != current:
+        update_row(
+            conn,
+            bug_table["id"],
+            bug_id,
+            {"values": {link_field["id"]: merged}},
+            actor=actor,
+            origin=origin,
+        )
+
+
+def _sync_found_bugs(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    old_values: dict[str, Any],
+    new_values: dict[str, Any],
+    *,
+    actor: str,
+    origin: str,
+) -> None:
+    """057：缺陷的发现版本变化时，把它并入/移出对应版本行的「本版发现」集合。
+
+    版本行的这一列由系统维护，是「本版新增缺陷」的聚合来源；人工只改缺陷的发现版本。
+    """
+    if _table_kind(table_id) != "bug":
+        return
+    bug_fields = _fields_map(conn, table_id)
+    ref = _field_by_name(bug_fields, "发现版本号")
+    if ref is None or ref["type"] != "relation":
+        return
+    ver_table = _sibling_table(conn, table_id, "ver")
+    if ver_table is None:
+        return
+    ver_fields = _fields_map(conn, ver_table["id"])
+    found = _field_by_name(ver_fields, "本版发现")
+    if found is None or found["type"] != "relation":
+        return
+
+    old_vers = set(old_values.get(ref["id"]) or [])
+    new_vers = set(new_values.get(ref["id"]) or [])
+    for ver_id in sorted(old_vers | new_vers):
+        row = conn.execute(
+            "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
+            (ver_table["id"], ver_id),
+        ).fetchone()
+        if row is None:
+            continue
+        merged = set((_loads(row["data"]) or {}).get(found["id"]) or [])
+        if ver_id in new_vers:
+            merged.add(row_id)
+        else:
+            merged.discard(row_id)
+        ordered = sorted(merged)
+        if ordered != sorted((_loads(row["data"]) or {}).get(found["id"]) or []):
+            update_row(
+                conn, ver_table["id"], ver_id,
+                {"values": {found["id"]: ordered}}, actor=actor, origin=origin,
+            )
+
+
 def create_row(
     conn: sqlite3.Connection,
     table_id: str,
@@ -1018,6 +1168,9 @@ def create_row(
         # 兼容期只有 key 鉴权的调用者填充负责人；旧 X-Agent-Id 调用保持原样。
         values = _fill_owner(fields, values, autofill_owner_by)
     _validate_values(conn, table_id, fields, values)
+    declared_bug = _check_case_ownership(
+        conn, table_id, fields, values, body.get("link_bug")
+    )
     run_protocol.validate_row_write(
         conn, fields, row_id, merged=values, submitted=values, creating=True
     )
@@ -1058,6 +1211,11 @@ def create_row(
         fields=fields,
         values=values,
     )
+    if declared_bug:
+        _link_case_to_bug(
+            conn, table_id, row_id, declared_bug, actor=actor, origin=origin
+        )
+    _sync_found_bugs(conn, table_id, row_id, {}, values, actor=actor, origin=origin)
     calculation.recompute_for_write(conn, table_id, actor=actor, origin=origin)
     return row_id
 
@@ -1133,6 +1291,7 @@ def update_row(
         "UPDATE row_records SET data = ? WHERE table_id = ? AND id = ?",
         (json.dumps(merged, ensure_ascii=False), table_id, row_id),
     )
+    _sync_found_bugs(conn, table_id, row_id, old_values, merged, actor=actor, origin=origin)
     calculation.recompute_for_write(conn, table_id, actor=actor, origin=origin)
     if "overrides" in body:
         calculation.apply_overrides(

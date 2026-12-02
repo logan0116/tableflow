@@ -235,13 +235,15 @@ def _include_bug_cases(args, report, client, ver) -> None:
         return
     bug_table = client.table("bug")
     bug_table.require(["编号"])
-    if not bug_table.fid("验证用例", required=False):
-        report.check("缺陷验证用例", True, "缺陷表无「验证用例」字段，跳过（未迁移项目）")
+    # 057：字段已改名「关联用例」，兼容尚未迁移的项目
+    link_field_name = "关联用例" if bug_table.fid("关联用例", required=False) else "验证用例"
+    if not bug_table.fid(link_field_name, required=False):
+        report.check("缺陷验证用例", True, "缺陷表无「关联用例」字段，跳过（未迁移项目）")
         return
     missing: list[str] = []
     case_ids: set[str] = set()
     for bug_id in bugs:
-        raw = bug_table.value(bug_id, "验证用例") or []
+        raw = bug_table.value(bug_id, link_field_name) or []
         ids = [str(item) for item in (raw if isinstance(raw, list) else [raw]) if item]
         if not ids:
             missing.append(bug_id)
@@ -560,7 +562,8 @@ def main(args, report) -> None:
             )
     report.count(created_runs=created_runs, reused_runs=reused_runs)
 
-    current = ver.relation(args.version, "测试用例")
+    fresh = client.table("ver", refresh=True)
+    current = fresh.relation(args.version, "测试用例")
     missing_links = [run_id for run_id in run_ids if run_id not in current]
     if missing_links:
         merged = current + missing_links
