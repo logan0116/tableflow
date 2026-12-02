@@ -174,12 +174,12 @@ def render_tasks(spec_id: str, spec_rel: str, title: str, stories: list[dict], t
         seq += 1
         ids = [case_id_for(spec_id, story["number"], s["seq"]) for s in story["scenarios"]]
         lines.append(
-            f"- [ ] T{seq:03d} 实现 US{story['number']} {story['title']}（{COVER}：{'、'.join(ids)}）"
+            f"- [ ] T{seq:03d} 实现 US{story['number']} {story['title']}（{COVER}：{'、'.join(ids)}）｜证据："
         )
     lines += [
-        f"- [ ] T{seq + 1:03d} 补齐单元测试（覆盖上述全部实现项）",
-        f"- [ ] T{seq + 2:03d} 更新文档与契约引用（如涉及）",
-        f"- [ ] T{seq + 3:03d} 跑通全量测试并记录结果",
+        f"- [ ] T{seq + 1:03d} 补齐单元测试（覆盖上述全部实现项）｜证据：",
+        f"- [ ] T{seq + 2:03d} 更新文档与契约引用（如涉及）｜证据：",
+        f"- [ ] T{seq + 3:03d} 跑通全量测试并记录结果｜证据：",
         "",
     ]
     return "\n".join(lines)

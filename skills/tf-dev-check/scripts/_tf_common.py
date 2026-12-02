@@ -681,12 +681,14 @@ def parse_tasks(path: Path) -> dict:
         raise SkillFailure(f"读取任务清单失败：{path}（{exc}）") from exc
     unchecked: list[str] = []
     checked = 0
+    checked_lines: list[str] = []
     for line in text.splitlines():
         if re.match(r"^\s*- \[ \]", line):
             unchecked.append(re.sub(r"^\s*- \[ \]\s*", "", line).strip())
         elif re.match(r"^\s*- \[[xX]\]", line):
             checked += 1
-    return {"exists": True, "unchecked": unchecked, "checked": checked}
+            checked_lines.append(line.strip())
+    return {"exists": True, "unchecked": unchecked, "checked": checked, "checked_lines": checked_lines}
 
 
 def case_id_for(spec_id: str, story_number: int, seq: int) -> str:

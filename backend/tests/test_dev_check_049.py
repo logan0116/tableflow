@@ -60,7 +60,7 @@ def _write_spec(root: Path, *, us: int = 2, scen: int = 5, fr: int = 6, edge: in
     lines.append("")
     (base / "spec.md").write_text("\n".join(lines), encoding="utf-8")
     (base / "plan.md").write_text("# 计划\n\n内容\n", encoding="utf-8")
-    (base / "tasks.md").write_text("- [x] T001 完成\n", encoding="utf-8")
+    (base / "tasks.md").write_text("- [x] T001 完成｜证据：tests/a.py\n", encoding="utf-8")
     # 场景行单独补齐到指定条数，格式与 SCENARIO_RE 一致
     scenario_lines = []
     for index in range(1, scen + 1):
@@ -109,7 +109,7 @@ def test_missing_plan_file_blocks(tmp_path: Path) -> None:
 
 def test_unchecked_tasks_block(tmp_path: Path) -> None:
     base = _write_spec(tmp_path)
-    (base / "tasks.md").write_text("- [x] T001 完成\n- [ ] T002 未完成\n", encoding="utf-8")
+    (base / "tasks.md").write_text("- [x] T001 完成｜证据：tests/a.py\n- [ ] T002 未完成｜证据：\n", encoding="utf-8")
     report = StubReport()
     problems = tf_dev_check.artifact_problems(tmp_path, StubIndep(_all_done()), "049-AR", report)
     assert any("未勾选" in item for item in problems)

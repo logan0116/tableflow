@@ -46,12 +46,12 @@ class StubBugTable:
         pass
 
     def fid(self, name: str, required: bool = True):
-        if name == "验证用例":
+        if name in ("验证用例", "关联用例"):
             return "tf-b-cases" if self.has_field else None
         return "stub:" + name
 
     def value(self, row_id: str, name: str, default=None):
-        if name == "验证用例":
+        if name in ("验证用例", "关联用例"):
             return self.values.get(row_id, [])
         return default
 

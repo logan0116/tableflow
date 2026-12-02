@@ -130,6 +130,26 @@ def artifact_problems(repo_root: Path, indep, spec_id: str, report) -> list[str]
         return problems
 
     tasks = parse_tasks(base / "tasks.md")
+    # 059：勾选的每条任务都要写明证据，勾了却没证据等于假完成。
+    # 已勾选行只在本技能内解析，不依赖各技能共用名的公共模块（同名模块会互相覆盖）。
+    checked_lines = [
+        line.strip()
+        for line in (base / "tasks.md").read_text(encoding="utf-8").splitlines()
+        if re.match(r"^\s*- \[[xX]\]", line)
+    ]
+    evidence_missing = [
+        line for line in checked_lines
+        if "｜证据：" not in line or line.split("｜证据：", 1)[1].strip() == ""
+    ]
+    report.check(
+        f"规格 {spec_id} 任务证据齐备",
+        not evidence_missing,
+        f"{len(checked_lines)} 条已勾选，缺证据 {len(evidence_missing)} 条",
+    )
+    if evidence_missing:
+        problems.append(
+            f"{spec_id} 有 {len(evidence_missing)} 条勾选任务没写证据：{evidence_missing[0][:60]}"
+        )
     ok = not tasks["unchecked"] and tasks["checked"] > 0
     report.check(
         f"规格 {spec_id} 任务全部勾选",
