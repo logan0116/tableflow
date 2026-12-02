@@ -9,6 +9,10 @@ RUN npm run build
 # 运行阶段：后端依赖按 uv.lock 安装，非 root 运行
 FROM python:3.12-slim
 
+# 061：构建时注入提交号，健康接口返回，用于确认线上产物对应哪个提交。
+ARG GIT_SHA=unknown
+ENV TABLEFLOW_BUILD_COMMIT=${GIT_SHA}
+
 RUN pip install --no-cache-dir uv \
     && apt-get update \
     && apt-get install -y --no-install-recommends gosu \

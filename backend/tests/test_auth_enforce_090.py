@@ -128,7 +128,11 @@ def test_enforced_health_ok_with_key(env, monkeypatch):
     _issue(db, "zhang.gong")
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    body = response.json()
+    assert body["status"] == "ok"
+    # 061：健康接口返回版本号与构建提交号，用于确认线上产物对应哪个提交。
+    assert body["version"]
+    assert "commit" in body
 
 
 def test_invalid_auth_mode_raises(monkeypatch):

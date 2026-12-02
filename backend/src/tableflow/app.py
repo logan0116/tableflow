@@ -187,7 +187,11 @@ def health(conn: sqlite3.Connection = Depends(get_conn)):
                 "reason": f"{auth.AUTH_MODE_ENV}=enforced 但没有有效 API key，写接口已全部拒绝",
             },
         )
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "version": __version__,
+        "commit": os.environ.get("TABLEFLOW_BUILD_COMMIT", ""),
+    }
 
 
 @app.get("/api/projects", response_model=ProjectsOut)

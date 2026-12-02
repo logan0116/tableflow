@@ -122,14 +122,15 @@ export function versionGroups(fields: Field[]): VersionGroup[] | null {
   ];
 
   for (const definition of GROUPS) {
-    const [relationDef, ratioDef, statusDef] = definition.fields;
-    const relation = findField(fields, relationDef.suffix, relationDef.name);
-    const ratio = findField(fields, ratioDef.suffix, ratioDef.name);
-    const status = findField(fields, statusDef.suffix, statusDef.name);
-    if (!relation || !ratio || !status) {
+    // 组内列数按定义长度决定：057 的「新增bug」只有两列，不能按三列硬解构。
+    const resolved = definition.fields.map((item) =>
+      findField(fields, item.suffix, item.name),
+    );
+    if (resolved.some((field) => !field)) {
       continue;
     }
-    const ids = [relation.id, ratio.id, status.id];
+    const [relation, ratio, status] = resolved as Field[];
+    const ids = resolved.map((field) => field!.id);
     if (definition.done) {
       const done = findField(fields, definition.done.suffix, definition.done.name);
       if (done) {
@@ -141,9 +142,9 @@ export function versionGroups(fields: Field[]): VersionGroup[] | null {
       header: definition.header,
       kind: "group",
       fieldIds: ids,
-      relationFieldId: relation.id,
-      ratioFieldId: ratio.id,
-      statusFieldId: status.id,
+      relationFieldId: relation?.id,
+      ...(ratio ? { ratioFieldId: ratio.id } : {}),
+      ...(status ? { statusFieldId: status.id } : {}),
       ...(definition.done
         ? {
             doneCountFieldId: findField(
