@@ -2,7 +2,7 @@
 
 **Feature Branch**: `062-contract-template-alignment`
 **Created**: 2026-12-02
-**Status**: Draft
+**Status**: Accepted
 
 ## 背景与问题证据
 

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `061-release-provenance`
 **Created**: 2026-12-02
-**Status**: Draft
+**Status**: Accepted
 
 ## 背景与问题证据
 

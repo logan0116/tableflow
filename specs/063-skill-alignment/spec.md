@@ -2,7 +2,7 @@
 
 **Feature Branch**: `063-skill-alignment`
 **Created**: 2026-12-02
-**Status**: Draft
+**Status**: Accepted
 
 ## 背景与问题证据
 

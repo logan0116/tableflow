@@ -2,7 +2,7 @@
 
 **Feature Branch**: `052-bug-case-link`
 **Created**: 2026-12-01
-**Status**: Draft
+**Status**: Accepted
 
 ## 背景与问题证据
 

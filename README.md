@@ -170,7 +170,7 @@ cd frontend && npm install && npm run dev        # 代理到 8000
 
 ## Agent 技能
 
-`skills/` 下 10 个技能把流程封装成可调用的动作（Claude Code / DSH 等 Agent 可直接加载）：
+`skills/` 下 9 个技能把流程封装成可调用的动作（Claude Code / DSH 等 Agent 可直接加载）：
 
 | 技能 | 干什么 |
 |---|---|
@@ -178,12 +178,11 @@ cd frontend && npm install && npm run dev        # 代理到 8000
 | `tf-dev-plan` | 推进第 1 节点：校验版本范围与规格结构 |
 | `tf-test-plan` | 推进第 2 节点：场景派生用例并纳入版本 |
 | `tf-dev-implement` | 推进第 3 节点：plan → tasks → implement，跑单测 |
-| `tf-dev-check` | 推进第 4 节点：实现+单测成立即验收 |
+| `tf-dev-check` | 推进第 4 节点：审查 speckit 流程完备（八阶段、三份产物、任务证据、结构下限） |
 | `tf-test-implement` | 推进第 5 节点：回写执行结果与证据 |
-| `tf-test-check` | 推进第 6 节点：复算用例/缺陷/回归三条闸门 |
+| `tf-test-check` | 推进第 6 节点：复算用例执行与结果，缺陷与回归只作旁证 |
 | `tf-lifecycle` | 规格的 drop / split / cleanup |
 | `tf-release-status` | 只读报告某版本能不能发，逐条给缺口 |
-| `tableflow-board` | 底层 API 参考与建表配方 |
 
 ## 目录结构
 

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `055-scope-ownership`
 **Created**: 2026-12-01
-**Status**: Draft
+**Status**: Accepted
 
 ## 背景与问题证据
 

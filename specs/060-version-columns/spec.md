@@ -2,7 +2,7 @@
 
 **Feature Branch**: `060-version-columns`
 **Created**: 2026-12-02
-**Status**: Draft
+**Status**: Accepted
 
 ## 背景与问题证据
 

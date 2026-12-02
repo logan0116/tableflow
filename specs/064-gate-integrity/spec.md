@@ -2,7 +2,7 @@
 
 **Feature Branch**: `064-gate-integrity`
 **Created**: 2026-12-02
-**Status**: Draft
+**Status**: Accepted
 
 ## 背景与问题证据
 
