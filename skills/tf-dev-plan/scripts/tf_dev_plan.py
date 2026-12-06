@@ -128,7 +128,7 @@ def main(args, report) -> None:
 
     specs = ver.relation(args.version, "独立需求管理")
     changes = ver.relation(args.version, "依赖需求管理")
-    bugs = ver.relation(args.version, "Bug管理")
+    bugs = ver.relation(args.version, "关联的已知bug")
     runs = ver.relation(args.version, "测试用例")
     report.count(specs=len(specs), changes=len(changes), bugs=len(bugs), runs=len(runs))
     # 055：执行记录不再单独构成版本范围；范围必须由需求（独立/变更单）或缺陷界定。

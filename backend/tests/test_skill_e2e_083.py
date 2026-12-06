@@ -119,7 +119,8 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                             _field("v-indep", "独立需求管理", "relation", {"table_id": "t-indep"}, 9),
                             _field("v-dep", "依赖需求管理", "relation", {"table_id": "t-dep"}, 10),
                             _field("v-runs", "测试用例", "relation", {"table_id": "t-run"}, 11),
-                            _field("v-bug", "Bug管理", "relation", {"table_id": "t-bug"}, 12),
+                            _field("v-bug", "关联的已知bug", "relation", {"table_id": "t-bug"}, 12),
+                            _field("v-found", "本版发现", "relation", {"table_id": "t-bug"}, 13),
                         ],
                         "rows": versions or [{"id": version_id, "values": ver_values}],
                     },
@@ -204,6 +205,7 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                             ], 2),
                             _field("b-evidence", "证据", "text", None, 3),
                             _field("b-rest", "剩余事项", "text", None, 4),
+                            _field("b-found", "发现版本号", "relation", {"table_id": "t-ver"}, 5),
                         ],
                         "rows": bugs or [],
                     },
@@ -641,7 +643,8 @@ def test_044_registers_defect_on_rejection(tmp_path) -> None:
         assert len(bugs) == 1, f"应只建一条汇总缺陷，实际 {len(bugs)} 条"
         (bug_id, values), = bugs.items()
         assert "执行结果未通过" in values["b-title"]
-        assert _row(db, "t-ver", VERSION)["v-bug"] == [bug_id]
+        # 068：新建缺陷只登记不回挂，待清集合保持原样，本版发现的缺陷由 ver.found 聚合
+        assert _row(db, "t-ver", VERSION)["v-bug"] == []
 
 
 def test_044_rerun_does_not_duplicate(tmp_path) -> None:

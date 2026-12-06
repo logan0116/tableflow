@@ -226,8 +226,8 @@ def _include_bug_cases(args, report, client, ver) -> None:
     缺陷没有关联用例就失败——静默跳过等于这条缺陷没人验。
     """
     bugs = (
-        ver.relation(args.version, "Bug管理")
-        if ver.fid("Bug管理", required=False)
+        ver.relation(args.version, "关联的已知bug")
+        if ver.fid("关联的已知bug", required=False)
         else []
     )
     if not bugs:
@@ -336,7 +336,7 @@ def main(args, report) -> None:
         )
     # 纯缺陷/回归版本没有新规格：没有用例可派生，测试设计按空集收口。
     fix_only = not wanted and bool(
-        ver.relation(args.version, "Bug管理")
+        ver.relation(args.version, "关联的已知bug")
         or ver.relation(args.version, "依赖需求管理")
         or ver.relation(args.version, "测试用例")
     )

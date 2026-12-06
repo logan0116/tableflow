@@ -61,7 +61,7 @@ class StubVer:
         self.bugs = bugs
 
     def relation(self, row_id: str, name: str):
-        if name == "Bug管理":
+        if name == "关联的已知bug":
             return self.bugs
         if name == "测试用例":
             return []

@@ -80,9 +80,9 @@ const GROUPS: Array<{
   },
   {
     key: "ver-bug",
-    header: "bug修复",
+    header: "关联的已知bug",
     fields: [
-      { suffix: "-v-bug", name: "Bug管理" },
+      { suffix: "-v-bug", name: "关联的已知bug" },
       { suffix: "-v-bug-ratio", name: "Bug已修复/总数" },
       { suffix: "-v-bug-clear", name: "Bug是否清空" },
     ],

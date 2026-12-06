@@ -84,7 +84,11 @@ def _register_defects(
         return []
     bug = client.table("bug")
     bug.require(["编号", "标题", "状态", "证据"])
-    existing = ver.relation(version, "Bug管理")
+    # 068：新建缺陷只登记、不回挂待清集合，查重基准要覆盖两个集合——
+    # 待清集合里的既有缺陷，以及本版发现集合里已登记过的本版缺陷。
+    existing = sorted(
+        set(ver.relation(version, "关联的已知bug")) | set(ver.relation(version, "本版发现"))
+    )
     states = {bug_id: bug.value(bug_id, "状态") for bug_id in existing}
     titles = {bug_id: str(bug.value(bug_id, "标题", default="") or "") for bug_id in existing}
     created: list[str] = []
@@ -157,21 +161,11 @@ def _register_defects(
             )
         created.append(bug_id)
 
-    merged_ids = sorted(set(existing) | set(created))
-    if merged_ids != sorted(existing):
-        report.check("缺陷挂到版本", True, f"{len(existing)} → {len(merged_ids)} 条")
-        if not dry_run:
-            detail = client.write_verified(
-                "update", "ver", version,
-                {ver.fid("Bug管理"): merged_ids}, {"Bug管理": merged_ids},
-            )
-            report.write(f"ver/{version}", "Bug管理", f"{len(merged_ids)} 条",
-                         detail["state"], detail.get("http"), detail.get("error"))
-            if detail["state"] != "success":
-                raise SkillFailure(
-                    f"把缺陷挂到版本失败：{detail.get('error') or '回读不一致'}",
-                    state=detail["state"],
-                )
+    # 068：新建的缺陷只登记，不回挂版本表待清集合。本版发现的缺陷由 ver.found
+    # 按发现版本自动聚合，再挂一次会让已修复比与是否清空重复统计同一件事。
+    if created:
+        report.check("缺陷不回挂待清集合", True,
+                     f"新建 {len(created)} 条，待清集合仍是 {len(existing)} 条")
     return created
 
 
@@ -182,7 +176,7 @@ def main(args, report) -> None:
 
     ver = client.table("ver")
     ver.require(
-        ["版本号", "发布状态", NODE, "测试用例", "依赖需求管理", "Bug管理"]
+        ["版本号", "发布状态", NODE, "测试用例", "依赖需求管理", "关联的已知bug"]
     )
     require_version(ver, args.version, report)
     ensure_prior_nodes(ver, args.version, NODE, report)
@@ -196,7 +190,7 @@ def main(args, report) -> None:
 
     run_ids = ver.relation(args.version, "测试用例")
     change_ids = ver.relation(args.version, "依赖需求管理")
-    bug_ids = ver.relation(args.version, "Bug管理")
+    bug_ids = ver.relation(args.version, "关联的已知bug")
 
     run_states = {run_id: run_table.value(run_id, "执行状态") for run_id in run_ids}
     # 036：执行结果为主判据；放行标记三字段在 board@5 才有，缺字段时视为不可放行

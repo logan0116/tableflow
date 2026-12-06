@@ -295,6 +295,54 @@ def _reject_system_maintained(fields: dict[str, sqlite3.Row], values: dict[str, 
 # 缺陷的发现版本只在创建时设定：一条缺陷属于哪一版是历史事实，改了就是改写历史。
 IMMUTABLE_FIELDS = frozenset({"发现版本号"})
 
+# 068：版本的待清缺陷集合。本版发现的缺陷由 ver.found 表达，不进这个集合；
+# 两个集合同时计入会让已修复比与是否清空重复统计同一件事。
+CLEARING_BUG_FIELD_NAMES = frozenset({"关联的已知bug", "Bug管理"})
+
+
+def _reject_found_bug_mounting(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    values: dict[str, Any],
+    version_id: str,
+) -> None:
+    """拒把发现版本等于本版的缺陷挂进待清集合。"""
+    for field_id, new_value in values.items():
+        field = fields.get(field_id)
+        if field is None or field["type"] != "relation":
+            continue
+        if field["name"] not in CLEARING_BUG_FIELD_NAMES:
+            continue
+        options = _loads(field["options"])
+        target_table = options.get("table_id") if isinstance(options, dict) else None
+        if not isinstance(target_table, str):
+            continue
+        found_field = conn.execute(
+            'SELECT id FROM fields WHERE table_id = ? AND name = ? ORDER BY "order" LIMIT 1',
+            (target_table, "发现版本号"),
+        ).fetchone()
+        if found_field is None:
+            continue
+        bug_ids = new_value if isinstance(new_value, list) else [new_value]
+        for bug_id in bug_ids:
+            if not isinstance(bug_id, str):
+                continue
+            row = conn.execute(
+                "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
+                (target_table, bug_id),
+            ).fetchone()
+            if row is None:
+                continue
+            data = _loads(row["data"]) or {}
+            found = data.get(found_field["id"])
+            found_ids = found if isinstance(found, list) else [found]
+            if version_id in found_ids:
+                raise WriteError(
+                    f"缺陷 {bug_id} 的发现版本就是 {version_id}，已由本版发现表达；"
+                    f"「{field['name']}」只收需要在本版清零的既有缺陷"
+                )
+
+
 
 def _reject_immutable_edit(
     fields: dict[str, sqlite3.Row], values: dict[str, Any], old_values: dict[str, Any]
@@ -1299,6 +1347,8 @@ def create_row(
     declared_bug = _check_case_ownership(
         conn, table_id, fields, values, body.get("link_bug")
     )
+    if not internal:
+        _reject_found_bug_mounting(conn, fields, values, row_id)
     run_protocol.validate_row_write(
         conn, fields, row_id, merged=values, submitted=values, creating=True
     )
@@ -1389,6 +1439,8 @@ def update_row(
         if _table_kind(table_id) == "case"
         else None
     )
+    if not internal:
+        _reject_found_bug_mounting(conn, fields, values, row_id)
     run_protocol.validate_row_write(
         conn, fields, row_id, merged=merged, submitted=values, creating=False
     )

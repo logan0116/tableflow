@@ -267,8 +267,8 @@ def main(args, report) -> None:
         else []
     )
     bugs = (
-        ver.relation(args.version, "Bug管理")
-        if ver.fid("Bug管理", required=False)
+        ver.relation(args.version, "关联的已知bug")
+        if ver.fid("关联的已知bug", required=False)
         else []
     )
     report.check(

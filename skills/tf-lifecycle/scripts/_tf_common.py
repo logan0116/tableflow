@@ -30,12 +30,20 @@ TZ = timezone(timedelta(hours=8))
 
 # 契约表级名称（board@4 tables[*].name），按名称解析，不硬编码表 id。
 TABLE_NAMES = {
+
     "ver": "版本管理",
     "indep": "独立规格需求",
     "dep": "依赖变更需求",
     "case": "测试用例",
     "run": "用例执行情况",
     "bug": "缺陷",
+}
+
+# 068：版本表待清缺陷集合改名为「关联的已知bug」，未同步改名的项目仍是旧名，
+# 两代名字互为别名，避免技能在迁移前后读不到字段。
+FIELD_ALIASES = {
+    "关联的已知bug": "Bug管理",
+    "Bug管理": "关联的已知bug",
 }
 
 # 版本表六节点，顺序即串行推进顺序（board@4 rules.version_stage_serial）。
@@ -384,8 +392,17 @@ class Table:
     def refresh(self) -> "Table":
         return self.client.table(self.key, refresh=True)
 
+    def field(self, name: str) -> dict | None:
+        """按显示名取字段定义；068 改名前后两代名字互为别名。"""
+        found = self.fields.get(name)
+        if found is None:
+            alias = FIELD_ALIASES.get(name)
+            if alias:
+                found = self.fields.get(alias)
+        return found
+
     def fid(self, name: str, *, required: bool = True) -> str | None:
-        field = self.fields.get(name)
+        field = self.field(name)
         if field is None:
             if required:
                 raise SkillFailure(
@@ -395,7 +412,7 @@ class Table:
         return field.get("id")
 
     def require(self, names: list[str] | tuple[str, ...]) -> None:
-        missing = [name for name in names if name not in self.fields]
+        missing = [name for name in names if self.field(name) is None]
         if missing:
             raise SkillFailure(
                 f"表「{TABLE_NAMES[self.key]}」缺少字段：{'、'.join(missing)}；项目不是 board@4 契约"

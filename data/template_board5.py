@@ -230,7 +230,7 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                     "equals": "done",
                     **YES_NO,
                 }),
-                (fid("v-bug"), "Bug管理", "relation", rel("bug")),
+                (fid("v-bug"), "关联的已知bug", "relation", rel("bug")),
                 (fid("v-found"), "本版发现", "relation", rel("bug")),
                 (fid("v-found-count"), "本版发现数", "computed", {
                     "kind": "count",

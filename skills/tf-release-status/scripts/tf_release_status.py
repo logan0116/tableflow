@@ -53,7 +53,7 @@ def main(args, report) -> None:
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
     ver = client.table("ver")
-    ver.require(["版本号", "发布状态", "独立需求管理", "依赖需求管理", "Bug管理", "测试用例"])
+    ver.require(["版本号", "发布状态", "独立需求管理", "依赖需求管理", "关联的已知bug", "测试用例"])
     # 报告要覆盖 released/dropped，不能复用 require_version（那个只放行 planned）
     if not ver.row_exists(args.version):
         report.check("版本存在", False, args.version)
@@ -103,7 +103,7 @@ def main(args, report) -> None:
     specs = ver.relation(args.version, "独立需求管理")
     changes = ver.relation(args.version, "依赖需求管理")
     runs = ver.relation(args.version, "测试用例")
-    bugs = ver.relation(args.version, "Bug管理")
+    bugs = ver.relation(args.version, "关联的已知bug")
     run_table = client.table("run")
     results = {}
     for run_id in runs:

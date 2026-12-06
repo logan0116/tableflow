@@ -92,7 +92,7 @@ def main(args, report) -> None:
     report.check("版本已纳入用例", bool(version_runs), f"{len(version_runs)} 条执行记录")
     if not version_runs:
         fix_only = bool(
-            ver.relation(args.version, "Bug管理")
+            ver.relation(args.version, "关联的已知bug")
             or ver.relation(args.version, "依赖需求管理")
         )
         if not fix_only:

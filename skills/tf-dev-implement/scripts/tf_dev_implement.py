@@ -376,7 +376,7 @@ def main(args, report) -> None:
 
     version_specs = ver.relation(args.version, "独立需求管理")
     wanted = list(dict.fromkeys(args.spec)) or list(version_specs)
-    version_bugs = ver.relation(args.version, "Bug管理")
+    version_bugs = ver.relation(args.version, "关联的已知bug")
     version_deps = ver.relation(args.version, "依赖需求管理")
     version_runs = ver.relation(args.version, "测试用例")
     # FR-010：单份（或部分）规格完成不得代替版本完成，子集模式下只写各规格状态、不推进版本节点
