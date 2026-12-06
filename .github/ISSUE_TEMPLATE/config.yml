@@ -3,3 +3,6 @@ contact_links:
   - name: 安全漏洞（私密）
     url: https://github.com/logan0116/tableflow/security/advisories/new
     about: 不要用公开 issue 报告安全漏洞
+  - name: 路线图与 good first issue
+    url: https://github.com/logan0116/tableflow/blob/main/docs/good-first-issues.md
+    about: 想参与的话，从这里挑一条，用提问模板说一声即可认领

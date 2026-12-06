@@ -2,14 +2,26 @@
 
 感谢愿意一起把 TableFlow 做得更结实。这个项目的核心约束只有一条：**口径只有一个真源**——看板契约在 `specs/019-test-contract/board@5.yaml`，任何与它冲突的实现都是 bug。
 
+## 从哪里开始
+
+- 想先看看效果：`bash scripts/dev.sh`，首次会自动写入一个示例项目
+- 想动手改：从 [good first issue 清单](docs/good-first-issues.md) 挑一条，用提问模板说一声即可认领，不用等分配
+- 想先了解边界：[路线图](docs/roadmap.md) 写了接下来做什么、明确不做什么
+
 ## 开发环境
+
+一条命令起完整环境（装依赖、建库、写示例项目、起前后端）：
+
+```bash
+bash scripts/dev.sh      # 看板 http://127.0.0.1:5173，接口 http://127.0.0.1:8000/docs
+```
+
+需要手动控制时，分两块起：
 
 ```bash
 cd backend && uv sync          # Python 3.12+，依赖由 uv.lock 锁定
 cd frontend && npm ci          # Node 20+
 ```
-
-本地起后端与前端：
 
 ```bash
 cd backend && TABLEFLOW_DB=../data/tableflow.db uv run uvicorn tableflow.app:app --reload --port 8000
@@ -21,7 +33,7 @@ cd frontend && npm run dev     # 代理到 8000
 ## 提交前自检
 
 ```bash
-cd backend && uv run pytest -q        # 448 条，必须全绿
+cd backend && uv run pytest -q        # 543 条，必须全绿（以实际收集数为准）
 cd frontend && npm run build          # tsc --noEmit + vite build
 uv lock --check --directory backend   # 改过依赖才需要
 ```

@@ -9,7 +9,7 @@ TableFlow runs the delivery process as data instead of documents: one board hold
 versions, specs, change orders, test cases, runs and defects; six serial gates
 decide whether a version may ship; every write goes through a typed HTTP API,
 carries a caller identity, and lands in an audit trail. FastAPI + SQLite (WAL) +
-React. 538 backend tests, no external services, single container.
+React. 543 backend tests, no external services, single container.
 
 [架构](#架构) · [快速开始](#快速开始) · [看板契约](#看板契约board5) · [API](#agent-接口) · [技能](#agent-技能) · [贡献](CONTRIBUTING.md)
 
@@ -214,7 +214,9 @@ deploy/     部署脚本、compose、seed、容器入口
 
 ## 贡献
 
-见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。跑一遍本地检查：
+见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。想动手的话，从 [`docs/good-first-issues.md`](docs/good-first-issues.md) 挑一条，用提问模板说一声即可认领；[`docs/roadmap.md`](docs/roadmap.md) 写了接下来做什么、明确不做什么。
+
+跑一遍本地检查：
 
 ```bash
 cd backend && uv run pytest -q

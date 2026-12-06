@@ -1,0 +1,35 @@
+name: 提问 / 参与意向
+description: 用法疑问、方案讨论，或表达认领某个 good first issue 的意向
+title: "[question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全漏洞请走私密渠道（见 SECURITY.md），不要贴在这里。
+        想直接动手的，先看 [good first issue 清单](https://github.com/logan0116/tableflow/blob/main/docs/good-first-issues.md)。
+  - type: dropdown
+    id: intent
+    attributes:
+      label: 你的意图
+      options:
+        - 想问用法 / 遇到异常
+        - 想认领某个 good first issue
+        - 想提一个新方向
+        - 发现文档与实现不一致
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 你想解决什么
+      description: 一两句话说明现象或目标即可，不必写成完整报告。
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 背景信息
+      description: 版本（`/api/health` 返回值）、部署方式（Docker 或本地）、相关日志或截图。
+    validations:
+      required: false
