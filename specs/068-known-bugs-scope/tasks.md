@@ -1,0 +1,10 @@
+- [x] T001 契约把待清缺陷集合改名为「关联的已知bug」并加写入期范围规则（覆盖场景：068-US1-AS1、068-US2-AS1）｜证据：board@5.yaml 字段名与 known_bugs_scope 规则落库，契约检查三份 YAML 通过
+- [x] T002 建表模板同步字段显示名（覆盖场景：068-US1-AS1）｜证据：data/template_board5.py 第 233 行改为「关联的已知bug」，test_template_matches_board5 通过
+- [x] T003 界面分组标题与字段名对齐（覆盖场景：068-US1-AS2）｜证据：version-grouping.ts 分组标题与字段名同为「关联的已知bug」，tsc 与 vite build 通过
+- [x] T004 技能按新名查字段，旧名走别名兜底（覆盖场景：068-US1-AS3）｜证据：9 份 _tf_common.py 增加 field() 解析与 FIELD_ALIASES，py_compile 全部通过
+- [x] T005 写入期拒绝把本版发现的缺陷挂进待清集合（覆盖场景：068-US2-AS1、068-US2-AS3）｜证据：write_service._reject_found_bug_mounting 接入创建与更新两条路径，test_mounting_own_found_bug_is_rejected 返回 400
+- [x] T006 已修复比与是否清空只数待清集合（覆盖场景：068-US2-AS2）｜证据：test_clearing_set_stays_two_after_rejection 断言拒绝后集合仍是一条、比值 1/1
+- [x] T007 历史误挂订正脚本，可重复执行（覆盖场景：068-US2-AS4）｜证据：backend/scripts/normalize_known_bugs.py 提供 --dry-run 与 --apply，写入前自动备份
+- [x] T008 测试验收登记缺陷不再回挂，查重基准覆盖两个集合（覆盖场景：068-US3-AS1、068-US3-AS2、068-US3-AS3）｜证据：tf_test_check._register_defects 去掉回挂写回，test_044 三条 e2e 用例通过
+- [x] T009 新增单元测试覆盖命名、拒绝写入与不回挂三个方向（覆盖场景：068-US1-AS1、068-US2-AS3、068-US3-AS1）｜证据：backend/tests/test_known_bugs_scope_068.py 五条用例通过
+- [x] T010 全量测试与契约检查通过，更新变更日志（覆盖场景：068-US2-AS4）｜证据：后端 543 条通过，契约检查通过，CHANGELOG 增加 1.5.8 条目
