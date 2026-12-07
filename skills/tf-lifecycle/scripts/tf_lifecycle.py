@@ -29,7 +29,6 @@ from _tf_common import (
     base_parser,
     entry,
     make_client,
-    readback_nodes,
 )
 
 ALLOWED = ("ver", "indep", "run")

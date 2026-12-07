@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import sys
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

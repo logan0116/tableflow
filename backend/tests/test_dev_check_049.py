@@ -116,7 +116,7 @@ def test_unchecked_tasks_block(tmp_path: Path) -> None:
 
 
 def test_structure_below_floor_blocks(tmp_path: Path) -> None:
-    base = _write_spec(tmp_path, us=1, scen=4, fr=3, edge=1)
+    _write_spec(tmp_path, us=1, scen=4, fr=3, edge=1)
     report = StubReport()
     problems = tf_dev_check.artifact_problems(tmp_path, StubIndep(_all_done()), "049-AR", report)
     assert any("结构未达下限" in item for item in problems)

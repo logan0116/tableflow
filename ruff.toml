@@ -1,0 +1,23 @@
+# 静态检查配置。只启用正确性规则，不做风格治理。
+#
+# F 系列来自 pyflakes，专查「名字、导入、赋值」层面的错误：
+# F821 引用不存在的名字、F823 局部变量先引用后赋值、F811 重复定义、
+# F841 赋值后从未使用、F401 导入后从未使用。
+#
+# 2026-12-07 引入：tf-dev-implement 的修复版路径把形参 bug_ids 写成
+# version_bugs，测试覆盖不到该分支，直到故障诊断跑修复版才崩。这类错误
+# 语法检查发现不了，只有静态符号分析能抓住。
+
+target-version = "py311"
+line-length = 100
+
+exclude = [
+    ".git",
+    ".venv",
+    "node_modules",
+    "frontend/dist",
+    "backend/.venv",
+]
+
+[lint]
+select = ["F"]

@@ -19,7 +19,6 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-import pytest
 
 from tableflow.seed import write_seed
 

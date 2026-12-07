@@ -20,7 +20,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "backend" / "src"))
 
-from tableflow.spec_structure import FLOOR, REQUIRED_SECTIONS, analyze_file  # noqa: E402
+from tableflow.spec_structure import FLOOR, analyze_file  # noqa: E402
 
 SECTION_LABEL = {
     "user_scenarios": "User Scenarios",

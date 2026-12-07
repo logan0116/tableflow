@@ -13,7 +13,7 @@ TableFlow runs the delivery process as data instead of documents: one board hold
 versions, specs, change orders, test cases, runs and defects; six serial gates
 decide whether a version may ship; every write goes through a typed HTTP API,
 carries a caller identity, and lands in an audit trail. FastAPI + SQLite (WAL) +
-React. 543 backend tests, no external services, single container.
+React. 548 backend tests, no external services, single container.
 
 [架构](#架构) · [快速开始](#快速开始) · [看板契约](#看板契约board5) · [API](#agent-接口) · [技能](#agent-技能) · [贡献](CONTRIBUTING.md)
 
@@ -37,8 +37,9 @@ Agent 已经能写代码、跑测试、改文档，但「谁在什么时候因�
 | 可核验的写 | 每次写入落 `write_audit`（含 key 标识、来源、结果），字段值真实变化才记 `business_changes` |
 | 一次性凭据 | API key 只存 SHA-256，明文仅签发时显示一次；吊销即时生效 |
 | 设置页 | 口令进入，页内签发/吊销 key，不需 SSH 上机 |
-| 本版发现 | 缺陷按发现版本自动聚合到版本行，界面分「新增bug」与「bug修复」两列；发现缺陷即本版不发布 |
+| 本版发现 | 缺陷按发现版本自动聚合到版本行，界面分「新增bug」与「关联的已知bug」两列；本版发现的缺陷不计入后者，发现缺陷即本版不发布 |
 | 证据与不可变 | 执行结果为通过时必须带证据；发现版本创建后锁定；语义字段不能改名或删除 |
+| 静态检查 | 持续集成跑 pyflakes 类正确性规则与字段引用校验，拦住引用不存在的名字、契约改名后仍按旧名调用 |
 | Agent 技能 | 9 个 `tf-*` 技能把「登记需求 / 开变更单 / 推进节点 / 派生用例 / 回写结果 / 判发布」封装成可调用动作 |
 
 ## 截图
@@ -118,14 +119,14 @@ curl -s http://<host>:8090/api/health  # 返回 version 与 commit，可核对�
 不想用脚本就直接起来：
 
 ```bash
-docker build -t tableflow:1.5.8 .
+docker build -t tableflow:1.5.9 .
 docker run -d --name tableflow -p 8090:8090 \
   -v "$PWD/data:/data" \
   -e TABLEFLOW_DB=/data/tableflow.db \
   -e TABLEFLOW_STATIC_DIR=/app/frontend/dist \
   -e TABLEFLOW_AUTH_MODE=enforced \
   -e TABLEFLOW_ADMIN_TOKEN=change-me-at-least-8-chars \
-  tableflow:1.5.8
+  tableflow:1.5.9
 ```
 
 首次启动后签发一把 Agent key（界面右上角「设置」藏着这条命令的替代品）：

@@ -88,7 +88,6 @@ def sync_project(project_id: str, apply: bool, report: list[str]) -> None:
     b_pre = prefix_of(bug, "bug")
     v_pre = prefix_of(ver, "ver")
     versions = [r["id"] for r in call("GET", f"/api/tables/{ver}/table")["rows"]]
-    bugs = call("GET", f"/api/tables/{bug}/table")["rows"]
 
     # 1) 删除 MS 用例号
     ms = by_name(fields_of(bug), "MS用例号")

@@ -22,6 +22,7 @@ sys.path.insert(0, str(BACKEND_DIR / "src"))
 
 from tableflow.contracts import (  # noqa: E402
     ContractError,
+    check_contract,
     check_contract_pair,
     write_contract_atomic,
 )
@@ -53,8 +54,6 @@ def main(argv: list[str] | None = None) -> int:
 
     paths = [Path(p) for p in args.contracts]
     issues: list[str] = []
-    from tableflow.contracts import check_contract, check_contract_pair
-
     pair = list(DEFAULT_CONTRACTS[:2])
     if paths[:2] == pair:
         issues = check_contract_pair(paths[0], paths[1])

@@ -325,24 +325,24 @@ def _close_fix_version(
     bug_table = client.table("bug")
     bug_table.require(["编号", "状态"])
 
-    bug_open = [b for b in version_bugs if bug_table.value(b, "状态") == "open"]
+    bug_open = [b for b in bug_ids if bug_table.value(b, "状态") == "open"]
     dep_todo = [
-        d for d in version_deps
+        d for d in dep_ids
         if dep_table.value(d, "回归状态") in ("todo", "failed")
     ]
     report.check(
         "本版缺陷已进入修复",
         not bug_open,
-        "0 条" if not version_bugs else (
-            f"{len(version_bugs)} 条已全部脱离 open" if not bug_open
+        "0 条" if not bug_ids else (
+            f"{len(bug_ids)} 条已全部脱离 open" if not bug_open
             else "仍待修：" + "、".join(bug_open)
         ),
     )
     report.check(
         "本版变更单已合入",
         not dep_todo,
-        "0 条" if not version_deps else (
-            f"{len(version_deps)} 条已全部脱离 todo" if not dep_todo
+        "0 条" if not dep_ids else (
+            f"{len(dep_ids)} 条已全部脱离 todo" if not dep_todo
             else "未合入：" + "、".join(dep_todo)
         ),
     )

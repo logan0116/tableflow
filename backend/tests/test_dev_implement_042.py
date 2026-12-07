@@ -140,3 +140,69 @@ def test_tasks_block_implement_until_checked(tmp_path: Path, spec_path: Path) ->
     parsed = common.parse_tasks(tasks)
     assert parsed["checked"] == 0
     assert len(parsed["unchecked"]) > 0  # 有未勾选项 -> implement 不成立
+
+
+class _StubReport:
+    def __init__(self) -> None:
+        self.checks: list[tuple[str, bool, str]] = []
+
+    def check(self, name: str, ok: bool, detail: str = "") -> None:
+        self.checks.append((name, bool(ok), detail))
+
+    def note(self, key: str, value: object) -> None:
+        return None
+
+    def finish(self, result: str, error: str | None = None) -> None:
+        return None
+
+    def write(self, target, field, value, state, http=None, error=None) -> None:
+        return None
+
+    def readback(self, target, detail) -> None:
+        return None
+
+
+class _StubTable:
+    def __init__(self, states: dict[str, str], unit_field: bool = False) -> None:
+        self.states = states
+        self.unit_field = unit_field
+
+    def require(self, names) -> None:
+        return None
+
+    def fid(self, name: str, required: bool = True):
+        return "unit" if (name == "单测结果" and self.unit_field) else None
+
+    def value(self, row_id: str, name: str, default: object = None):
+        if name == "单测结果":
+            return "pass" if self.unit_field else default
+        return self.states.get(row_id, default)
+
+
+class _StubClient:
+    def __init__(self, bug_states: dict[str, str], dep_states: dict[str, str]) -> None:
+        self._bug = _StubTable(bug_states)
+        self._dep = _StubTable(dep_states)
+
+    def table(self, key: str, refresh: bool = False):
+        return self._bug if key == "bug" else self._dep
+
+
+def test_close_fix_version_uses_formal_names(monkeypatch) -> None:
+    """068 回归：形参叫 bug_ids/dep_ids，函数体不能再引用旧名，否则修复版崩溃。"""
+    import types
+
+    monkeypatch.setattr(skill, "run_tests", lambda *a, **k: (True, "pytest", "ok"))
+    report = _StubReport()
+    args = types.SimpleNamespace(
+        plan_only=False, test_cmd=None, test_timeout=0,
+        version="v1.0.0", dry_run=True, no_stage=False,
+    )
+    skill._close_fix_version(
+        args, report, _StubClient({"BUG-01": "closed"}, {}), None, None,
+        ["BUG-01"], [], [],
+    )
+    names = [name for name, _ok, _detail in report.checks]
+    assert "本版缺陷已进入修复" in names
+    assert "本版变更单已合入" in names
+    assert all(ok for _name, ok, _detail in report.checks)
