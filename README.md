@@ -118,14 +118,14 @@ curl -s http://<host>:8090/api/health  # 返回 version 与 commit，可核对�
 不想用脚本就直接起来：
 
 ```bash
-docker build -t tableflow:1.5.7 .
+docker build -t tableflow:1.5.8 .
 docker run -d --name tableflow -p 8090:8090 \
   -v "$PWD/data:/data" \
   -e TABLEFLOW_DB=/data/tableflow.db \
   -e TABLEFLOW_STATIC_DIR=/app/frontend/dist \
   -e TABLEFLOW_AUTH_MODE=enforced \
   -e TABLEFLOW_ADMIN_TOKEN=change-me-at-least-8-chars \
-  tableflow:1.5.7
+  tableflow:1.5.8
 ```
 
 首次启动后签发一把 Agent key（界面右上角「设置」藏着这条命令的替代品）：
