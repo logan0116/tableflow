@@ -3,6 +3,10 @@
 [![CI](https://github.com/logan0116/tableflow/actions/workflows/ci.yml/badge.svg)](https://github.com/logan0116/tableflow/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
+**面向AI Agent的研发看板：人只读，Agent写，发布闸门由计算字段算出来。**
+
+看板承载版本、规格、变更单、用例、执行与缺陷六张表；六节点串行闸门决定版本能否发布；每次写入都带调用方身份并落审计。FastAPI + SQLite + React，单容器自托管。
+
 **A self-hosted R&D governance board where humans read and AI agents write.**
 
 TableFlow runs the delivery process as data instead of documents: one board holds
