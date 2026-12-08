@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TableFlow 推广看板</title>
+<style>
+  :root {
+    --bg: #0e1014;
+    --card: #161a21;
+    --card-2: #1c2129;
+    --line: #262c36;
+    --text: #e6e9ef;
+    --muted: #8b93a1;
+    --accent: #4c8dff;
+    --ok: #35c48b;
+    --warn: #f5a524;
+    --bad: #f2545b;
+    --juejin: #1e80ff;
+    --jike: #ffd500;
+    --xhs: #ff2442;
+    --zhihu: #0084ff;
+    --gh: #e6e9ef;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 32px 24px 64px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: .5px; }
+  .stamp { color: var(--muted); font-size: 13px; }
+  .overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 28px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .stat .k { color: var(--muted); font-size: 13px; }
+  .stat .v { font-size: 28px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  h2 { font-size: 15px; color: var(--muted); font-weight: 600; letter-spacing: .5px; margin: 32px 0 14px; }
+  .channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .ch { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .ch-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .ch-name { font-weight: 600; }
+  .badge { margin-left: auto; font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.ok { color: var(--ok); border-color: rgba(53,196,139,.35); background: rgba(53,196,139,.08); }
+  .badge.warn { color: var(--warn); border-color: rgba(245,165,36,.35); background: rgba(245,165,36,.08); }
+  .badge.bad { color: var(--bad); border-color: rgba(242,84,91,.35); background: rgba(242,84,91,.08); }
+  .rows { display: grid; gap: 8px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+  .row .l { color: var(--muted); }
+  .row .r { font-variant-numeric: tabular-nums; }
+  .note { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 13px; }
+  .zero { color: var(--bad); }
+  .timeline { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+  .tl { position: relative; padding-left: 22px; }
+  .tl::before { content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
+  .ev { position: relative; padding: 7px 0; }
+  .ev::before { content: ""; position: absolute; left: -21px; top: 14px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--card); }
+  .ev .t { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .ev .d { font-size: 14px; }
+  .todo { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; }
+  .todo ol { margin: 0; padding-left: 20px; }
+  .todo li { padding: 5px 0; }
+  .todo .who { color: var(--muted); font-size: 13px; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>TableFlow 推广看板</h1>
+    <div class="stamp">数据截至 2026-12-08 12:40 · GitHub 流量有1–2天延迟</div>
+  </header>
+
+  <section class="overview">
+    <div class="stat"><div class="k">GitHub Star</div><div class="v">3</div><div class="sub">12-07 之前为0</div></div>
+    <div class="stat"><div class="k">内容总触达</div><div class="v">38</div><div class="sub">掘金16+2 · 小红书20</div></div>
+    <div class="stat"><div class="k">总互动</div><div class="v">1</div><div class="sub">即刻1赞</div></div>
+    <div class="stat"><div class="k">待办</div><div class="v">2</div><div class="sub">知乎待发 · V2EX未发</div></div>
+  </section>
+
+  <h2>渠道</h2>
+  <section class="channels">
+
+    <div class="ch">
+      <div class="ch-head"><span class="dot" style="background:var(--gh)"></span><span class="ch-name">GitHub</span><span class="badge ok">唯一正向信号</span></div>
+      <div class="rows">
+        <div class="row"><span class="l">Star</span><span class="r">3</span></div>
+        <div class="row"><span class="l">浏览 / 独立访客</span><span class="r">62 / 15</span></div>
+        <div class="row"><span class="l">克隆 / 独立克隆</span><span class="r">200 / 73</span></div>
+        <div class="row"><span class="l">外部来源</span><span class="r zero">仅github.com</span></div>
+        <div class="row"><span class="l">Issue</span><span class="r">8</span></div>
+      </div>
+      <div class="note">流量窗口到12-06，今天的推广还没进统计；克隆里混着CI和机器人。</div>
+    </div>
+
+    <div class="ch">
+      <div class="ch-head"><span class="dot" style="background:var(--juejin)"></span><span class="ch-name">掘金</span><span class="badge warn">曝光不足</span></div>
+      <div class="rows">
+        <div class="row"><span class="l">主文阅读</span><span class="r">16</span></div>
+        <div class="row"><span class="l">短文阅读</span><span class="r">2</span></div>
+        <div class="row"><span class="l">展现数（12-07）</span><span class="r">10</span></div>
+        <div class="row"><span class="l">点赞 / 评论 / 收藏</span><span class="r zero">0 / 0 / 0</span></div>
+      </div>
+      <div class="note">
+        主文<a href="https://juejin.cn/post/7716028852707524649">链接</a> ·
+        短文<a href="https://juejin.cn/post/7716597767703658537">链接</a><br>
+        展现只有10次，说明推荐池没给量，内容本身没问题（阅读/展现接近1）。
+      </div>
+    </div>
+
+    <div class="ch">
+      <div class="ch-head"><span class="dot" style="background:var(--jike)"></span><span class="ch-name">即刻</span><span class="badge">已发布</span></div>
+      <div class="rows">
+        <div class="row"><span class="l">赞</span><span class="r">1</span></div>
+        <div class="row"><span class="l">评论 / 转发</span><span class="r zero">0 / 0</span></div>
+        <div class="row"><span class="l">配图</span><span class="r">2张</span></div>
+        <div class="row"><span class="l">圈子</span><span class="r">JitHub程序员</span></div>
+      </div>
+      <div class="note">第一版发漏了图，删除重发，原1赞丢失。</div>
+    </div>
+
+    <div class="ch">
+      <div class="ch-head"><span class="dot" style="background:var(--xhs)"></span><span class="ch-name">小红书</span><span class="badge">审核中</span></div>
+      <div class="rows">
+        <div class="row"><span class="l">曝光</span><span class="r">20</span></div>
+        <div class="row"><span class="l">赞 / 评 / 收藏</span><span class="r zero">0 / 0 / 0</span></div>
+        <div class="row"><span class="l">话题</span><span class="r">#科技薯 已识别</span></div>
+        <div class="row"><span class="l">活动</span><span class="r">TECH IRL 报上Demo来</span></div>
+      </div>
+      <div class="note">#TECHIRL、#Demo没被识别成话题，活动审核可能卡这一条。</div>
+    </div>
+
+    <div class="ch">
+      <div class="ch-head"><span class="dot" style="background:var(--zhihu)"></span><span class="ch-name">知乎</span><span class="badge bad">风控拦截</span></div>
+      <div class="rows">
+        <div class="row"><span class="l">草稿</span><span class="r">1600字已存</span></div>
+        <div class="row"><span class="l">发布</span><span class="r zero">被40362拦截×2</span></div>
+        <div class="row"><span class="l">状态</span><span class="r">待人工确认</span></div>
+      </div>
+      <div class="note">选题方向对（技术深度+可外链），但自动化发布被识别，后续手动发。</div>
+    </div>
+
+    <div class="ch">
+      <div class="ch-head"><span class="dot" style="background:#6b7280"></span><span class="ch-name">V2EX</span><span class="badge bad">未发</span></div>
+      <div class="rows">
+        <div class="row"><span class="l">Cloudflare验证</span><span class="r zero">反复拦截</span></div>
+        <div class="row"><span class="l">文案</span><span class="r">已备好</span></div>
+      </div>
+      <div class="note">建议手动发，注意账号等级和发帖频率限制。</div>
+    </div>
+
+  </section>
+
+  <h2>今天做了什么</h2>
+  <section class="timeline">
+    <div class="tl">
+      <div class="ev"><div class="t">12-07 12:23</div><div class="d">掘金主文发布：《我用一块只有AI能写的看板，管了67份规格和52个版本》</div></div>
+      <div class="ev"><div class="t">12-07 14:20</div><div class="d">即刻发布（带2图，JitHub程序员圈）</div></div>
+      <div class="ev"><div class="t">12-07 20:00</div><div class="d">掘金主文审核通过，开始有阅读</div></div>
+      <div class="ev"><div class="t">12-08 11:50</div><div class="d">掘金短文发布：《同一个缺陷，在两个集合里各记了一笔》</div></div>
+      <div class="ev"><div class="t">12-08 12:15</div><div class="d">小红书笔记发布（TECH IRL活动）</div></div>
+      <div class="ev"><div class="t">12-08 12:30</div><div class="d">知乎文章写好存草稿，发布被风控拦截</div></div>
+    </div>
+  </section>
+
+  <h2>下一步</h2>
+  <section class="todo">
+    <ol>
+      <li>知乎手动点发布（草稿已备好）<span class="who"> · 你</span></li>
+      <li>V2EX手动发（文案在launch-article.md第二段）<span class="who"> · 你</span></li>
+      <li>3天后看GitHub referrers是否出现juejin.cn / okjike.com / xiaohongshu.com<span class="who"> · 我</span></li>
+      <li>只读demo（issue #6）——这是把"看过"变成"用过"的关键<span class="who"> · 待定</span></li>
+      <li>系列第二篇《本版发现缺陷，就不发布》<span class="who"> · 我</span></li>
+    </ol>
+  </section>
+
+  <footer>
+    数据源：GitHub API（traffic）、掘金创作者中心、即刻网页版、小红书创作服务平台。<br>
+    打开方式：直接用浏览器打开本文件；数据为静态快照，需要更新时重新抓取。
+  </footer>
+</div>
+</body>
+</html>
