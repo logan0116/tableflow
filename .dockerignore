@@ -5,6 +5,7 @@ backend/**/__pycache__
 backend/.pytest_cache
 frontend/node_modules
 data/*.db
+!data/demo-seed.db
 data/*.db-wal
 data/*.db-shm
 data/*.bak-*

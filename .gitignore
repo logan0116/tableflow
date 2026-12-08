@@ -14,6 +14,7 @@ frontend/dist/
 
 # 运行期数据库与重建前备份（不入库）
 data/*.db
+!data/demo-seed.db
 data/*.db-wal
 data/*.db-shm
 data/*.db.bak-*

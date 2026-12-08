@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: tableflow-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # 只读 demo：不签发任何对外 key，写接口全部 401；读接口不需要鉴权
+      - key: TABLEFLOW_AUTH_MODE
+        value: enforced
+      - key: TABLEFLOW_DB
+        value: /data/tableflow.db
+      - key: TABLEFLOW_STATIC_DIR
+        value: /app/frontend/dist
