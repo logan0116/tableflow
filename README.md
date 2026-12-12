@@ -13,7 +13,7 @@ TableFlow runs the delivery process as data instead of documents: one board hold
 versions, specs, change orders, test cases, runs and defects; six serial gates
 decide whether a version may ship; every write goes through a typed HTTP API,
 carries a caller identity, and lands in an audit trail. FastAPI + SQLite (WAL) +
-React. 548 backend tests, no external services, single container.
+React. 558 backend tests, no external services, single container.
 
 [架构](#架构) · [快速开始](#快速开始) · [看板契约](#看板契约board5) · [API](#agent-接口) · [技能](#agent-技能) · [贡献](CONTRIBUTING.md)
 
@@ -120,14 +120,14 @@ curl -s http://<host>:8090/api/health  # 返回 version 与 commit，可核对�
 不想用脚本就直接起来：
 
 ```bash
-docker build -t tableflow:1.5.9 .
+docker build -t tableflow:1.6.0 .
 docker run -d --name tableflow -p 8090:8090 \
   -v "$PWD/data:/data" \
   -e TABLEFLOW_DB=/data/tableflow.db \
   -e TABLEFLOW_STATIC_DIR=/app/frontend/dist \
   -e TABLEFLOW_AUTH_MODE=enforced \
   -e TABLEFLOW_ADMIN_TOKEN=change-me-at-least-8-chars \
-  tableflow:1.5.9
+  tableflow:1.6.0
 ```
 
 首次启动后签发一把 Agent key（界面右上角「设置」藏着这条命令的替代品）：
