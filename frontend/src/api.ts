@@ -1,4 +1,10 @@
-import type { Project, RowDetailResponse, TableResponse, TableSummary } from "./types";
+import type {
+  Project,
+  ProjectOverview,
+  RowDetailResponse,
+  TableResponse,
+  TableSummary,
+} from "./types";
 
 const TIMEOUT_MS = 5000;
 
@@ -34,6 +40,12 @@ export function fetchTables(projectId: string): Promise<TableSummary[]> {
 
 export function fetchTable(tableId: string): Promise<TableResponse> {
   return getJson<TableResponse>(`/api/tables/${encodeURIComponent(tableId)}/table`);
+}
+
+export function fetchOverview(projectId: string): Promise<ProjectOverview> {
+  return getJson<ProjectOverview>(
+    `/api/projects/${encodeURIComponent(projectId)}/overview`,
+  );
 }
 
 export function fetchRow(tableId: string, rowId: string): Promise<RowDetailResponse> {

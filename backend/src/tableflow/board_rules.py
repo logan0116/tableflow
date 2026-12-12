@@ -64,6 +64,14 @@ def _semver(value: Any) -> tuple[int, int, int] | None:
     return tuple(int(x) for x in match.groups()) if match else None
 
 
+def semver_key(value: Any) -> tuple[int, int, int] | None:
+    """版本号的语义序键（``v1.2.3``）；无法解析返回 ``None``。
+
+    只读聚合（069）复用它，避免再写一份版本号解析与看板规则漂移。
+    """
+    return _semver(value)
+
+
 def _fmt(key: tuple[int, int, int]) -> str:
     return f"v{key[0]}.{key[1]}.{key[2]}"
 

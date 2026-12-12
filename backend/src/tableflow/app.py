@@ -30,6 +30,7 @@ from . import (
     board_rules,
     calculation,
     db,
+    overview,
     repository,
     rules,
     spec_lifecycle,
@@ -205,6 +206,15 @@ def get_tables(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
     if tables is None:
         return JSONResponse(status_code=404, content={"detail": "项目不存在"})
     return {"tables": [table.model_dump() for table in tables]}
+
+
+@app.get("/api/projects/{project_id}/overview")
+def get_project_overview(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
+    """项目级八项统计（069）：系统工程角色统计条的唯一数据来源。"""
+    data = overview.project_overview(conn, project_id)
+    if data is None:
+        return JSONResponse(status_code=404, content={"detail": "项目不存在"})
+    return data
 
 
 @app.get("/api/projects/{project_id}/delivery")

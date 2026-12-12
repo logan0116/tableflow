@@ -114,3 +114,19 @@ export interface RowDetailResponse {
   fields: Field[];
   row: Row;
 }
+
+/**
+ * 项目级统计（069）：系统工程角色统计条的八项指标。
+ * 版本项缺值是 null/空数组，计数项缺表是 0，两者不混用。
+ */
+export interface ProjectOverview {
+  project: string;
+  latest_released_version: string | null;
+  in_progress_versions: string[];
+  specs_processed: number;
+  specs_pending: number;
+  changes_processed: number;
+  changes_pending: number;
+  cases_total: number;
+  bugs_unresolved: number;
+}

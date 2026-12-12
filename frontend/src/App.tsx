@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, useMemo }
 import { fetchProjects, fetchTable, fetchTables } from "./api";
 import { DataTable } from "./components/DataTable";
 import { EmptyState } from "./components/EmptyState";
+import { KpiStrip } from "./components/KpiStrip";
 import { ProjectNav } from "./components/ProjectNav";
 import { RelationListModal } from "./components/RelationListModal";
 import { RelationModal } from "./components/RelationModal";
@@ -44,6 +45,8 @@ export default function App() {
 
   const [tableState, setTableState] = useState<TableState>({ status: "loading" });
   const [refreshing, setRefreshing] = useState(false);
+  /** 069：统计条随顶部刷新一起重取；递增即 remount，不必把取数逻辑塞进 App。 */
+  const [refreshTick, setRefreshTick] = useState(0);
   const [modal, setModal] = useState<{ tableId: string; rowId: string } | null>(null);
   const [relationList, setRelationList] = useState<{
     tableId: string;
@@ -153,6 +156,7 @@ export default function App() {
   const refreshAll = async () => {
     const token = ++refreshToken.current;
     setRefreshing(true);
+    setRefreshTick((tick) => tick + 1);
     let stage: "projects" | "tables" | "table" = "projects";
     try {
       const list = await fetchProjects();
@@ -450,6 +454,9 @@ export default function App() {
           <EmptyState kind="no-tables" />
         ) : (
           <>
+            {role === "systems" && projectId ? (
+              <KpiStrip key={`${projectId}-${refreshTick}`} projectId={projectId} />
+            ) : null}
             <TableTabs tables={roleTables} currentId={tableId} onSelect={selectTable} />
             {tableState.status === "loading" ? (
               <TableSkeleton columns={lastFieldCount.current} />
