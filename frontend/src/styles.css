@@ -389,6 +389,22 @@ h1 {
   white-space: nowrap;
 }
 
+.kpi-item.is-link {
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.kpi-item.is-link:hover {
+  border-color: var(--role-accent);
+  background: var(--role-accent-weak);
+}
+
+.kpi-item.is-link:hover .kpi-value {
+  text-decoration: underline;
+}
+
 .kpi-strip.is-loading .kpi-value {
   color: var(--color-muted);
 }

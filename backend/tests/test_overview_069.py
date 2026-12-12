@@ -220,9 +220,10 @@ def test_latest_released_uses_semantic_order(env) -> None:
     assert body["latest_released_version"] == "v0.10.0"
 
 
-def test_in_progress_versions_are_planned_and_sorted(env) -> None:
+def test_in_progress_version_keeps_only_latest_planned(env) -> None:
+    # 069 修订：多个 planned 时只展示语义序最大的一个
     body = overview(env).json()
-    assert body["in_progress_versions"] == ["v1.1.0", "v1.2.0"]
+    assert body["in_progress_version"] == "v1.2.0"
 
 
 def test_spec_counts_by_acceptance_and_skip_dropped(env) -> None:
@@ -248,7 +249,7 @@ def test_bugs_unresolved_excludes_closed(env) -> None:
 def test_project_without_board_tables_degrades_to_empty(env) -> None:
     body = overview(env, "p069-empty").json()
     assert body["latest_released_version"] is None
-    assert body["in_progress_versions"] == []
+    assert body["in_progress_version"] is None
     assert body["specs_processed"] == 0
     assert body["specs_pending"] == 0
     assert body["changes_processed"] == 0
@@ -267,4 +268,61 @@ def test_missing_status_fields_degrade_to_zero(env) -> None:
 def test_unparsable_version_ids_sort_after_parsable_ones(env) -> None:
     body = overview(env, "p069-odd").json()
     assert body["latest_released_version"] == "v1.0.0"
-    assert body["in_progress_versions"] == ["hotfix-b"]
+    assert body["in_progress_version"] == "hotfix-b"
+
+
+def bucket(env, name: str, project: str = "p069"):
+    return env.get(f"/api/projects/{project}/overview/bucket/{name}")
+
+
+def test_specs_processed_bucket_lists_accepted_rows(env) -> None:
+    body = bucket(env, "specs_processed").json()
+    assert [row["id"] for row in body["rows"]] == ["001-AR", "002-AR"]
+    assert {row["label"] for row in body["rows"]} == {"已验收"}
+    assert body["table_id"] == "g-indep"
+
+
+def test_specs_pending_bucket_covers_pending_and_rejected(env) -> None:
+    body = bucket(env, "specs_pending").json()
+    assert [row["id"] for row in body["rows"]] == ["003-AR", "004-AR"]
+    assert [row["status"] for row in body["rows"]] == ["pending", "rejected"]
+    assert [row["label"] for row in body["rows"]] == ["未验收", "未通过"]
+
+
+def test_dropped_spec_is_in_no_bucket(env) -> None:
+    ids = set()
+    for name in ("specs_processed", "specs_pending"):
+        ids |= {row["id"] for row in bucket(env, name).json()["rows"]}
+    assert "005-AR" not in ids
+
+
+def test_changes_pending_bucket_covers_todo_doing_failed(env) -> None:
+    body = bucket(env, "changes_pending").json()
+    assert [row["id"] for row in body["rows"]] == ["DEP-3", "DEP-4", "DEP-5"]
+    assert [row["status"] for row in body["rows"]] == ["todo", "doing", "failed"]
+
+
+def test_bucket_size_matches_overview_count(env) -> None:
+    counts = overview(env).json()
+    pairs = {
+        "specs_processed": counts["specs_processed"],
+        "specs_pending": counts["specs_pending"],
+        "changes_processed": counts["changes_processed"],
+        "changes_pending": counts["changes_pending"],
+    }
+    for name, expected in pairs.items():
+        assert len(bucket(env, name).json()["rows"]) == expected
+
+
+def test_unknown_bucket_returns_404(env) -> None:
+    assert bucket(env, "nope").status_code == 404
+
+
+def test_bucket_unknown_project_returns_404(env) -> None:
+    assert bucket(env, "specs_pending", "nope").status_code == 404
+
+
+def test_bucket_on_project_without_tables_is_empty(env) -> None:
+    body = bucket(env, "specs_pending", "p069-empty").json()
+    assert body["rows"] == []
+    assert body["table_id"] is None

@@ -2,7 +2,7 @@
 
 只读、不缓存：每次请求现算，口径与看板已有的判据字段一致，不新增状态字段。
 
-- 版本：发布状态 ``released`` 取语义序最大者，``planned`` 全量列出（语义序升序）；
+- 版本：发布状态 ``released`` 取语义序最大者，``planned`` 只取语义序最大者（至多一个）；
 - 独立需求：验收状态 ``accepted`` 为已处理，``pending``/``rejected`` 为未处理，``dropped`` 不计数；
 - 依赖需求：回归状态 ``passed`` 为已处理，``todo``/``doing``/``failed`` 为未处理；
 - 缺陷：状态不为 ``closed`` 即未解决；
@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from typing import Any
 
@@ -39,6 +40,15 @@ PENDING_ACCEPTANCE = ("pending", "rejected")
 PROCESSED_REGRESS = ("passed",)
 PENDING_REGRESS = ("todo", "doing", "failed")
 UNRESOLVED_BUG_STATUSES = ("open", "fixing", "verifying")
+
+# 069 修订：四个需求计数的弹窗明细。桶名即计数键，判据与计数共用同一组取值，
+# 保证「弹窗条数 = 计数」不靠前端再算一遍。
+BUCKETS = {
+    "specs_processed": ("indep", SPEC_ACCEPTANCE_FIELD, PROCESSED_ACCEPTANCE, "处理的独立需求数"),
+    "specs_pending": ("indep", SPEC_ACCEPTANCE_FIELD, PENDING_ACCEPTANCE, "未处理独立需求数"),
+    "changes_processed": ("dep", CHANGE_REGRESS_FIELD, PROCESSED_REGRESS, "处理的依赖需求数"),
+    "changes_pending": ("dep", CHANGE_REGRESS_FIELD, PENDING_REGRESS, "未处理依赖需求数"),
+}
 
 
 def _project_exists(conn: sqlite3.Connection, project_id: str) -> bool:
@@ -145,7 +155,7 @@ def project_overview(conn: sqlite3.Connection, project_id: str) -> dict[str, Any
     return {
         "project": project_id,
         "latest_released_version": released[-1] if released else None,
-        "in_progress_versions": planned,
+        "in_progress_version": planned[-1] if planned else None,
         "specs_processed": _count(conn, table_ids["indep"], spec_acceptance, PROCESSED_ACCEPTANCE),
         "specs_pending": _count(conn, table_ids["indep"], spec_acceptance, PENDING_ACCEPTANCE),
         "changes_processed": _count(
@@ -154,4 +164,75 @@ def project_overview(conn: sqlite3.Connection, project_id: str) -> dict[str, Any
         "changes_pending": _count(conn, table_ids["dep"], change_regress, PENDING_REGRESS),
         "cases_total": _total(conn, table_ids["case"]),
         "bugs_unresolved": _count(conn, table_ids["bug"], bug_status, UNRESOLVED_BUG_STATUSES),
+    }
+
+
+def _status_meta(conn: sqlite3.Connection, field_id: str) -> dict[str, tuple[str, str]]:
+    """判据字段的取值 -> (显示名, 色调)，用于弹窗把枚举值渲染成标签。"""
+    row = conn.execute("SELECT options FROM fields WHERE id = ?", (field_id,)).fetchone()
+    if row is None:
+        return {}
+    raw = row["options"]
+    if isinstance(raw, str):
+        try:
+            options: Any = json.loads(raw)
+        except ValueError:
+            return {}
+    else:
+        options = raw
+    # 枚举 options 有两种存法：{"items": [...]} 或直接是数组，两种都要认。
+    items = options.get("items") if isinstance(options, dict) else options
+    if not isinstance(items, list):
+        return {}
+    meta: dict[str, tuple[str, str]] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        value = item.get("value")
+        if not isinstance(value, str):
+            continue
+        label = item.get("label") if isinstance(item.get("label"), str) else value
+        tone = item.get("tone") if isinstance(item.get("tone"), str) else "neutral"
+        meta[value] = (label, tone)
+    return meta
+
+
+def _natural_key(row_id: str) -> list[tuple[int, Any]]:
+    """行 id 自然序：``DEP-9`` 排在 ``DEP-10`` 前，纯字符串序做不到。"""
+    parts = re.split(r"(\d+)", row_id)
+    return [(0, int(part)) if part.isdigit() else (1, part) for part in parts]
+
+
+def bucket_rows(
+    conn: sqlite3.Connection, project_id: str, bucket: str
+) -> dict[str, Any] | None:
+    """某个需求计数包含的行（069 修订：弹窗明细）。未知桶或项目不存在返回 ``None``。"""
+    if bucket not in BUCKETS:
+        return None
+    if not _project_exists(conn, project_id):
+        return None
+    table_key, status_field_name, statuses, label = BUCKETS[bucket]
+    table_id = _table_id(conn, project_id, TABLE_SUFFIXES[table_key])
+    field_id = _field_id(conn, table_id, status_field_name)
+    rows: list[dict[str, str]] = []
+    if table_id is not None and field_id is not None:
+        meta = _status_meta(conn, field_id)
+        for row in conn.execute(
+            "SELECT id, data FROM row_records WHERE table_id = ?", (table_id,)
+        ).fetchall():
+            status = _load(row["data"]).get(field_id)
+            if status not in statuses:
+                continue
+            status_label, tone = meta.get(status, (status, "neutral"))
+            rows.append(
+                {"id": row["id"], "status": status, "label": status_label, "tone": tone}
+            )
+    rows.sort(key=lambda item: _natural_key(item["id"]))
+    return {
+        "project": project_id,
+        "bucket": bucket,
+        "label": label,
+        "table_id": table_id,
+        "status_field": status_field_name,
+        "rows": rows,
     }

@@ -8,7 +8,7 @@ function overview(patch: Partial<ProjectOverview> = {}): ProjectOverview {
   return {
     project: "tableflow",
     latest_released_version: "v1.5.9",
-    in_progress_versions: ["v1.6.0"],
+    in_progress_version: "v1.6.0",
     specs_processed: 66,
     specs_pending: 0,
     changes_processed: 9,
@@ -44,15 +44,26 @@ test("没有可用版本时用占位符", () => {
   assert.equal(rows.top[0].value, EMPTY_VALUE);
 });
 
-test("多个进行中版本用顿号连接", () => {
-  const rows = formatOverview(
-    overview({ in_progress_versions: ["v1.6.0", "v1.7.0"] }),
-  );
+test("进行中版本只显示一个", () => {
+  const rows = formatOverview(overview({ in_progress_version: "v1.7.0" }));
   const inProgress = rows.bottom.find((item) => item.key === "inProgress");
-  assert.equal(inProgress?.value, "v1.6.0、v1.7.0");
+  assert.equal(inProgress?.value, "v1.7.0");
 });
 
 test("没有进行中版本时用占位符", () => {
-  const rows = formatOverview(overview({ in_progress_versions: [] }));
+  const rows = formatOverview(overview({ in_progress_version: null }));
   assert.equal(rows.bottom[0].value, EMPTY_VALUE);
+});
+
+test("四个需求计数带桶，计数为 0 不带桶", () => {
+  const rows = formatOverview(
+    overview({ specs_processed: 66, specs_pending: 0, changes_processed: 9, changes_pending: 0 }),
+  );
+  const byKey = new Map([...rows.top, ...rows.bottom].map((item) => [item.key, item]));
+  assert.equal(byKey.get("specsProcessed")?.bucket, "specs_processed");
+  assert.equal(byKey.get("changesProcessed")?.bucket, "changes_processed");
+  assert.equal(byKey.get("specsPending")?.bucket, undefined);
+  assert.equal(byKey.get("changesPending")?.bucket, undefined);
+  assert.equal(byKey.get("casesTotal")?.bucket, undefined);
+  assert.equal(byKey.get("bugsUnresolved")?.bucket, undefined);
 });

@@ -217,6 +217,19 @@ def get_project_overview(project_id: str, conn: sqlite3.Connection = Depends(get
     return data
 
 
+@app.get("/api/projects/{project_id}/overview/bucket/{bucket}")
+def get_project_overview_bucket(
+    project_id: str, bucket: str, conn: sqlite3.Connection = Depends(get_conn)
+):
+    """统计计数对应的明细行（069 修订）：弹窗按需读取，与计数同源。"""
+    data = overview.bucket_rows(conn, project_id, bucket)
+    if data is None:
+        return JSONResponse(
+            status_code=404, content={"detail": "项目不存在，或统计桶未知"}
+        )
+    return data
+
+
 @app.get("/api/projects/{project_id}/delivery")
 def get_spec_delivery(
     project_id: str,

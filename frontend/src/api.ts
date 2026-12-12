@@ -1,4 +1,6 @@
 import type {
+  BucketName,
+  BucketResponse,
   Project,
   ProjectOverview,
   RowDetailResponse,
@@ -45,6 +47,16 @@ export function fetchTable(tableId: string): Promise<TableResponse> {
 export function fetchOverview(projectId: string): Promise<ProjectOverview> {
   return getJson<ProjectOverview>(
     `/api/projects/${encodeURIComponent(projectId)}/overview`,
+  );
+}
+
+/** 069 修订：点击需求计数时按桶读取明细，条数与计数同源。 */
+export function fetchOverviewBucket(
+  projectId: string,
+  bucket: BucketName,
+): Promise<BucketResponse> {
+  return getJson<BucketResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/overview/bucket/${bucket}`,
   );
 }
 

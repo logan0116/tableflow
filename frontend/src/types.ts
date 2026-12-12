@@ -122,11 +122,35 @@ export interface RowDetailResponse {
 export interface ProjectOverview {
   project: string;
   latest_released_version: string | null;
-  in_progress_versions: string[];
+  /** 069 修订：只保留语义序最大的 planned 版本，没有则为 null。 */
+  in_progress_version: string | null;
   specs_processed: number;
   specs_pending: number;
   changes_processed: number;
   changes_pending: number;
   cases_total: number;
   bugs_unresolved: number;
+}
+
+/** 四个需求计数对应的明细桶（069 修订）：弹窗按桶读取。 */
+export type BucketName =
+  | "specs_processed"
+  | "specs_pending"
+  | "changes_processed"
+  | "changes_pending";
+
+export interface BucketRow {
+  id: string;
+  status: string;
+  label: string;
+  tone: Tone;
+}
+
+export interface BucketResponse {
+  project: string;
+  bucket: BucketName;
+  label: string;
+  table_id: string | null;
+  status_field: string;
+  rows: BucketRow[];
 }
