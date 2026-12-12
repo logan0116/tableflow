@@ -96,7 +96,7 @@ rsync -az --delete \
   --exclude '.git' --exclude '.agent-teams' \
   --exclude 'backend/.venv' --exclude 'backend/**/__pycache__' --exclude 'backend/.pytest_cache' \
   --exclude 'frontend/node_modules' --exclude 'data/*.db*' --exclude 'data/backups' --exclude 'deploy/data' --exclude '/dist' \
-  --exclude '.tmp-shots' --exclude 'deploy/.env' --exclude '.tmp-uv-cache' --exclude '.tmp-npm-cache' \
+  --exclude '.tmp-*' --exclude 'deploy/.env' \
   -e "ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
   ./ "$HOST:$DEST/"
 
