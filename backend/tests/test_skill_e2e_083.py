@@ -671,6 +671,7 @@ def test_044_registers_defect_on_rejection(tmp_path) -> None:
         assert len(bugs) == 1, f"应只建一条汇总缺陷，实际 {len(bugs)} 条"
         (bug_id, values), = bugs.items()
         assert "执行结果未通过" in values["b-title"]
+        assert values["b-found"] == [VERSION]
         # 068：新建缺陷只登记不回挂，待清集合保持原样，本版发现的缺陷由 ver.found 聚合
         assert _row(db, "t-ver", VERSION)["v-bug"] == []
 
@@ -769,3 +770,34 @@ def test_044_change_regression_defect_links_specs(tmp_path) -> None:
         assert values["b-specs"] == [SPEC_ID]
         assert "回归状态=failed" in values["b-evidence"]
         assert not values.get("b-cases")
+
+
+def test_044_three_failures_make_one_bug(tmp_path) -> None:
+    """US2-AS1：三条用例失败只建一条汇总缺陷，证据逐行列出。"""
+    run_ids = [f"{VERSION}--042-US1-AS{i}" for i in range(1, 4)]
+    version = {"id": VERSION, "values": {
+        "v-version": VERSION, "v-status": "planned",
+        **{f"v-node-{i}": ("done" if i < 5 else "todo") for i in range(6)},
+        "v-indep": [SPEC_ID], "v-dep": [], "v-runs": run_ids, "v-bug": [],
+    }}
+    runs = [
+        {"id": run_id, "values": {
+            "r-id": run_id, "r-case-no": run_id.split("--", 1)[1],
+            "r-case": [run_id.split("--", 1)[1]],
+            "r-state": "done", "r-result": "fail", "r-note": "断言失败",
+        }}
+        for run_id in run_ids
+    ]
+    cases = [
+        {"id": run_id.split("--", 1)[1], "values": {
+            "c-id": run_id.split("--", 1)[1], "c-spec": [SPEC_ID],
+        }}
+        for run_id in run_ids
+    ]
+    with running_board(skill_board(versions=[version], runs=runs, cases=cases), tmp_path) as (base, db):
+        run_skill("tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
+                  base=base)
+        (bug_id, values), = _rows(db, "t-bug").items()
+        assert values["b-title"].endswith("· 3 项"), values["b-title"]
+        assert len(values["b-evidence"].splitlines()) == 3
+        assert values["b-cases"] == [f"042-US1-AS{i}" for i in range(1, 4)]
