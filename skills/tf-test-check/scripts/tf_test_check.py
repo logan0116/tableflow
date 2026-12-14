@@ -22,7 +22,7 @@ from _tf_common import (
     stage_done,
 )
 
-ALLOWED = ("ver", "run", "dep", "bug")
+ALLOWED = ("ver", "run", "dep", "bug", "case")
 NODE = "测试验收"
 
 
@@ -51,34 +51,111 @@ def is_waived(flag, approver, reason) -> bool:
 
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
-    return base_parser(
+    parser = base_parser(
         "推进版本第 6 节点「测试验收」：复算用例完成/Bug清零/变更回归，写 ver.测试验收=done"
     )
+    parser.add_argument(
+        "--severity",
+        choices=["blocker", "critical", "major", "minor"],
+        default=None,
+        help="登记缺陷时的严重度；缺省 major（技能无法判断缺陷实际影响面）",
+    )
+    return parser
 
 
-def _merge_evidence(existing: object, items: list[str]) -> str:
-    """证据按行存编号：保留已有，并入新项，去重且保持首次出现顺序。"""
-    lines: list[str] = []
+def _enum_values(field: dict | None) -> list[str]:
+    """枚举字段的可选值；options 支持 {"items": [...]} 与直接数组两种存法。"""
+    if not field:
+        return []
+    options = field.get("options")
+    items = options.get("items") if isinstance(options, dict) else options
+    if not isinstance(items, list):
+        return []
+    return [
+        item.get("value")
+        for item in items
+        if isinstance(item, dict) and isinstance(item.get("value"), str)
+    ]
+
+
+def _merge_lines(existing: object, lines: list[str]) -> list[str]:
+    """按行去重合并，保持首次出现顺序。"""
+    merged: list[str] = []
     if isinstance(existing, str):
-        lines = [line.strip() for line in existing.splitlines() if line.strip()]
+        merged = [line.strip() for line in existing.splitlines() if line.strip()]
+    for line in lines:
+        if line not in merged:
+            merged.append(line)
+    return merged
+
+
+def _merge_relation(existing: object, items: list[str]) -> list[str]:
+    """关联字段合并：保留已有，追加新项，去重。"""
+    merged: list[str] = []
+    if isinstance(existing, list):
+        merged = [str(item) for item in existing if isinstance(item, str)]
     for item in items:
-        if item not in lines:
-            lines.append(item)
-    return "\n".join(lines)
+        if item not in merged:
+            merged.append(item)
+    return merged
+
+
+def _format_item(item: dict) -> str:
+    """一条未通过项的明细行：编号 + 判据取值 + 备注；变更单另带剩余事项与规格。"""
+    parts = [str(item.get("id"))]
+    if "result" in item or "cases" in item:
+        parts.append(f"执行结果={item.get('result') or '—'}")
+        parts.append(f"备注={item.get('note') or '—'}")
+        if item.get("evidence"):
+            parts.append(f"证据={item['evidence']}")
+    else:
+        parts.append(f"回归状态={item.get('regress') or '—'}")
+        parts.append(f"剩余事项={item.get('rest') or '—'}")
+    return "｜".join(parts)
+
+
+def _link_fields(client, items: list[dict]) -> tuple[list[str], list[str]]:
+    """失败项回溯成用例与规格：run → 用例 → 用例的来源规格；变更单直接带规格。
+
+    用例表缺失或用例行已不在表里时只保留能解析的链路，不写悬空关联。
+    """
+    cases: list[str] = []
+    specs: list[str] = []
+    case_table = None
+    try:
+        case_table = client.table("case")
+    except SkillFailure:
+        case_table = None
+    for item in items:
+        for spec in item.get("specs") or []:
+            if spec not in specs:
+                specs.append(spec)
+        for case_id in item.get("cases") or []:
+            if case_table is None or not case_table.row_exists(case_id):
+                continue
+            if case_id not in cases:
+                cases.append(case_id)
+            for spec in case_table.relation(case_id, "来源规格"):
+                if spec not in specs:
+                    specs.append(spec)
+    return cases, specs
 
 
 def _register_defects(
     client,
     ver,
     version: str,
-    categories: list[tuple[str, list[str]]],
+    categories: list[tuple[str, list[dict]]],
     report,
     dry_run: bool,
+    *,
+    severity: str = "major",
 ) -> list[str]:
     """按「版本 + 类别」汇总登记缺陷；返回本次新建的缺陷编号。
 
-    去重：同版本同类别已有未关闭缺陷时只并入证据；已 closed 则新建。
-    未关闭缺陷本身不再登记——它们已经是缺陷。
+    去重：同版本同类别已有未关闭缺陷时只并入证据与关联；已 closed 则新建。
+    登记内容对齐 044 FR-003/006/008/009/010/011：标题带条数、证据逐行带判据与备注、
+    严重度与来源按契约填写、关联用例与关联规格回填失败项。
     """
     if not categories:
         return []
@@ -91,10 +168,34 @@ def _register_defects(
     )
     states = {bug_id: bug.value(bug_id, "状态") for bug_id in existing}
     titles = {bug_id: str(bug.value(bug_id, "标题", default="") or "") for bug_id in existing}
-    created: list[str] = []
 
+    title_field = bug.fid("标题")
+    evidence_field = bug.fid("证据")
+    rest_field = bug.fid("剩余事项", required=False)
+    severity_field = bug.fid("严重度", required=False)
+    source_field = bug.fid("来源", required=False)
+    cases_field = bug.fid("关联用例", required=False)
+    specs_field = bug.fid("关联规格", required=False)
+
+    # 044 FR-010：严重度取参数或默认值；来源优先测试验收，项目枚举不支持时回落评审。
+    severity_values = _enum_values(bug.field("严重度"))
+    chosen_severity = (
+        severity if severity in severity_values
+        else "major" if "major" in severity_values
+        else (severity_values[0] if severity_values else None)
+    )
+    source_values = _enum_values(bug.field("来源"))
+    chosen_source = (
+        "test_accept" if "test_accept" in source_values
+        else "review" if "review" in source_values
+        else None
+    )
+
+    created: list[str] = []
     for label, items in categories:
         prefix = f"[{version}] {label}"
+        lines = [_format_item(item) for item in items]
+        cases, specs = _link_fields(client, items)
         target = next(
             (
                 bug_id for bug_id in existing
@@ -104,17 +205,39 @@ def _register_defects(
             None,
         )
         if target is not None:
-            merged = _merge_evidence(bug.value(target, "证据", default=""), items)
-            if merged == (bug.value(target, "证据", default="") or ""):
-                report.check(f"缺陷 {target} 证据", True, "无新增项，跳过")
+            old_evidence = bug.value(target, "证据", default="") or ""
+            merged_lines = _merge_lines(old_evidence, lines)
+            updates: dict[str, object] = {}
+            merged_evidence = "\n".join(merged_lines)
+            if merged_evidence != old_evidence:
+                updates[evidence_field] = merged_evidence
+            title = f"{prefix} · {len(merged_lines)} 项"
+            if (bug.value(target, "标题", default="") or "") != title:
+                updates[title_field] = title
+            if rest_field:
+                rest = f"{label}：{len(merged_lines)} 项待处理"
+                if (bug.value(target, "剩余事项", default="") or "") != rest:
+                    updates[rest_field] = rest
+            if cases_field and cases:
+                merged_cases = _merge_relation(bug.value(target, "关联用例", default=[]), cases)
+                if merged_cases != (bug.value(target, "关联用例", default=[]) or []):
+                    updates[cases_field] = merged_cases
+            if specs_field and specs:
+                merged_specs = _merge_relation(bug.value(target, "关联规格", default=[]), specs)
+                if merged_specs != (bug.value(target, "关联规格", default=[]) or []):
+                    updates[specs_field] = merged_specs
+            if severity_field and chosen_severity and not bug.value(target, "严重度", default=None):
+                updates[severity_field] = chosen_severity
+            if source_field and chosen_source and not bug.value(target, "来源", default=None):
+                updates[source_field] = chosen_source
+            if not updates:
+                report.check(f"缺陷 {target}", True, "无新增项，跳过")
                 continue
-            report.check(f"缺陷 {target} 证据", True, f"并入 {len(items)} 项")
+            report.check(f"缺陷 {target}", True, f"并入 {len(items)} 项")
             if dry_run:
                 report.write(f"bug/{target}", "证据", f"{len(items)} 项", "skipped", error="dry-run：未写")
                 continue
-            detail = client.write_verified(
-                "update", "bug", target, {bug.fid("证据"): merged}, {"证据": merged}
-            )
+            detail = client.write_verified("update", "bug", target, updates, updates)
             report.write(f"bug/{target}", "证据", f"{len(items)} 项",
                          detail["state"], detail.get("http"), detail.get("error"))
             if detail["state"] != "success":
@@ -126,23 +249,35 @@ def _register_defects(
 
         # 新建：编号按版本内序号生成，撞到已存在就往后顺延
         index = 1
-        while f"BUG-{version}-{index:02d}" in existing or bug.row_exists(f"BUG-{version}-{index:02d}"):
+        while (
+            f"BUG-{version}-{index:02d}" in existing
+            or f"BUG-{version}-{index:02d}" in created
+            or bug.row_exists(f"BUG-{version}-{index:02d}")
+        ):
             index += 1
         bug_id = f"BUG-{version}-{index:02d}"
-        evidence = _merge_evidence("", items)
-        values = {
+        title = f"{prefix} · {len(items)} 项"
+        values: dict[str, object] = {
             bug.fid("编号"): bug_id,
-            bug.fid("标题"): prefix,
+            title_field: title,
             bug.fid("状态"): "open",
-            bug.fid("证据"): evidence,
+            evidence_field: "\n".join(lines),
         }
         found_id = bug.fid("发现版本号", required=False)
         if found_id:
             # 057 起该字段是关联，值必须是字符串数组；未迁移项目仍是文本
             field_type = (bug.fields.get("发现版本号") or {}).get("type")
             values[found_id] = [version] if field_type == "relation" else version
-        if bug.fid("剩余事项", required=False):
-            values[bug.fid("剩余事项")] = f"{label}：{len(items)} 项待处理"
+        if rest_field:
+            values[rest_field] = f"{label}：{len(items)} 项待处理"
+        if severity_field and chosen_severity:
+            values[severity_field] = chosen_severity
+        if source_field and chosen_source:
+            values[source_field] = chosen_source
+        if cases_field and cases:
+            values[cases_field] = cases
+        if specs_field and specs:
+            values[specs_field] = specs
         report.check(f"登记缺陷 {bug_id}", True, f"{label} {len(items)} 项")
         if dry_run:
             report.write(f"bug/{bug_id}", "<create>", label, "skipped", error="dry-run：未写")
@@ -150,7 +285,7 @@ def _register_defects(
             continue
         detail = client.write_verified(
             "create", "bug", bug_id, values,
-            {"编号": bug_id, "标题": prefix, "状态": "open"},
+            {"编号": bug_id, "标题": title, "状态": "open"},
         )
         report.write(f"bug/{bug_id}", "<create>", label,
                      detail["state"], detail.get("http"), detail.get("error"))
@@ -283,12 +418,32 @@ def main(args, report) -> None:
     # 052：变更单与缺陷只作旁证，不再阻断测试验收
     if blockers:
         # 044：判定不通过时按「版本 + 类别」汇总登记缺陷（未关闭缺陷不重复登记）。
-        categories: list[tuple[str, list[str]]] = []
+        categories: list[tuple[str, list[dict]]] = []
         if not_passed_runs:
-            categories.append(("执行结果未通过", list(not_passed_runs)))
+            categories.append(("执行结果未通过", [
+                {
+                    "id": run_id,
+                    "result": run_results.get(run_id),
+                    "note": run_table.value(run_id, "备注", default=None),
+                    "evidence": run_table.value(run_id, "证据", default=None),
+                    "cases": run_table.relation(run_id, "用例"),
+                }
+                for run_id in not_passed_runs
+            ]))
         if failed_changes:
-            categories.append(("变更回归未通过", list(failed_changes)))
-        created = _register_defects(client, ver, args.version, categories, report, args.dry_run)
+            categories.append(("变更回归未通过", [
+                {
+                    "id": change_id,
+                    "regress": change_states.get(change_id),
+                    "rest": dep_table.value(change_id, "剩余事项", default=None),
+                    "specs": dep_table.relation(change_id, "关联的独立规格需求"),
+                }
+                for change_id in failed_changes
+            ]))
+        created = _register_defects(
+            client, ver, args.version, categories, report, args.dry_run,
+            severity=getattr(args, "severity", None) or "major",
+        )
         if created:
             report.note("defects_created", created)
 

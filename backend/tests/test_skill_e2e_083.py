@@ -186,6 +186,8 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                                 {"value": "none", "label": "未放行", "tone": "neutral"},
                                 {"value": "waived", "label": "已放行", "tone": "warning"},
                             ], 6),
+                            _field("r-note", "备注", "text", None, 7),
+                            _field("r-evidence", "证据", "text", None, 8),
                         ],
                         "rows": runs or [],
                     },
@@ -205,6 +207,20 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                             _field("b-evidence", "证据", "text", None, 3),
                             _field("b-rest", "剩余事项", "text", None, 4),
                             _field("b-found", "发现版本号", "relation", {"table_id": "t-ver"}, 5),
+                            _field("b-severity", "严重度", "enum", [
+                                {"value": "blocker", "label": "阻断", "tone": "danger"},
+                                {"value": "critical", "label": "严重", "tone": "danger"},
+                                {"value": "major", "label": "一般", "tone": "warning"},
+                                {"value": "minor", "label": "轻微", "tone": "neutral"},
+                            ], 6),
+                            _field("b-source", "来源", "enum", [
+                                {"value": "ms_case", "label": "用例执行", "tone": "neutral"},
+                                {"value": "manual", "label": "人工确认", "tone": "info"},
+                                {"value": "prod", "label": "线上发现", "tone": "warning"},
+                                {"value": "review", "label": "评审发现", "tone": "info"},
+                            ], 7),
+                            _field("b-cases", "关联用例", "relation", {"table_id": "t-case"}, 8),
+                            _field("b-specs", "关联规格", "relation", {"table_id": "t-indep"}, 9),
                         ],
                         "rows": bugs or [],
                     },
@@ -613,19 +629,32 @@ def _rows(db: Path, table_id: str) -> dict[str, dict]:
     return {row[0]: json.loads(row[1]) for row in rows}
 
 
-def _rejected_board(tmp_path: Path, *, run_result: str = "fail"):
+def _rejected_board(tmp_path: Path, *, run_result: str = "fail",
+                    failed_dep: bool = False):
     run_id = f"{VERSION}--042-US1-AS1"
     nodes = {f"v-node-{i}": ("done" if i < 5 else "todo") for i in range(6)}
     version = {"id": VERSION, "values": {
         "v-version": VERSION, "v-status": "planned", **nodes,
-        "v-indep": [SPEC_ID], "v-dep": [], "v-runs": [run_id], "v-bug": [],
+        "v-indep": [SPEC_ID], "v-dep": ["DEP-01"] if failed_dep else [],
+        "v-runs": [run_id], "v-bug": [],
     }}
     data = skill_board(
         versions=[version],
         runs=[{"id": run_id, "values": {
             "r-id": run_id, "r-case-no": "042-US1-AS1", "r-case": ["042-US1-AS1"],
             "r-state": "done", "r-result": run_result,
+            "r-note": "列表在关键字段为空时没有刷新",
+            "r-evidence": ".tmp-shots/083/run1.png",
         }}],
+        cases=[{"id": "042-US1-AS1", "values": {
+            "c-id": "042-US1-AS1", "c-name": "关键字段为空时列表刷新",
+            "c-spec": [SPEC_ID],
+        }}],
+        deps=([{"id": "DEP-01", "values": {
+            "d-id": "DEP-01", "d-clause": "空集合刷新",
+            "d-specs": [SPEC_ID], "d-regress": "failed",
+            "d-rest": "等待修复后复测",
+        }}] if failed_dep else []),
     )
     return data
 
@@ -691,3 +720,52 @@ def test_044_passing_acceptance_registers_nothing(tmp_path) -> None:
         )
         assert code == 0, raw[-800:]
         assert _rows(db, "t-bug") == {}
+
+
+def test_044_defect_is_actionable(tmp_path) -> None:
+    """US3：登记的缺陷自带定级、来源、证据明细与用例/规格链路。"""
+    with running_board(_rejected_board(tmp_path), tmp_path) as (base, db):
+        code, _rep, raw = run_skill(
+            "tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
+            base=base,
+        )
+        assert code != 0, raw[-1200:]
+        (bug_id, values), = _rows(db, "t-bug").items()
+        assert "· 1 项" in values["b-title"], values["b-title"]
+        assert values["b-severity"] == "major"
+        assert values["b-source"] == "review"
+        assert values["b-cases"] == ["042-US1-AS1"]
+        assert values["b-specs"] == [SPEC_ID]
+        evidence = values["b-evidence"]
+        assert "执行结果=fail" in evidence
+        assert "备注=列表在关键字段为空时没有刷新" in evidence
+        assert "证据=.tmp-shots/083/run1.png" in evidence
+
+
+def test_044_severity_can_be_overridden(tmp_path) -> None:
+    """FR-010：严重度可由参数覆盖。"""
+    with running_board(_rejected_board(tmp_path), tmp_path) as (base, db):
+        run_skill(
+            "tf-test-check",
+            ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply",
+             "--severity", "critical"],
+            base=base,
+        )
+        (bug_id, values), = _rows(db, "t-bug").items()
+        assert values["b-severity"] == "critical"
+
+
+def test_044_change_regression_defect_links_specs(tmp_path) -> None:
+    """FR-009：变更回归类别的缺陷带变更单的规格与回归状态。"""
+    with running_board(_rejected_board(tmp_path, failed_dep=True), tmp_path) as (base, db):
+        run_skill(
+            "tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
+            base=base,
+        )
+        bugs = _rows(db, "t-bug")
+        change_bugs = {bid: v for bid, v in bugs.items() if "变更回归未通过" in v["b-title"]}
+        assert len(change_bugs) == 1, bugs
+        (bid, values), = change_bugs.items()
+        assert values["b-specs"] == [SPEC_ID]
+        assert "回归状态=failed" in values["b-evidence"]
+        assert not values.get("b-cases")
