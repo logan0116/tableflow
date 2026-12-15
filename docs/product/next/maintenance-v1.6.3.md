@@ -1,6 +1,6 @@
-# v1.6.3 维护版修复方案（待实施）
+# v1.6.3 维护版修复方案（已实施，待测试验收）
 
-**状态：方案稿（2026-12-15 已登记 BUG-96/97/98 并建 v1.6.3，尚未实施）。** 本稿只定义"修什么、改在哪、怎么验"；节点推进、测试执行与验收按现行流程另行处理。
+**状态：已实施（2026-12-15 第3、4灯通过；尚未做第5、6灯）。** 本稿定义"修什么、改在哪、怎么验"；测试执行与验收按现行流程另行处理。
 
 对应复现题（docs/product/next/handoff.md#maintenance）：
 
@@ -177,4 +177,12 @@
 - 缺陷一 BUG-96：已复现（2026-12-15，e2e 夹具 + 真实 uvicorn 重跑：第一遍 `success`、测试设计 `done`、清单只有 Y；第二遍才补 X；输出 `release/_a-v163/repro_bug96.out`）。
 - 缺陷二 BUG-97：已实跑（模板种子临时库：不填放行标记 400、补 `none` 200；输出 `release/_a-v163/repro_bug97.out`），静态证据链同样成立。
 - 缺陷三 BUG-98：已实跑（`tf-release-status` 正常用法 `mode=apply`；`--dry-run` 才 `dry-run`；输出 `release/_a-v163/mode-apply.out`）。
-- 2026-12-15 已登记 BUG-96/97/98、专用用例 BUG96-UNION / BUG97-DEFAULT / BUG98-MODE，并建 v1.6.3 版本行；尚未实施修复、尚未点灯、尚未做 B 验收。
+- 2026-12-15 已登记 BUG-96/97/98 并建 v1.6.3 版本行，同日实施修复并通过第 3、4 灯（见第 8 节）；尚未做 B 验收。
+
+## 8. 实施后验证（2026-12-15）
+
+- 代码提交：`891eae6`（`fix(v1.6.3): 字段默认值机制与共享运行时刷新，修复BUG-96/97/98`）。
+- 全量单测：`backend/.venv/bin/python -m pytest -q` → 582 passed；`check_contracts.py`、`check_contract_drift.py`、`check_skill_fields.py --strict`、`ruff check backend` 均通过。
+- 新增回归：`backend/tests/test_field_defaults_v163.py`（BUG-97 模板/默认值/seed/配置校验与 check_board 报告项）、`backend/tests/test_v163_maintenance.py`（BUG-96 并集与幂等、BUG-98 只读 mode、9 份副本一致）。
+- 看板：v1.6.3 第 1–4 灯 done；BUG-96/97/98 已 closed、单测结果 pass、解决版本号 v1.6.3；测试版本号 v1.6.3test。
+- 待办：打包与 8091 换镜像、`release/_b-kit` 9 份 `_tf_common.py` 与 `MANIFEST.sha256` 重建、B 的第 5/6 灯与独立验收。
