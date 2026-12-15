@@ -4,7 +4,7 @@
 
 **一个人、一台电脑、两个 Agent，可以只打开一个工作区和一个主会话。** 项目开始时确定设备与 Agent 的可用关系，每个版本开始时确定本版分工。用户可手动安排隔离或分别启动。技术交接由 TableFlow 保留。
 
-**进度（2026-12-16）**　[070-AR](requirements/070-project-team/spec.md) 与 [DEP-12-BR](changes.md#br12) 已随 v1.7.0 完成六灯，因 BUG-103 本版不发布；BUG-103 随 v1.7.1 修复，v1.7.1 六灯通过并已于 2026-12-16 发布（tag v1.7.1）。[071-AR](requirements/071-work-inbox/spec.md) 与 [DEP-13-BR](changes.md#br13) 已随 v1.8.0 完成开发与开发验收，测试两灯待执行；已合入 v1.7.1 拓扑图修复并重建测试镜像 tableflow:1.8.0；[073-AR](requirements/073-sealed-delivery/spec.md) 与 [DEP-15-BR](changes.md#br15) 已随 v1.9.0 完成开发与开发验收，测试两灯待执行；[075-AR](requirements/075-user-journey/spec.md) 与 [DEP-17-BR](changes.md#br17) 已随 v1.10.0 完成开发与开发验收，测试两灯待执行（测试镜像 tableflow:1.10.0 已切到 8091）。详见[首版交接与验收](init.md#first-release)。
+**进度（2026-12-16）**　[070-AR](requirements/070-project-team/spec.md) 与 [DEP-12-BR](changes.md#br12) 已随 v1.7.0 完成六灯，因 BUG-103 本版不发布；BUG-103 随 v1.7.1 修复，v1.7.1 六灯通过并已于 2026-12-16 发布（tag v1.7.1）。[071-AR](requirements/071-work-inbox/spec.md) 与 [DEP-13-BR](changes.md#br13) 已随 v1.8.0 完成开发与开发验收，测试两灯待执行；已合入 v1.7.1 拓扑图修复并重建测试镜像 tableflow:1.8.0；[073-AR](requirements/073-sealed-delivery/spec.md) 与 [DEP-15-BR](changes.md#br15) 已随 v1.9.0 完成开发与开发验收，测试两灯待执行；[075-AR](requirements/075-user-journey/spec.md) 与 [DEP-17-BR](changes.md#br17) 已随 v1.10.0 完成开发与开发验收，测试两灯待执行（测试镜像 tableflow:1.10.0 已切到 8091，含 BUG-104 修复）。详见[首版交接与验收](init.md#first-release)。
 
 本稿更新 070–077 的排期建议。优先级不改变现有维护任务或试点环境。正式登记与实施另循项目流程，后续需求仍为草案。
 
