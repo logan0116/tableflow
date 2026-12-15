@@ -33,4 +33,4 @@
 
 - 单测范围：`backend/tests/test_journey_075.py`（6 条）以及全量 pytest。
 - 验证命令：`backend/.venv/bin/python -m pytest -q`
-- 结论：后端全量 631 passed（`release/_a-v190/tests_075_pre.out`）；075 专项 6 条通过。
+- 结论：后端全量 632 passed（`release/_a-v190/tests_075_pre.out`）；075 专项 6 条通过。

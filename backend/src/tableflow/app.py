@@ -939,13 +939,6 @@ def admin_revoke_key(
     return {"result": "success", "key": record}
 
 
-# 生产部署：前端构建产物挂在根路径，前后端同端口（开发时不设该变量，走 vite）
-_static_dir = os.environ.get("TABLEFLOW_STATIC_DIR")
-if _static_dir and Path(_static_dir).is_dir():
-    from fastapi.staticfiles import StaticFiles
-
-    app.mount("/", StaticFiles(directory=_static_dir, html=True), name="ui")
-
 # ---------- 073 一次封版与交付凭证（认证 HTTP） ----------
 
 @app.post("/api/agent/v3/projects/{project_id}/deliveries/prepare")
@@ -1181,3 +1174,10 @@ def agent_delivery_block_resolve(
         ),
     )
 
+# 生产部署：前端构建产物挂在根路径，前后端同端口（开发时不设该变量，走 vite）。
+# 必须放在所有 API 路由注册之后，否则 Mount("/") 会遮蔽 /api/**（BUG-104）。
+_static_dir = os.environ.get("TABLEFLOW_STATIC_DIR")
+if _static_dir and Path(_static_dir).is_dir():
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/", StaticFiles(directory=_static_dir, html=True), name="ui")
