@@ -308,3 +308,8 @@ curl -s "${H[@]}" -X PATCH $TF_BASE/api/agent/tables/<run>/rows/v0.7.0--008-US1-
 - P-063：制品按摘要提供只读取件；读取不修改清单，取件摘要与清单不一致返回 409。
 - P-064：事件追加只增加回执/发现/移交等事实并递增交付修订，不改变原清单与旧事件作者；发布只允许提升同一封存摘要的成品。
 - P-065：未封版的旧项目继续使用原写路径与 protocol@2 规则；本组路径沿用三态信封、认证与审计。
+
+## DEP-17-BR 增补（v1.10.0）
+
+- P-053 至 P-056 与 P-066 对 run 的规则保持不变；新增 075 实测入口 `POST /api/agent/v3/projects/{project}/deliveries/{id}/attempts`、`blocks` 与 `blocks/{block_id}/resolve`，每次携带 `operation_id` 与 `expected_revision`，同操作重放返回首次回执。
+- 尝试只追加且返回交付修订与新摘要；失败确认同事务写永久否决、缺陷与唯一修复待办；阻塞单列不写缺陷；这些事实不改写封版清单或历史尝试。
