@@ -1145,6 +1145,10 @@ def save_version_init(
         **computed,
     }
     _store_operation(conn, project_id, body.get("operation_id"), action, result)
+    # 071：版本委派生效时生成唯一开发首项待办（与本次保存同事务）。
+    from . import work_flow
+
+    work_flow.ensure_initial_work(conn, project_id, version_id)
     return result
 
 
@@ -1404,6 +1408,10 @@ def ack_drill(
         entry_id=entry_id, key_id=caller.key_id,
         detail={"note": note} if note else {},
     )
+    # 071：演练补齐后版本委派可能刚变为生效，补生成唯一首项待办。
+    from . import work_flow
+
+    work_flow.ensure_initial_works(conn, project_id)
     return _load_drill(conn, project_id, drill_id)
 
 

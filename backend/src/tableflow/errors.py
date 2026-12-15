@@ -10,9 +10,13 @@ from __future__ import annotations
 class WriteError(Exception):
     """业务校验或数据库错误；`unknown=True` 表示提交结果未知。"""
 
-    def __init__(self, message: str, *, unknown: bool = False) -> None:
+    def __init__(
+        self, message: str, *, unknown: bool = False, status: int = 400
+    ) -> None:
         super().__init__(message)
         self.unknown = unknown
+        # 新路径（071）用 403/409 区分越权与修订/操作号冲突；旧路径默认 400。
+        self.status = status
 
 
 class AuthError(Exception):

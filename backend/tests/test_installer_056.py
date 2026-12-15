@@ -1,6 +1,6 @@
 """056：技能一键安装脚本。
 
-十个独立技能 + `scripts/install-skills.sh`：一条命令装齐、目标目录由调用者决定、
+十一个独立技能 + `scripts/install-skills.sh`：一条命令装齐、目标目录由调用者决定、
 重复安装即升级、不带缓存。
 """
 
@@ -16,7 +16,7 @@ SKILLS = REPO_ROOT / "skills"
 EXPECTED = (
     "tf-dev-plan", "tf-dev-implement", "tf-dev-check",
     "tf-test-plan", "tf-test-implement", "tf-test-check",
-    "tf-register", "tf-release-status", "tf-lifecycle", "tf-init",
+    "tf-register", "tf-release-status", "tf-lifecycle", "tf-init", "tf-work",
 )
 
 
@@ -28,7 +28,7 @@ def _run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
 
 
 def test_nine_independent_skills_exist() -> None:
-    """056-FR-001：十个技能目录各自带 SKILL.md 与脚本。"""
+    """056-FR-001：十一个技能目录各自带 SKILL.md 与脚本。"""
     for name in EXPECTED:
         assert (SKILLS / name / "SKILL.md").is_file(), name
         assert any((SKILLS / name / "scripts").glob("*.py")), name
@@ -40,7 +40,7 @@ def test_merged_package_removed() -> None:
 
 
 def test_install_all_into_target(tmp_path: Path) -> None:
-    """056-US1-AS1：一条命令装出十个技能目录。"""
+    """056-US1-AS1：一条命令装出十一个技能目录。"""
     result = _run(str(tmp_path))
     assert result.returncode == 0, result.stderr
     installed = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
@@ -95,6 +95,23 @@ def test_install_subset(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     installed = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
     assert installed == ["tf-dev-plan", "tf-register"]
+
+
+def test_install_tf_work_and_script_manifest(tmp_path: Path) -> None:
+    """DEP-13：tf-work 可单独安装，脚本摘要清单可核验。"""
+    result = _run(str(tmp_path), "tf-work")
+    assert result.returncode == 0, result.stderr
+    installed = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
+    assert installed == ["tf-work"]
+    manifest = tmp_path / "MANIFEST.sha256"
+    assert manifest.is_file()
+    lines = manifest.read_text(encoding="utf-8").splitlines()
+    entries = {line.split("  ", 1)[1]: line.split("  ", 1)[0] for line in lines if "  " in line}
+    assert "tf-work/scripts/tf_work.py" in entries
+    assert "tf-work/SKILL.md" in entries
+    import hashlib
+    digest = hashlib.sha256((tmp_path / "tf-work" / "scripts" / "tf_work.py").read_bytes()).hexdigest()
+    assert entries["tf-work/scripts/tf_work.py"] == digest
 
 
 def test_install_unknown_skill_fails(tmp_path: Path) -> None:

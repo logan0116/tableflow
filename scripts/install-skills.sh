@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 把 tableflow 的十个技能安装到指定技能目录。
+# 把 tableflow 的十一个技能安装到指定技能目录。
 #
 # 用法：
-#   bash scripts/install-skills.sh <目标技能目录>              # 装全部十个
+#   bash scripts/install-skills.sh <目标技能目录>              # 装全部十一个
 #   bash scripts/install-skills.sh <目标技能目录> tf-dev-plan  # 只装指定技能
 #
 # 例：
@@ -29,7 +29,7 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_DIR="$ROOT/skills"
-ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release-status tf-lifecycle tf-init)
+ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release-status tf-lifecycle tf-init tf-work)
 
 if [ "$#" -gt 0 ]; then
   SELECTED=("$@")
@@ -58,7 +58,18 @@ for name in "${SELECTED[@]}"; do
   find "$dst" -type f -name "*.pyc" -delete 2>/dev/null || true
 done
 
+# 071 / DEP-13：安装脚本摘要清单（按相对路径列出已安装技能文件的 SHA-256）。
+MANIFEST="$TARGET/MANIFEST.sha256"
+: > "$MANIFEST"
+for name in "${SELECTED[@]}"; do
+  while IFS= read -r -d '' file; do
+    rel="${file#"$TARGET"/}"
+    (cd "$TARGET" && sha256sum "$rel") >> "$MANIFEST"
+  done < <(find "$TARGET/$name" -type f -print0 | LC_ALL=C sort -z)
+done
+
 echo "已安装 ${#SELECTED[@]} 个技能到：$TARGET"
 for name in "${SELECTED[@]}"; do
   echo "  - $name"
 done
+echo "脚本摘要清单：$MANIFEST"

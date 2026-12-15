@@ -36,6 +36,7 @@ from . import (
     rules,
     spec_lifecycle,
     stage_evidence,
+    work_flow,
     write_service,
 )
 from .config import db_path
@@ -170,6 +171,27 @@ def caller_headers(
     return x_agent_id, x_api_key
 
 
+def _work_read(
+    conn: sqlite3.Connection,
+    identity: tuple[str | None, str | None],
+    fn,
+):
+    """工作待办读取：按有效 API Key 解析认证身份，失败返回信封错误。"""
+    try:
+        caller = auth.resolve_caller(
+            conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+        )
+    except auth.AuthError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        return fn(caller)
+    except write_service.WriteError as exc:
+        return JSONResponse(
+            status_code=getattr(exc, "status", 400),
+            content={"result": "failed", "error": str(exc)},
+        )
+
+
 def _unavailable() -> Any:
     from fastapi import HTTPException
 
@@ -222,6 +244,15 @@ def get_project_overview(project_id: str, conn: sqlite3.Connection = Depends(get
 def get_project_init(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
     """070 项目与版本初始化只读视图：名册、拓扑、隔离披露、演练与委派。"""
     data = init_flow.project_view(conn, project_id)
+    if data is None:
+        return JSONResponse(status_code=404, content={"detail": "项目不存在"})
+    return data
+
+
+@app.get("/api/projects/{project_id}/work")
+def get_project_work(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
+    """071 人侧只读摘要：开放工作、责任主体、等待原因与配置缺口。"""
+    data = work_flow.project_work_summary(conn, project_id)
     if data is None:
         return JSONResponse(status_code=404, content={"detail": "项目不存在"})
     return data
@@ -412,7 +443,7 @@ def _handle(
             operation=lambda: operation(caller),
         )
     except write_service.WriteError as exc:
-        status = 503 if exc.unknown else 400
+        status = 503 if exc.unknown else getattr(exc, "status", 400)
         kind = "unknown" if exc.unknown else "failed"
         return JSONResponse(status_code=status, content={"result": kind, "error": str(exc)})
     if isinstance(result, dict):
@@ -516,6 +547,120 @@ def agent_init_drill_ack(
         conn, identity, origin, "init.drill.ack", f"{project_id}/{drill_id}", body,
         lambda caller: init_flow.ack_drill(conn, project_id, drill_id, body, caller=caller),
     )
+
+
+# ---------- 071 工作收件（认证 HTTP；与 tf-work 同源） ----------
+
+@app.get("/api/agent/v3/projects/{project_id}/work/next")
+def agent_work_next(
+    project_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: work_flow.next_view(conn, project_id, caller, limit=limit),
+    )
+
+
+@app.get("/api/agent/v3/projects/{project_id}/work/operations/{operation_id}")
+def agent_work_operation(
+    project_id: str,
+    operation_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: work_flow.get_operation(conn, project_id, operation_id, caller),
+    )
+
+
+@app.get("/api/agent/v3/projects/{project_id}/work/{work_id}")
+def agent_work_show(
+    project_id: str,
+    work_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: work_flow.show_work(conn, project_id, work_id, caller),
+    )
+
+
+@app.post("/api/agent/v3/projects/{project_id}/work")
+def agent_work_create(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "work.create", project_id, body,
+        lambda caller: work_flow.create_work(conn, project_id, body, caller=caller),
+    )
+
+
+def _work_write_route(action: str, handler):
+    """工作写动作共用路由实现：认证、审计、三态由 _handle 统一承担。"""
+    def route(
+        project_id: str,
+        work_id: str,
+        body: dict[str, Any] = Body(default={}),
+        identity: tuple[str | None, str | None] = Depends(caller_headers),
+        origin: str = Depends(origin_header),
+        conn: sqlite3.Connection = Depends(get_write_conn),
+    ):
+        return _handle(
+            conn, identity, origin, f"work.{action}", f"{project_id}/{work_id}", body,
+            lambda caller: handler(conn, project_id, work_id, body, caller=caller),
+        )
+    return route
+
+
+agent_work_claim = _work_write_route("claim", work_flow.claim_work)
+app.add_api_route(
+    "/api/agent/v3/projects/{project_id}/work/{work_id}/claim",
+    agent_work_claim, methods=["POST"],
+)
+agent_work_renew = _work_write_route("renew", work_flow.renew_work)
+app.add_api_route(
+    "/api/agent/v3/projects/{project_id}/work/{work_id}/renew",
+    agent_work_renew, methods=["POST"],
+)
+agent_work_unclaim = _work_write_route("unclaim", work_flow.unclaim_work)
+app.add_api_route(
+    "/api/agent/v3/projects/{project_id}/work/{work_id}/unclaim",
+    agent_work_unclaim, methods=["POST"],
+)
+agent_work_checkpoint = _work_write_route("checkpoint", work_flow.checkpoint_work)
+app.add_api_route(
+    "/api/agent/v3/projects/{project_id}/work/{work_id}/checkpoint",
+    agent_work_checkpoint, methods=["POST"],
+)
+agent_work_ask = _work_write_route("ask", work_flow.ask_work)
+app.add_api_route(
+    "/api/agent/v3/projects/{project_id}/work/{work_id}/ask",
+    agent_work_ask, methods=["POST"],
+)
+agent_work_reply = _work_write_route("reply", work_flow.reply_work)
+app.add_api_route(
+    "/api/agent/v3/projects/{project_id}/work/{work_id}/reply",
+    agent_work_reply, methods=["POST"],
+)
+agent_work_complete = _work_write_route("complete", work_flow.complete_work)
+app.add_api_route(
+    "/api/agent/v3/projects/{project_id}/work/{work_id}/complete",
+    agent_work_complete, methods=["POST"],
+)
+agent_work_late_evidence = _work_write_route("late-evidence", work_flow.late_evidence)
+app.add_api_route(
+    "/api/agent/v3/projects/{project_id}/work/{work_id}/late-evidence",
+    agent_work_late_evidence, methods=["POST"],
+)
 
 
 @app.delete("/api/agent/projects/{project_id}")

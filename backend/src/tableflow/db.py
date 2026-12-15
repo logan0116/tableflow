@@ -169,6 +169,86 @@ CREATE TABLE IF NOT EXISTS init_operations (
     PRIMARY KEY (project_id, operation_id)
 );
 
+-- 071：持久工作项（独立于会话的待办、问答、检查点与结果）。
+CREATE TABLE IF NOT EXISTS work_items (
+    id              TEXT PRIMARY KEY,
+    project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    version_id      TEXT,
+    kind            TEXT NOT NULL DEFAULT 'work',
+    title           TEXT NOT NULL,
+    summary         TEXT,
+    required_role   TEXT NOT NULL,
+    status          TEXT NOT NULL DEFAULT 'ready',
+    source          TEXT,
+    parent_id       TEXT REFERENCES work_items(id),
+    materials       TEXT NOT NULL DEFAULT '[]',
+    allowed_actions TEXT NOT NULL DEFAULT '[]',
+    checkpoint      TEXT NOT NULL DEFAULT '{}',
+    result          TEXT,
+    waiting_reason  TEXT,
+    priority        INTEGER NOT NULL DEFAULT 100,
+    revision        INTEGER NOT NULL DEFAULT 1,
+    created_at      TEXT NOT NULL,
+    created_by      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    updated_by      TEXT NOT NULL,
+    closed_at       TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_work_items_project_status
+    ON work_items(project_id, status, priority, created_at);
+CREATE INDEX IF NOT EXISTS idx_work_items_parent ON work_items(parent_id);
+
+-- 071：有效领取代次（同一工作任一时刻最多一条有效领取；领取代次只增不减）。
+CREATE TABLE IF NOT EXISTS work_claims (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    work_id        TEXT NOT NULL REFERENCES work_items(id) ON DELETE CASCADE,
+    attempt        INTEGER NOT NULL,
+    subject_id     TEXT NOT NULL,
+    actor          TEXT NOT NULL,
+    key_id         TEXT,
+    entry_id       TEXT,
+    claimed_at     TEXT NOT NULL,
+    expires_at     TEXT NOT NULL,
+    released_at    TEXT,
+    release_reason TEXT,
+    active         INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(work_id, attempt)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_work_claims_one_active
+    ON work_claims(work_id) WHERE active = 1;
+
+-- 071：工作事件（提问、答复、检查点、迟到补证等，仅追加）。
+CREATE TABLE IF NOT EXISTS work_events (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    work_id        TEXT NOT NULL REFERENCES work_items(id) ON DELETE CASCADE,
+    kind           TEXT NOT NULL,
+    author_subject TEXT,
+    author_actor   TEXT,
+    key_id         TEXT,
+    body           TEXT NOT NULL DEFAULT '{}',
+    created_at     TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_work_events_work ON work_events(work_id, id);
+
+-- 071：操作回执（稳定 operation_id + 请求指纹 + 结果；按工作可找回原意图）。
+CREATE TABLE IF NOT EXISTS work_operations (
+    project_id   TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    fingerprint  TEXT NOT NULL,
+    work_id      TEXT,
+    subject_id   TEXT,
+    result       TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    PRIMARY KEY (project_id, operation_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_work_operations_work
+    ON work_operations(project_id, work_id);
+
 CREATE TABLE IF NOT EXISTS business_changes (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     occurred_at TEXT NOT NULL,
