@@ -1,28 +1,21 @@
 # 试点拓扑（117）：协调端 + 被测端，两个容器、两个卷、两把 key。
-# 协调端跑当前工作树的开发构建，承载全部看板记录；被测端只装封版包，承载 B 的现场实测。
+# 协调端与被测端都只运行封版包镜像；协调端承载看板真源（tf-coord-data），被测端承载 B 的现场实测（tf-test-data）。
+# 镜像版本在 deploy/pilot.env 的 TF_COORD_IMAGE / TF_TEST_IMAGE 指定；切换时重建对应服务即可。
 # 生产（155）不在本文件内：部署时按发布规程提升同一镜像与同一份库，不在目标机重建。
 services:
   tf-coord:
-    image: tableflow:ci-test # 仅作依赖底座；源码与前端产物以只读方式挂载当前工作树
+    image: ${TF_COORD_IMAGE:?请在 deploy/pilot.env 指定协调端镜像}
     container_name: tf-coord
     restart: unless-stopped
-    # 仓库源码是 600 属主权限，容器内以主机用户身份运行才能只读挂载；被测端仍用镜像自带的非 root 用户
-    user: "1000:1000"
-    entrypoint: ["/bin/sh", "-c"]
     ports:
       - "8090:8090"
     volumes:
       - tf-coord-data:/data
-      - ../backend/src:/app/backend/src:ro
-      - ../frontend/dist:/app/frontend/dist:ro
     environment:
       TABLEFLOW_DB: /data/tableflow.db
       TABLEFLOW_STATIC_DIR: /app/frontend/dist
       TABLEFLOW_AUTH_MODE: enforced
       TABLEFLOW_ADMIN_TOKEN: ${TABLEFLOW_ADMIN_TOKEN:?请在 deploy/pilot.env 设置管理口令}
-      TABLEFLOW_BUILD_COMMIT: ${GIT_SHA:-dev}
-    command:
-      - exec uvicorn tableflow.app:app --host 0.0.0.0 --port 8090 --reload --reload-dir /app/backend/src
 
   tf-test:
     image: ${TF_TEST_IMAGE:?请在 deploy/pilot.env 指定被测镜像}
