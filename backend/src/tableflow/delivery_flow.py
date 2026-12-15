@@ -1102,6 +1102,23 @@ def release_delivery(
         raise WriteError(
             f"交付 {delivery_id} 已处于 {row['status']} 状态，不能重复发布", status=409
         )
+    if conn.execute(
+        "SELECT 1 FROM delivery_vetoes WHERE delivery_id = ?", (delivery_id,)
+    ).fetchone():
+        raise WriteError(
+            "原版已确认用户可见产品缺陷并永久否决：后续成功不能改判，"
+            "不能发布该版本；修复须另开正式版本并重新验收",
+            status=409,
+        )
+    unresolved = conn.execute(
+        "SELECT COUNT(*) FROM journey_blocks WHERE delivery_id = ? AND status = 'open'",
+        (delivery_id,),
+    ).fetchone()[0]
+    if unresolved:
+        raise WriteError(
+            f"存在 {unresolved} 个未解决环境阻塞：恢复同包并复核前不能发布",
+            status=409,
+        )
     stored_manifest_digest = row["manifest_digest"]
     manifest = _load(row["manifest"], {})
     if _sha256_bytes(_canonical(manifest).encode("utf-8")) != stored_manifest_digest:

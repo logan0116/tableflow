@@ -1373,6 +1373,9 @@ def _sync_found_bugs(
     *,
     actor: str,
     origin: str,
+    key_id: str | None = None,
+    subject: str | None = None,
+    caller_project_id: str | None = None,
 ) -> None:
     """057：缺陷的发现版本变化时，把它并入/移出对应版本行的「本版发现」集合。
 
@@ -1411,6 +1414,7 @@ def _sync_found_bugs(
             update_row(
                 conn, ver_table["id"], ver_id,
                 {"values": {found["id"]: ordered}}, actor=actor, origin=origin,
+                key_id=key_id, subject=subject, caller_project_id=caller_project_id,
                 internal=True,
             )
 
@@ -1504,7 +1508,10 @@ def create_row(
         _link_case_to_bug(
             conn, table_id, row_id, declared_bug, actor=actor, origin=origin
         )
-    _sync_found_bugs(conn, table_id, row_id, {}, values, actor=actor, origin=origin)
+    _sync_found_bugs(
+        conn, table_id, row_id, {}, values, actor=actor, origin=origin,
+        key_id=key_id, subject=subject, caller_project_id=caller_project_id,
+    )
     calculation.recompute_for_write(conn, table_id, actor=actor, origin=origin)
     return row_id
 
@@ -1565,6 +1572,10 @@ def update_row(
         key_id=key_id, subject=subject, actor=actor,
         caller_project_id=caller_project_id,
     )
+    if not internal:
+        from . import journey_flow
+
+        journey_flow.validate_version_write(conn, table_id, row_id, fields, merged, old_values)
     version_stage.validate_row_write(conn, fields, row_id, merged=merged, previous=old_values)
     delivery_flow.validate_row_write(
         conn, table_id, row_id, fields, merged, old_values, internal=internal
@@ -1616,7 +1627,10 @@ def update_row(
         _link_case_to_bug(
             conn, table_id, row_id, declared_bug, actor=actor, origin=origin
         )
-    _sync_found_bugs(conn, table_id, row_id, old_values, merged, actor=actor, origin=origin)
+    _sync_found_bugs(
+        conn, table_id, row_id, old_values, merged, actor=actor, origin=origin,
+        key_id=key_id, subject=subject, caller_project_id=caller_project_id,
+    )
     calculation.recompute_for_write(conn, table_id, actor=actor, origin=origin)
     if "overrides" in body:
         calculation.apply_overrides(

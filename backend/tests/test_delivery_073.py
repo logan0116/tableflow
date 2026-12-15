@@ -85,15 +85,15 @@ def _seed_data() -> dict:
             cf["用例号"]: CASE, cf["用例名"]: "B 从待办取得唯一成品并核对摘要",
             cf["前置条件"]: "版本已一次封版", cf["操作步骤"]: "启动 B，按待办取成品",
             cf["预期结果"]: "成品摘要与清单一致", cf["优先级"]: "P1",
-            cf["负责人"]: "agent-b",
+            cf["负责人"]: "agent-b", cf["来源规格"]: [SPEC],
         },
     }]
     by_id["tf-run"]["rows"] = [{
         "id": RUN,
         "values": {
             rf["执行编号"]: RUN, rf["用例号"]: CASE, rf["用例"]: [CASE],
-            rf["执行状态"]: "done", rf["执行结果"]: "pass",
-            rf["证据"]: "B 实测证据", rf["执行人"]: "agent-b",
+            rf["执行状态"]: "todo", rf["执行结果"]: None,
+            rf["执行人"]: "agent-b",
         },
     }]
     ver_values = {
@@ -270,14 +270,37 @@ def _value(db: Path, table_id: str, row_id: str) -> dict:
         conn.close()
 
 
-def _advance_test_accept(env) -> None:
+def _advance_test_accept(env) -> int:
+    H_b = _H(env.keys["b"]["key"])
+    view = env.client.get(f"{RELEASE}/by-version/{VERSION}", headers=H_b)
+    assert view.status_code == 200, view.text
+    revision = view.json()["revision"]
+    digest = _digest(env.artifact.read_bytes())
+    attempt = env.client.post(
+        f"{RELEASE}/{view.json()['id']}/attempts", headers=H_b,
+        json={
+            "operation_id": "attempt-release", "expected_revision": revision,
+            "kind": "mandatory", "case_id": CASE, "entry": "browser-ui",
+            "steps": ["打开版本页", "按用户路径操作"], "expected": "成品摘要与清单一致",
+            "actual": "用户看到正确结果", "outcome": "pass",
+            "evidence": {"screenshot": "attempt-1.png", "digest": digest},
+            "environment": {
+                "site": "b-site", "deployment_generation": "gen-1",
+                "launch_state": "first_install", "artifact_digest": digest,
+                "reset_before": True, "cleaned_after": True,
+            },
+        },
+    )
+    assert attempt.status_code == 200, attempt.text
+    revision = attempt.json()["revision"]
     for field in ("tf-v-stage-test", "tf-v-stage-test-accept"):
         resp = env.client.patch(
             f"/api/agent/tables/tf-ver/rows/{VERSION}",
-            headers=_H(env.keys["b"]["key"]),
+            headers=H_b,
             json={"values": {field: "done"}},
         )
         assert resp.status_code == 200, resp.text
+    return revision
 
 
 # ---------- US1 ----------
@@ -511,12 +534,12 @@ def test_us2_as3_release_rejects_resigned_or_repacked_artifact(env):
     assert created.status_code == 200, created.text
     delivery_id = created.json()["delivery_id"]
     H = _H(env.keys["a"]["key"])
-    _advance_test_accept(env)
+    rev = _advance_test_accept(env)
 
     # 发布时声称换了新摘要（二次签名/重打包）→ 拒绝。
     wrong = env.client.post(
         f"{RELEASE}/{delivery_id}/release", headers=H,
-        json={"operation_id": "rel-1", "expected_revision": 1,
+        json={"operation_id": "rel-1", "expected_revision": rev,
               "artifact_digest": "sha256:" + "f" * 64},
     )
     assert wrong.status_code == 409, wrong.text
@@ -526,7 +549,7 @@ def test_us2_as3_release_rejects_resigned_or_repacked_artifact(env):
     env.artifact.write_bytes(b"repacked-different-bytes")
     changed = env.client.post(
         f"{RELEASE}/{delivery_id}/release", headers=H,
-        json={"operation_id": "rel-2", "expected_revision": 1},
+        json={"operation_id": "rel-2", "expected_revision": rev},
     )
     assert changed.status_code == 409, changed.text
     assert "摘要" in changed.json()["error"] or "原件" in changed.json()["error"]
@@ -535,7 +558,7 @@ def test_us2_as3_release_rejects_resigned_or_repacked_artifact(env):
     env.artifact.write_bytes(original)
     ok = env.client.post(
         f"{RELEASE}/{delivery_id}/release", headers=H,
-        json={"operation_id": "rel-3", "expected_revision": 1,
+        json={"operation_id": "rel-3", "expected_revision": rev,
               "artifact_digest": _digest(original)},
     )
     assert ok.status_code == 200, ok.text
@@ -547,7 +570,7 @@ def test_us2_as3_release_rejects_resigned_or_repacked_artifact(env):
     # 已发布后不能再次发布。
     again = env.client.post(
         f"{RELEASE}/{delivery_id}/release", headers=H,
-        json={"operation_id": "rel-4", "expected_revision": 2,
+        json={"operation_id": "rel-4", "expected_revision": rev + 1,
               "artifact_digest": _digest(original)},
     )
     assert again.status_code == 409, again.text

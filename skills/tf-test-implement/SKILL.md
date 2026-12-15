@@ -5,7 +5,9 @@ description: "推进 tableflow board@5 版本第 5 节点「测试」（软件�
 
 # tf-test-implement：用例跑完了吗？
 
-第 5 节点「测试」只关心**跑没跑**：`run.state` 全部 `done` 才推进；通过与否留在 `run.result`，不进入版本闸门。本技能写执行记录，不判断质量、不建缺陷。
+第 5 节点「测试」只关心**跑没跑**：`run.state` 全部 `done` 才推进；通过与否留在 `run.result`，不进入版本闸门。本技能写执行记录，不判断质量；075 封版版本还要求通过 `tf_journey.py` 追加真实用户实测尝试（见下文）。
+
+- 075 起：封版（073）后的版本，必验用户旅程每项必须有**有效用户实测**通过；内部测试、模拟、跳过、空清单不能点亮第六灯。测试尝试只追加，失败即同事务永久否决原版、登记缺陷并生成 A 的修复待办；环境故障走阻塞入口，不记缺陷。
 
 - 角色：软件测试
 - 节点：`ver.stage.test`（字段名「测试」）
@@ -113,3 +115,42 @@ python3 scripts/tf_test_implement.py \
 - 不派生用例、不建 `run` 行（`tf-test-plan` 的事）。
 - 不写 `bug` 表、不写 `indep`/`dep`。
 - 不推进第 6 节点。
+
+
+## 075 用户实测尝试与阻塞（封版交付）
+
+`run` 仍是单项进度（本脚本仍写 `run` 的 state/result/evidence）；每次真实用户实测必须用
+`scripts/tf_journey.py` 独立追加，绑定目标修订、交付摘要、环境、测试主体与证据。
+封版版本的第六灯（`ver.测试验收=done`）由服务端校验：全部必验用例均有有效用户实测通过、
+无未决阻塞、无原版否决；否则拒绝。
+
+```bash
+export TF_BASE=http://localhost:8091 TF_PROJECT=<项目> TF_ENV=test TF_API_KEY=... TF_AGENT=<B>
+
+# 1) 先只看目标修订，拟独立反例（不含最低清单）
+python3 scripts/tf_journey.py show --delivery-id <交付号> --what target
+# 2) 再看封版最低清单（原清单只读，不改写）
+python3 scripts/tf_journey.py show --delivery-id <交付号> --what checklist
+# 3) 追加一次必验/独立尝试（revision 取交付当前 revision；同 operation-id 重放返回原回执）
+python3 scripts/tf_journey.py attempt --delivery-id <交付号> \
+  --expected-revision 1 --operation-id att-1 --kind mandatory --case-id <用例号> \
+  --entry browser-ui --steps '["打开版本页","按用户路径操作"]' \
+  --expected "用户看到…" --actual "用户实际看到…" --outcome pass \
+  --evidence '{"screenshot":"evidence/1.png"}' \
+  --environment '{"site":"b-site","deployment_generation":"gen-1","launch_state":"first_install","artifact_digest":"sha256:...","reset_before":true,"cleaned_after":true}'
+
+# 4) 环境故障：报告阻塞并退出，不登记产品缺陷；恢复同包核验后解除
+python3 scripts/tf_journey.py block --delivery-id <交付号> --expected-revision <rev> \
+  --reason "现场服务不可用" --recovery-owner "现场管理员" --environment '{"site":"b-site"}'
+python3 scripts/tf_journey.py resolve --delivery-id <交付号> --block-id <id> \
+  --expected-revision <rev> --resolution '{"restored":true,"same_package":true}'
+
+# 5) 读取结构化记录（attempts/blocks/veto/case_status）
+python3 scripts/tf_journey.py show --delivery-id <交付号> --what journey
+```
+
+- `attempt` 的 `--outcome fail` 会确认产品缺陷：同一事务写原版永久否决、缺陷（`BUG-J-*`）、
+  指向开发主体的修复待办（`W-fix-*`）；同操作重放不重复，后续 pass 不能改判。
+- `environment` 必填：`site`、`deployment_generation`、`launch_state`、`artifact_digest`
+  （必须等于封版制品摘要）、`reset_before`、`cleaned_after`；缺一项或摘要不符实测不成立。
+- `--internal` 标记内部检查，必验旅程会拒绝；环境阻塞用 `block`，不要用 fail 冒充环境故障。

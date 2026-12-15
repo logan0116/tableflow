@@ -32,6 +32,7 @@ from . import (
     db,
     delivery_flow,
     init_flow,
+    journey_flow,
     overview,
     repository,
     rules,
@@ -1084,6 +1085,99 @@ def agent_delivery_release(
         conn, identity, origin, "delivery.release", f"{project_id}/{delivery_id}", body,
         lambda caller: delivery_flow.release_delivery(
             conn, project_id, delivery_id, body, caller=caller, origin=origin
+        ),
+    )
+
+# ---------- 075 用户实测尝试、阻塞与缺陷否决（认证 HTTP） ----------
+
+@app.get("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/target")
+def agent_delivery_target(
+    project_id: str,
+    delivery_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: journey_flow.get_target(conn, project_id, delivery_id, caller),
+    )
+
+
+@app.get("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/checklist")
+def agent_delivery_checklist(
+    project_id: str,
+    delivery_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: journey_flow.get_checklist(conn, project_id, delivery_id, caller),
+    )
+
+
+@app.get("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/journey")
+def agent_delivery_journey(
+    project_id: str,
+    delivery_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: journey_flow.get_journey(conn, project_id, delivery_id, caller),
+    )
+
+
+@app.post("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/attempts")
+def agent_delivery_attempt(
+    project_id: str,
+    delivery_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "journey.attempt", f"{project_id}/{delivery_id}", body,
+        lambda caller: journey_flow.record_attempt(
+            conn, project_id, delivery_id, body, caller=caller, origin=origin
+        ),
+    )
+
+
+@app.post("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/blocks")
+def agent_delivery_block(
+    project_id: str,
+    delivery_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "journey.block", f"{project_id}/{delivery_id}", body,
+        lambda caller: journey_flow.report_block(
+            conn, project_id, delivery_id, body, caller=caller, origin=origin
+        ),
+    )
+
+
+@app.post("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/blocks/{block_id}/resolve")
+def agent_delivery_block_resolve(
+    project_id: str,
+    delivery_id: str,
+    block_id: int,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "journey.resolve", f"{project_id}/{delivery_id}/{block_id}",
+        body,
+        lambda caller: journey_flow.resolve_block(
+            conn, project_id, delivery_id, block_id, body, caller=caller
         ),
     )
 

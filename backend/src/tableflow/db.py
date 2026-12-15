@@ -303,6 +303,65 @@ CREATE INDEX IF NOT EXISTS idx_delivery_frozen_rows_row
     ON delivery_frozen_rows(table_id, row_id);
 
 -- 073：默认线、实际基线、实际修订与贡献主体等封版前置事实（每版一份，可修订到封版前）。
+-- 075：逐次用户旅程尝试（只追加；后一次成功不覆盖前一次失败，原清单不变）。
+CREATE TABLE IF NOT EXISTS journey_attempts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    attempt_id      TEXT NOT NULL UNIQUE,
+    project_id      TEXT NOT NULL,
+    version_id      TEXT NOT NULL,
+    delivery_id     TEXT NOT NULL REFERENCES deliveries(id) ON DELETE CASCADE,
+    case_id         TEXT,
+    kind            TEXT NOT NULL,
+    subject_id      TEXT NOT NULL,
+    actor           TEXT NOT NULL,
+    entry           TEXT NOT NULL,
+    assertion       TEXT NOT NULL,
+    environment     TEXT NOT NULL,
+    observed        TEXT NOT NULL,
+    outcome         TEXT NOT NULL,
+    evidence        TEXT NOT NULL,
+    delivery_digest TEXT NOT NULL,
+    manifest_digest TEXT NOT NULL,
+    created_at      TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_journey_attempts_delivery
+    ON journey_attempts(delivery_id, case_id, kind, outcome);
+
+-- 075：环境阻塞（不记产品缺陷；未解决前第六灯不能通过）。
+CREATE TABLE IF NOT EXISTS journey_blocks (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id     TEXT NOT NULL,
+    delivery_id    TEXT NOT NULL REFERENCES deliveries(id) ON DELETE CASCADE,
+    version_id     TEXT NOT NULL,
+    case_id        TEXT,
+    subject_id     TEXT NOT NULL,
+    actor          TEXT NOT NULL,
+    reason         TEXT NOT NULL,
+    environment    TEXT NOT NULL DEFAULT '{}',
+    recovery_owner TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'open',
+    created_at     TEXT NOT NULL,
+    resolved_at    TEXT,
+    resolution     TEXT,
+    operation_id   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_journey_blocks_delivery
+    ON journey_blocks(delivery_id, status);
+
+-- 075：确认产品缺陷后的原版永久否决（只插入，不更新）。
+CREATE TABLE IF NOT EXISTS delivery_vetoes (
+    delivery_id TEXT PRIMARY KEY REFERENCES deliveries(id) ON DELETE CASCADE,
+    project_id  TEXT NOT NULL,
+    version_id  TEXT NOT NULL,
+    defect_id   TEXT,
+    attempt_id  TEXT,
+    reason      TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    created_by  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS delivery_prep (
     project_id      TEXT NOT NULL,
     version_id      TEXT NOT NULL,
