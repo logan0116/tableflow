@@ -78,15 +78,28 @@ def _enum_values(field: dict | None) -> list[str]:
     ]
 
 
-def _merge_lines(existing: object, lines: list[str]) -> list[str]:
-    """按行去重合并，保持首次出现顺序。"""
-    merged: list[str] = []
+def _merge_evidence(existing: object, items: list[tuple[str, str]]) -> list[str]:
+    """按项编号合并证据行：同编号保留最新一行（重放替换），新编号追加，保持顺序。"""
+    merged: list[tuple[str, str]] = []
+    positions: dict[str, int] = {}
     if isinstance(existing, str):
-        merged = [line.strip() for line in existing.splitlines() if line.strip()]
-    for line in lines:
-        if line not in merged:
-            merged.append(line)
-    return merged
+        for raw in existing.splitlines():
+            line = raw.strip()
+            if not line:
+                continue
+            key = line.split("｜", 1)[0].strip()
+            if key in positions:
+                merged[positions[key]] = (key, line)
+            else:
+                positions[key] = len(merged)
+                merged.append((key, line))
+    for key, line in items:
+        if key in positions:
+            merged[positions[key]] = (key, line)
+        else:
+            positions[key] = len(merged)
+            merged.append((key, line))
+    return [line for _key, line in merged]
 
 
 def _merge_relation(existing: object, items: list[str]) -> list[str]:
@@ -194,7 +207,8 @@ def _register_defects(
     created: list[str] = []
     for label, items in categories:
         prefix = f"[{version}] {label}"
-        lines = [_format_item(item) for item in items]
+        keyed_lines = [(str(item.get("id")), _format_item(item)) for item in items]
+        lines = [line for _key, line in keyed_lines]
         cases, specs = _link_fields(client, items)
         target = next(
             (
@@ -206,30 +220,41 @@ def _register_defects(
         )
         if target is not None:
             old_evidence = bug.value(target, "证据", default="") or ""
-            merged_lines = _merge_lines(old_evidence, lines)
+            merged_lines = _merge_evidence(old_evidence, keyed_lines)
             updates: dict[str, object] = {}
+            expected: dict[str, object] = {}
             merged_evidence = "\n".join(merged_lines)
             if merged_evidence != old_evidence:
                 updates[evidence_field] = merged_evidence
-            title = f"{prefix} · {len(merged_lines)} 项"
+                expected["证据"] = merged_evidence
+            count = len(merged_lines)
+            title = f"{prefix} · {count} 项"
             if (bug.value(target, "标题", default="") or "") != title:
                 updates[title_field] = title
+                expected["标题"] = title
             if rest_field:
-                rest = f"{label}：{len(merged_lines)} 项待处理"
+                rest = f"{label}：{count} 项待处理"
                 if (bug.value(target, "剩余事项", default="") or "") != rest:
                     updates[rest_field] = rest
+                    expected["剩余事项"] = rest
             if cases_field and cases:
-                merged_cases = _merge_relation(bug.value(target, "关联用例", default=[]), cases)
-                if merged_cases != (bug.value(target, "关联用例", default=[]) or []):
+                old_cases = bug.value(target, "关联用例", default=[]) or []
+                merged_cases = _merge_relation(old_cases, cases)
+                if merged_cases != old_cases:
                     updates[cases_field] = merged_cases
+                    expected["关联用例"] = merged_cases
             if specs_field and specs:
-                merged_specs = _merge_relation(bug.value(target, "关联规格", default=[]), specs)
-                if merged_specs != (bug.value(target, "关联规格", default=[]) or []):
+                old_specs = bug.value(target, "关联规格", default=[]) or []
+                merged_specs = _merge_relation(old_specs, specs)
+                if merged_specs != old_specs:
                     updates[specs_field] = merged_specs
+                    expected["关联规格"] = merged_specs
             if severity_field and chosen_severity and not bug.value(target, "严重度", default=None):
                 updates[severity_field] = chosen_severity
+                expected["严重度"] = chosen_severity
             if source_field and chosen_source and not bug.value(target, "来源", default=None):
                 updates[source_field] = chosen_source
+                expected["来源"] = chosen_source
             if not updates:
                 report.check(f"缺陷 {target}", True, "无新增项，跳过")
                 continue
@@ -237,7 +262,7 @@ def _register_defects(
             if dry_run:
                 report.write(f"bug/{target}", "证据", f"{len(items)} 项", "skipped", error="dry-run：未写")
                 continue
-            detail = client.write_verified("update", "bug", target, updates, updates)
+            detail = client.write_verified("update", "bug", target, updates, expected)
             report.write(f"bug/{target}", "证据", f"{len(items)} 项",
                          detail["state"], detail.get("http"), detail.get("error"))
             if detail["state"] != "success":

@@ -418,6 +418,34 @@ def apply_rollback(
         values[accept_id] = "todo"
 
 
+def apply_waiver_expiry(
+    fields: dict[str, sqlite3.Row],
+    values: dict[str, Any],
+    previous: dict[str, Any],
+) -> None:
+    """执行结果变化时旧放行失效（036 / board@5 run_waiver）。
+
+    放行是针对当时执行结果的批准；重跑结果一变，旧批准不再适用：
+    - 本次未显式提交的放行字段自动清空（放行标记=none、批准人/理由为空）；
+    - 本次显式提交的新放行保留，由请求方对结果重新负责；
+    - 结果不变（重放同一结果、只改备注/证据）时不动放行。
+    只对执行记录表生效；注入值随本次写入落库、记业务变更与审计。
+    """
+    if not run_protocol.is_run_table(fields):
+        return
+    result, waived, by_field, reason_field = _run_quality_fields(fields)
+    if result is None or result["id"] not in values:
+        return
+    if values.get(result["id"]) == previous.get(result["id"]):
+        return
+    for field, cleared in ((waived, "none"), (by_field, ""), (reason_field, "")):
+        if field is None or field["id"] in values:
+            continue
+        if previous.get(field["id"]) in (None, "", cleared):
+            continue
+        values[field["id"]] = cleared
+
+
 def _check_accept_frozen(
     nodes: list[tuple[sqlite3.Row, str | None]],
     merged: dict[str, Any],

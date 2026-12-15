@@ -1527,6 +1527,7 @@ def update_row(
     # 先复制一份，避免改动调用方传进来的请求体。
     values = dict(values)
     version_stage.apply_rollback(fields, values, old_values)
+    version_stage.apply_waiver_expiry(fields, values, old_values)
     merged = {**old_values, **values}
     defaults = _missing_defaults(fields, merged)
     if defaults:
