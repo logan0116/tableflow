@@ -155,3 +155,8 @@ key调用者新建行时，负责人字段缺省由key的label填充，不用再
 - 不改字段类型，不做存量负责人字段回填（只影响新建行）。
 - 不接SSO/OAuth、不做密码与登录态。
 - 不改`skills/`与前端（由后续需求同步调用方式）。
+
+## DEP-12-BR 增补（v1.7.0）
+
+- 调用方可携带主体（subject_id）、项目（project_id）与有效动作范围（scope）；受管初始化写入要求有效 API Key，拒绝旧 `X-Agent-Id` 标签回退，跨项目凭据被拒绝。
+- 凭据范围不含 `init` 时不得执行项目/版本初始化写操作；审计沿用 write_audit 的 actor/key_id/origin。

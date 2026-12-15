@@ -273,3 +273,8 @@ curl -s $TF_BASE/api/tables/<ver>/table | python3 -m json.tool | grep -A1 '六�
 - **节点闸门（node gate）**：`开发验收`↔规格 accepted、`测试`↔用例全执行、`测试验收`↔缺陷清零且变更回归通过。
 - **证据来源（evidence source）**：版本表指向 `indep/dep/run/bug` 的 relation 字段，按目标表值域识别。
 - **到达时刻（transition moment）**：节点值从非 `done` 变为 `done` 的那一次写入，是闸门校验的唯一触发点。
+
+## DEP-12-BR 增补（v1.7.0）
+
+- 受管试点允许先建六节灯全 todo 的空白版本草稿；创建时夹带进度返回 400 零写入。
+- 试点版本推进第 1-4 灯须当前执行主体为本版委派开发、第 5-6 灯为委派验收，且委派有效（默认分工或显式委派、入口已联测、非需接替）；缺验收责任等未完整委派不得开工。旧项目行为不变。

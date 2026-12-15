@@ -360,3 +360,8 @@ curl -s "$TF_BASE/api/tables/tf-bug/rows/BUG-01/changes?limit=5"
 - **业务变更（business_changes）**：字段级旧值/新值记录，5种`change_kind`，与写审计同事务。
 - **可重试未知（retryable unknown）**：`503 detail`或网络中断；先回读，不能定案时退避重试同一幂等键，最终仍不清则报`unknown`。
 - **单写者（single writer）**：同一资源/版本在任一时刻只允许一个客户端持有写权。
+
+## DEP-12-BR 增补（v1.7.0）
+
+- 新增项目/版本初始化兼容入口（`/api/agent/projects/{project}/init/*`）：认证读（GET `/api/projects/{project}/init`）、Agent 写、三态信封、期望修订与操作号幂等、来源与审计；预览/只读查询不写入。
+- 相同 `operation_id` 重放返回同一结果；`expected_revision`/`base_project_revision` 过期返回 400 且零业务写入；演练不点灯、不占版本号。
