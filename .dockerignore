@@ -13,6 +13,8 @@ data/backups
 dist
 specs
 skills
+release
+deploy/pilot.env
 .tmp-uv-cache
 .tmp-npm-cache
 .tmp-review
