@@ -61,6 +61,10 @@ NAME_TO_KEY = {label: key for key, label in STAGE_LABELS.items()}
 
 # 目标表（版本表关联进来的"证据来源"）识别：按目标表的判据枚举值域。
 BUG_STATUS_VALUES = frozenset({"open", "fixing", "verifying", "closed"})
+# 068：版本表的待清缺陷集合。新项目叫「关联的已知bug」，未改名旧项目仍叫
+# 「Bug管理」，两代名字都认。系统维护的「本版发现」也指向缺陷表，但不是节点
+# 闸门的判据来源，必须排除，否则同表两条 relation 会让 bug 角色多候选而不启用。
+CLEARING_BUG_FIELD_NAMES = frozenset({"关联的已知bug", "Bug管理"})
 RUN_RESULT_VALUES = frozenset({"pass", "fail", "blocked", "skip"})
 WAIVER_VALUES = frozenset({"none", "waived"})
 WAIVER_BY_NAME = "放行批准人"
@@ -216,6 +220,8 @@ def _relation_sources(
         target_fields = _table_fields(conn, target_id)
         role = _target_role(target_fields)
         if role is None:
+            continue
+        if role == "bug" and field["name"] not in CLEARING_BUG_FIELD_NAMES:
             continue
         completion = _completion_field(target_fields, role)
         if completion is None:
@@ -515,7 +521,14 @@ def _check_gate(
             )
 
 
-FROZEN_SCOPE_FIELDS = ("独立需求管理", "依赖需求管理", "测试用例", "Bug管理")
+FROZEN_SCOPE_FIELDS = (
+    "独立需求管理",
+    "依赖需求管理",
+    "测试用例",
+    "关联的已知bug",
+    "Bug管理",
+    "测试版本号",
+)
 
 
 def _check_released_frozen(
