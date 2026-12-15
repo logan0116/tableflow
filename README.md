@@ -41,7 +41,7 @@ Agent 已经能写代码、跑测试、改文档，但「谁在什么时候因�
 | 本版发现 | 缺陷按发现版本自动聚合到版本行，界面分「新增bug」与「关联的已知bug」两列；本版发现的缺陷不计入后者，发现缺陷即本版不发布 |
 | 证据与不可变 | 执行结果为通过时必须带证据；发现版本创建后锁定；语义字段不能改名或删除 |
 | 静态检查 | 持续集成跑 pyflakes 类正确性规则与字段引用校验，拦住引用不存在的名字、契约改名后仍按旧名调用 |
-| Agent 技能 | 10 个 `tf-*` 技能把「登记需求 / 开变更单 / 推进节点 / 派生用例 / 回写结果 / 判发布」封装成可调用动作 |
+| Agent 技能 | 11 个 `tf-*` 技能把「登记需求 / 开变更单 / 推进节点 / 派生用例 / 回写结果 / 判发布」封装成可调用动作 |
 
 ## 截图
 
@@ -173,14 +173,16 @@ cd frontend && npm install && npm run dev        # 代理到 8000
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/projects`、`/api/tables/{id}/table`、`/api/tables/{id}/rows/{row}` | 只读，无需鉴权 |
+| GET | `/api/projects/{project}/work` | 071 人侧只读摘要：开放工作、责任主体、等待原因与配置缺口 |
+| GET/POST | `/api/agent/v3/projects/{project}/work/*` | 071 工作收件：`next`/`show`/`operations/{op}` 认证读；`claim/renew/unclaim/checkpoint/ask/reply/complete/late-evidence` 认证写，需 `operation_id` 与 `expected_revision` |
 | POST/PATCH/DELETE | `/api/agent/projects`、`/tables`、`/fields`、`/rows`、`/recompute` | 写，需 `X-API-Key` |
 | POST/PATCH | `/api/admin/unlock`、`/api/admin/keys`、`/api/admin/keys/{id}/revoke` | 设置页，需 `X-Admin-Token` |
 
-写响应统一三态：`{"result":"success"}` / `{"result":"failed"}`（400，不重试）/ `{"result":"unknown"}`（503，**不得当成功**，须回读确认）。
+写响应统一三态：`{"result":"success"}` / `{"result":"failed"}`（400，不重试）/ `{"result":"unknown"}`（503，**不得当成功**，须回读确认）。071 工作路径的越权、修订过期与 `operation_id` 异体冲突返回 403/409，均为确定性失败、不自动重试。
 
 ## Agent 技能
 
-`skills/` 下 10 个技能把流程封装成可调用的动作（Claude Code / DSH 等 Agent 可直接加载）：
+`skills/` 下 11 个技能把流程封装成可调用的动作（Claude Code / DSH 等 Agent 可直接加载）：
 
 | 技能 | 干什么 |
 |---|---|
@@ -193,6 +195,7 @@ cd frontend && npm install && npm run dev        # 代理到 8000
 | `tf-test-check` | 推进第 6 节点：复算用例执行与结果，缺陷与回归只作旁证 |
 | `tf-lifecycle` | 规格的 drop / split / cleanup |
 | `tf-init` | 项目初始化（设备↔Agent 拓扑、默认分工、隔离披露、收件演练）与版本初始化（版本↔Agent 委派） |
+| `tf-work` | 工作收件：`next` 发现待办，`claim/renew/unclaim` 领取代次与时限，`ask/reply` 双向问答，`checkpoint` 保存进度，`receipt` 按操作号对账；不点灯、不代签 |
 | `tf-release-status` | 只读报告某版本能不能发，逐条给缺口 |
 
 ## 目录结构

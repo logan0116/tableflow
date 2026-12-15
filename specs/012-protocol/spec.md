@@ -365,3 +365,10 @@ curl -s "$TF_BASE/api/tables/tf-bug/rows/BUG-01/changes?limit=5"
 
 - 新增项目/版本初始化兼容入口（`/api/agent/projects/{project}/init/*`）：认证读（GET `/api/projects/{project}/init`）、Agent 写、三态信封、期望修订与操作号幂等、来源与审计；预览/只读查询不写入。
 - 相同 `operation_id` 重放返回同一结果；`expected_revision`/`base_project_revision` 过期返回 400 且零业务写入；演练不点灯、不占版本号。
+
+## DEP-13-BR 增补（v1.8.0）
+
+- 新增认证工作收件入口（`/api/agent/v3/projects/{project}/work/*`）：`GET next` 按有效 API Key 的主体查询就绪、本人未结、待答复与配置缺口，读取不占用任务；`GET {work_id}` 展示材料、检查点、事件与回执；`GET operations/{operation_id}` 按操作号找回原回执。
+- 工作业务写（受理交接、领取、续期、归还、检查点、提问、答复、完成、迟到补证）要求稳定 `operation_id` 与 `expected_revision`：同键同请求返回首次结果，同键异体返回 409 冲突；预期修订或领取代次过期返回 409 且零业务写入。
+- 有效领取绑定主体、代次与时限；撤权、超时或改派后旧领取不能提交结论。提问生成对侧责任主体的可领取事项并释放原领取；答复后原工作恢复就绪。迟到补证只追加事件、不改状态与修订。
+- 本组路径继续使用 `X-API-Key` 主体/项目限制、三态信封与写审计，不改变旧路径、board@5 六表语义与 protocol@2 既有规则。
