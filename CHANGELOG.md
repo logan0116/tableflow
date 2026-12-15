@@ -2,6 +2,22 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.8.0] - 2026-12-16
+
+### 新增
+
+- **071-AR 启动查待办与双向接续 + DEP-13-BR 启动发现、双向工作与 Skill 接入**（兼容新增入口，旧项目判定不变）：
+  - 持久工作收件：认证 HTTP `/api/agent/v3/projects/{project}/work/*`（`next`/`show`/`operations` 与 `claim`/`renew`/`unclaim`/`checkpoint`/`ask`/`reply`/`complete`/`late-evidence`）；`next` 按有效 API Key 主体与最新有效版本委派发现下一项，零副作用并报告配置缺口；版本委派首次生效时生成唯一开发首项待办。
+  - 唯一有效领取代次与时限：领取绑定主体、代次、到期时间；超时、改派或撤权后旧领取不能提交结论；新执行者可看到原检查点；迟到补证只追加事件、不改状态与修订。
+  - 双向问答：提问生成对侧责任主体的可领取事项并释放原领取；答复后原责任主体恢复续办；不点灯、不改冻结范围。
+  - 操作号幂等与预期修订：同键同请求返回首次结果、同键异体 409 冲突；操作回执可按工作或操作号取回；越权、修订过期或领取失效返回 403/409 且零业务写入。
+  - 新增 `tf-work` 技能（`next`/`show`/`claim`/`renew`/`unclaim`/`ask`/`reply`/`checkpoint`/`complete`/`late-evidence`/`receipt`；默认预览，写动作显式 `--apply`）；安装器支持按需单装并生成 `MANIFEST.sha256` 脚本摘要清单，技能共 11 个。
+
+### 说明
+
+- 后端测试 617 条通过。
+- board@5 / protocol@2 旧判据不变，071 以兼容新增入口落地；DEP-13 回归通过。
+
 ## [1.7.0] - 2026-12-16
 
 ### 新增
