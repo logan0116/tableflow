@@ -48,6 +48,7 @@ from . import (
     board_rules,
     calculation,
     change_flow,
+    delivery_flow,
     evidence_integrity,
     init_flow,
     run_protocol,
@@ -670,6 +671,7 @@ def create_project(conn: sqlite3.Connection, body: dict[str, Any]) -> str:
 def delete_project(conn: sqlite3.Connection, project_id: str) -> str:
     if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
         raise WriteError("项目不存在")
+    delivery_flow.validate_project_delete(conn, project_id)
     table_ids = [
         row["id"]
         for row in conn.execute("SELECT id FROM tables WHERE project_id = ?", (project_id,)).fetchall()
@@ -731,6 +733,7 @@ def update_table(conn: sqlite3.Connection, table_id: str, body: dict[str, Any]) 
 def delete_table(conn: sqlite3.Connection, table_id: str) -> str:
     if conn.execute("SELECT 1 FROM tables WHERE id = ?", (table_id,)).fetchone() is None:
         raise WriteError("表格不存在")
+    delivery_flow.validate_table_delete(conn, table_id)
     references = calculation.relations_to_table(conn, table_id)
     if references:
         names = "、".join(f"{ref['table_id']}.{ref['name']}" for ref in references)
@@ -1154,6 +1157,7 @@ def drop_spec_row(
     origin: str,
 ) -> dict[str, Any]:
     """原子放弃独立需求：摘关系 + 置 dropped + 字段级留痕 + 重算（034 原子性，090-04）。"""
+    delivery_flow.reject_frozen_row(conn, table_id, row_id, "放弃")
     result = spec_lifecycle.drop_spec(
         conn, table_id, row_id, reason=body.get("reason"), at=body.get("at")
     )
@@ -1188,6 +1192,7 @@ def split_spec_row(
     origin: str,
 ) -> dict[str, Any]:
     """原子拆分：新建承接需求 + 原需求留痕，一次事务完成（090-07）。"""
+    delivery_flow.reject_frozen_row(conn, table_id, row_id, "拆分")
     result = spec_lifecycle.split_spec(
         conn,
         table_id,
@@ -1561,6 +1566,9 @@ def update_row(
         caller_project_id=caller_project_id,
     )
     version_stage.validate_row_write(conn, fields, row_id, merged=merged, previous=old_values)
+    delivery_flow.validate_row_write(
+        conn, table_id, row_id, fields, merged, old_values, internal=internal
+    )
     board_rules.validate_row_write(
         conn, table_id, fields, row_id,
         merged=merged, previous=old_values, submitted=values,
@@ -1647,6 +1655,7 @@ def delete_row(
         raise WriteError("行不存在")
     fields = _fields_map(conn, table_id)
     old_values = _loads(row["data"]) or {}
+    delivery_flow.validate_delete(conn, table_id, row_id)
     _reject_delete_of_released_version(fields, row_id, old_values)
     if run_protocol.is_run_table(fields):
         raise WriteError(

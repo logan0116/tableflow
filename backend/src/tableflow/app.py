@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Body, Depends, FastAPI, Header, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from . import __version__
 from . import (
@@ -30,6 +30,7 @@ from . import (
     board_rules,
     calculation,
     db,
+    delivery_flow,
     init_flow,
     overview,
     repository,
@@ -244,6 +245,15 @@ def get_project_overview(project_id: str, conn: sqlite3.Connection = Depends(get
 def get_project_init(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
     """070 项目与版本初始化只读视图：名册、拓扑、隔离披露、演练与委派。"""
     data = init_flow.project_view(conn, project_id)
+    if data is None:
+        return JSONResponse(status_code=404, content={"detail": "项目不存在"})
+    return data
+
+
+@app.get("/api/projects/{project_id}/deliveries")
+def get_project_deliveries(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
+    """073 人侧只读交付摘要：封版清单摘要、制品摘要与唯一验收待办。"""
+    data = delivery_flow.list_deliveries(conn, project_id)
     if data is None:
         return JSONResponse(status_code=404, content={"detail": "项目不存在"})
     return data
@@ -934,3 +944,146 @@ if _static_dir and Path(_static_dir).is_dir():
     from fastapi.staticfiles import StaticFiles
 
     app.mount("/", StaticFiles(directory=_static_dir, html=True), name="ui")
+
+# ---------- 073 一次封版与交付凭证（认证 HTTP） ----------
+
+@app.post("/api/agent/v3/projects/{project_id}/deliveries/prepare")
+def agent_delivery_prepare(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "delivery.prepare", project_id, body,
+        lambda caller: delivery_flow.prepare_delivery(
+            conn, project_id, body, caller=caller
+        ),
+    )
+
+
+@app.post("/api/agent/v3/projects/{project_id}/deliveries/preflight")
+def agent_delivery_preflight(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "delivery.preflight", project_id, body,
+        lambda caller: delivery_flow.preflight_delivery(
+            conn, project_id, body, caller=caller
+        ),
+    )
+
+
+@app.post("/api/agent/v3/projects/{project_id}/deliveries")
+def agent_delivery_seal(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "delivery.seal", project_id, body,
+        lambda caller: delivery_flow.seal_delivery(
+            conn, project_id, body, caller=caller, origin=origin
+        ),
+    )
+
+
+@app.get("/api/agent/v3/projects/{project_id}/deliveries/by-version/{version_id}")
+def agent_delivery_by_version(
+    project_id: str,
+    version_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: delivery_flow.get_delivery_by_version(
+            conn, project_id, version_id, caller
+        ),
+    )
+
+
+@app.get("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}")
+def agent_delivery_show(
+    project_id: str,
+    delivery_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: delivery_flow.get_delivery(conn, project_id, delivery_id, caller),
+    )
+
+
+@app.get("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/artifact")
+def agent_delivery_artifact(
+    project_id: str,
+    delivery_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    try:
+        caller = auth.resolve_caller(
+            conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+        )
+    except auth.AuthError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        result = delivery_flow.read_artifact(conn, project_id, delivery_id, caller)
+    except write_service.WriteError as exc:
+        return JSONResponse(
+            status_code=getattr(exc, "status", 400),
+            content={"result": "failed", "error": str(exc)},
+        )
+    filename = str(result["filename"]).replace('"', "")
+    return Response(
+        content=result["content"],
+        media_type="application/octet-stream",
+        headers={
+            "X-Artifact-Digest": result["digest"],
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
+
+
+@app.post("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/events")
+def agent_delivery_event(
+    project_id: str,
+    delivery_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "delivery.event", f"{project_id}/{delivery_id}", body,
+        lambda caller: delivery_flow.append_event(
+            conn, project_id, delivery_id, body, caller=caller
+        ),
+    )
+
+
+@app.post("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/release")
+def agent_delivery_release(
+    project_id: str,
+    delivery_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "delivery.release", f"{project_id}/{delivery_id}", body,
+        lambda caller: delivery_flow.release_delivery(
+            conn, project_id, delivery_id, body, caller=caller, origin=origin
+        ),
+    )
+

@@ -1,6 +1,6 @@
 ---
 name: tf-dev-check
-description: "推进 tableflow 版本第 4 节点「开发验收」（软件开发角色）：按客观判据——本版每份规格的 speckit 流程完备（八个阶段状态齐全、spec/plan/tasks 齐备且任务全勾选、结构满足 039 下限）——写 indep.验收状态=accepted，再写 ver.开发验收=done 并回读六节点。不需要人工判断，也不重跑单测。触发词：tf-dev-check、开发验收、第4节点、规格验收、accepted、验收清单、speckit完备。"
+description: "推进 tableflow 版本第 4 节点「开发验收」（软件开发角色）：按客观判据——本版每份规格的 speckit 流程完备（八个阶段状态齐全、spec/plan/tasks 齐备且任务全勾选、结构满足 039 下限）——写 indep.验收状态=accepted；受管试点版本提交一次封版（校验构建回执/成品归档/测试侧取用权，冻结清单，同时完成第四灯与唯一主验收待办）。不需要人工判断，也不重跑单测。触发词：tf-dev-check、开发验收、第4节点、规格验收、accepted、验收清单、speckit完备、封版、交付凭证。"
 ---
 
 # tf-dev-check：开发说的「做完了」成立吗？
@@ -39,16 +39,42 @@ description: "推进 tableflow 版本第 4 节点「开发验收」（软件开�
 | 本版缺陷 | 关联的缺陷状态全部 `closed`（空集为真） |
 | 测试版本号 | 开发验收通过时写入版本行（050），已有值不覆盖 |
 
+## 073 一次封版（受管项目 / `--seal`）
+
+受管试点项目（`project_inits.managed_pilot=true`）或显式 `--seal` 时，第四灯不再只点灯：
+先在构建与归档都完成后预检，再向 `POST /api/agent/v3/projects/{project}/deliveries`
+提交一次封版。服务端在同一事务内冻结清单、完成第四灯、生成唯一主验收待办
+（`tf-work next` 可见）；缺构建回执、归档不可取用或摘要不一致时第四灯不完成，
+不创建验收待办。
+
+```bash
+python3 scripts/tf_dev_check.py --version v1.9.0 --seal \
+  --source-commit $(git rev-parse HEAD) \
+  --build-receipt release/_a-v190/build-receipt.json \
+  --artifact-ref _sealed/v1.9.0/pkg.tar \
+  --artifact-digest sha256:<64位摘要> \
+  --default-line main --base-line v1.9.0-base
+```
+
+- `--build-receipt`：构建回执 JSON 文件或内联 JSON（对象；含 builder/commit/command/built_at 等）。
+- `--artifact-ref`：归档根目录（`release/`，容器内 `/release`）下的制品相对路径；服务端校验存在、可读、摘要一致。
+- `--default-line`/`--base-line`：默认线、实际基线；也可由 `POST .../deliveries/prepare` 预先记录。
+- 缺省操作号 `seal-<版本>`；重放同请求返回同一交付号与待办号，同一版本不接受第二次交付。
+- 封版后改范围/配置契约/验收清单/退灯/删除/重建/通用发布均被拒绝；发布只能走
+  `POST .../deliveries/{id}/release` 提升同一成品；B 只追加执行与回执。
+
 ## 命令
 
 ```bash
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow TF_AGENT=agent-tf-role
 
-# 只读预览：会写哪几份 accepted
+# 只读预览：会写哪几份 accepted（受管封版只做预检）
 python3 scripts/tf_dev_check.py --version v0.8.0 --dry-run
 
-# 写入并推进节点
+# 写入并推进节点（旧项目/未启用受管试点）
 python3 scripts/tf_dev_check.py --version v0.8.0
+
+# 受管项目或显式封版见上节参数
 ```
 
 ## 写与回读
@@ -70,4 +96,4 @@ python3 scripts/tf_dev_check.py --version v0.8.0
 
 - 不写 `speckit-implement状态`（开发节点的事）。
 - 不跑单测、不改代码。
-- 不推进第 5-6 节点。
+- 不推进第 5-6 节点；不重跑单测；封版提交一次，同号重建/二次签名是拒绝路径。

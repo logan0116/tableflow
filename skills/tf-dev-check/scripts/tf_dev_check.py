@@ -26,6 +26,7 @@ v1.0.1（DEP-08-BR）起收紧：依赖需求未回归完或缺陷未清零时�
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -181,10 +182,149 @@ def artifact_problems(repo_root: Path, indep, spec_id: str, report) -> list[str]
 
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
-    return base_parser(
+    parser = base_parser(
         "推进版本第 4 节点「开发验收」：按「实现完成+单测通过」写 indep.验收状态=accepted，"
-        "再写 ver.开发验收=done"
+        "再写 ver.开发验收=done；受管项目走一次封版并生成唯一验收待办"
     )
+    parser.add_argument(
+        "--seal", action="store_true",
+        help="强制走 073 一次封版流程（需 --build-receipt/--artifact-ref 等；受管项目自动启用）",
+    )
+    parser.add_argument("--build-receipt", default=None, help="构建回执 JSON 文件或内联 JSON")
+    parser.add_argument("--artifact-ref", default=None, help="归档根目录下制品相对路径")
+    parser.add_argument("--artifact-digest", default=None, help="制品摘要 sha256:<64位>")
+    parser.add_argument("--source-commit", default=None, help="封存源码提交")
+    parser.add_argument("--default-line", default=None, help="默认线（tf-dev-plan 记录）")
+    parser.add_argument("--base-line", default=None, help="实际基线（tf-dev-plan 记录）")
+    parser.add_argument("--config-contract", default=None, help="配置契约 JSON 文件或内联 JSON")
+    parser.add_argument("--operation-id", default=None, help="封版操作号；缺省用 seal-<版本>")
+    parser.add_argument("--expected-revision", type=int, default=0, help="封版期望修订，首次为 0")
+    return parser
+
+
+def _json_arg(value: str | None, label: str):
+    """读 JSON 文件或内联 JSON；缺省返回 None。"""
+    if value is None:
+        return None
+    path = Path(value)
+    text = path.read_text(encoding="utf-8") if path.is_file() else value
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise SkillFailure(f"{label} 不是合法 JSON：{exc}") from exc
+
+
+def _project_init_view(client) -> dict:
+    try:
+        view = client.get(f"/api/projects/{client.project}/init")
+        return view if isinstance(view, dict) else {}
+    except SkillFailure:
+        return {}
+
+
+def _seal_required(client, args) -> bool:
+    if getattr(args, "seal", False):
+        return True
+    view = _project_init_view(client)
+    return bool(view.get("initialized")) and bool(view.get("managed_pilot"))
+
+
+def _seal_payload(client, args) -> dict:
+    payload: dict = {
+        "version_id": args.version,
+        "operation_id": getattr(args, "operation_id", None) or f"seal-{args.version}",
+        "expected_revision": int(getattr(args, "expected_revision", 0) or 0),
+    }
+    for key in (
+        "source_commit", "default_line", "base_line", "artifact_ref", "artifact_digest",
+    ):
+        value = getattr(args, key, None)
+        if value is not None:
+            payload[key] = value
+    receipt = _json_arg(getattr(args, "build_receipt", None), "--build-receipt")
+    if receipt is not None:
+        payload["build_receipt"] = receipt
+    contract = _json_arg(getattr(args, "config_contract", None), "--config-contract")
+    if contract is not None:
+        payload["config_contract"] = contract
+    return payload
+
+
+def seal_preflight(client, args, report) -> dict:
+    """封版前置预检：缺构建回执、归档不可取用或摘要不一致时在写验收前停下。"""
+    payload = _seal_payload(client, args)
+    resp = client._request(
+        "POST",
+        f"/api/agent/v3/projects/{client.project}/deliveries/preflight",
+        payload,
+    )
+    if resp["http"] != 200 or not isinstance(resp.get("payload"), dict):
+        raise SkillFailure(
+            f"封版预检失败：{resp.get('error') or resp['http']}",
+            state="unknown" if resp["state"] == "unknown" else "failed",
+        )
+    data = resp["payload"]
+    for item in data.get("checks", []):
+        report.check(
+            f"封版预检：{item.get('name')}", bool(item.get("ok")), str(item.get("detail") or "")
+        )
+    if not data.get("ok"):
+        raise SkillFailure(
+            "封版预检未通过：" + "；".join(str(p) for p in data.get("problems", []))
+        )
+    report.note("seal_preflight", {"ok": True, "payload": payload})
+    return payload
+
+
+def submit_seal(client, args, payload: dict, report) -> dict:
+    """提交一次封版；同操作号重试与结果未知均按版本交付回读对账。"""
+    resp = client._request(
+        "POST", f"/api/agent/v3/projects/{client.project}/deliveries", payload
+    )
+    if resp["state"] != "success":
+        if resp["state"] == "unknown":
+            read = client._request(
+                "GET",
+                f"/api/agent/v3/projects/{client.project}/deliveries/by-version/{args.version}",
+            )
+            if read["http"] == 200 and isinstance(read.get("payload"), dict):
+                view = read["payload"]
+                data = {
+                    "delivery_id": view.get("id"),
+                    "work_id": view.get("work_id"),
+                    "status": view.get("status"),
+                    "manifest_digest": view.get("manifest_digest"),
+                    "artifact_digest": (view.get("artifact") or {}).get("digest"),
+                    "revision": view.get("revision"),
+                }
+                report.write(
+                    f"delivery/{data['delivery_id']}", "seal",
+                    {"reconciled": True}, "success",
+                )
+                return data
+        raise SkillFailure(
+            f"封版失败：{resp.get('error') or resp['http']}",
+            state="unknown" if resp["state"] == "unknown" else "failed",
+        )
+    data = resp.get("payload") or {}
+    if data.get("result") != "success":
+        raise SkillFailure(f"封版失败：{resp.get('error') or '响应不完整'}")
+    report.write(
+        f"delivery/{data.get('delivery_id')}", "seal", data.get("manifest_digest"),
+        "success", resp["http"],
+    )
+    report.readback(f"delivery/{data.get('delivery_id')}", data)
+    report.check(
+        "封版与第四灯同事务完成",
+        data.get("nodes", {}).get("开发验收") == "done",
+        f"开发验收={data.get('nodes', {}).get('开发验收')}",
+    )
+    report.check(
+        "唯一主验收待办已生成",
+        bool(data.get("work_id")),
+        f"work_id={data.get('work_id')}",
+    )
+    return data
 
 
 TEST_VERSION_FIELD = "测试版本号"
@@ -297,6 +437,11 @@ def main(args, report) -> None:
     report.readback(f"indep#status/{args.version}", statuses)
     if blockers:
         raise SkillFailure("开发验收未满足：" + "；".join(blockers))
+    seal_mode = _seal_required(client, args)
+    seal_body = None
+    if seal_mode:
+        seal_body = seal_preflight(client, args, report)
+        report.check("交付封版模式", True, "受管/显式 --seal：缺回执或取包权时第四灯不完成")
 
     report.note("accept_criteria", "实现完成 + 单测通过（由开发节点采集），无需人工判断")
 
@@ -328,6 +473,27 @@ def main(args, report) -> None:
     )
     if pending and not args.dry_run:
         raise SkillFailure(f"读回后仍有规格未验收：{pending}")
+
+    if seal_mode:
+        if args.dry_run:
+            report.check("一次封版（dry-run）", True, "预检通过；dry-run 不写入封版与交付")
+            snapshot = readback_nodes(client.table("ver", refresh=True), args.version, report)
+            report.note("stage_done", stage_done(snapshot))
+            report.finish("success")
+            return
+        sealed = submit_seal(client, args, seal_body or _seal_payload(client, args), report)
+        report.note("delivery_id", sealed.get("delivery_id"))
+        report.note("delivery_work_id", sealed.get("work_id"))
+        report.note("manifest_digest", sealed.get("manifest_digest"))
+        snapshot = readback_nodes(client.table("ver", refresh=True), args.version, report)
+        report.check(
+            "封版后开发验收读回 done",
+            snapshot.get("开发验收") == "done",
+            f"开发验收={snapshot.get('开发验收')}",
+        )
+        report.note("stage_done", stage_done(snapshot))
+        report.finish("success")
+        return
 
     # 050：开发验收通过即产出测试版本标识；写入版本行字段，不建独立版本行。
     record_test_version(client, ver, args, report)

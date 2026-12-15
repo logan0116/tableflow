@@ -249,6 +249,75 @@ CREATE TABLE IF NOT EXISTS work_operations (
 CREATE INDEX IF NOT EXISTS idx_work_operations_work
     ON work_operations(project_id, work_id);
 
+-- 073：交付封版。一个项目的一个正式版本最多一份交付清单；封版原件只读。
+CREATE TABLE IF NOT EXISTS deliveries (
+    id               TEXT PRIMARY KEY,
+    project_id       TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    version_id       TEXT NOT NULL,
+    status           TEXT NOT NULL DEFAULT 'sealed',
+    manifest         TEXT NOT NULL,
+    manifest_digest  TEXT NOT NULL,
+    artifact_ref     TEXT NOT NULL,
+    artifact_digest  TEXT NOT NULL,
+    artifact_size    INTEGER,
+    work_id          TEXT NOT NULL,
+    revision         INTEGER NOT NULL DEFAULT 1,
+    created_at       TEXT NOT NULL,
+    created_by       TEXT NOT NULL,
+    UNIQUE(project_id, version_id)
+);
+
+CREATE TABLE IF NOT EXISTS delivery_operations (
+    project_id   TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    fingerprint  TEXT NOT NULL,
+    subject_id   TEXT,
+    result       TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    PRIMARY KEY (project_id, operation_id)
+);
+
+CREATE TABLE IF NOT EXISTS delivery_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    delivery_id TEXT NOT NULL REFERENCES deliveries(id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL,
+    subject_id  TEXT,
+    actor       TEXT,
+    body        TEXT NOT NULL DEFAULT '{}',
+    created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_delivery_events ON delivery_events(delivery_id, id);
+
+-- 073：封版时冻结的原始行（规格、变更单、用例、版本行；用于所有写入口共同校验）。
+CREATE TABLE IF NOT EXISTS delivery_frozen_rows (
+    delivery_id TEXT NOT NULL REFERENCES deliveries(id) ON DELETE CASCADE,
+    table_id    TEXT NOT NULL,
+    row_id      TEXT NOT NULL,
+    role        TEXT NOT NULL,
+    PRIMARY KEY (delivery_id, table_id, row_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_delivery_frozen_rows_row
+    ON delivery_frozen_rows(table_id, row_id);
+
+-- 073：默认线、实际基线、实际修订与贡献主体等封版前置事实（每版一份，可修订到封版前）。
+CREATE TABLE IF NOT EXISTS delivery_prep (
+    project_id      TEXT NOT NULL,
+    version_id      TEXT NOT NULL,
+    revision        INTEGER NOT NULL DEFAULT 1,
+    default_line    TEXT,
+    base_line       TEXT,
+    actual_revision TEXT,
+    contributors    TEXT NOT NULL DEFAULT '[]',
+    differences     TEXT,
+    dev_evidence    TEXT,
+    updated_at      TEXT NOT NULL,
+    updated_by      TEXT NOT NULL,
+    PRIMARY KEY (project_id, version_id)
+);
+
 CREATE TABLE IF NOT EXISTS business_changes (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     occurred_at TEXT NOT NULL,

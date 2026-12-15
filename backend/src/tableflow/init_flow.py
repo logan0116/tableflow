@@ -944,6 +944,9 @@ def save_version_init(
     replay = _check_operation(conn, project_id, body.get("operation_id"), action)
     if replay is not None:
         return replay
+    from . import delivery_flow
+
+    delivery_flow.reject_version_change(conn, project_id, version_id)
 
     state = _load_state(conn, project_id)
     if not state["exists"]:

@@ -14,3 +14,17 @@ def db_path() -> Path:
     if raw:
         return Path(raw).expanduser().resolve()
     return REPO_ROOT / "data" / "tableflow.db"
+
+
+def release_dir() -> Path:
+    """封版原件的归档根目录（镜像外 release/；容器内可挂载为 /release）。"""
+    raw = os.environ.get("TABLEFLOW_RELEASE_DIR")
+    if raw:
+        return Path(raw).expanduser().resolve()
+    candidate = REPO_ROOT / "release"
+    if candidate.exists():
+        return candidate
+    container = Path("/release")
+    if container.exists():
+        return container
+    return candidate
