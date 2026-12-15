@@ -216,6 +216,10 @@ export interface ProjectInitView {
       test_entry: string | null;
       status: string;
       problems: string[];
+      roles?: Record<
+        string,
+        { state: string; agent_id?: string | null; entry_id?: string | null }
+      >;
       first_work: { role: string; agent_id: string; entry_id: string } | null;
     }
   >;

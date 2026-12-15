@@ -18,6 +18,9 @@
   --color-hover: #e3eefb;
   --color-accent: #0969da;
   --color-danger: #cf222e;
+  --color-success: #1a7f37;
+  --color-warning: #9a6700;
+  --color-info: #0969da;
 
   /* 角色色（022）：只作用于通栏、角色徽章、当前表/项目高亮与页面底色，
      不参与表格结构色；切换角色只换这组变量，不动 --color-border 等令牌。 */
@@ -1415,4 +1418,145 @@ td:has(> .group-ratio) {
   justify-content: space-between;
   font-size: 12px;
   color: var(--color-muted);
+}
+.init-problems {
+  color: var(--color-danger);
+}
+.topology-panel {
+  margin: 8px 0 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  padding: 10px 10px 6px;
+}
+.topology-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.topology-toolbar button {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.topology-toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.topology-graph {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+}
+.topology-node {
+  cursor: grab;
+}
+.topology-node:active {
+  cursor: grabbing;
+}
+.topology-node rect {
+  fill: var(--color-surface);
+  stroke: var(--color-border);
+  stroke-width: 1.5;
+}
+.topology-node-device rect {
+  fill: color-mix(in srgb, var(--color-surface) 82%, var(--color-info) 18%);
+}
+.topology-node-agent rect {
+  fill: color-mix(in srgb, var(--color-surface) 80%, var(--color-success) 20%);
+}
+.topology-node-version rect {
+  fill: color-mix(in srgb, var(--color-surface) 80%, var(--color-warning) 20%);
+}
+.topology-tone-ok rect {
+  stroke: var(--color-success);
+}
+.topology-tone-warn rect {
+  stroke: var(--color-warning);
+}
+.topology-tone-danger rect {
+  stroke: var(--color-danger);
+}
+.topology-node-title {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--color-text);
+}
+.topology-node-subtitle {
+  font-size: 11px;
+  fill: var(--color-muted);
+}
+.topology-node-meta {
+  font-size: 11px;
+  fill: var(--color-text);
+}
+.topology-edge path {
+  fill: none;
+  stroke-width: 1.6;
+}
+.topology-edge-ok path {
+  stroke: var(--color-success);
+}
+.topology-edge-warn path {
+  stroke: var(--color-warning);
+}
+.topology-edge-danger path {
+  stroke: var(--color-danger);
+}
+.topology-edge-muted path {
+  stroke: var(--color-muted);
+}
+.topology-edge text {
+  paint-order: stroke;
+  stroke: var(--color-surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.topology-edge-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--color-text);
+}
+.topology-edge-sub {
+  font-size: 10px;
+  fill: var(--color-muted);
+}
+.topology-empty,
+.topology-warning {
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.topology-warning {
+  border-color: var(--color-warning);
+  color: var(--color-text);
+}
+.topology-hint {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+.topology-details {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.topology-details summary {
+  cursor: pointer;
 }
