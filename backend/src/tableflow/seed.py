@@ -232,12 +232,21 @@ def write_seed(db_file: Path, data: dict[str, Any]) -> dict[str, int]:
                     )
                     counts["fields"] += 1
                 for row in table.get("rows", []):
+                    row_values = dict(row.get("values", {}))
+                    for field in table.get("fields", []):
+                        options = field.get("options")
+                        if (
+                            field["id"] not in row_values
+                            and isinstance(options, dict)
+                            and "default" in options
+                        ):
+                            row_values[field["id"]] = options["default"]
                     conn.execute(
                         "INSERT INTO row_records (id, table_id, data) VALUES (?, ?, ?)",
                         (
                             row["id"],
                             table["id"],
-                            json.dumps(row.get("values", {}), ensure_ascii=False),
+                            json.dumps(row_values, ensure_ascii=False),
                         ),
                     )
                     counts["rows"] += 1

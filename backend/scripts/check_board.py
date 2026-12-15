@@ -86,6 +86,8 @@ def load_contract(path: Path) -> dict:
                     "values": f.get("values") or [],
                     "gate": bool(f.get("gate")),
                     "rule": f.get("rule") or "",
+                    "has_default": "default" in f,
+                    "default": f.get("default"),
                 }
                 for f in table["fields"]
             ],
@@ -446,8 +448,46 @@ def check_tables(prefix: str, tables: list[dict], contract: dict) -> list[str]:
     return issues
 
 
-def check_live(base: str, contract: dict) -> list[str]:
-    issues: list[str] = []
+def check_field_defaults(prefix: str, tables: list[dict], contract: dict) -> list[str]:
+    """v1.6.3：字段默认值的契约 ↔ 模板/线上一致性，作为**报告项、不阻断**。
+
+    只对契约已声明默认值的字段比对其实际 options.default；模板与线上均适用。
+    存量项目没有迁移出默认值时这里会报提示，但不会让门禁失败。
+    """
+    warnings: list[str] = []
+    by_role = {table["id"].rsplit("-", 1)[-1]: table for table in tables}
+    for role, contract_table in contract.items():
+        table = by_role.get(role)
+        if table is None:
+            continue
+        actual = {field["name"]: field for field in table.get("fields") or []}
+        for cf in contract_table["fields"]:
+            af = actual.get(cf["name"])
+            if af is None:
+                continue
+            options = af.get("options")
+            actual_has = isinstance(options, dict) and "default" in options
+            contract_has = bool(cf.get("has_default"))
+            label = f"[{prefix}/{role}.{cf['name']}]"
+            if contract_has and not actual_has:
+                warnings.append(
+                    f"{label} 未声明 default（契约为 {cf.get('default')!r}）"
+                )
+            elif actual_has and not contract_has:
+                warnings.append(
+                    f"{label} 声明了 default={options.get('default')!r}，契约未声明"
+                )
+            elif contract_has and actual_has and options.get("default") != cf.get("default"):
+                warnings.append(
+                    f"{label} default={options.get('default')!r} 与契约 "
+                    f"{cf.get('default')!r} 不一致"
+                )
+    return warnings
+
+
+def collect_live(base: str) -> dict[str, list[dict]]:
+    """按项目收集线上表结构；check_live 与 main 的默认值报告共用这一份读取。"""
+    projects: dict[str, list[dict]] = {}
     for project in api_get(base, "/api/projects")["projects"]:
         pid = project["id"]
         tables = []
@@ -462,6 +502,13 @@ def check_live(base: str, contract: dict) -> list[str]:
                 }
             )
         # 不跳过任何项目：四表项目会在这里被报缺 case/run，而不是静默通过。
+        projects[pid] = tables
+    return projects
+
+
+def check_live(base: str, contract: dict) -> list[str]:
+    issues: list[str] = []
+    for pid, tables in collect_live(base).items():
         issues.extend(check_tables(pid, tables, contract))
     return issues
 
@@ -503,18 +550,27 @@ def main() -> int:
         return 1
 
     if args.template:
-        issues = check_tables("template", template_tables(), contract)
+        tables_by_scope = {"template": template_tables()}
         scope = "template_board5.py"
     else:
         try:
-            issues = check_live(args.base, contract)
+            tables_by_scope = collect_live(args.base)
         except (urllib.error.URLError, OSError) as exc:
             print(f"读取线上失败：{exc}", file=sys.stderr)
             return 1
         scope = args.base
 
+    issues: list[str] = []
+    warnings: list[str] = []
+    for prefix, tables in tables_by_scope.items():
+        issues.extend(check_tables(prefix, tables, contract))
+        warnings.extend(check_field_defaults(prefix, tables, contract))
+
     if args.json:
-        print(json.dumps({"scope": scope, "issues": issues, "ok": not issues}, ensure_ascii=False, indent=1))
+        print(json.dumps(
+            {"scope": scope, "issues": issues, "warnings": warnings, "ok": not issues},
+            ensure_ascii=False, indent=1,
+        ))
     else:
         print(f"契约：{args.contract}")
         print(f"范围：{scope}")
@@ -524,6 +580,10 @@ def main() -> int:
                 print("  -", issue)
         else:
             print("差异 0 处")
+        if warnings:
+            print(f"提示 {len(warnings)} 处（不阻断）：")
+            for warning in warnings:
+                print("  -", warning)
     return 1 if issues else 0
 
 

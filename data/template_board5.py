@@ -350,7 +350,8 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 (fid("r-executor"), "执行人", "text", None),
                 (fid("r-note"), "备注", "text", None),
                 (fid("r-waived"), "放行标记", "enum", {
-                    "items": WAIVER_STATE, "constraints": {"required": True}}),
+                    "items": WAIVER_STATE, "default": "none",
+                    "constraints": {"required": True}}),
                 (fid("r-waiver-by"), "放行批准人", "text", None),
                 (fid("r-waiver-reason"), "放行理由", "text", None),
                 (fid("r-mode"), "验证方式", "enum", {"items": RUN_MODE}),

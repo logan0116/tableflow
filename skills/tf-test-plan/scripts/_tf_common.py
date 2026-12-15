@@ -241,10 +241,14 @@ class Client:
             raise SkillFailure(
                 f"越权访问：技能只允许表 {sorted(self.allowed)}，拒绝读取/写入「{TABLE_NAMES.get(key, key)}」"
             )
-        if refresh or key not in self._tables:
+        if key not in self._tables:
             table_id = self.table_ids()[key]
             self._tables[key] = Table(self, key, table_id, self.get(f"/api/tables/{table_id}/table"))
-        return self._tables[key]
+        table = self._tables[key]
+        if refresh:
+            # 就地重载：调用方此前持有的同一个 Table 对象也一起变新（v1.6.3 BUG-96）。
+            table.reload()
+        return table
 
     def get_row(self, table_id: str, row_id: str) -> dict | None:
         resp = self._request("GET", f"/api/tables/{table_id}/rows/{row_id}")
@@ -263,11 +267,16 @@ class Client:
             raise SkillFailure(f"越权写入：技能不允许写表「{TABLE_NAMES.get(table_key, table_key)}」")
         table = self.table(table_key)
         method = "POST" if op == "create" else "PATCH"
-        return self._request(
+        resp = self._request(
             method,
             f"/api/agent/tables/{table.table_id}/rows/{row_id}",
             {"values": values},
         )
+        if resp["state"] in ("success", "unknown"):
+            # 成功或结果未知都可能已改表：先标脏，下次读该表时惰性重取；
+            # 不每次写后立即整表重取（run/case 表可能有上千行）。
+            table._dirty = True
+        return resp
 
     def verify_row(self, table_key: str, row_id: str, expected: dict[str, object]) -> dict:
         """回读单行并按字段名比对；返回 ``{ok, unknown, fields, error}``。"""
@@ -383,14 +392,29 @@ class Table:
         self.fields: dict[str, dict] = {
             field.get("name"): field for field in payload.get("fields", []) if isinstance(field, dict)
         }
-        self.rows: dict[str, dict] = {
+        self._rows: dict[str, dict] = {
             row.get("id"): (row.get("values") or {})
             for row in payload.get("rows", [])
             if isinstance(row, dict)
         }
+        self._dirty = False
+
+    def reload(self) -> "Table":
+        """就地重载整表；已持有本对象的调用方无需重新取引用。"""
+        self._load(self.client.get(f"/api/tables/{self.table_id}/table"))
+        return self
+
+    def _ensure_fresh(self) -> None:
+        if self._dirty:
+            self.reload()
+
+    @property
+    def rows(self) -> dict[str, dict]:
+        self._ensure_fresh()
+        return self._rows
 
     def refresh(self) -> "Table":
-        return self.client.table(self.key, refresh=True)
+        return self.reload()
 
     def field(self, name: str) -> dict | None:
         """按显示名取字段定义；068 改名前后两代名字互为别名。"""
@@ -419,15 +443,18 @@ class Table:
             )
 
     def value(self, row_id: str, name: str, default: object = None) -> object:
+        self._ensure_fresh()
         field_id = self.fid(name, required=False)
         if field_id is None:
             return default
         return (self.rows.get(row_id) or {}).get(field_id, default)
 
     def row_exists(self, row_id: str) -> bool:
+        self._ensure_fresh()
         return row_id in self.rows
 
     def relation(self, row_id: str, name: str) -> list[str]:
+        self._ensure_fresh()
         value = self.value(row_id, name)
         if not value:
             return []
@@ -441,12 +468,13 @@ class Table:
 class Report:
     """统一 JSON 报告；退出码 0 当且仅当 result=success。"""
 
-    def __init__(self, skill: str, args: argparse.Namespace):
+    def __init__(self, skill: str, args: argparse.Namespace, *, read_only: bool = False):
         self.data: dict[str, object] = {
             "skill": skill,
             "project": getattr(args, "project", None),
             "version": getattr(args, "version", None),
-            "mode": "dry-run" if getattr(args, "dry_run", False) else "apply",
+            # 只读技能的 mode 固定为 dry-run；不再由“是否显式传 --dry-run”反推（v1.6.3 BUG-98）。
+            "mode": "dry-run" if (read_only or getattr(args, "dry_run", False)) else "apply",
             "result": "failed",
             "checks": [],
             "writes": [],
@@ -698,12 +726,19 @@ def parse_tasks(path: Path) -> dict:
         raise SkillFailure(f"读取任务清单失败：{path}（{exc}）") from exc
     unchecked: list[str] = []
     checked = 0
+    checked_lines: list[str] = []
     for line in text.splitlines():
         if re.match(r"^\s*- \[ \]", line):
             unchecked.append(re.sub(r"^\s*- \[ \]\s*", "", line).strip())
         elif re.match(r"^\s*- \[[xX]\]", line):
             checked += 1
-    return {"exists": True, "unchecked": unchecked, "checked": checked}
+            checked_lines.append(line.strip())
+    return {
+        "exists": True,
+        "unchecked": unchecked,
+        "checked": checked,
+        "checked_lines": checked_lines,
+    }
 
 
 def case_id_for(spec_id: str, story_number: int, seq: int) -> str:
@@ -740,9 +775,11 @@ def derive_cases(spec_id: str, path: Path) -> list[dict]:
 # ---------- 入口 ----------
 
 
-def entry(skill: str, parser: argparse.ArgumentParser, main) -> int:
+def entry(
+    skill: str, parser: argparse.ArgumentParser, main, *, read_only: bool = False
+) -> int:
     args = parser.parse_args()
-    report = Report(skill, args)
+    report = Report(skill, args, read_only=read_only)
     try:
         main(args, report)
     except SkillFailure as exc:

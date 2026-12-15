@@ -526,6 +526,68 @@ def _table_kind(table_id: str) -> str:
     return str(table_id).rsplit("-", 1)[-1]
 
 
+def _validate_default_spec(
+    table_id: str,
+    field_type: str,
+    options: Any,
+    field_name: str | None,
+) -> None:
+    """字段默认值的配置期校验（v1.6.3）。只在 options 显式声明 default 时生效。"""
+    if not isinstance(options, dict) or "default" not in options:
+        return
+    value = options["default"]
+    label = field_name or "未命名字段"
+    if field_type in ("relation", "computed"):
+        raise WriteError(f"字段「{label}」的类型 {field_type} 不支持 default")
+    if field_name in SYSTEM_MAINTAINED_FIELDS:
+        raise WriteError(f"字段「{label}」由系统维护，不能声明 default")
+    if _table_kind(table_id) == "run" and field_name == "执行结果":
+        # run.result 必须为空：默认值会破坏 run_state_result_consistency。
+        raise WriteError("字段「执行结果」必须为空，不能声明 default")
+    if field_type == "enum":
+        allowed = {
+            item.get("value")
+            for item in _enum_items(options)
+            if isinstance(item, dict) and isinstance(item.get("value"), str)
+        }
+        if not isinstance(value, str) or value not in allowed:
+            raise WriteError(
+                f"字段「{label}」的 default={value!r} 不在枚举取值内：{sorted(allowed)}"
+            )
+        return
+    if field_type == "number":
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+        ):
+            raise WriteError(f"字段「{label}」的 default 必须是有限数字，收到 {value!r}")
+        constraints = options.get("constraints")
+        if isinstance(constraints, dict):
+            if "min" in constraints and value < constraints["min"]:
+                raise WriteError(f"字段「{label}」的 default 不能小于 {constraints['min']}")
+            if "max" in constraints and value > constraints["max"]:
+                raise WriteError(f"字段「{label}」的 default 不能大于 {constraints['max']}")
+        return
+    if field_type == "datetime":
+        if not isinstance(value, str):
+            raise WriteError(
+                f"字段「{label}」的 default 必须是 ISO 时间字符串，收到 {type(value).__name__}"
+            )
+        try:
+            datetime.fromisoformat(value)
+        except ValueError:
+            raise WriteError(f"字段「{label}」的 default 不是合法 ISO 时间：{value!r}") from None
+        return
+    if field_type == "text":
+        if not isinstance(value, str):
+            raise WriteError(
+                f"字段「{label}」的 default 必须是文本，收到 {type(value).__name__}"
+            )
+        return
+    raise WriteError(f"字段「{label}」的类型 {field_type} 不支持 default")
+
+
 def _validate_options(
     conn: sqlite3.Connection,
     table_id: str,
@@ -533,16 +595,20 @@ def _validate_options(
     options: Any,
     *,
     field_id: str | None = None,
+    field_name: str | None = None,
 ) -> Any:
     if field_type == "enum":
         options = _validate_enum_options(options)
         _validate_constraints_spec(options, field_type)
+        _validate_default_spec(table_id, field_type, options, field_name)
         return options
 
     if field_type == "computed":
-        return calculation.validate_computed_options(
+        options = calculation.validate_computed_options(
             conn, table_id, options, field_id=field_id
         )
+        _validate_default_spec(table_id, field_type, options, field_name)
+        return options
 
     if field_type == "relation":
         if not isinstance(options, dict) or not isinstance(options.get("table_id"), str):
@@ -566,21 +632,25 @@ def _validate_options(
         ):
             raise WriteError("禁止双向关联：目标表已存在指向当前表的 relation 字段")
         _validate_constraints_spec(options, field_type)
+        _validate_default_spec(table_id, field_type, options, field_name)
         return options
 
     if field_type == "number":
         options = _validate_number_options(options)
         _validate_constraints_spec(options, field_type)
+        _validate_default_spec(table_id, field_type, options, field_name)
         return options
 
     if field_type == "datetime":
         options = _validate_datetime_options(options)
         _validate_constraints_spec(options, field_type)
+        _validate_default_spec(table_id, field_type, options, field_name)
         return options
 
     if options is not None and not isinstance(options, dict):
         raise WriteError("text 的 options 必须是对象或 null")
     _validate_constraints_spec(options, field_type)
+    _validate_default_spec(table_id, field_type, options, field_name)
     return options
 
 
@@ -696,7 +766,8 @@ def create_field(
         raise WriteError(f"type 必须是 {sorted(FIELD_TYPES)} 之一")
     field_id = body.get("id") or f"f-{uuid.uuid4().hex[:8]}"
     options = _validate_options(
-        conn, table_id, field_type, body.get("options"), field_id=field_id
+        conn, table_id, field_type, body.get("options"),
+        field_id=field_id, field_name=name,
     )
     order = body.get("order")
     if order is None:
@@ -760,7 +831,8 @@ def update_field(
             calculation.delete_values_for_field(conn, field_id)
         options = body["options"] if "options" in body else _loads(field["options"])
         options = _validate_options(
-            conn, field["table_id"], field_type, options, field_id=field_id
+            conn, field["table_id"], field_type, options,
+            field_id=field_id, field_name=body.get("name") or field["name"],
         )
         conn.execute(
             'UPDATE fields SET type = ?, options = ? WHERE id = ?',
@@ -881,6 +953,27 @@ def _fields_map(conn: sqlite3.Connection, table_id: str) -> dict[str, sqlite3.Ro
         'SELECT id, name, type, options, "order" FROM fields WHERE table_id = ?', (table_id,)
     ).fetchall()
     return {row["id"]: row for row in rows}
+
+
+def _field_default(field: sqlite3.Row) -> tuple[bool, Any]:
+    options = _loads(field["options"])
+    if isinstance(options, dict) and "default" in options:
+        return True, options["default"]
+    return False, None
+
+
+def _missing_defaults(
+    fields: dict[str, sqlite3.Row], present: dict[str, Any]
+) -> dict[str, Any]:
+    """整行里缺少键的字段按其 default 补齐；键存在但为空不补。"""
+    out: dict[str, Any] = {}
+    for field_id, field in fields.items():
+        if field_id in present:
+            continue
+        has_default, value = _field_default(field)
+        if has_default:
+            out[field_id] = value
+    return out
 
 
 def _owner_field(fields: dict[str, sqlite3.Row]) -> sqlite3.Row | None:
@@ -1342,6 +1435,7 @@ def create_row(
         # 兼容期只有 key 鉴权的调用者填充负责人；旧 X-Agent-Id 调用保持原样。
         values = _fill_owner(fields, values, autofill_owner_by)
     _validate_values(conn, table_id, fields, values)
+    values = {**values, **_missing_defaults(fields, values)}
     if not internal:
         _reject_system_maintained(fields, values)
     declared_bug = _check_case_ownership(
@@ -1434,6 +1528,10 @@ def update_row(
     values = dict(values)
     version_stage.apply_rollback(fields, values, old_values)
     merged = {**old_values, **values}
+    defaults = _missing_defaults(fields, merged)
+    if defaults:
+        values.update(defaults)
+        merged.update(defaults)
     declared_bug = (
         _check_case_ownership(conn, table_id, fields, merged, body.get("link_bug"))
         if _table_kind(table_id) == "case"

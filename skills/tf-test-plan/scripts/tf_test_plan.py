@@ -108,7 +108,7 @@ def split_scope(wanted: list[str], version_specs: list[str]) -> tuple[list[str],
     return in_scope, out_of_scope
 
 
-def _reuse_cases(args, report, client, ver, repo_root, indep) -> None:
+def _reuse_cases(args, report, client, ver, repo_root, indep) -> list[str]:
     """把源版本收录的用例复制到本版：新建 ``<本版>--<用例号>`` 的执行记录。"""
     source = args.reuse_from
     source_runs = ver.relation(source, "测试用例")
@@ -210,16 +210,11 @@ def _reuse_cases(args, report, client, ver, repo_root, indep) -> None:
     else:
         report.check("纳入本版", True, "清单已包含全部用例，跳过")
 
-    advance_node(
-        client, ver, args.version, NODE, report,
-        dry_run=args.dry_run, no_stage=args.no_stage,
-    )
-    readback_nodes(client.table("ver", refresh=True), args.version, report)
-    report.finish("success")
+    return new_runs
 
 
 
-def _include_bug_cases(args, report, client, ver) -> None:
+def _include_bug_cases(args, report, client, ver) -> list[str]:
     """052：版本挂了缺陷时，把缺陷关联的验证用例硬性纳入本版执行清单。
 
     缺陷没有关联用例就失败——静默跳过等于这条缺陷没人验。
@@ -231,7 +226,7 @@ def _include_bug_cases(args, report, client, ver) -> None:
     )
     if not bugs:
         report.check("缺陷验证用例", True, "本版未挂缺陷（空集）")
-        return
+        return []
     bug_table = client.table("bug")
     bug_table.require(["编号"])
     # 057：字段已改名「关联用例」，兼容尚未迁移的项目
@@ -310,6 +305,37 @@ def _include_bug_cases(args, report, client, ver) -> None:
     else:
         report.check("缺陷用例已纳入本版", True, f"{len(merged)} 条（已存在）")
     report.count(bug_cases=len(case_ids), bug_run_created=created)
+    return new_runs
+
+
+def _assert_version_runs(args, report, client, expected_runs: list[str]) -> None:
+    """点灯前硬断言：本次纳入的 run 全部在版本清单里，且清单无重复。
+
+    v1.6.3 BUG-96：复用路径曾用旧快照覆盖版本清单，缺陷用例的执行记录建了却不在清单。
+    断言只检查“子集存在 + 无重复”，允许清单里已有其他历史执行记录。
+    """
+    if args.dry_run:
+        report.check("版本执行清单并集", True, "dry-run：未写，跳过并集硬断言")
+        return
+    fresh = client.table("ver", refresh=True)
+    current = fresh.relation(args.version, "测试用例")
+    duplicates = sorted({run_id for run_id in current if current.count(run_id) > 1})
+    missing = sorted(set(expected_runs) - set(current))
+    ok = not missing and not duplicates
+    report.check(
+        "版本执行清单含本次全部执行记录",
+        ok,
+        f"{len(set(expected_runs))} 条已核对，清单 {len(current)} 条"
+        if ok
+        else f"缺 {missing}；重复 {duplicates}",
+    )
+    if not ok:
+        raise SkillFailure(
+            f"点灯前校验失败：版本 {args.version} 的执行清单"
+            + (f"缺少 {missing}" if missing else "")
+            + ("；" if missing and duplicates else "")
+            + (f"存在重复 {duplicates}" if duplicates else "")
+        )
 
 
 def main(args, report) -> None:
@@ -324,7 +350,8 @@ def main(args, report) -> None:
     require_version(ver, args.version, report)
     require_run_version(args.version)
     ensure_prior_nodes(ver, args.version, NODE, report)
-    _include_bug_cases(args, report, client, ver)
+    ver = client.table("ver", refresh=True)
+    bug_runs = _include_bug_cases(args, report, client, ver)
 
     version_specs = ver.relation(args.version, "独立需求管理")
     wanted = list(dict.fromkeys(args.spec)) or list(version_specs)
@@ -347,12 +374,21 @@ def main(args, report) -> None:
     )
     if not wanted and args.reuse_from:
         # 修复/回归版没有新规格：复用的是既有用例，只为本版新建执行记录。
-        _reuse_cases(args, report, client, ver, repo_root, indep)
+        ver = client.table("ver", refresh=True)
+        reuse_runs = _reuse_cases(args, report, client, ver, repo_root, indep)
+        _assert_version_runs(args, report, client, bug_runs + reuse_runs)
+        advance_node(
+            client, ver, args.version, NODE, report,
+            dry_run=args.dry_run, no_stage=args.no_stage,
+        )
+        readback_nodes(client.table("ver", refresh=True), args.version, report)
+        report.finish("success")
         return
     if not wanted:
         if not fix_only:
             raise SkillFailure("本版既未关联独立需求，也未用 --spec 指定来源，无处派生用例")
         report.note("fix_only", "纯缺陷/回归版本：无独立需求，测试设计无需派生用例")
+        _assert_version_runs(args, report, client, bug_runs)
         advance_node(
             client,
             ver,
@@ -568,7 +604,7 @@ def main(args, report) -> None:
     current = fresh.relation(args.version, "测试用例")
     missing_links = [run_id for run_id in run_ids if run_id not in current]
     if missing_links:
-        merged = current + missing_links
+        merged = sorted(set(current) | set(missing_links))
         if args.dry_run:
             report.write(
                 f"ver/{args.version}", "测试用例", missing_links, "skipped", error="dry-run：未写"
@@ -619,6 +655,7 @@ def main(args, report) -> None:
     )
     if absent and not args.dry_run:
         raise SkillFailure(f"版本 {args.version} 的执行清单读回缺少：{absent}")
+    _assert_version_runs(args, report, client, bug_runs + run_ids)
 
     advance_node(
         client,

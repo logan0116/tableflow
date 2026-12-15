@@ -131,4 +131,4 @@ def main(args, report) -> None:
 
 
 if __name__ == "__main__":
-    raise SystemExit(entry("tf-release-status", build_parser(), main))
+    raise SystemExit(entry("tf-release-status", build_parser(), main, read_only=True))
