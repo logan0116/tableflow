@@ -96,6 +96,45 @@ NODE_REQUIREMENTS: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
 }
 
+def _fields_table_project(
+    conn: sqlite3.Connection, fields: dict[str, sqlite3.Row]
+) -> tuple[str | None, str | None]:
+    first = next(iter(fields.values()), None)
+    if first is None:
+        return None, None
+    if "table_id" in first.keys():
+        table_id = first["table_id"]
+    else:
+        row = conn.execute(
+            "SELECT table_id FROM fields WHERE id = ?", (first["id"],)
+        ).fetchone()
+        table_id = row["table_id"] if row is not None else None
+    if table_id is None:
+        return None, None
+    row = conn.execute(
+        "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    return table_id, (row["project_id"] if row is not None else None)
+
+
+def _linked_verifying_bugs(
+    conn: sqlite3.Connection, fields: dict[str, sqlite3.Row], version_id: str
+) -> set[str]:
+    _table_id, project_id = _fields_table_project(conn, fields)
+    if project_id is None:
+        return set()
+    try:
+        rows = conn.execute(
+            "SELECT defect_id FROM successor_links"
+            " WHERE project_id = ? AND successor_version_id = ?"
+            " AND defect_id IS NOT NULL",
+            (project_id, version_id),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return set()
+    return {row["defect_id"] for row in rows if row["defect_id"]}
+
+
 _FORWARD_VALUES = frozenset({"doing", "done"})
 
 
@@ -529,6 +568,17 @@ def _check_gate(
                 continue  # 依赖来源认不出：不猜，由 019 门禁保证字段存在
             relation_field, target_id, completion = source
             ids = _completion_ids(conn, target_id, relation_field, merged, row_id)
+            if role == "bug" and expected == "closed":
+                linked = _linked_verifying_bugs(conn, fields, row_id)
+                if linked:
+                    values_map = _fetch_values(conn, target_id, ids)
+                    ids = [
+                        item for item in ids
+                        if not (
+                            item in linked
+                            and str((values_map.get(str(item)) or {}).get(completion["id"])) == "verifying"
+                        )
+                    ]
             problems = _unsatisfied(conn, target_id, ids, completion, expected)
             if problems:
                 detail = "、".join(problems)

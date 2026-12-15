@@ -154,3 +154,33 @@ python3 scripts/tf_journey.py show --delivery-id <交付号> --what journey
 - `environment` 必填：`site`、`deployment_generation`、`launch_state`、`artifact_digest`
   （必须等于封版制品摘要）、`reset_before`、`cleaned_after`；缺一项或摘要不符实测不成立。
 - `--internal` 标记内部检查，必验旅程会拒绝；环境阻塞用 `block`，不要用 fail 冒充环境故障。
+
+
+## 076 后继复验、继承信息与部署回执
+
+075/076 确认缺陷时，唯一派修任务已经绑定同线首个可编辑后继；没有后继就自动建立
+六灯全 todo 的修复草案（原版保持否决、原交付不变）。A 从 `tf-work next` 取修复待办，
+按材料中的 `successor_version_id` 为后继重新执行版本初始化后再走六灯。后继交付封版后，
+它的唯一验收待办 materials 带 `inherited_successor`：原最低清单、适用回归与原反例。
+
+```bash
+# 后继版本 B 复验原反例：用原版失败/独立尝试号标记本次通过尝试
+python3 scripts/tf_journey.py attempt --delivery-id <新交付号> --expected-revision 1 \
+  --operation-id att-verify-1 --case-id <原用例或继承用例> --entry browser-ui \
+  --steps '[\"按原反例步骤\"]' --expected "…" --actual "…" --outcome pass \
+  --verifies-attempt-id <原失败尝试号> --evidence '…' --environment '…'
+# 读取后继链/继承范围/部署回执
+python3 scripts/tf_journey.py show --delivery-id <交付号> --what successors
+python3 scripts/tf_journey.py show --delivery-id <交付号> --what inheritance
+python3 scripts/tf_journey.py show --delivery-id <交付号> --what deployments
+# 已发布版本的新故障：保留发布事实，只追加风险/回滚/后继回执
+python3 scripts/tf_journey.py deploy --delivery-id <交付号> --expected-revision <rev> \
+  --operation-id dep-risk-1 --kind risk --target prod --successor-version-id <后继版> \
+  --body '{"risk":"用户升级后按钮不可用"}' --evidence '{"log":"risk.log"}'
+```
+
+- 实际复验通过后链接记录 `verified`；后继真正发布时缺陷关闭、链接记录 `released`；
+  复验前发布会被拒绝。
+- 旧版执行/批准不能复用：新版本必须有自己的交付、新的 B 实测与新的审批。
+- 原版已发布后报告故障只允许追加 `deployed/risk/rolled_back/followup` 回执；原发布
+  事件、清单摘要与发布状态不改。实际回滚用 `kind rolled_back` 留独立回执。

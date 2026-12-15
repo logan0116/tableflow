@@ -303,6 +303,52 @@ CREATE INDEX IF NOT EXISTS idx_delivery_frozen_rows_row
     ON delivery_frozen_rows(table_id, row_id);
 
 -- 073：默认线、实际基线、实际修订与贡献主体等封版前置事实（每版一份，可修订到封版前）。
+-- 076：失败原版到同线后继的承接关系、继承范围与原反例（只追加事实，不改原交付）。
+CREATE TABLE IF NOT EXISTS successor_links (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id           TEXT NOT NULL,
+    source_delivery_id   TEXT NOT NULL REFERENCES deliveries(id) ON DELETE CASCADE,
+    source_version_id    TEXT NOT NULL,
+    successor_version_id TEXT NOT NULL,
+    defect_id            TEXT,
+    fix_work_id          TEXT,
+    status               TEXT NOT NULL DEFAULT 'bound',
+    created_successor    INTEGER NOT NULL DEFAULT 0,
+    scope_conflict       INTEGER NOT NULL DEFAULT 0,
+    revision             INTEGER NOT NULL DEFAULT 1,
+    inheritance          TEXT NOT NULL DEFAULT '{}',
+    scope_review         TEXT NOT NULL DEFAULT '{}',
+    created_at           TEXT NOT NULL,
+    created_by           TEXT NOT NULL,
+    verified_at          TEXT,
+    verification_attempt_id TEXT,
+    verification_delivery_id TEXT,
+    released_at          TEXT,
+    UNIQUE(project_id, source_delivery_id, defect_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_successor_links_successor
+    ON successor_links(project_id, successor_version_id, status);
+
+-- 076：发布后追加的实际部署、风险、回滚与后继回执（不修改发布事实）。
+CREATE TABLE IF NOT EXISTS deployment_receipts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_id  TEXT NOT NULL UNIQUE,
+    project_id  TEXT NOT NULL,
+    delivery_id TEXT NOT NULL REFERENCES deliveries(id) ON DELETE CASCADE,
+    version_id  TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    subject_id  TEXT NOT NULL,
+    actor       TEXT NOT NULL,
+    target      TEXT,
+    evidence    TEXT NOT NULL DEFAULT '{}',
+    body        TEXT NOT NULL DEFAULT '{}',
+    created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_deployment_receipts_delivery
+    ON deployment_receipts(delivery_id, id);
+
 -- 075：逐次用户旅程尝试（只追加；后一次成功不覆盖前一次失败，原清单不变）。
 CREATE TABLE IF NOT EXISTS journey_attempts (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -33,6 +33,7 @@ from . import (
     delivery_flow,
     init_flow,
     journey_flow,
+    successor_flow,
     overview,
     repository,
     rules,
@@ -1173,6 +1174,65 @@ def agent_delivery_block_resolve(
             conn, project_id, delivery_id, block_id, body, caller=caller
         ),
     )
+
+
+# ---------- 076 后继承接、继承范围与部署/回执（认证 HTTP） ----------
+
+@app.get("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/successors")
+def agent_delivery_successors(
+    project_id: str,
+    delivery_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: successor_flow.get_successors(conn, project_id, delivery_id, caller),
+    )
+
+
+@app.get("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/inheritance")
+def agent_delivery_inheritance(
+    project_id: str,
+    delivery_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: successor_flow.get_inheritance(conn, project_id, delivery_id, caller),
+    )
+
+
+@app.get("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/deployments")
+def agent_delivery_deployments(
+    project_id: str,
+    delivery_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    return _work_read(
+        conn, identity,
+        lambda caller: successor_flow.get_deployments(conn, project_id, delivery_id, caller),
+    )
+
+
+@app.post("/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/deployments")
+def agent_delivery_deployment(
+    project_id: str,
+    delivery_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "successor.deployment", f"{project_id}/{delivery_id}", body,
+        lambda caller: successor_flow.record_deployment(
+            conn, project_id, delivery_id, body, caller=caller, origin=origin
+        ),
+    )
+
 
 # 生产部署：前端构建产物挂在根路径，前后端同端口（开发时不设该变量，走 vite）。
 # 必须放在所有 API 路由注册之后，否则 Mount("/") 会遮蔽 /api/**（BUG-104）。

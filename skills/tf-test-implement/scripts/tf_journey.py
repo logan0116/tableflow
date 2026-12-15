@@ -62,6 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     attempted.add_argument("--evidence", required=True, help="证据 JSON/路径/文本")
     attempted.add_argument("--environment", required=True, help="环境 JSON：site/deployment_generation/launch_state/artifact_digest/reset_before/cleaned_after")
     attempted.add_argument("--internal", action="store_true", help="标记内部检查（受管用户实测会被拒绝）")
+    attempted.add_argument("--verifies-attempt-id", default=None,
+                           help="076：本尝试复验的原版反例/失败尝试号（后继版本用）")
 
     blocked = sub.add_parser("block", help="报告环境阻塞（不登记缺陷）")
     blocked.add_argument("--delivery-id", required=True)
@@ -80,9 +82,22 @@ def build_parser() -> argparse.ArgumentParser:
     resolved.add_argument("--operation-id", default=None)
     resolved.add_argument("--resolution", default=None, help="恢复核验 JSON")
 
-    shown = sub.add_parser("show", help="读取目标修订、清单或当前实测记录")
+    shown = sub.add_parser("show", help="读取目标、清单、实测记录、后继链或部署回执")
     shown.add_argument("--delivery-id", required=True)
-    shown.add_argument("--what", choices=["target", "checklist", "journey"], default="journey")
+    shown.add_argument("--what", choices=[
+        "target", "checklist", "journey", "successors", "inheritance", "deployments",
+    ], default="journey")
+
+    deployed = sub.add_parser("deploy", help="076：追加实际部署、风险、回滚或后继回执（不改发布事实）")
+    deployed.add_argument("--delivery-id", required=True)
+    deployed.add_argument("--expected-revision", type=int, required=True)
+    deployed.add_argument("--operation-id", default=None)
+    deployed.add_argument("--kind", choices=["deployed", "risk", "rolled_back", "followup"],
+                          required=True)
+    deployed.add_argument("--target", default=None)
+    deployed.add_argument("--evidence", default=None, help="证据 JSON/路径/文本")
+    deployed.add_argument("--body", default=None, help="回执内容 JSON/路径/文本")
+    deployed.add_argument("--successor-version-id", default=None)
     return parser
 
 
@@ -111,7 +126,24 @@ def main(argv: list[str], client: Client) -> tuple[bool, dict]:
         }
         if args.internal:
             payload["internal"] = True
+        if args.verifies_attempt_id:
+            payload["verifies_attempt_id"] = args.verifies_attempt_id
         resp = _send(client, "attempts", args.delivery_id, payload)
+    elif args.action == "deploy":
+        payload = {
+            "operation_id": args.operation_id or (
+                f"journey-deploy-{args.delivery_id}-{args.kind}"
+            ),
+            "expected_revision": args.expected_revision,
+            "kind": args.kind,
+        }
+        for key, value in (
+            ("target", args.target), ("evidence", args.evidence),
+            ("body", args.body), ("successor_version_id", args.successor_version_id),
+        ):
+            if value is not None:
+                payload[key] = _value(value) if key in ("evidence", "body") else value
+        resp = _send(client, "deployments", args.delivery_id, payload)
     elif args.action == "block":
         payload = {
             "operation_id": args.operation_id or f"journey-block-{args.delivery_id}",

@@ -25,6 +25,7 @@ ATTEMPT_KEYS = frozenset({
     "operation_id", "expected_revision", "kind", "case_id", "entry", "steps",
     "expected", "actual", "outcome", "evidence", "environment", "user",
     "initial_state", "forbidden", "runtime", "internal", "assertion", "note",
+    "verifies_attempt_id",
 })
 BLOCK_KEYS = frozenset({
     "operation_id", "expected_revision", "case_id", "reason", "environment",
@@ -114,7 +115,7 @@ def _require_sealed_delivery(
     conn: sqlite3.Connection, project_id: str, delivery_id: str
 ) -> sqlite3.Row:
     row = df._delivery_row(conn, project_id, delivery_id)
-    if row["status"] != "sealed":
+    if row["status"] not in ("sealed", "released"):
         raise WriteError(
             f"交付 {delivery_id} 当前状态为 {row['status']}，不再接受新的实测尝试",
             status=409,
@@ -533,6 +534,7 @@ def record_attempt(
             "deployment_generation": environment.get("deployment_generation"),
             "launch_state": environment.get("launch_state"),
         },
+        "verifies_attempt_id": body.get("verifies_attempt_id"),
     }
     observed = {"actual": body.get("actual"), "note": body.get("note")}
     attempt_id = "A-" + hashlib.sha256(
@@ -555,6 +557,8 @@ def record_attempt(
     )
     defect_id = None
     fix_work_id = None
+    successor = None
+    verified_links: list[dict[str, Any]] = []
     vetoed = False
     if outcome == "fail":
         if kind == "mandatory":
@@ -571,6 +575,12 @@ def record_attempt(
         )
         fix_work_id = _create_fix_work(
             conn, project_id, row, defect_id, attempt_id, body, manifest
+        )
+        from . import successor_flow
+
+        successor = successor_flow.ensure_successor(
+            conn, project_id, row, defect_id, fix_work_id, attempt_id,
+            caller=caller, origin=origin, subject=subject,
         )
         inserted = conn.execute(
             "INSERT OR IGNORE INTO delivery_vetoes"
@@ -602,6 +612,11 @@ def record_attempt(
     else:
         existing_veto = _veto(conn, delivery_id)
         vetoed = existing_veto is not None
+        from . import successor_flow
+
+        verified_links = successor_flow.mark_verified(
+            conn, project_id, row, attempt_id, body, caller=caller
+        )
     _sync_run_row(
         conn, project_id, row, case_id, outcome, attempt_id, subject, origin,
         caller, body.get("evidence"), vetoed,
@@ -642,6 +657,9 @@ def record_attempt(
         "vetoed": vetoed,
         "defect_id": defect_id,
         "fix_work_id": fix_work_id,
+        "successor": successor,
+        "verified_successor_links": verified_links,
+        "post_release": row["status"] == "released",
     }
     df._store_operation(
         conn, project_id, operation_id, "journey.attempt", fingerprint, subject, result

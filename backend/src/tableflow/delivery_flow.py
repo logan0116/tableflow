@@ -879,6 +879,11 @@ def seal_delivery(
         conn, project_id, context, subject=subject, work_id=work_id,
         delivery_id=delivery_id, now=now,
     )
+    from . import successor_flow
+
+    inherited = successor_flow.inheritance_for_version(conn, project_id, version_id)
+    if inherited:
+        manifest["successor_inheritance"] = inherited
     manifest_digest = _sha256_bytes(_canonical(manifest).encode("utf-8"))
     artifact = manifest["artifact"]
     materials = [{
@@ -891,6 +896,8 @@ def seal_delivery(
         "source_commit": context["source_commit"],
         "artifact_url": f"/api/agent/v3/projects/{project_id}/deliveries/{delivery_id}/artifact",
     }]
+    if inherited:
+        materials[0]["inherited_successor"] = inherited
     allowed_actions = ["claim", "renew", "unclaim", "checkpoint", "ask"]
     conn.execute(
         "INSERT INTO work_items"
@@ -1181,6 +1188,11 @@ def release_delivery(
         count = vdata.get(found_count_field["id"])
         if isinstance(count, int) and count != 0:
             raise WriteError("发布条件未满足：本版发现数不为 0", status=409)
+    from . import successor_flow
+
+    blockers = successor_flow.release_blockers(conn, project_id, delivery_id)
+    if blockers:
+        raise WriteError("发布条件未满足：" + "；".join(blockers), status=409)
 
     from . import write_service
 
@@ -1199,6 +1211,9 @@ def release_delivery(
         "UPDATE deliveries SET status = 'released', revision = ?"
         " WHERE id = ? AND revision = ?",
         (new_revision, delivery_id, int(row["revision"])),
+    )
+    released_links = successor_flow.on_release(
+        conn, project_id, delivery_id, caller=caller, origin=origin, subject=subject
     )
     conn.execute(
         "INSERT INTO delivery_events"
@@ -1223,6 +1238,7 @@ def release_delivery(
         "manifest_digest": stored_manifest_digest,
         "artifact_digest": row["artifact_digest"],
         "version_status": "released",
+        "successor_links_released": released_links,
     }
     _store_operation(
         conn, project_id, operation_id, "delivery.release", fingerprint, subject, result
