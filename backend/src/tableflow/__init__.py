@@ -1,3 +1,3 @@
 """TableFlow 只读看板后端。"""
 
-__version__ = "1.8.0"
+__version__ = "1.9.0"

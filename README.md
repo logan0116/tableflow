@@ -13,7 +13,7 @@ TableFlow runs the delivery process as data instead of documents: one board hold
 versions, specs, change orders, test cases, runs and defects; six serial gates
 decide whether a version may ship; every write goes through a typed HTTP API,
 carries a caller identity, and lands in an audit trail. FastAPI + SQLite (WAL) +
-React. 617 backend tests, no external services, single container.
+React. 625 backend tests, no external services, single container.
 
 [架构](#架构) · [快速开始](#快速开始) · [看板契约](#看板契约board5) · [API](#agent-接口) · [技能](#agent-技能) · [贡献](CONTRIBUTING.md)
 
@@ -42,6 +42,7 @@ Agent 已经能写代码、跑测试、改文档，但「谁在什么时候因�
 | 证据与不可变 | 执行结果为通过时必须带证据；发现版本创建后锁定；语义字段不能改名或删除 |
 | 静态检查 | 持续集成跑 pyflakes 类正确性规则与字段引用校验，拦住引用不存在的名字、契约改名后仍按旧名调用 |
 | 工作收件 | 持久待办、领取代次与时限、问答、检查点与操作回执；`next` 按认证身份发现下一项；旧领取超时/改派/撤权后失效，提问与答复不点灯 |
+| 一次封版 | 第四灯一次封存交付清单与唯一主验收待办；封版后改范围/配置/清单/退灯/重建全部拒绝；发布只提升同一摘要成品 |
 | Agent 技能 | 11 个 `tf-*` 技能把「登记需求 / 开变更单 / 推进节点 / 派生用例 / 回写结果 / 判发布 / 领取待办」封装成可调用动作 |
 
 ## 截图
@@ -121,14 +122,14 @@ curl -s http://<host>:8090/api/health  # 返回 version 与 commit，可核对�
 不想用脚本就直接起来：
 
 ```bash
-docker build -t tableflow:1.8.0 .
+docker build -t tableflow:1.9.0 .
 docker run -d --name tableflow -p 8090:8090 \
   -v "$PWD/data:/data" \
   -e TABLEFLOW_DB=/data/tableflow.db \
   -e TABLEFLOW_STATIC_DIR=/app/frontend/dist \
   -e TABLEFLOW_AUTH_MODE=enforced \
   -e TABLEFLOW_ADMIN_TOKEN=change-me-at-least-8-chars \
-  tableflow:1.8.0
+  tableflow:1.9.0
 ```
 
 首次启动后签发一把 Agent key（界面右上角「设置」藏着这条命令的替代品）：
@@ -176,6 +177,7 @@ cd frontend && npm install && npm run dev        # 代理到 8000
 | GET | `/api/projects`、`/api/tables/{id}/table`、`/api/tables/{id}/rows/{row}` | 只读，无需鉴权 |
 | GET | `/api/projects/{project}/work` | 071 人侧只读摘要：开放工作、责任主体、等待原因与配置缺口 |
 | GET/POST | `/api/agent/v3/projects/{project}/work/*` | 071 工作收件：`next`/`show`/`operations/{op}` 认证读；`claim/renew/unclaim/checkpoint/ask/reply/complete/late-evidence` 认证写，需 `operation_id` 与 `expected_revision` |
+| GET/POST | `/api/agent/v3/projects/{project}/deliveries/*` | 073 一次封版：`prepare`/`preflight`/封版、`by-version`/`artifact` 取件、`events` 追加、`release` 同包发布；需 `operation_id` 与 `expected_revision` |
 | POST/PATCH/DELETE | `/api/agent/projects`、`/tables`、`/fields`、`/rows`、`/recompute` | 写，需 `X-API-Key` |
 | POST/PATCH | `/api/admin/unlock`、`/api/admin/keys`、`/api/admin/keys/{id}/revoke` | 设置页，需 `X-Admin-Token` |
 
@@ -191,7 +193,7 @@ cd frontend && npm install && npm run dev        # 代理到 8000
 | `tf-dev-plan` | 推进第 1 节点：校验版本范围与规格结构 |
 | `tf-test-plan` | 推进第 2 节点：场景派生用例并纳入版本 |
 | `tf-dev-implement` | 推进第 3 节点：plan → tasks → implement，跑单测 |
-| `tf-dev-check` | 推进第 4 节点：审查 speckit 流程完备（八阶段、三份产物、任务证据、结构下限） |
+| `tf-dev-check` | 推进第 4 节点：审查 speckit 流程完备；受管试点或 `--seal` 走一次封版（构建回执、制品归档与摘要、唯一验收待办） |
 | `tf-test-implement` | 推进第 5 节点：回写执行结果与证据 |
 | `tf-test-check` | 推进第 6 节点：复算用例执行与结果，缺陷与回归只作旁证 |
 | `tf-lifecycle` | 规格的 drop / split / cleanup |
