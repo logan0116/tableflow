@@ -1389,3 +1389,30 @@ td:has(> .group-ratio) {
   color: var(--color-danger);
   font-size: 13px;
 }
+
+/* 070 项目与版本初始化只读视图 */
+.init-modal {
+  max-width: 760px;
+  max-height: 86vh;
+  overflow: auto;
+}
+.init-modal section {
+  margin-bottom: 14px;
+}
+.init-modal h3 {
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+.init-modal ul {
+  margin: 6px 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+.init-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--color-muted);
+}

@@ -30,6 +30,7 @@ from . import (
     board_rules,
     calculation,
     db,
+    init_flow,
     overview,
     repository,
     rules,
@@ -212,6 +213,28 @@ def get_tables(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
 def get_project_overview(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
     """项目级八项统计（069）：系统工程角色统计条的唯一数据来源。"""
     data = overview.project_overview(conn, project_id)
+    if data is None:
+        return JSONResponse(status_code=404, content={"detail": "项目不存在"})
+    return data
+
+
+@app.get("/api/projects/{project_id}/init")
+def get_project_init(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
+    """070 项目与版本初始化只读视图：名册、拓扑、隔离披露、演练与委派。"""
+    data = init_flow.project_view(conn, project_id)
+    if data is None:
+        return JSONResponse(status_code=404, content={"detail": "项目不存在"})
+    return data
+
+
+@app.get("/api/projects/{project_id}/init/drills")
+def get_init_drills(
+    project_id: str,
+    agent: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    data = init_flow.list_drills(conn, project_id, agent=agent, status=status)
     if data is None:
         return JSONResponse(status_code=404, content={"detail": "项目不存在"})
     return data
@@ -408,6 +431,93 @@ def agent_create_project(
                    lambda caller: write_service.create_project(conn, body))
 
 
+@app.post("/api/agent/projects/{project_id}/init/project")
+def agent_init_project(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "init.project.save", project_id, body,
+        lambda caller: init_flow.save_project_init(conn, project_id, body, caller=caller),
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/init/version")
+def agent_init_version(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "init.version.save", project_id, body,
+        lambda caller: init_flow.save_version_init(conn, project_id, body, caller=caller),
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/init/drills")
+def agent_init_drill_send(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "init.drill.send", project_id, body,
+        lambda caller: init_flow.send_drill(conn, project_id, body, caller=caller),
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/init/drills/{drill_id}/claim")
+def agent_init_drill_claim(
+    project_id: str,
+    drill_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "init.drill.claim", f"{project_id}/{drill_id}", body,
+        lambda caller: init_flow.claim_drill(conn, project_id, drill_id, body, caller=caller),
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/init/drills/{drill_id}/respond")
+def agent_init_drill_respond(
+    project_id: str,
+    drill_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "init.drill.respond", f"{project_id}/{drill_id}", body,
+        lambda caller: init_flow.respond_drill(conn, project_id, drill_id, body, caller=caller),
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/init/drills/{drill_id}/ack")
+def agent_init_drill_ack(
+    project_id: str,
+    drill_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "init.drill.ack", f"{project_id}/{drill_id}", body,
+        lambda caller: init_flow.ack_drill(conn, project_id, drill_id, body, caller=caller),
+    )
+
+
 @app.delete("/api/agent/projects/{project_id}")
 def agent_delete_project(
     project_id: str,
@@ -527,7 +637,9 @@ def agent_create_row(
     return _handle(conn, identity, origin, "row.create", f"{table_id}/{row_id}", body,
                    lambda caller: write_service.create_row(
                        conn, table_id, row_id, body, actor=caller.actor, origin=origin,
-                       autofill_owner_by=(caller.actor if caller.auth_mode == "key" else None)
+                       autofill_owner_by=(caller.actor if caller.auth_mode == "key" else None),
+                       key_id=caller.key_id, subject=caller.subject_id or caller.actor,
+                       caller_project_id=caller.project_id,
                    ))
 
 
@@ -572,7 +684,9 @@ def agent_update_row(
 ):
     return _handle(conn, identity, origin, "row.update", f"{table_id}/{row_id}", body,
                    lambda caller: write_service.update_row(
-                       conn, table_id, row_id, body, actor=caller.actor, origin=origin
+                       conn, table_id, row_id, body, actor=caller.actor, origin=origin,
+                       key_id=caller.key_id, subject=caller.subject_id or caller.actor,
+                       caller_project_id=caller.project_id,
                    ))
 
 
@@ -639,7 +753,9 @@ def admin_issue_key(
         return _admin_reject(exc)
     try:
         record, raw = auth.issue_key(
-            conn, body.get("label"), note=body.get("note"), by="admin"
+            conn, body.get("label"), note=body.get("note"),
+            subject_id=body.get("subject_id"), project_id=body.get("project_id"),
+            scope=body.get("scope"), by="admin",
         )
     except write_service.WriteError as exc:
         return JSONResponse(

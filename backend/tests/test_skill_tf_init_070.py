@@ -1,0 +1,154 @@
+"""070：tf-init 技能端到端（真实 uvicorn + 子进程 + 有效 API Key）。"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from test_skill_e2e_083 import PROJECT, REPO_ROOT, running_board, skill_board
+
+from tableflow import auth
+from tableflow.db import connect_write
+
+SCRIPT = REPO_ROOT / "skills" / "tf-init" / "scripts" / "tf_init.py"
+
+
+def _run(base: str, key: str | None, *args: str):
+    env = {
+        **os.environ,
+        "TF_BASE": base,
+        "TF_PROJECT": PROJECT,
+        "TF_ORIGIN": "agent",
+        "TF_AGENT": "agent-tf-init",
+    }
+    env.pop("TF_API_KEY", None)
+    if key:
+        env["TF_API_KEY"] = key
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True, text=True, env=env, timeout=60, cwd=str(REPO_ROOT),
+    )
+    try:
+        report = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        report = None
+    return proc.returncode, report, proc.stdout + proc.stderr
+
+
+def _issue(db: Path, label: str, subject: str) -> str:
+    conn = connect_write(db)
+    try:
+        _record, raw = auth.issue_key(
+            conn, label, subject_id=subject, project_id=PROJECT, scope=["init"]
+        )
+        return raw
+    finally:
+        conn.close()
+
+
+def _payload() -> dict:
+    return {
+        "agents": [
+            {"id": "agent-a", "name": "开发 A", "capabilities": ["dev"]},
+            {"id": "agent-b", "name": "验收 B", "capabilities": ["test"]},
+        ],
+        "devices": [{"id": "dev-local", "name": "本机"}],
+        "entries": [
+            {"id": "e-a", "device_id": "dev-local", "agent_id": "agent-a",
+             "receive_mode": "manual", "credential_ref": "key-ref-a"},
+            {"id": "e-b", "device_id": "dev-local", "agent_id": "agent-b",
+             "receive_mode": "manual", "credential_ref": "key-ref-b"},
+        ],
+        "isolation": [
+            {"entry_id": "e-a", "credential": "unverified", "process": "shared",
+             "data": "user_declared", "basis": "用户声明"},
+            {"entry_id": "e-b", "credential": "unverified", "process": "shared",
+             "data": "user_declared", "basis": "用户声明"},
+        ],
+        "defaults": {
+            "dev": {"agent_id": "agent-a", "entry_id": "e-a"},
+            "test": {"agent_id": "agent-b", "entry_id": "e-b"},
+        },
+        "settings": {"coordinator": "本机", "archive": "release/", "test_site": "本机测试卷"},
+        "managed_pilot": False,
+    }
+
+
+def test_tf_init_project_drill_version_flow(tmp_path) -> None:
+    with running_board(skill_board(), tmp_path) as (base, db):
+        key_a = _issue(db, "agent-a-dev", "agent-a")
+        key_b = _issue(db, "agent-b-dev", "agent-b")
+        version = "v0.8.3"
+        payload = _payload()
+        project_file = tmp_path / "project.json"
+        project_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+        # 只读预览不写业务，且不需要 key
+        code, report, raw = _run(base, None, "project", "--payload", str(project_file), "--dry-run")
+        assert code == 0 and report["mode"] == "preview", raw
+        code, report, raw = _run(base, None, "project", "--show")
+        assert code == 0 and report["project_state"]["config_revision"] == 0, raw
+
+        # 没有有效 API Key 的写入被拒
+        code, report, raw = _run(base, None, "project", "--payload", str(project_file), "--apply")
+        assert code == 1 and "API Key" in report["error"], raw
+
+        # 保存草稿
+        code, report, raw = _run(base, key_a, "project", "--payload", str(project_file), "--apply")
+        assert code == 0, raw
+        assert report["readback"]["config_revision"] == 1
+        assert report["readback"]["managed_pilot"] is False
+
+        # 收件演练 A→B→A
+        code, report, raw = _run(
+            base, key_a, "drill", "--action", "send", "--apply",
+            "--from-agent", "agent-a", "--to-agent", "agent-b",
+            "--from-entry", "e-a", "--to-entry", "e-b",
+            "--piece", '{"nonce":"n1"}',
+        )
+        assert code == 0, raw
+        drill_id = report["readback"]["drill_id"]
+        code, report, raw = _run(
+            base, key_b, "drill", "--action", "claim", "--apply",
+            "--drill-id", drill_id, "--entry", "e-b",
+        )
+        assert code == 0, raw
+        code, report, raw = _run(
+            base, key_b, "drill", "--action", "respond", "--apply",
+            "--drill-id", drill_id, "--entry", "e-b",
+            "--response", '{"verified":true}',
+        )
+        assert code == 0, raw
+        code, report, raw = _run(
+            base, key_a, "drill", "--action", "ack", "--apply",
+            "--drill-id", drill_id, "--entry", "e-a",
+        )
+        assert code == 0, raw
+        code, report, raw = _run(
+            base, None, "drill", "--action", "list", "--agent", "agent-a", "--status", "acknowledged"
+        )
+        assert code == 0 and len(report["readback"]["drills"]) == 1, raw
+
+        # 启用受管试点（已联测）
+        payload["managed_pilot"] = True
+        project_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        code, report, raw = _run(base, key_a, "project", "--payload", str(project_file), "--apply")
+        assert code == 0, raw
+        assert report["readback"]["managed_pilot"] is True
+        assert report["readback"]["config_revision"] == 2
+
+        # 第一灯前版本委派：默认沿用；重复提交幂等
+        code, report, raw = _run(base, key_a, "version", "--version", version, "--use-defaults", "--apply")
+        assert code == 0, raw
+        assert report["readback"]["status"] == "effective"
+        assert report["readback"]["revision"] == 1
+        assert report["readback"]["first_work"]["agent_id"] == "agent-a"
+        code, report, raw = _run(base, key_a, "version", "--version", version, "--use-defaults", "--apply")
+        assert code == 0, raw
+        assert report["readback"]["revision"] == 1
+        # 预览不写业务
+        code, report, raw = _run(base, key_a, "version", "--version", version, "--use-defaults")
+        assert code == 0 and report["mode"] == "preview", raw

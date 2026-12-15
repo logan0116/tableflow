@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, useMemo }
 import { fetchProjects, fetchTable, fetchTables } from "./api";
 import { DataTable } from "./components/DataTable";
 import { EmptyState } from "./components/EmptyState";
+import { InitView } from "./components/InitView";
 import { KpiStrip } from "./components/KpiStrip";
 import { ProjectNav } from "./components/ProjectNav";
 import { RelationListModal } from "./components/RelationListModal";
@@ -55,6 +56,7 @@ export default function App() {
   } | null>(null);
   const [versionFilter, setVersionFilter] = useState<string>(() => readVersionFilter());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [initOpen, setInitOpen] = useState(false);
 
   const [role, setRole] = useRole();
 
@@ -555,6 +557,14 @@ export default function App() {
             <button
               type="button"
               className="refresh-button settings-button"
+              onClick={() => setInitOpen(true)}
+              title="项目与版本初始化只读视图"
+            >
+              初始化
+            </button>
+            <button
+              type="button"
+              className="refresh-button settings-button"
               onClick={() => setSettingsOpen(true)}
               title="设置：管理口令进入后可签发与吊销 API key"
             >
@@ -597,6 +607,10 @@ export default function App() {
           rowId={modal.rowId}
           onClose={() => setModal(null)}
         />
+      ) : null}
+
+      {initOpen && projectId ? (
+        <InitView projectId={projectId} onClose={() => setInitOpen(false)} />
       ) : null}
 
       {settingsOpen ? <SettingsModal onClose={() => setSettingsOpen(false)} /> : null}

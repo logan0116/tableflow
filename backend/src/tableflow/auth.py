@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import secrets
 import sqlite3
@@ -65,6 +66,9 @@ class Caller:
     actor: str
     key_id: str | None
     auth_mode: str  # "key" | "agent-id"
+    subject_id: str | None = None
+    project_id: str | None = None
+    scope: list[str] | None = None
 
 
 def hash_key(raw: str) -> str:
@@ -100,10 +104,14 @@ def _audit_key_event(
 
 
 def _key_record(row: sqlite3.Row) -> dict[str, Any]:
+    scope = row["scope"] if "scope" in row.keys() else None
     return {
         "id": row["id"],
         "label": row["label"],
         "note": row["note"],
+        "subject_id": row["subject_id"] if "subject_id" in row.keys() else None,
+        "project_id": row["project_id"] if "project_id" in row.keys() else None,
+        "scope": json.loads(scope) if scope else None,
         "created_at": row["created_at"],
         "revoked_at": row["revoked_at"],
         "revoked_by": row["revoked_by"],
@@ -115,6 +123,9 @@ def issue_key(
     label: str,
     *,
     note: str | None = None,
+    subject_id: str | None = None,
+    project_id: str | None = None,
+    scope: list[str] | None = None,
     by: str = "cli",
 ) -> tuple[dict[str, Any], str]:
     """签发一把 key：返回（不含明文的记录, 明文）。明文只此一次。"""
@@ -125,13 +136,26 @@ def issue_key(
         raise WriteError(f"key 的 label 长度不能超过 {KEY_LABEL_MAX}")
     if note is not None and (not isinstance(note, str) or len(note) > NOTE_MAX):
         raise WriteError(f"key 的 note 必须是不超过 {NOTE_MAX} 字的字符串")
+    if subject_id is not None and (not isinstance(subject_id, str) or not subject_id.strip()):
+        raise WriteError("key 的 subject_id 必须是非空字符串或省略")
+    if project_id is not None and (not isinstance(project_id, str) or not project_id.strip()):
+        raise WriteError("key 的 project_id 必须是非空字符串或省略")
+    if scope is not None and (
+        not isinstance(scope, list)
+        or any(not isinstance(item, str) or not item.strip() for item in scope)
+    ):
+        raise WriteError("key 的 scope 必须是字符串数组或省略")
+    subject_id = subject_id.strip() if isinstance(subject_id, str) else None
+    project_id = project_id.strip() if isinstance(project_id, str) else None
+    scope_text = json.dumps(scope, ensure_ascii=False) if scope is not None else None
     raw = KEY_PREFIX + secrets.token_urlsafe(24)
     key_id = _new_key_id(conn)
     created_at = _now()
     conn.execute(
-        "INSERT INTO api_keys (id, key_hash, label, note, created_at)"
-        " VALUES (?, ?, ?, ?, ?)",
-        (key_id, hash_key(raw), label, note, created_at),
+        "INSERT INTO api_keys"
+        " (id, key_hash, label, note, subject_id, project_id, scope, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (key_id, hash_key(raw), label, note, subject_id, project_id, scope_text, created_at),
     )
     _audit_key_event(
         conn, actor=by, action="key.issue", target=key_id, result="success"
@@ -142,6 +166,9 @@ def issue_key(
             "id": key_id,
             "label": label,
             "note": note,
+            "subject_id": subject_id,
+            "project_id": project_id,
+            "scope": list(scope) if scope is not None else None,
             "created_at": created_at,
             "revoked_at": None,
             "revoked_by": None,
@@ -173,10 +200,11 @@ def revoke_key(conn: sqlite3.Connection, key_id: str, *, by: str = "cli") -> dic
 def list_keys(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """列出全部 key（不含摘要与明文），按签发时间排序。"""
     rows = conn.execute(
-        "SELECT id, label, note, created_at, revoked_at, revoked_by"
+        "SELECT id, label, note, subject_id, project_id, scope,"
+        " created_at, revoked_at, revoked_by"
         " FROM api_keys ORDER BY created_at, id"
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [_key_record(row) for row in rows]
 
 
 def list_audit(conn: sqlite3.Connection, limit: int = 20) -> list[dict[str, Any]]:
@@ -200,14 +228,30 @@ def resolve_caller(
     raw = (api_key or "").strip()
     if raw:
         row = conn.execute(
-            "SELECT id, label, revoked_at FROM api_keys WHERE key_hash = ?",
+            "SELECT id, label, revoked_at, subject_id, project_id, scope"
+            " FROM api_keys WHERE key_hash = ?",
             (hash_key(raw),),
         ).fetchone()
         if row is None:
             raise AuthError("无效的 API key")
         if row["revoked_at"] is not None:
             raise AuthError(f"API key 已吊销：{row['id']}")
-        return Caller(actor=row["label"], key_id=row["id"], auth_mode="key")
+        scope = None
+        if row["scope"]:
+            try:
+                loaded = json.loads(row["scope"])
+            except ValueError:
+                loaded = None
+            if isinstance(loaded, list):
+                scope = [str(item) for item in loaded]
+        return Caller(
+            actor=row["label"],
+            key_id=row["id"],
+            auth_mode="key",
+            subject_id=row["subject_id"],
+            project_id=row["project_id"],
+            scope=scope,
+        )
     if not allow_legacy:
         raise AuthError(
             f"已启用强制鉴权（{AUTH_MODE_ENV}=enforced）：写请求必须带 X-API-Key"

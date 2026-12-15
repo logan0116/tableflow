@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""tf-init：项目与版本初始化（070-AR / DEP-12-BR）。
+
+子命令：
+  project  只读查看/预览，或 --apply 保存项目名册、拓扑、隔离披露与默认分工
+  version  只读预览，或 --apply 保存某版本委派修订
+  drill    演示件 A→B→A 收发演练（send/claim/respond/ack/list）
+
+只读动作不发写请求；写入必须显式 --apply；凭据只进 X-API-Key 头，任何输出不打印凭据。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+EXIT = {"success": 0, "failed": 1, "unknown": 2}
+
+
+class InitFailure(Exception):
+    def __init__(self, message: str, *, state: str = "failed"):
+        super().__init__(message)
+        self.state = state
+
+
+def _base() -> str:
+    base = (os.environ.get("TF_BASE") or "").strip()
+    if not base:
+        raise InitFailure("未设置 TF_BASE（看板实例地址），拒绝运行")
+    return base.rstrip("/")
+
+
+def _project_arg(value: str | None) -> str:
+    return value or os.environ.get("TF_PROJECT", "tableflow")
+
+
+def _request(method: str, path: str, body: dict | None = None) -> dict[str, Any]:
+    headers = {
+        "Accept": "application/json",
+        "X-Agent-Id": os.environ.get("TF_AGENT", "agent-tf-role"),
+        "X-Origin": os.environ.get("TF_ORIGIN", "agent"),
+    }
+    data = None
+    if body is not None:
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    api_key = os.environ.get("TF_API_KEY") or ""
+    if api_key:
+        headers["X-API-Key"] = api_key
+    req = urllib.request.Request(_base() + path, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            payload = json.loads(raw) if raw else {}
+            return {"http": resp.status, "state": "success", "payload": payload}
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", "replace")
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            payload = None
+        if exc.code in (400, 401, 404, 405, 422):
+            state = "failed"
+        else:
+            state = "unknown"
+        error = (payload or {}).get("error") if isinstance(payload, dict) else None
+        return {
+            "http": exc.code, "state": state, "payload": payload,
+            "error": error or f"HTTP {exc.code}",
+        }
+    except Exception as exc:  # 连接中断/超时：不能确认是否已离开客户端
+        return {"http": 0, "state": "unknown", "payload": None, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _load_payload(args) -> dict[str, Any] | None:
+    if getattr(args, "payload", None):
+        with open(args.payload, encoding="utf-8") as handle:
+            data = json.load(handle)
+    elif getattr(args, "json", None):
+        data = json.loads(args.json)
+    else:
+        return None
+    if not isinstance(data, dict):
+        raise InitFailure("payload 必须是 JSON 对象")
+    return data
+
+
+def _get_view(project: str) -> dict[str, Any]:
+    resp = _request("GET", f"/api/projects/{project}/init")
+    if resp["state"] != "success":
+        raise InitFailure(f"读取项目初始化失败：{resp['error']}", state=resp["state"])
+    return resp["payload"]
+
+
+def _write_json(report: dict) -> None:
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
+def _finish(report: dict, state: str, error: str | None = None) -> int:
+    report["result"] = state
+    if error:
+        report["error"] = error
+    _write_json(report)
+    return EXIT.get(state, 1)
+
+
+def cmd_project(args) -> int:
+    project = _project_arg(args.project)
+    report: dict[str, Any] = {
+        "skill": "tf-init", "action": "project", "project": project,
+        "mode": "read", "checks": [], "writes": [], "readback": {},
+    }
+    view = _get_view(project)
+    payload = _load_payload(args)
+    if args.show or payload is None:
+        report["project_state"] = view
+        report["checks"].append({"name": "项目初始化只读视图", "ok": True, "detail": f"revision={view['config_revision']}"})
+        return _finish(report, "success")
+    if not args.apply:
+        report["mode"] = "preview"
+        report["checks"].append({
+            "name": "预览不写业务",
+            "ok": True,
+            "detail": f"当前配置修订 {view['config_revision']}；加 --apply 才写入",
+        })
+        report["preview"] = payload
+        return _finish(report, "success")
+    if not payload.get("expected_revision"):
+        payload = {**payload, "expected_revision": view["config_revision"]}
+    report["mode"] = "apply"
+    resp = _request("POST", f"/api/agent/projects/{project}/init/project", payload)
+    report["writes"].append({
+        "target": f"init/{project}", "field": "project", "value": payload.get("managed_pilot"),
+        "state": resp["state"], "http": resp["http"],
+    })
+    if resp["state"] != "success":
+        return _finish(report, resp["state"], resp.get("error"))
+    after = _get_view(project)
+    report["readback"] = {
+        "config_revision": after["config_revision"],
+        "managed_pilot": after["managed_pilot"],
+        "readiness": after["readiness"],
+    }
+    report["checks"].append({
+        "name": "保存并回读", "ok": True,
+        "detail": f"revision={after['config_revision']} managed_pilot={after['managed_pilot']}",
+    })
+    return _finish(report, "success")
+
+
+def cmd_version(args) -> int:
+    project = _project_arg(args.project)
+    version = args.version
+    report: dict[str, Any] = {
+        "skill": "tf-init", "action": "version", "project": project,
+        "version": version, "mode": "preview" if not args.apply else "apply",
+        "checks": [], "writes": [], "readback": {},
+    }
+    view = _get_view(project)
+    current = view.get("versions", {}).get(version) or {}
+    body = _load_payload(args) or {}
+    body.setdefault("version_id", version)
+    if args.use_defaults:
+        body.setdefault("use_defaults", True)
+    body.setdefault("use_defaults", True)
+    if not body.get("expected_revision"):
+        body["expected_revision"] = current.get("revision", 0)
+    if not body.get("base_project_revision"):
+        body["base_project_revision"] = view["config_revision"]
+    if not args.apply:
+        report["checks"].append({
+            "name": "预览不写业务",
+            "ok": True,
+            "detail": f"当前版本委派修订 {body['expected_revision']}；加 --apply 才写入",
+        })
+        report["preview"] = body
+        return _finish(report, "success")
+    resp = _request("POST", f"/api/agent/projects/{project}/init/version", body)
+    report["writes"].append({
+        "target": f"init/{project}/{version}", "field": "version",
+        "value": body.get("use_defaults"), "state": resp["state"], "http": resp["http"],
+    })
+    if resp["state"] != "success":
+        return _finish(report, resp["state"], resp.get("error"))
+    after = _get_view(project).get("versions", {}).get(version) or {}
+    report["readback"] = {
+        "revision": after.get("revision"), "status": after.get("status"),
+        "delegation": {
+            "dev_agent": after.get("dev_agent"), "dev_entry": after.get("dev_entry"),
+            "test_agent": after.get("test_agent"), "test_entry": after.get("test_entry"),
+        },
+        "problems": after.get("problems"), "first_work": after.get("first_work"),
+    }
+    report["checks"].append({
+        "name": "保存并回读版本委派", "ok": True,
+        "detail": f"revision={after.get('revision')} status={after.get('status')}",
+    })
+    return _finish(report, "success")
+
+
+def cmd_drill(args) -> int:
+    project = _project_arg(args.project)
+    report: dict[str, Any] = {
+        "skill": "tf-init", "action": "drill", "drill_action": args.action,
+        "project": project, "mode": "read" if args.action == "list" else "apply",
+        "checks": [], "writes": [], "readback": {},
+    }
+    if args.action == "list":
+        query = []
+        if args.agent:
+            query.append(f"agent={urllib.parse.quote(args.agent)}")
+        if args.status:
+            query.append(f"status={urllib.parse.quote(args.status)}")
+        path = f"/api/projects/{project}/init/drills" + ("?" + "&".join(query) if query else "")
+        resp = _request("GET", path)
+        if resp["state"] != "success":
+            return _finish(report, resp["state"], resp.get("error"))
+        report["readback"] = {"drills": resp["payload"].get("drills", [])}
+        report["checks"].append({"name": "查询演练回执", "ok": True, "detail": f"{len(report['readback']['drills'])} 条"})
+        return _finish(report, "success")
+    if not args.apply:
+        report["checks"].append({"name": "写动作需要 --apply", "ok": False, "detail": "演练写动作不隐式写入"})
+        return _finish(report, "failed", "演练写动作需要显式 --apply")
+    if args.action == "send":
+        body: dict[str, Any] = {
+            "from_agent": args.from_agent, "to_agent": args.to_agent,
+            "from_entry": args.from_entry, "to_entry": args.to_entry,
+        }
+        if args.piece is not None:
+            try:
+                body["piece"] = json.loads(args.piece)
+            except ValueError:
+                body["piece"] = args.piece
+        path = f"/api/agent/projects/{project}/init/drills"
+    elif args.action in ("claim", "respond", "ack"):
+        if not args.drill_id:
+            return _finish(report, "failed", "缺少 --drill-id")
+        body = {}
+        if args.entry:
+            body["entry_id"] = args.entry
+        if args.action == "respond":
+            if args.response is None:
+                return _finish(report, "failed", "respond 需要 --response（核验回执）")
+            try:
+                body["response"] = json.loads(args.response)
+            except ValueError:
+                body["response"] = args.response
+        path = f"/api/agent/projects/{project}/init/drills/{args.drill_id}/{args.action}"
+    else:
+        return _finish(report, "failed", f"未知动作：{args.action}")
+    resp = _request("POST", path, body)
+    report["writes"].append({
+        "target": path, "field": args.action, "state": resp["state"], "http": resp["http"],
+    })
+    if resp["state"] != "success":
+        return _finish(report, resp["state"], resp.get("error"))
+    report["readback"] = resp["payload"]
+    report["checks"].append({"name": f"演练 {args.action}", "ok": True, "detail": resp["payload"].get("status") or resp["payload"].get("drill_id")})
+    return _finish(report, "success")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="tf-init：项目与版本初始化")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--project", default=None, help="项目 id，默认 TF_PROJECT")
+
+    project = sub.add_parser("project", parents=[common], help="项目初始化：只读/预览/保存")
+    project.add_argument("--payload", help="项目初始化 JSON 文件")
+    project.add_argument("--json", help="项目初始化 JSON 字符串")
+    project.add_argument("--show", action="store_true", help="只读展示项目初始化状态")
+    project.add_argument("--apply", action="store_true", help="显式写入")
+    project.add_argument("--dry-run", action="store_true", help="只读预览（与不加 --apply 等价）")
+    project.set_defaults(func=cmd_project)
+
+    version = sub.add_parser("version", parents=[common], help="版本初始化：预览/保存委派")
+    version.add_argument("--version", required=True, help="版本号（版本表行 id）")
+    version.add_argument("--payload", help="版本委派 JSON 文件")
+    version.add_argument("--json", help="版本委派 JSON 字符串")
+    version.add_argument("--use-defaults", action="store_true", help="沿用项目默认分工")
+    version.add_argument("--apply", action="store_true", help="显式写入")
+    version.add_argument("--dry-run", action="store_true", help="只读预览（与不加 --apply 等价）")
+    version.set_defaults(func=cmd_version)
+
+    drill = sub.add_parser("drill", parents=[common], help="收件演练：send/claim/respond/ack/list")
+    drill.add_argument("--action", required=True, choices=["send", "claim", "respond", "ack", "list"])
+    drill.add_argument("--drill-id", default=None, help="演练记录 id")
+    drill.add_argument("--from-agent", default=None)
+    drill.add_argument("--to-agent", default=None)
+    drill.add_argument("--from-entry", default=None)
+    drill.add_argument("--to-entry", default=None)
+    drill.add_argument("--entry", default=None, help="本次动作使用的入口")
+    drill.add_argument("--piece", default=None, help="演示件内容（JSON 或字符串）")
+    drill.add_argument("--response", default=None, help="回执/核验结果（JSON 或字符串）")
+    drill.add_argument("--agent", default=None, help="list 过滤主体")
+    drill.add_argument("--status", default=None, help="list 过滤状态")
+    drill.add_argument("--apply", action="store_true", help="显式写入")
+    drill.set_defaults(func=cmd_drill)
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    if getattr(args, "dry_run", False):
+        args.apply = False
+    try:
+        return args.func(args)
+    except InitFailure as exc:
+        _write_json({"skill": "tf-init", "action": args.command, "result": exc.state, "error": str(exc)})
+        return EXIT.get(exc.state, 1)
+    except Exception as exc:  # noqa: BLE001 - 不把凭据/请求头带进输出
+        _write_json({"skill": "tf-init", "action": args.command, "result": "failed", "error": f"{type(exc).__name__}: {exc}"})
+        return 1
+
+
+# 延迟导入：仅用到查询参数编码
+import urllib.parse  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -154,3 +154,69 @@ export interface BucketResponse {
   status_field: string;
   rows: BucketRow[];
 }
+
+/** 070 项目与版本初始化只读视图。 */
+export interface ProjectInitView {
+  project_id: string;
+  initialized: boolean;
+  config_revision: number;
+  managed_pilot: boolean;
+  agents: Array<{ id: string; name: string; capabilities: string[] }>;
+  devices: Array<{ id: string; name: string }>;
+  entries: Array<{
+    id: string;
+    device_id: string;
+    agent_id: string;
+    receive_mode: string;
+    credential_ref: string | null;
+    capabilities: string[];
+    active: boolean;
+    verification: string;
+  }>;
+  isolation: Array<{
+    entry_id: string;
+    agent_id: string;
+    credential: string;
+    process: string;
+    data: string;
+    basis: string | null;
+    independent_proven: boolean;
+    entry_verification: string;
+  }>;
+  defaults: {
+    dev?: { agent_id: string; entry_id: string } | null;
+    test?: { agent_id: string; entry_id: string } | null;
+  };
+  settings: Record<string, string>;
+  readiness: {
+    topology_complete: boolean;
+    problems: string[];
+    paths: Record<string, { state: string; agent_id?: string | null; entry_id?: string | null }>;
+    drill_completed: boolean;
+  };
+  drills: Array<{
+    id: string;
+    from_agent: string;
+    to_agent: string;
+    from_entry: string;
+    to_entry: string;
+    status: string;
+    claimed_by: string | null;
+    claimed_entry: string | null;
+    response: unknown;
+    events: Array<{ kind: string; subject_id: string | null; entry_id: string | null; at: string }>;
+  }>;
+  versions: Record<
+    string,
+    {
+      revision: number;
+      dev_agent: string | null;
+      dev_entry: string | null;
+      test_agent: string | null;
+      test_entry: string | null;
+      status: string;
+      problems: string[];
+      first_work: { role: string; agent_id: string; entry_id: string } | null;
+    }
+  >;
+}

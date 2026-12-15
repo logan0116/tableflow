@@ -32,7 +32,7 @@ DEPRECATED = (
 ACTIVE = (
     "tf-dev-plan", "tf-dev-implement", "tf-dev-check",
     "tf-test-plan", "tf-test-implement", "tf-test-check",
-    "tf-register", "tf-release-status", "tf-lifecycle",
+    "tf-register", "tf-release-status", "tf-lifecycle", "tf-init",
 )
 
 

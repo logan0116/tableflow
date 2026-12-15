@@ -49,6 +49,7 @@ from . import (
     calculation,
     change_flow,
     evidence_integrity,
+    init_flow,
     run_protocol,
     spec_lifecycle,
     stage_evidence,
@@ -1418,6 +1419,9 @@ def create_row(
     actor: str = "-",
     origin: str = "agent",
     autofill_owner_by: str | None = None,
+    key_id: str | None = None,
+    subject: str | None = None,
+    caller_project_id: str | None = None,
     internal: bool = False,
 ) -> str:
     if conn.execute("SELECT 1 FROM tables WHERE id = ?", (table_id,)).fetchone() is None:
@@ -1445,6 +1449,11 @@ def create_row(
         _reject_found_bug_mounting(conn, fields, values, row_id)
     run_protocol.validate_row_write(
         conn, fields, row_id, merged=values, submitted=values, creating=True
+    )
+    init_flow.validate_version_write(
+        conn, table_id, row_id, fields, values, {}, creating=True,
+        key_id=key_id, subject=subject, actor=actor,
+        caller_project_id=caller_project_id,
     )
     version_stage.validate_row_write(conn, fields, row_id, merged=values, previous={})
     board_rules.validate_row_write(
@@ -1503,6 +1512,9 @@ def update_row(
     *,
     actor: str = "-",
     origin: str = "agent",
+    key_id: str | None = None,
+    subject: str | None = None,
+    caller_project_id: str | None = None,
     internal: bool = False,
 ) -> str:
     if "id" in body:
@@ -1542,6 +1554,11 @@ def update_row(
         _reject_found_bug_mounting(conn, fields, values, row_id)
     run_protocol.validate_row_write(
         conn, fields, row_id, merged=merged, submitted=values, creating=False
+    )
+    init_flow.validate_version_write(
+        conn, table_id, row_id, fields, merged, old_values, creating=False,
+        key_id=key_id, subject=subject, actor=actor,
+        caller_project_id=caller_project_id,
     )
     version_stage.validate_row_write(conn, fields, row_id, merged=merged, previous=old_values)
     board_rules.validate_row_write(

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 把 tableflow 的九个技能安装到指定技能目录。
+# 把 tableflow 的十个技能安装到指定技能目录。
 #
 # 用法：
-#   bash scripts/install-skills.sh <目标技能目录>              # 装全部九个
+#   bash scripts/install-skills.sh <目标技能目录>              # 装全部十个
 #   bash scripts/install-skills.sh <目标技能目录> tf-dev-plan  # 只装指定技能
 #
 # 例：
@@ -29,7 +29,7 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_DIR="$ROOT/skills"
-ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release-status tf-lifecycle)
+ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release-status tf-lifecycle tf-init)
 
 if [ "$#" -gt 0 ]; then
   SELECTED=("$@")

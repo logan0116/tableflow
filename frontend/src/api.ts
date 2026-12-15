@@ -157,3 +157,10 @@ export function adminRevokeKey(token: string, keyId: string): Promise<ApiKeyReco
     { method: "POST" },
   ).then((data) => data.key);
 }
+
+/** 070 项目与版本初始化只读视图。 */
+export function fetchProjectInit(projectId: string): Promise<import("./types").ProjectInitView> {
+  return getJson<import("./types").ProjectInitView>(
+    `/api/projects/${encodeURIComponent(projectId)}/init`,
+  );
+}

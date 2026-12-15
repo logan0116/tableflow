@@ -77,9 +77,96 @@ CREATE TABLE IF NOT EXISTS api_keys (
     key_hash   TEXT NOT NULL UNIQUE,
     label      TEXT NOT NULL,
     note       TEXT,
+    subject_id TEXT,
+    project_id TEXT,
+    scope      TEXT,
     created_at TEXT NOT NULL,
     revoked_at TEXT,
     revoked_by TEXT
+);
+
+-- 070：项目初始化名册/拓扑（名册与默认分工按项目保存，配置修订做乐观并发）。
+CREATE TABLE IF NOT EXISTS project_inits (
+    project_id        TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    config_revision   INTEGER NOT NULL DEFAULT 1,
+    managed_pilot     INTEGER NOT NULL DEFAULT 0,
+    agents            TEXT NOT NULL DEFAULT '[]',
+    devices           TEXT NOT NULL DEFAULT '[]',
+    entries           TEXT NOT NULL DEFAULT '[]',
+    isolation         TEXT NOT NULL DEFAULT '[]',
+    defaults          TEXT NOT NULL DEFAULT '{}',
+    settings          TEXT NOT NULL DEFAULT '{}',
+    updated_at        TEXT NOT NULL,
+    updated_by        TEXT NOT NULL
+);
+
+-- 070：收件演练（A→B→A 演示件回执，不点灯、不占版本号；事件表保留历史作者）。
+CREATE TABLE IF NOT EXISTS init_drills (
+    id             TEXT PRIMARY KEY,
+    project_id     TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    from_agent     TEXT NOT NULL,
+    to_agent       TEXT NOT NULL,
+    from_entry     TEXT NOT NULL,
+    to_entry       TEXT NOT NULL,
+    piece          TEXT NOT NULL,
+    status         TEXT NOT NULL,
+    claimed_by     TEXT,
+    claimed_entry  TEXT,
+    claimed_key_id TEXT,
+    claimed_at     TEXT,
+    response       TEXT,
+    responded_at   TEXT,
+    acknowledged_at TEXT,
+    created_at     TEXT NOT NULL,
+    created_by     TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS init_drill_events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    drill_id   TEXT NOT NULL REFERENCES init_drills(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL,
+    subject_id TEXT,
+    entry_id   TEXT,
+    key_id     TEXT,
+    detail     TEXT,
+    created_at TEXT NOT NULL
+);
+
+-- 070：版本委派修订（每版一条生效修订；旧修订保留为历史）。
+CREATE TABLE IF NOT EXISTS version_delegations (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id        TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    version_id        TEXT NOT NULL,
+    revision          INTEGER NOT NULL,
+    dev_agent         TEXT,
+    dev_entry         TEXT,
+    test_agent        TEXT,
+    test_entry        TEXT,
+    project_revision  INTEGER NOT NULL DEFAULT 0,
+    source            TEXT NOT NULL DEFAULT 'project_default',
+    status            TEXT NOT NULL DEFAULT 'incomplete',
+    created_at        TEXT NOT NULL,
+    created_by        TEXT NOT NULL,
+    UNIQUE(project_id, version_id, revision)
+);
+
+CREATE TABLE IF NOT EXISTS version_contributions (
+    project_id TEXT NOT NULL,
+    version_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    role       TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, version_id, subject_id, role)
+);
+
+-- 070：操作号幂等记录（相同操作号重放返回同一结果）。
+CREATE TABLE IF NOT EXISTS init_operations (
+    project_id   TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    result       TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    PRIMARY KEY (project_id, operation_id)
 );
 
 CREATE TABLE IF NOT EXISTS business_changes (
@@ -186,4 +273,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "write_audit", "key_id", "key_id TEXT")
     # board@4（019）：表级分类列；旧库没有时补 board，迁移脚本再把 run 改成 detail。
     _ensure_column(conn, "tables", "kind", "kind TEXT NOT NULL DEFAULT 'board'")
+    # 070 / DEP-12（045-AR）：凭据体现主体、项目与有效范围。
+    _ensure_column(conn, "api_keys", "subject_id", "subject_id TEXT")
+    _ensure_column(conn, "api_keys", "project_id", "project_id TEXT")
+    _ensure_column(conn, "api_keys", "scope", "scope TEXT")
     conn.commit()
