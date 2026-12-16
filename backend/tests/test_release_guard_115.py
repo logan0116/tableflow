@@ -19,6 +19,16 @@ STATUS_OPTIONS = json.dumps(
     ],
     ensure_ascii=False,
 )
+STAGE_OPTIONS = json.dumps(
+    [
+        {"value": "todo", "label": "待办", "tone": "neutral"},
+        {"value": "doing", "label": "进行中", "tone": "info"},
+        {"value": "done", "label": "已完成", "tone": "success"},
+        {"value": "failed", "label": "未通过", "tone": "danger"},
+    ],
+    ensure_ascii=False,
+)
+STAGE_NAMES = ("版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收")
 
 
 def _version_project(db, project_id: str, *, managed: bool) -> sqlite3.Connection:
@@ -36,9 +46,19 @@ def _version_project(db, project_id: str, *, managed: bool) -> sqlite3.Connectio
         " VALUES (?, ?, '发布状态', 'enum', ?, 1, 1)",
         (f"{project_id}-status", f"{project_id}-ver", STATUS_OPTIONS),
     )
+    for index, name in enumerate(STAGE_NAMES, start=2):
+        conn.execute(
+            "INSERT INTO fields (id, table_id, name, type, options, \"order\", visible)"
+            " VALUES (?, ?, ?, 'enum', ?, ?, 1)",
+            (f"{project_id}-stage-{index}", f"{project_id}-ver", name, STAGE_OPTIONS, index),
+        )
+    row_values = {f"{project_id}-status": "planned"}
+    row_values.update(
+        {f"{project_id}-stage-{index}": "todo" for index in range(2, 8)}
+    )
     conn.execute(
         "INSERT INTO row_records (table_id, id, data) VALUES (?, 'v1', ?)",
-        (f"{project_id}-ver", json.dumps({f"{project_id}-status": "planned"})),
+        (f"{project_id}-ver", json.dumps(row_values)),
     )
     conn.commit()
     return conn
