@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actionFor, deployed, parseRoute, routeQuery, visibleRows, stageFacts } from "../src/workspace.ts";
+import { actionFor, deployed, pages, parseRoute, routeQuery, visibleRows, stageFacts } from "../src/workspace.ts";
 import type { ProjectInitView, TableResponse } from "../src/types.ts";
 import type { WorkspaceData, WorkspaceWork } from "../src/workspace-data.ts";
 
@@ -74,4 +74,10 @@ test("范围冲突只提示仍在承接中的后继，不覆盖原版否决和�
   assert.match(actionFor(config,source,"v1").title,/产品缺陷/);
   assert.match(actionFor(config,source,"v2").title,/范围冲突待核实/);
   assert.doesNotMatch(actionFor(config,{...source,successors:[{...source.successors[0],status:"verified"}]},"v2").title,/范围/);
+});
+
+
+test("v1.18 首页为版本管理表而非一屏工作台", () => {
+  assert.equal(pages.home, "版本管理");
+  assert.equal(pages.topology, "项目拓扑");
 });

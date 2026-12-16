@@ -1187,3 +1187,20 @@ svg { display: block; }
   max-height: 220px;
   overflow: auto;
 }
+
+
+/* v1.18：版本管理表与居中版本详情弹窗 */
+.version-modal { width: min(980px, 100%); }
+.version-modal .modal-head { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.version-modal .modal-title h2 { font-size: 24px; line-height: 1.15; letter-spacing: -0.015em; }
+.version-modal .modal-body { padding: 0 24px 8px; }
+.version-modal .next-panel {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone, var(--accent));
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: var(--surface-2);
+}
+.version-modal .drawer-section { padding: 16px 0; }
+.version-modal .modal-foot { padding: 12px 24px; }
+.version-overview tbody tr[data-open-version] { cursor: pointer; }

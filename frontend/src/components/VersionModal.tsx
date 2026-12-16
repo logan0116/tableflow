@@ -68,7 +68,7 @@ function Ids({ ids }: { ids: string[] }) {
   );
 }
 
-export function VersionDrawer({
+export function VersionModal({
   version,
   init,
   data,
@@ -85,7 +85,7 @@ export function VersionDrawer({
   onOpenRaw: () => void;
   onOpenRuns: (field: Field, runIds: string[]) => void;
 }) {
-  const dialogRef = useFocusTrap<HTMLElement>();
+  const dialogRef = useFocusTrap<HTMLDivElement>();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -121,35 +121,34 @@ export function VersionDrawer({
   const testVersion = valueOf(version, "-v-test-version");
 
   return (
-    <div className="tf-overlay">
+    <div className="modal-wrap">
       <div className="backdrop" onClick={onClose} role="presentation" />
-      <aside
+      <div
         ref={dialogRef}
         tabIndex={-1}
-        className="drawer"
+        className="modal version-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="version-drawer-title"
+        aria-labelledby="version-detail-title"
       >
-        <div className="drawer-head">
-          <div className="drawer-top">
-            <span className="drawer-eyebrow">版本详情</span>
-            <button type="button" className="drawer-close" onClick={onClose} aria-label="关闭">
-              ×
-            </button>
+        <div className="modal-head">
+          <div>
+            <div className="modal-title">
+              <h2 id="version-detail-title">{version.id}</h2>
+              <span className={`chip${valueOf(version, "-v-status") === "released" ? " ok" : ""}`}>
+                {releaseLabel(valueOf(version, "-v-status"))}
+              </span>
+              <span className={`chip${valueOf(version, "-v-cond") === true ? " ok" : ""}`}>
+                发布条件 {conditionLabel(valueOf(version, "-v-cond"))}
+              </span>
+            </div>
+            <p className="modal-sub">{String(valueOf(version, "-v-note") || "未填写变更说明")}</p>
           </div>
-          <div className="drawer-title-row">
-            <h2 id="version-drawer-title">{version.id}</h2>
-            <span className={`chip${valueOf(version, "-v-status") === "released" ? " ok" : ""}`}>
-              {releaseLabel(valueOf(version, "-v-status"))}
-            </span>
-            <span className={`chip${valueOf(version, "-v-cond") === true ? " ok" : ""}`}>
-              发布条件 {conditionLabel(valueOf(version, "-v-cond"))}
-            </span>
-          </div>
-          <p className="drawer-note">{String(valueOf(version, "-v-note") || "未填写变更说明")}</p>
+          <button type="button" className="drawer-close" onClick={onClose} aria-label="关闭">
+            ×
+          </button>
         </div>
-        <div className="drawer-body">
+        <div className="modal-body">
           <div className="drawer-section" style={{ paddingTop: 14 }}>
             <div className="next-panel">
               <div className="next-label">下一步</div>
@@ -408,12 +407,12 @@ export function VersionDrawer({
             )}
           </Section>
         </div>
-        <div className="drawer-foot">
+        <div className="modal-foot">
           <span>只读视图</span>
           <span className="spacer" />
           <span>版本、证据与现场各取自有据可查的记录</span>
         </div>
-      </aside>
+      </div>
     </div>
   );
 }

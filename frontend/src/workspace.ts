@@ -2,7 +2,7 @@ import type { ProjectInitView, Row, TableResponse } from "./types";
 import type { WorkspaceData, WorkspaceDeployment } from "./workspace-data";
 
 export const pages = {
-  home: "工作台",
+  home: "版本管理",
   topology: "项目拓扑",
   specs: "独立规格需求",
   deps: "依赖变更需求",

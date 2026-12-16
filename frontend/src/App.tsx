@@ -14,8 +14,8 @@ import { EmptyState } from "./components/EmptyState";
 import { RelationListModal } from "./components/RelationListModal";
 import { RelationModal } from "./components/RelationModal";
 import { TopologyPage } from "./components/TopologyPage";
-import { VersionDrawer } from "./components/VersionDrawer";
-import { Workbench } from "./components/Workbench";
+import { VersionManagement, VersionNextBar } from "./components/VersionManagement";
+import { VersionModal } from "./components/VersionModal";
 import { useRead } from "./hooks/useRead";
 import { boardTables } from "./table-kind";
 import type { Field, Project, TableSummary } from "./types";
@@ -48,7 +48,7 @@ export default function App() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousPageRef = useRef<Page>(route.page);
   const [tick, setTick] = useState(0);
-  const [drawerVersionId, setDrawerVersionId] = useState<string | null>(null);
+  const [detailVersionId, setDetailVersionId] = useState<string | null>(null);
   const [relationList, setRelationList] = useState<ListTarget | null>(null);
 
   function applyRoute(next: Route, replace = false) {
@@ -59,6 +59,15 @@ export default function App() {
   }
   function go(patch: Partial<Route>) {
     applyRoute({ ...route, ...patch });
+  }
+  function changeFilter(next: string) {
+    if (next === "all") {
+      go({ filter: "all" });
+    } else if (next === "latest") {
+      go({ filter: "latest", version: latest ?? "" });
+    } else {
+      go({ filter: next, version: next });
+    }
   }
   function switchProject(id: string) {
     if (!id || id === projectId) return;
@@ -84,12 +93,12 @@ export default function App() {
   }, [projects.data, route.project]);
 
   useEffect(() => {
-    setDrawerVersionId(null);
+    setDetailVersionId(null);
     setRelationList(null);
   }, [projectId]);
 
   useEffect(() => {
-    setDrawerVersionId(null);
+    setDetailVersionId(null);
     setRelationList(null);
   }, [route.page]);
 
@@ -228,16 +237,16 @@ export default function App() {
     ) : !versionTable.data ? (
       <EmptyState kind="loading" />
     ) : (
-      <Workbench
+      <VersionManagement
         versions={versions}
+        latest={latest}
+        filter={filter}
         version={currentVersion}
-        init={init.data}
         data={workspace.data}
         overview={overview.data}
         health={health.data}
-        onSelectVersion={(versionId) => go({ version: versionId, filter: versionId })}
-        onOpenTopology={() => go({ page: "topology", table: "", row: "" })}
-        onOpenDrawer={() => currentVersion && setDrawerVersionId(currentVersion.id)}
+        onFilterChange={changeFilter}
+        onOpenVersion={(versionId) => setDetailVersionId(versionId)}
       />
     );
   } else if (page === "topology") {
@@ -315,8 +324,8 @@ export default function App() {
     }
   }
 
-  const drawerVersion = drawerVersionId
-    ? versions.find((row) => row.id === drawerVersionId) ?? null
+  const detailVersion = detailVersionId
+    ? versions.find((row) => row.id === detailVersionId) ?? null
     : null;
   const relationTable = targetTable;
 
@@ -399,6 +408,15 @@ export default function App() {
               </h1>
             </div>
           </div>
+          {page === "home" && currentVersion && versionTable.data ? (
+            <VersionNextBar
+              version={currentVersion}
+              init={init.data}
+              data={workspace.data}
+              onOpenDetail={(versionId) => setDetailVersionId(versionId)}
+              onOpenTopology={() => go({ page: "topology", table: "", row: "" })}
+            />
+          ) : null}
           <div className="tabs" role="tablist" aria-label="页面">
             {pageOrder.map((key) => (
               <button
@@ -427,15 +445,16 @@ export default function App() {
       </div>
 
 
-      {drawerVersion ? (
-        <VersionDrawer
-          version={drawerVersion}
+      {detailVersion ? (
+        <VersionModal
+          version={detailVersion}
           init={init.data}
           data={workspace.data}
           runsField={runsField}
-          onClose={() => setDrawerVersionId(null)}
+          onClose={() => setDetailVersionId(null)}
           onOpenRaw={() => {
-            if (versionTableId) go({ table: versionTableId, row: drawerVersion.id });
+            setDetailVersionId(null);
+            if (versionTableId) go({ table: versionTableId, row: detailVersion.id });
           }}
           onOpenRuns={(field, runIds) => {
             if (runTableId) setRelationList({ tableId: runTableId, rowIds: runIds, field });
