@@ -122,7 +122,11 @@ def _image_exists(repo_root: Path, image: str) -> bool:
 
 
 def build_parser():
-    return base_parser("核验并发布版本：默认只读；--apply 只打 git tag、构建镜像、更新看板，不部署")
+    parser = base_parser("核验并发布版本：默认只读；--apply 只打 git tag、构建镜像、更新看板，不部署")
+    for action in parser._actions:
+        if action.dest == "apply":
+            action.help = "显式确认执行发布：打标签、构建本地镜像、写看板；不部署"
+    return parser
 
 
 def main(args, report) -> None:
