@@ -1,4 +1,4 @@
-import type { ProjectInitView } from "./types";
+import type { ProjectAgent, ProjectInitView } from "./types";
 
 /** 拓扑图数据模型：只从初始化只读视图投影，不写业务、不推断权限。 */
 export type TopologyNodeKind = "device" | "agent" | "version";
@@ -237,7 +237,7 @@ export function buildVersionTopology(view: ProjectInitView, versionIdFilter?: st
       height: 240,
     };
   }
-  const agentById = new Map<string, { id: string; name: string; capabilities: string[] }>();
+  const agentById = new Map<string, ProjectAgent>();
   for (const agent of view.agents ?? []) agentById.set(agent.id, agent);
 
   const nodes: TopologyNode[] = [];
@@ -279,7 +279,8 @@ export function buildVersionTopology(view: ProjectInitView, versionIdFilter?: st
       roleState: string | undefined,
     ) => {
       if (!agentId) return;
-      const agent = agentById.get(agentId) ?? {
+      const knownAgent = agentById.get(agentId);
+      const agent = knownAgent ?? {
         id: agentId,
         name: agentId,
         capabilities: [],
@@ -293,6 +294,7 @@ export function buildVersionTopology(view: ProjectInitView, versionIdFilter?: st
         meta: role === "dev" ? "本版开发" : "本版验收",
         details: [`Agent ${agent.name || agent.id}（${agent.id}）`, label],
         tone: "muted",
+        role: knownAgent ? agentRoleKey(knownAgent) : role,
       });
       const stateText = stateLabel(roleState ?? item.status);
       edges.push({

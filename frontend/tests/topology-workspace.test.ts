@@ -103,4 +103,7 @@ test("v1.16 开发/测试 Agent 在拓扑节点带不同角色标识", () => {
   const nodes = buildProjectTopology(data).nodes;
   assert.equal(nodes.find(node => node.title === "A")!.role, "dev");
   assert.equal(nodes.find(node => node.title === "B")!.role, "test");
+  const versionNodes = buildVersionTopology(data, "v1.0.0").nodes;
+  assert.equal(versionNodes.find(node => node.title === "A")!.role, "dev");
+  assert.equal(versionNodes.find(node => node.title === "B")!.role, "test");
 });

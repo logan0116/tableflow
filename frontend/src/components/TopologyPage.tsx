@@ -53,49 +53,6 @@ export function TopologyPage({
   const selectedVersion = init.versions[versionId];
   return (
     <TopologyManagement init={init} onRefresh={onRefresh}>
-      <div className="card page-card">
-        <div className="init-summary">
-          <div>
-            <span className={init.initialized ? "chip ok" : "chip warn"}>
-              {init.initialized ? "初始化已保存" : "尚未初始化"}
-            </span>{" "}
-            <span className="quiet">
-              配置修订 {init.config_revision} · 受管试点{init.managed_pilot ? "已启用" : "未启用"} · 拓扑
-              {init.readiness.topology_complete ? "完整" : "待处理"}
-            </span>
-          </div>
-          {init.readiness.problems.length > 0 ? (
-            <ul className="init-problems">
-              {init.readiness.problems.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          ) : null}
-          <dl className="facts defaults">
-            <div className="fact">
-              <dt>默认开发</dt>
-              <dd>{agentName(init, init.defaults.dev?.agent_id) ?? "未设置"}</dd>
-            </div>
-            <div className="fact">
-              <dt>默认验收</dt>
-              <dd>{agentName(init, init.defaults.test?.agent_id) ?? "未设置"}</dd>
-            </div>
-            <div className="fact">
-              <dt>唯一设备</dt>
-              <dd>{init.devices.length === 1 ? init.devices[0]?.name : `${init.devices.length} 台`}</dd>
-            </div>
-            <div className="fact">
-              <dt>入口</dt>
-              <dd>{init.entries.length} 个</dd>
-            </div>
-            <div className="fact">
-              <dt>演练回执</dt>
-              <dd>{init.drills.length} 条{init.readiness.drill_completed ? " · 已完成" : " · 未完成"}</dd>
-            </div>
-          </dl>
-        </div>
-      </div>
-
       <div className="init-grid">
         <section className="card topo-card">
           <div className="topo-head">

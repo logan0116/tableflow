@@ -178,11 +178,11 @@ export function TopologyGraphView({
           );
         })}
       </svg>
-      <div className="topology-a11y" aria-label={`${ariaLabel}文字列表`}>
+      <div className="topology-a11y sr-only" aria-label={`${ariaLabel}文字列表`}>
         <h4>文字列表（键盘 / 窄屏）</h4>
         <ol aria-label={`${ariaLabel}节点`}>
           {graph.nodes.map((node) => (
-            <li key={node.id} tabIndex={0}>
+            <li key={node.id}>
               {nodeLabel(node)}
             </li>
           ))}
@@ -190,7 +190,7 @@ export function TopologyGraphView({
         {graph.edges.length > 0 ? (
           <ol aria-label={`${ariaLabel}连线`}>
             {graph.edges.map((edge) => (
-              <li key={edge.id} tabIndex={0}>
+              <li key={edge.id}>
                 {edgeLabel(edge)}
               </li>
             ))}
