@@ -8,7 +8,7 @@ meta:
     - 继承 board@5 六张通用表及其字段、状态、关系与既有规则
     - 按项目绑定 board@6/protocol@3；新项目默认新约，旧项目显式迁移
     - 受管对象边界、状态、资格、旧写入拒绝与发布事务规则
-    - 发布状态只由领域命令写；版本节点的语义识别必须 fail-closed
+    - 发布状态的 released 只由领域命令写；版本节点的语义识别必须 fail-closed
   out_of_scope:
     - 072 多人分支与工作图
     - 074 共享测试资源与排队
@@ -128,7 +128,10 @@ rules:
       scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令沿用其既有范围。
       拒绝不得改变业务数据，失败审计可查。项目创建是建立项目的入口，创建后立即受此约束。
   - id: release_only_by_domain_command
-    rule: 版本的发布状态只能由发布领域命令在事务中写入；通用 PATCH 和其他写入口不得直接改发布状态。
+    rule: >-
+      新契约项目的发布状态只有 released 由发布领域命令在事务中写入；planned 初始化与
+      dropped 放弃继续走现有版本管理入口。通用 PATCH、建行和其他写入口不得直接置 released，
+      已发布版本不得经通用写降级或改写发布状态。
   - id: release_recheck
     rule: 发布前按当前证据重新计算发布条件；过去通过或当前条件为假时必须拒绝；发布的是同一封存原件，发布后回读实际目标。
   - id: release_irreversible
