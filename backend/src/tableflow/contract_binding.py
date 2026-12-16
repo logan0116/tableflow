@@ -223,3 +223,24 @@ def reject_generic_release(
                 status=403,
                 code="release_immutable",
             )
+
+
+def ensure_version_stage_schema(
+    conn: sqlite3.Connection, table_id: str, fields: dict[str, Any]
+) -> None:
+    """board@6 项目按 fail-closed 检查版本表六节点结构；旧项目保持现状。"""
+    row = conn.execute("SELECT project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+    if row is None:
+        return
+    current = binding(conn, row["project_id"])
+    if current["board"] != NEW_BOARD:
+        return
+    from . import version_stage
+
+    problem = version_stage.stage_schema_problem(table_id, fields)
+    if problem:
+        raise WriteError(
+            f"版本表六节点结构不符合新契约：{problem}",
+            status=400,
+            code="stage_schema_invalid",
+        )

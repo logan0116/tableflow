@@ -204,6 +204,55 @@ def stage_nodes(
     return [(field, key) for field, key in zip(nodes, keys)]
 
 
+
+def stage_schema_problem(
+    table_id: str, fields: dict[str, sqlite3.Row]
+) -> str | None:
+    """board@6 版本表的六节点结构检查；不是版本表返回 None，结构不合法返回原因。
+
+    版本表身份先用表 id 的 -ver 约定、发布状态字段或至少两个节点候选判断，
+    避免节点数量变化后把版本身份一起丢掉。节点身份只看契约字段名/字段 id 的
+    stage-* 段；extra 同值域枚举、缺失、重名、类型或值域不符一律拒绝。
+    """
+    candidates: list[tuple[sqlite3.Row, str]] = []
+    stage_like: list[sqlite3.Row] = []
+    for field in fields.values():
+        key = _node_key(field)
+        if key is not None:
+            candidates.append((field, key))
+        if field["type"] == "enum" and _enum_values(field) == STAGE_VALUES:
+            stage_like.append(field)
+    has_release = any(field["name"] == "发布状态" for field in fields.values())
+    suffix = str(table_id).rsplit("-", 1)[-1] == "ver"
+    if not (suffix or has_release or len(candidates) >= 2 or len(stage_like) >= 2):
+        return None
+
+    problems: list[str] = []
+    by_key: dict[str, list[sqlite3.Row]] = {}
+    for field, key in candidates:
+        by_key.setdefault(key, []).append(field)
+    expected_ids: set[str] = set()
+    for key in STAGE_KEYS:
+        matches = by_key.get(key, [])
+        if not matches:
+            problems.append(f"缺少节点「{STAGE_LABELS[key]}」")
+        elif len(matches) > 1:
+            problems.append(f"节点「{STAGE_LABELS[key]}」重复 {len(matches)} 个")
+        else:
+            field = matches[0]
+            expected_ids.add(str(field["id"]))
+            if field["type"] != "enum" or _enum_values(field) != STAGE_VALUES:
+                problems.append(f"节点「{STAGE_LABELS[key]}」类型或取值域不符")
+    extra = [f for f in stage_like if str(f["id"]) not in expected_ids]
+    if extra:
+        problems.append(
+            "存在未归属六节点的同值域枚举字段：" + "、".join(str(f["name"]) for f in extra)
+        )
+    if problems:
+        return "；".join(problems)
+    return None
+
+
 def _completion_field(fields: dict[str, sqlite3.Row], role: str) -> sqlite3.Row | None:
     """目标表的判据字段：run → state，bug → status，dep → regress，indep → acceptance。"""
     if role == "run":

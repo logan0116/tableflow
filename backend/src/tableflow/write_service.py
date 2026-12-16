@@ -1446,6 +1446,7 @@ def create_row(
     if not isinstance(values, dict):
         raise WriteError("values 必须是对象")
     fields = _fields_map(conn, table_id)
+    contract_binding.ensure_version_stage_schema(conn, table_id, fields)
     if autofill_owner_by:
         # 兼容期只有 key 鉴权的调用者填充负责人；旧 X-Agent-Id 调用保持原样。
         values = _fill_owner(fields, values, autofill_owner_by)
@@ -1544,6 +1545,7 @@ def update_row(
     if not isinstance(values, dict):
         raise WriteError("values 必须是对象")
     fields = _fields_map(conn, table_id)
+    contract_binding.ensure_version_stage_schema(conn, table_id, fields)
     _validate_values(conn, table_id, fields, values)
     if not internal:
         _reject_system_maintained(fields, values)
