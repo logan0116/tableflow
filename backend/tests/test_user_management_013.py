@@ -357,6 +357,11 @@ def test_cli_revoke_unknown_key_fails(env):
 
 def test_old_database_upgraded_on_startup(tmp_path, monkeypatch):
     db = tmp_path / "legacy.db"
+    # 旧库升级用例验证旧客户端链路，新项目的默认契约由 v1.15.0 单独覆盖。
+    monkeypatch.setattr(
+        "tableflow.contract_binding.bind_new_project",
+        lambda conn, project_id: None,
+    )
     conn = sqlite3.connect(db)
     conn.executescript(
         """

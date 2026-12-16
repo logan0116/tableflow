@@ -11,12 +11,15 @@ class WriteError(Exception):
     """业务校验或数据库错误；`unknown=True` 表示提交结果未知。"""
 
     def __init__(
-        self, message: str, *, unknown: bool = False, status: int = 400
+        self, message: str, *, unknown: bool = False, status: int = 400,
+        code: str | None = None,
     ) -> None:
         super().__init__(message)
         self.unknown = unknown
         # 新路径（071）用 403/409 区分越权与修订/操作号冲突；旧路径默认 400。
         self.status = status
+        # 受管命令的稳定错误码；旧路径保持 None，不改变既有回执形状。
+        self.code = code
 
 
 class AuthError(Exception):

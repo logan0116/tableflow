@@ -648,6 +648,10 @@ def test_missing_computed_values_returns_null(env):
 def test_rebuild_computed_values_idempotent(tmp_path, monkeypatch):
     db = tmp_path / "rebuild-computed.db"
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
+    monkeypatch.setattr(
+        "tableflow.contract_binding.bind_new_project",
+        lambda conn, project_id: None,
+    )
 
     def snapshot():
         return _query(
@@ -670,6 +674,10 @@ def test_tf_project_computed_fields(tmp_path, monkeypatch):
     """tf 项目的计算字段按 board@4：六节点汇总 + 用例三字段 + 三布尔展示字段。"""
     db = tmp_path / "tf-formula.db"
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
+    monkeypatch.setattr(
+        "tableflow.contract_binding.bind_new_project",
+        lambda conn, project_id: None,
+    )
     with TestClient(app) as client:
         rebuild_v030.rebuild(db, client, backup=False)
         payload = client.get("/api/tables/tf-ver/table").json()
@@ -746,5 +754,4 @@ def test_tf_project_computed_fields(tmp_path, monkeypatch):
         assert row["tf-v-spec-done"] is False
         # gate 由 stage_done 决定，展示布尔翻转不改变它。
         assert row["tf-v-cond"] is True
-
 

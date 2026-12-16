@@ -10,6 +10,8 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
+from .errors import WriteError
+
 LEGACY_CONTRACT = "board@5/protocol@2"
 NEW_CONTRACT = "board@6/protocol@3"
 NEW_BOARD = "board@6"
@@ -105,3 +107,78 @@ def capabilities(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
         "bound_at": current["bound_at"],
         "migration_id": current["migration_id"],
     }
+
+def _project_of_write(conn: sqlite3.Connection, action: str, target: str) -> str | None:
+    """从写动作与 target 找出所属项目；project.create 没有项目。"""
+    if action == "project.create" or not target or target == "-":
+        return None
+    if action == "project.delete" or action.startswith("init."):
+        return target.split("/", 1)[0]
+    if action == "table.create":
+        return target
+    if action.startswith("table."):
+        row = conn.execute("SELECT project_id FROM tables WHERE id = ?", (target,)).fetchone()
+        return row["project_id"] if row else None
+    if action.startswith("field."):
+        table_id = target
+        if action in {"field.update", "field.delete"}:
+            row = conn.execute("SELECT table_id FROM fields WHERE id = ?", (target,)).fetchone()
+            table_id = row["table_id"] if row else None
+        if not table_id:
+            return None
+        row = conn.execute("SELECT project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+        return row["project_id"] if row else None
+    if action.startswith("row."):
+        table_id = target.split("/", 1)[0]
+        row = conn.execute("SELECT project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+        return row["project_id"] if row else None
+    if action.startswith(("work.", "delivery.", "journey.", "successor.")):
+        return target.split("/", 1)[0]
+    return None
+
+
+def _required_scopes(action: str) -> set[str] | None:
+    """通用表/初始化写需要 init；工作/交付沿用其受管命令的既有范围。"""
+    if action.startswith("work."):
+        return {"work", "init"}
+    if action.startswith(("delivery.", "journey.", "successor.")):
+        return {"delivery", "work", "init"}
+    if action == "project.delete" or action.startswith(("init.", "table.", "field.", "row.")):
+        return {"init"}
+    return None
+
+
+def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: str) -> None:
+    """board@6 项目的旧写入口拒绝：必须是绑定该项目的 API Key，并满足 action 范围。
+
+    旧项目没有绑定行，整个检查直接跳过，保持旧行为。这里不判断 action 的业务语义；
+    业务校验仍由各自领域命令执行。抛出的 WriteError 由 run_write 落失败审计。
+    """
+    project_id = _project_of_write(conn, action, target)
+    if not project_id:
+        return
+    if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+        return
+    current = binding(conn, project_id)
+    if current["board"] != NEW_BOARD:
+        return
+    if getattr(caller, "key_id", None) is None or getattr(caller, "auth_mode", None) != "key":
+        raise WriteError(
+            "新契约项目只接受有效 API Key，不接受旧 X-Agent-Id 或未认证调用",
+            status=403,
+            code="old_write_rejected",
+        )
+    if getattr(caller, "project_id", None) != project_id:
+        raise WriteError(
+            f"该 API Key 未绑定项目 {project_id}，不能写新契约项目",
+            status=403,
+            code="forbidden",
+        )
+    scope = getattr(caller, "scope", None)
+    required = _required_scopes(action)
+    if required is not None and scope is not None and "*" not in scope and not (required & set(scope)):
+        raise WriteError(
+            f"该 API Key 的有效范围不含 {action} 所需权限（需要 {sorted(required)} 之一）",
+            status=403,
+            code="forbidden",
+        )

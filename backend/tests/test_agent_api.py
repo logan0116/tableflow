@@ -160,7 +160,12 @@ def test_update_row_merges_values(env):
     assert values["r-9"]["s1"] == "新"
 
 
-def test_delete_project_cascades(env):
+def test_delete_project_cascades(env, monkeypatch):
+    # 这条覆盖旧客户端的项目删除链路；新项目默认契约的写边界另见 v1.15.0 测试。
+    monkeypatch.setattr(
+        "tableflow.contract_binding.bind_new_project",
+        lambda conn, project_id: None,
+    )
     client, db = env
     created = client.post("/api/agent/projects", json={"id": "p2", "name": "二"}, headers=HEADERS)
     assert created.json()["result"] == "success"

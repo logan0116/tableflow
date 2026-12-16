@@ -457,6 +457,10 @@ def _handle(
             conn, identity=identity, origin=origin, action=action, target=target,
             body=body, status=400, error=str(exc),
         )
+    def checked_operation():
+        contract_binding.enforce_write(conn, caller, action, target)
+        return operation(caller)
+
     try:
         result = write_service.run_write(
             conn,
@@ -466,12 +470,15 @@ def _handle(
             action=action,
             target=target,
             payload=write_service._payload_text(body),
-            operation=lambda: operation(caller),
+            operation=checked_operation,
         )
     except write_service.WriteError as exc:
         status = 503 if exc.unknown else getattr(exc, "status", 400)
         kind = "unknown" if exc.unknown else "failed"
-        return JSONResponse(status_code=status, content={"result": kind, "error": str(exc)})
+        content: dict[str, Any] = {"result": kind, "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=status, content=content)
     if isinstance(result, dict):
         return {"result": "success", **result}
     return {"result": "success", "id": result}

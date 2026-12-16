@@ -23,6 +23,15 @@ from tableflow.write_service import TONES  # noqa: E402
 BUSINESS_TABLES = ("projects", "tables", "fields", "row_records")
 
 
+@pytest.fixture(autouse=True)
+def _legacy_rebuild_projects(monkeypatch):
+    """这些用例验证 v0.3.0 旧工具重建，项目必须是旧契约，避免默认新契约。"""
+    monkeypatch.setattr(
+        "tableflow.contract_binding.bind_new_project",
+        lambda conn, project_id: None,
+    )
+
+
 def _dump(db: Path) -> dict[str, list[tuple]]:
     conn = sqlite3.connect(db)
     try:
