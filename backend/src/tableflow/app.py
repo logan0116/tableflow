@@ -939,6 +939,20 @@ def _admin_reject(exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=status, content={"result": "failed", "error": str(exc)})
 
 
+def _admin_write_failure(exc: Exception) -> JSONResponse:
+    """管理写失败沿用业务错误的状态与稳定错误码，不把冻结冲突压成 400。"""
+    unknown = bool(getattr(exc, "unknown", False))
+    status = 503 if unknown else getattr(exc, "status", 400)
+    content: dict[str, Any] = {
+        "result": "unknown" if unknown else "failed",
+        "error": str(exc),
+    }
+    code = getattr(exc, "code", None)
+    if code:
+        content["error_code"] = code
+    return JSONResponse(status_code=status, content=content)
+
+
 @app.post("/api/admin/unlock")
 def admin_unlock(token: str | None = Depends(admin_header)):
     try:
@@ -1032,9 +1046,7 @@ def admin_revoke_key(
         )
     except write_service.WriteError as exc:
         management_flow.record_key_revoke_failure(conn, key_id, str(exc))
-        return JSONResponse(
-            status_code=400, content={"result": "failed", "error": str(exc)}
-        )
+        return _admin_write_failure(exc)
     return {"result": "success", "key": record}
 
 
@@ -1050,14 +1062,13 @@ def admin_revoke_project_key(
     except (admin.AdminDisabled, admin.AdminError) as exc:
         return _admin_reject(exc)
     try:
+        contract_binding.assert_not_frozen(conn, project_id)
         record = auth.revoke_key(
             conn, key_id, by="admin", origin="human-request", project_id=project_id
         )
     except write_service.WriteError as exc:
         management_flow.record_key_revoke_failure(conn, key_id, str(exc))
-        return JSONResponse(
-            status_code=400, content={"result": "failed", "error": str(exc)}
-        )
+        return _admin_write_failure(exc)
     return {"result": "success", "key": record}
 
 
@@ -1075,10 +1086,7 @@ def admin_delete_agent(
     try:
         result = management_flow.delete_agent(conn, project_id, agent_id)
     except write_service.WriteError as exc:
-        return JSONResponse(
-            status_code=getattr(exc, "status", 400),
-            content={"result": "failed", "error": str(exc)},
-        )
+        return _admin_write_failure(exc)
     return {"result": "success", **result}
 
 
@@ -1096,9 +1104,7 @@ def admin_create_device(
     try:
         result = management_flow.create_device(conn, project_id, body)
     except write_service.WriteError as exc:
-        return JSONResponse(
-            status_code=400, content={"result": "failed", "error": str(exc)}
-        )
+        return _admin_write_failure(exc)
     return {"result": "success", **result}
 
 
@@ -1116,9 +1122,7 @@ def admin_create_agent(
     try:
         result = management_flow.create_agent(conn, project_id, body)
     except write_service.WriteError as exc:
-        return JSONResponse(
-            status_code=400, content={"result": "failed", "error": str(exc)}
-        )
+        return _admin_write_failure(exc)
     return {"result": "success", **result}
 
 

@@ -210,3 +210,37 @@ def test_key_vault_roundtrip_and_wrong_token():
         pass
     else:  # pragma: no cover
         raise AssertionError("wrong token must not decrypt")
+
+
+def test_admin_project_write_frozen_returns_migration_frozen(tmp_path, monkeypatch):
+    """v1.19 / BUG-v1.15.0-01：冻结窗口的管理写保留 409 + error_code。"""
+    from tableflow import project_migration
+
+    db = _setup(tmp_path, monkeypatch)
+    conn = connect_write(db)
+    try:
+        init_schema(conn)
+        project_migration.begin_migration(conn, "p78")
+    finally:
+        conn.close()
+    with TestClient(__import__("tableflow.app", fromlist=["app"]).app) as client:
+        device = client.post(
+            "/api/admin/projects/p78/devices",
+            json={"name": "冻结期间设备", "ip": "192.168.1.118"},
+            headers=_headers(),
+        )
+        assert device.status_code == 409, device.text
+        assert device.json()["error_code"] == "migration_frozen"
+        agent = client.post(
+            "/api/admin/projects/p78/agents",
+            json={"name": "冻结期间 Agent", "role": "test", "device_id": "dev-x"},
+            headers=_headers(),
+        )
+        assert agent.status_code == 409, agent.text
+        assert agent.json()["error_code"] == "migration_frozen"
+    conn = connect_write(db)
+    try:
+        init = conn.execute("SELECT agents FROM project_inits WHERE project_id='p78'").fetchone()
+    finally:
+        conn.close()
+    assert init is None or init["agents"] in (None, "[]")
