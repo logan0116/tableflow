@@ -564,6 +564,22 @@ def agent_init_version(
     )
 
 
+@app.post("/api/agent/projects/{project_id}/init/connectivity")
+def agent_init_connectivity(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _handle(
+        conn, identity, origin, "init.connectivity", project_id, body,
+        lambda caller: init_flow.record_connectivity_check(
+            conn, project_id, body, caller=caller
+        ),
+    )
+
+
 @app.post("/api/agent/projects/{project_id}/init/drills")
 def agent_init_drill_send(
     project_id: str,

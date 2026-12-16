@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 18 条。
+共 20 条。
 
 ## 需求 033
 
@@ -167,3 +167,21 @@
 - **实现位置**：`tf-init._onboard_roster`
 - **反例**：名册只有开发Agent，没有测试Agent
 - **执行方**：skill
+
+## 需求 081
+
+### P5 未联测Agent不得创建版本
+
+- **含义**：受管试点项目的版本创建者必须已有当前有效的Agent到平台连通性证明；旧项目已确认的收发演练按兼容口径视为联测证明。
+- **判定式**：`managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent) ∨ legacy_acknowledged_drill(agent)`
+- **实现位置**：`init_flow.validate_version_write`
+- **反例**：新项目Agent没有连通性记录，直接创建版本
+- **执行方**：engine
+
+### P6 联测必须由Agent自己的项目Key发起
+
+- **含义**：连通性校验由项目Key识别Agent和入口，不能由管理员、另一个Agent或旧X-Agent-Id标签代发。
+- **判定式**：`connectivity_check ⇒ key.auth_mode=key ∧ key.project_id=project ∧ key.subject_id ∈ project.agents ∧ entry.credential_ref=key.id`
+- **实现位置**：`init_flow.record_connectivity_check`
+- **反例**：用另一Agent的Key或旧X-Agent-Id标签记录连通性校验
+- **执行方**：engine

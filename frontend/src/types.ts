@@ -187,6 +187,15 @@ export interface ProjectInitView {
     active: boolean;
     verification: string;
   }>;
+  connectivity: Array<{
+    id: number;
+    agent_id: string;
+    key_id: string;
+    entry_id: string;
+    device_id: string | null;
+    checked_at: string;
+    valid: boolean;
+  }>;
   isolation: Array<{
     entry_id: string;
     agent_id: string;

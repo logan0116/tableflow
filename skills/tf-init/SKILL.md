@@ -1,6 +1,6 @@
 ---
 name: tf-init
-description: "项目与版本初始化（070-AR / DEP-12-BR）：onboard 在空项目一键建设备、任意数量开发/测试 Agent、独立 Key 与隔离披露，创建即启用受管试点，不设置项目默认开发/验收对、不执行联测；project 保存项目名册与拓扑，version 固定版本委派，drill 走 A→B→A 收发演练。project/version/drill 不签发密钥；onboard 例外需要管理口令。触发词：tf-init、onboard、一键初始化、项目初始化、版本初始化、设备拓扑、版本委派、收件演练。"
+description: "项目与版本初始化（070-AR / DEP-12-BR）：onboard 在空项目一键建设备、任意数量开发/测试 Agent、独立 Key 与隔离披露，创建即启用受管试点，不设置项目默认开发/验收对、不执行联测；project 保存项目名册与拓扑，version 固定版本委派，connect 由 Agent 用自身 Key 做 Agent→TF平台连通性校验，drill 保留 A→B→A 收发演练。project/version/drill 不签发密钥；onboard 例外需要管理口令。触发词：tf-init、onboard、一键初始化、项目初始化、版本初始化、设备拓扑、版本委派、连通性校验、收件演练。"
 ---
 
 # tf-init：项目与版本初始化
@@ -24,6 +24,7 @@ description: "项目与版本初始化（070-AR / DEP-12-BR）：onboard 在空�
 | `onboard` | 空项目一键建设备、任意数量开发/测试 Agent、独立 Key 与隔离披露；启用受管试点；不设置项目默认对，不执行联测 | 默认预览；`--apply` 写 |
 | `project` | 只读查看或保存项目名册/设备/入口/隔离披露/默认分工/试点开关 | `--show` 或 `--dry-run` 只读；`--apply` 写 |
 | `version` | 只读预览或保存某版本委派修订（默认分工或显式改派） | 默认预览；`--apply` 写 |
+| `connect` | Agent用自身项目Key发起Agent→TF平台连通性校验并记录项目、Agent、Key、入口、设备和时间；不要求其他Agent参与 | 默认预览；`--apply` 写 |
 | `drill` | 演示件收发：`send`/`claim`/`respond`/`ack`/`list` | 写动作需要 `--apply` |
 
 ## 用法
@@ -61,6 +62,10 @@ python3 scripts/tf_init.py drill --action list --agent agent-a --status acknowle
 python3 scripts/tf_init.py version --version v1.7.0 --use-defaults --apply
 python3 scripts/tf_init.py version --version v1.7.1 \
   --payload version.json --apply
+
+# 4) Agent连通性校验：在自己的设备和Key下执行；多入口时用 --entry 指定
+python3 scripts/tf_init.py connect --apply
+python3 scripts/tf_init.py connect --entry e-a --apply
 ```
 
 `project.json` 形如：
@@ -91,6 +96,11 @@ python3 scripts/tf_init.py version --version v1.7.1 \
 - **onboard 边界**：只接受空拓扑项目；设备可以为空，所有Agent必须挂在一台设备上；
   至少一个开发Agent和一个测试Agent；创建隔离披露（shared/unverified/user_declared）并启用
   受管试点；不设置项目默认开发/验收对，不执行联测，不写版本或业务行。
+- **connect 边界**：由Agent用自身项目Key发起；平台只记录成功结果，记录项目、Agent、Key、
+  入口、设备和检查时间。项目不要求所有Agent都联测；未联测Agent不能创建版本，其他Agent
+  不受阻塞。开发Agent和测试Agent不配对，都只通过平台协作。
+- **旧演练兼容**：`drill` 产生的已确认A→B→A演练仍可读，旧项目原有联测证明和版本创建行为
+  保持不变；新项目走`connect`。
 - **不改旧项目判定**：仅 `managed_pilot=true` 的项目在创建/推进版本灯时校验本版有效委派、执行主体与凭据。
 - **换绑**：先停用旧入口/换新入口并保存项目配置；受影响版本显示需接替；新入口完成收件演练后重跑 `version` 初始化，再续未结工作。
 - **不做**：不代填版本节点、不写业务表行、不派业务任务、不创建正式版本行。

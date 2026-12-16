@@ -171,6 +171,23 @@ CREATE TABLE IF NOT EXISTS init_drill_events (
     created_at TEXT NOT NULL
 );
 
+-- 081：Agent→TF平台连通性校验。由Agent用自己的Key发起，只记录成功结果；
+-- 失败走 write_audit。项目不要求所有Agent都校验，未联测只限制该Agent自己的动作。
+CREATE TABLE IF NOT EXISTS init_connectivity_checks (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    agent_id   TEXT NOT NULL,
+    key_id     TEXT NOT NULL,
+    entry_id   TEXT NOT NULL,
+    device_id  TEXT,
+    checked_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_init_connectivity_agent
+    ON init_connectivity_checks(project_id, agent_id, id);
+CREATE INDEX IF NOT EXISTS idx_init_connectivity_entry
+    ON init_connectivity_checks(project_id, entry_id, id);
+
 -- 070：版本委派修订（每版一条生效修订；旧修订保留为历史）。
 CREATE TABLE IF NOT EXISTS version_delegations (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,

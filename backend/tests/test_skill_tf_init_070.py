@@ -49,7 +49,8 @@ def _issue(db: Path, label: str, subject: str) -> str:
         conn.close()
 
 
-def _payload() -> dict:
+def _payload(key_ids: dict[str, str] | None = None) -> dict:
+    ids = key_ids or {"a": "key-ref-a", "b": "key-ref-b"}
     return {
         "agents": [
             {"id": "agent-a", "name": "开发 A", "capabilities": ["dev"], "device_id": "dev-local"},
@@ -58,9 +59,9 @@ def _payload() -> dict:
         "devices": [{"id": "dev-local", "name": "本机"}],
         "entries": [
             {"id": "e-a", "device_id": "dev-local", "agent_id": "agent-a",
-             "receive_mode": "manual", "credential_ref": "key-ref-a"},
+             "receive_mode": "manual", "credential_ref": ids["a"]},
             {"id": "e-b", "device_id": "dev-local", "agent_id": "agent-b",
-             "receive_mode": "manual", "credential_ref": "key-ref-b"},
+             "receive_mode": "manual", "credential_ref": ids["b"]},
         ],
         "isolation": [
             {"entry_id": "e-a", "credential": "unverified", "process": "shared",
@@ -220,3 +221,57 @@ def test_tf_init_onboard_creates_many_devices_and_agents(tmp_path, monkeypatch) 
             assert conn.execute("SELECT COUNT(*) FROM init_drills").fetchone()[0] == 0
         finally:
             conn.close()
+
+
+def test_tf_init_connect_records_agent_platform_check(tmp_path) -> None:
+    with running_board(skill_board(), tmp_path) as (base, db):
+        conn = connect_write(db)
+        try:
+            rec_a, raw_a = auth.issue_key(
+                conn, "agent-a-dev", subject_id="agent-a", project_id=PROJECT, scope=["init"]
+            )
+            rec_b, _raw_b = auth.issue_key(
+                conn, "agent-b-dev", subject_id="agent-b", project_id=PROJECT, scope=["init"]
+            )
+        finally:
+            conn.close()
+        payload = _payload({"a": rec_a["id"], "b": rec_b["id"]})
+        payload["managed_pilot"] = True
+        payload["defaults"] = {}
+        project_file = tmp_path / "connect-project.json"
+        project_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        code, report, raw = _run(
+            base, raw_a, "project", "--payload", str(project_file), "--apply"
+        )
+        assert code == 0, raw
+
+        code, report, raw = _run(base, raw_a, "connect", "--dry-run")
+        assert code == 0 and report["mode"] == "preview", raw
+        conn = connect_write(db)
+        try:
+            assert conn.execute(
+                "SELECT COUNT(*) FROM init_connectivity_checks"
+            ).fetchone()[0] == 0
+        finally:
+            conn.close()
+
+        code, report, raw = _run(base, raw_a, "connect", "--apply")
+        assert code == 0, raw
+        assert report["result"] == "success"
+        check = report["readback"]
+        assert check["agent_id"] == "agent-a"
+        assert check["key_id"] == rec_a["id"]
+        assert check["entry_id"] == "e-a"
+        assert check["device_id"] == "dev-local"
+        assert check["checked_at"]
+
+        import urllib.request
+        init = json.loads(urllib.request.urlopen(f"{base}/api/projects/{PROJECT}/init").read())
+        entries = {item["id"]: item for item in init["entries"]}
+        assert entries["e-a"]["verification"] == "verified"
+        assert entries["e-b"]["verification"] == "not_drilled"
+
+        code, report, raw = _run(
+            base, raw_a, "connect", "--entry", "e-b", "--apply"
+        )
+        assert code == 1, raw

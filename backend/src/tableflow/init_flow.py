@@ -219,6 +219,87 @@ def _entry_verification(entry: dict, verified: set[str]) -> str:
     return "verified" if entry["id"] in verified else "not_drilled"
 
 
+def _connectivity_view(
+    conn: sqlite3.Connection,
+    project_id: str,
+    state: dict[str, Any],
+) -> tuple[list[dict[str, Any]], set[str]]:
+    """当前连通性记录视图：最新一条按Agent/Key/入口归组，并返回仍有效的入口。
+
+    只有项目匹配、Key未吊销且属于该Agent、入口启用并与当前设备一致时，
+    连通性记录才有效；旧演练的 verified 集合另行兼容并入。
+    """
+    rows = conn.execute(
+        "SELECT id, project_id, agent_id, key_id, entry_id, device_id, checked_at"
+        " FROM init_connectivity_checks WHERE project_id = ? ORDER BY id",
+        (project_id,),
+    ).fetchall()
+    if not rows:
+        return [], set()
+    key_ids = sorted({row["key_id"] for row in rows})
+    placeholders = ",".join("?" for _ in key_ids)
+    keys = {
+        row["id"]: row
+        for row in conn.execute(
+            "SELECT id, project_id, subject_id, revoked_at FROM api_keys"
+            f" WHERE id IN ({placeholders})",
+            key_ids,
+        ).fetchall()
+    }
+    agents_by_id = {agent["id"]: agent for agent in state["agents"]}
+    entries_by_id = {entry["id"]: entry for entry in state["entries"]}
+    latest: dict[tuple[str, str, str], dict[str, Any]] = {}
+    valid_entries: set[str] = set()
+    for row in rows:
+        agent = agents_by_id.get(row["agent_id"])
+        entry = entries_by_id.get(row["entry_id"])
+        key = keys.get(row["key_id"])
+        valid = bool(
+            key is not None
+            and key["project_id"] == project_id
+            and key["subject_id"] == row["agent_id"]
+            and not key["revoked_at"]
+            and agent is not None
+            and entry is not None
+            and entry.get("agent_id") == row["agent_id"]
+            and entry.get("active", True)
+            and entry.get("credential_ref") == row["key_id"]
+            and entry.get("device_id")
+            and entry.get("device_id") == row["device_id"]
+            and agent.get("device_id") == row["device_id"]
+        )
+        item = {
+            "id": row["id"],
+            "agent_id": row["agent_id"],
+            "key_id": row["key_id"],
+            "entry_id": row["entry_id"],
+            "device_id": row["device_id"],
+            "checked_at": row["checked_at"],
+            "valid": valid,
+        }
+        latest[(row["agent_id"], row["key_id"], row["entry_id"])] = item
+        if valid:
+            valid_entries.add(row["entry_id"])
+    return list(latest.values()), valid_entries
+
+
+def _agent_has_connectivity_proof(
+    conn: sqlite3.Connection,
+    project_id: str,
+    state: dict[str, Any],
+    agent_id: str,
+) -> bool:
+    """Agent是否已有当前联测证明：新连通性记录或旧已确认演练。"""
+    _, connectivity_entries = _connectivity_view(conn, project_id, state)
+    legacy_entries = _verified_entries(_drills(conn, project_id))
+    active_entries = {
+        entry["id"]
+        for entry in state["entries"]
+        if entry.get("agent_id") == agent_id and entry.get("active", True)
+    }
+    return bool(active_entries & (connectivity_entries | legacy_entries))
+
+
 def _isolation_view(state: dict, verified: set[str]) -> list[dict[str, Any]]:
     entries = {e["id"]: e for e in state["entries"]}
     records = {item.get("entry_id"): item for item in state["isolation"]}
@@ -871,7 +952,8 @@ def project_view(conn: sqlite3.Connection, project_id: str) -> dict[str, Any] | 
         return None
     state = _load_state(conn, project_id)
     drills = _drills(conn, project_id)
-    verified = _verified_entries(drills)
+    connectivity, connectivity_entries = _connectivity_view(conn, project_id, state)
+    verified = _verified_entries(drills) | connectivity_entries
     entries_out = []
     iso_by_entry = {item.get("entry_id"): item for item in state["isolation"]}
     for entry in state["entries"]:
@@ -910,11 +992,83 @@ def project_view(conn: sqlite3.Connection, project_id: str) -> dict[str, Any] | 
         "isolation": _isolation_view(state, verified),
         "defaults": state.get("defaults") or {},
         "settings": state.get("settings") or {},
+        "connectivity": connectivity,
         "readiness": _project_readiness(state, drills, verified),
         "drills": [{**d, "events": _drill_events(conn, d["id"])} for d in drills],
         "versions": versions,
         "updated_at": state["updated_at"],
         "updated_by": state["updated_by"],
+    }
+
+
+def record_connectivity_check(
+    conn: sqlite3.Connection,
+    project_id: str,
+    body: dict[str, Any],
+    *,
+    caller,
+) -> dict[str, Any]:
+    """记录一次Agent→TF平台连通性校验；Agent用自身项目Key发起。"""
+    _project_exists(conn, project_id)
+    if (
+        caller is None
+        or caller.key_id is None
+        or caller.auth_mode != "key"
+        or caller.project_id != project_id
+    ):
+        raise WriteError("P6：连通性校验必须由Agent自己的项目Key发起")
+    if not isinstance(body, dict):
+        raise WriteError("请求体必须是对象")
+    unknown = sorted(set(body) - {"entry_id"})
+    if unknown:
+        raise WriteError(f"请求体含未知顶层键：{unknown}")
+    state = _load_state(conn, project_id)
+    agent_id = caller.subject_id
+    agent = next(
+        (item for item in state["agents"] if item.get("id") == agent_id),
+        None,
+    )
+    if not isinstance(agent_id, str) or agent is None:
+        raise WriteError("P6：当前API Key没有对应的项目Agent")
+    active_entries = [
+        entry
+        for entry in state["entries"]
+        if entry.get("agent_id") == agent_id and entry.get("active", True)
+    ]
+    requested = body.get("entry_id")
+    if requested is not None:
+        if not isinstance(requested, str) or not requested.strip():
+            raise WriteError("entry_id 必须是非空字符串")
+        entry = next((item for item in active_entries if item["id"] == requested), None)
+        if entry is None:
+            raise WriteError("所选入口不属于当前Agent或已停用")
+    else:
+        if len(active_entries) == 1:
+            entry = active_entries[0]
+        elif not active_entries:
+            raise WriteError("当前Agent没有有效入口，无法完成连通性校验")
+        else:
+            raise WriteError("当前Agent有多个有效入口，请用 entry_id 明确选择")
+    if entry.get("credential_ref") != caller.key_id:
+        raise WriteError("P6：当前项目Key未绑定到所选入口")
+    device_id = entry.get("device_id")
+    if not device_id or agent.get("device_id") != device_id:
+        raise WriteError("P6：当前Agent、入口与设备归属不一致")
+    checked_at = _now()
+    cursor = conn.execute(
+        "INSERT INTO init_connectivity_checks"
+        " (project_id, agent_id, key_id, entry_id, device_id, checked_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (project_id, agent_id, caller.key_id, entry["id"], device_id, checked_at),
+    )
+    return {
+        "check_id": cursor.lastrowid,
+        "project_id": project_id,
+        "agent_id": agent_id,
+        "key_id": caller.key_id,
+        "entry_id": entry["id"],
+        "device_id": device_id,
+        "checked_at": checked_at,
     }
 
 
@@ -1491,6 +1645,10 @@ def validate_version_write(
             raise WriteError(
                 "受管试点：创建版本时六节灯必须全部 todo，不得夹带进度："
                 + "、".join(progressed)
+            )
+        if not _agent_has_connectivity_proof(conn, project_id, state, executor):
+            raise WriteError(
+                "P5：当前Agent未完成Agent到TF平台的连通性校验，不得创建版本"
             )
         return
 

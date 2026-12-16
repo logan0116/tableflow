@@ -218,6 +218,27 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="080",
     ),
+    # ---------- Agent连通性校验（081） ----------
+    Rule(
+        id="P5",
+        title="未联测Agent不得创建版本",
+        meaning="受管试点项目的版本创建者必须已有当前有效的Agent到平台连通性证明；旧项目已确认的收发演练按兼容口径视为联测证明。",
+        expr="managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent) ∨ legacy_acknowledged_drill(agent)",
+        impl="init_flow.validate_version_write",
+        counterexample="新项目Agent没有连通性记录，直接创建版本",
+        enforced="engine",
+        since="081",
+    ),
+    Rule(
+        id="P6",
+        title="联测必须由Agent自己的项目Key发起",
+        meaning="连通性校验由项目Key识别Agent和入口，不能由管理员、另一个Agent或旧X-Agent-Id标签代发。",
+        expr="connectivity_check ⇒ key.auth_mode=key ∧ key.project_id=project ∧ key.subject_id ∈ project.agents ∧ entry.credential_ref=key.id",
+        impl="init_flow.record_connectivity_check",
+        counterexample="用另一Agent的Key或旧X-Agent-Id标签记录连通性校验",
+        enforced="engine",
+        since="081",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

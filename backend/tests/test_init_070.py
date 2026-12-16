@@ -730,3 +730,130 @@ def test_project_agent_without_device_is_rejected(env):
     resp = _save_project(env.client, env.keys["a"]["key"], body)
     assert resp.status_code == 400, resp.text
     assert "设备归属" in resp.json()["error"]
+
+
+def _connectivity_pilot_payload(env) -> dict:
+    body = _payload(managed=True, expected_revision=0)
+    body["defaults"] = {}
+    body["entries"][0]["credential_ref"] = env.keys["a"]["id"]
+    body["entries"][1]["credential_ref"] = env.keys["b"]["id"]
+    return body
+
+
+def _create_blank_version(client, key: str, vid: str):
+    fids = _ver_field_ids(client)
+    values = {
+        fids["版本号"]: vid,
+        fids["发布状态"]: "planned",
+        **{fids[name]: "todo" for name in STAGES},
+    }
+    return client.post(
+        f"/api/agent/tables/tf-ver/rows/{vid}",
+        json={"values": values}, headers=_H(key),
+    )
+
+
+def test_connectivity_record_allows_version_creation_without_blocking_others(env):
+    """081：有效连通性记录可由该Agent创建版本；未联测Agent不能，项目不设全员门槛。"""
+    client = env.client
+    resp = _save_project(client, env.keys["a"]["key"], _connectivity_pilot_payload(env))
+    assert resp.status_code == 200, resp.text
+
+    denied = _create_blank_version(client, env.keys["a"]["key"], "v1.7.3")
+    assert denied.status_code == 400, denied.text
+    assert "P5" in denied.json()["error"]
+    assert _ver_row(env.db, "v1.7.3") == {}
+
+    checked = client.post(
+        f"/api/agent/projects/{PROJECT}/init/connectivity",
+        json={}, headers=_H(env.keys["a"]["key"]),
+    )
+    assert checked.status_code == 200, checked.text
+    data = checked.json()
+    assert data["agent_id"] == "agent-a"
+    assert data["key_id"] == env.keys["a"]["id"]
+    assert data["entry_id"] == "e-a"
+    assert data["device_id"] == "dev-local"
+    assert data["checked_at"]
+
+    view = client.get(f"/api/projects/{PROJECT}/init").json()
+    entries = {item["id"]: item for item in view["entries"]}
+    assert entries["e-a"]["verification"] == "verified"
+    assert entries["e-b"]["verification"] == "not_drilled"
+    assert [item for item in view["connectivity"] if item["valid"]] == [
+        {
+            "id": data["check_id"],
+            "agent_id": "agent-a",
+            "key_id": env.keys["a"]["id"],
+            "entry_id": "e-a",
+            "device_id": "dev-local",
+            "checked_at": data["checked_at"],
+            "valid": True,
+        }
+    ]
+
+    created = _create_blank_version(client, env.keys["a"]["key"], "v1.7.3")
+    assert created.status_code == 200, created.text
+    blocked = _create_blank_version(client, env.keys["b"]["key"], "v1.7.4")
+    assert blocked.status_code == 400, blocked.text
+    assert "P5" in blocked.json()["error"]
+    assert _ver_row(env.db, "v1.7.4") == {}
+
+
+def test_connectivity_check_requires_agent_key_and_single_active_entry(env):
+    client = env.client
+    body = _connectivity_pilot_payload(env)
+    body["entries"].append({
+        "id": "e-a2", "device_id": "dev-local", "agent_id": "agent-a",
+        "receive_mode": "manual", "credential_ref": env.keys["a2"]["id"],
+    })
+    resp = _save_project(client, env.keys["a"]["key"], body)
+    assert resp.status_code == 200, resp.text
+
+    ambiguous = client.post(
+        f"/api/agent/projects/{PROJECT}/init/connectivity",
+        json={}, headers=_H(env.keys["a"]["key"]),
+    )
+    assert ambiguous.status_code == 400
+    assert "多个" in ambiguous.json()["error"]
+
+    wrong_entry = client.post(
+        f"/api/agent/projects/{PROJECT}/init/connectivity",
+        json={"entry_id": "e-b"}, headers=_H(env.keys["a"]["key"]),
+    )
+    assert wrong_entry.status_code == 400
+
+    not_agent = client.post(
+        f"/api/agent/projects/{PROJECT}/init/connectivity",
+        json={}, headers=_H(env.keys["c"]["key"]),
+    )
+    assert not_agent.status_code == 400
+    assert "P6" in not_agent.json()["error"]
+
+    conn = connect_write(env.db)
+    try:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM init_connectivity_checks"
+        ).fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
+def test_connectivity_record_invalidated_by_key_revoke(env):
+    client = env.client
+    resp = _save_project(client, env.keys["a"]["key"], _connectivity_pilot_payload(env))
+    assert resp.status_code == 200, resp.text
+    checked = client.post(
+        f"/api/agent/projects/{PROJECT}/init/connectivity",
+        json={}, headers=_H(env.keys["a"]["key"]),
+    )
+    assert checked.status_code == 200, checked.text
+    conn = connect_write(env.db)
+    try:
+        auth.revoke_key(conn, env.keys["a"]["id"], project_id=PROJECT)
+    finally:
+        conn.close()
+    view = client.get(f"/api/projects/{PROJECT}/init").json()
+    entries = {item["id"]: item for item in view["entries"]}
+    assert entries["e-a"]["verification"] == "not_drilled"
+    assert all(not item["valid"] for item in view["connectivity"])

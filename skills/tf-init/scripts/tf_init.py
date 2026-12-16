@@ -5,6 +5,7 @@
   onboard  空项目创建项目层设备、Agent、独立Key与隔离披露，启用受管试点（不设默认对、不联测）
   project  只读查看/预览，或 --apply 保存项目名册、拓扑、隔离披露与默认分工
   version  只读预览，或 --apply 保存某版本委派修订
+  connect  Agent用自身Key发起与TF平台的连通性校验
   drill    演示件 A→B→A 收发演练（send/claim/respond/ack/list）
 
 只读动作不发写请求；写入必须显式 --apply；凭据只进 X-API-Key 头，任何输出不打印凭据。
@@ -177,8 +178,8 @@ def _onboard_prompt(base: str, project: str, agent: dict, role_label: str, plain
         "请先把 API Key 配到环境变量 TF_API_KEY，不要把 Key 写进代码、日志或聊天记录。",
         "如果本机尚未安装项目 skill，请先安装 tf-init 和 tf-work。",
         "1. 用 tf-init 查看项目名册、入口与当前联测状态；",
-        "2. 按项目和版本当前安排，与另一侧 Agent 完成 A→B→A 收件演练（send → claim → respond → ack）；",
-        "3. 把联测回执发给项目维护人。联测确认前不要开始正式版本工作。",
+        "2. 运行 tf-init connect --apply，完成本Agent到TF平台的连通性校验；不要与其他Agent直接交互；",
+        "3. 未联测前不要创建版本；版本责任和联测条件按后续项目场景确定。",
     ])
 
 
@@ -421,6 +422,47 @@ def cmd_version(args) -> int:
     return _finish(report, "success")
 
 
+def cmd_connect(args) -> int:
+    project = _project_arg(args.project)
+    report: dict[str, Any] = {
+        "skill": "tf-init", "action": "connect", "project": project,
+        "mode": "read", "checks": [], "writes": [], "readback": {},
+    }
+    if not args.apply or args.dry_run:
+        report["mode"] = "preview"
+        report["planned"] = {
+            "agent": "由 TF_API_KEY 识别",
+            "entry": args.entry or "当前Agent唯一有效入口",
+        }
+        report["checks"].append({
+            "name": "预览不写业务",
+            "ok": True,
+            "detail": "加 --apply 才实际发起Agent到TF平台的连通性校验",
+        })
+        return _finish(report, "success")
+    body = {"entry_id": args.entry} if args.entry else {}
+    resp = _request("POST", f"/api/agent/projects/{project}/init/connectivity", body)
+    report["mode"] = "apply"
+    report["writes"].append({
+        "target": f"init/{project}/connectivity",
+        "field": "agent_connectivity",
+        "state": resp["state"], "http": resp["http"],
+    })
+    if resp["state"] != "success":
+        return _finish(report, resp["state"], resp.get("error"))
+    data = resp.get("payload") or {}
+    report["readback"] = data
+    report["checks"].append({
+        "name": "Agent连通性校验已记录",
+        "ok": True,
+        "detail": (
+            f"agent={data.get('agent_id')} entry={data.get('entry_id')} "
+            f"key={data.get('key_id')} checked_at={data.get('checked_at')}"
+        ),
+    })
+    return _finish(report, "success")
+
+
 def cmd_drill(args) -> int:
     project = _project_arg(args.project)
     report: dict[str, Any] = {
@@ -516,6 +558,12 @@ def build_parser() -> argparse.ArgumentParser:
     onboard.add_argument("--apply", action="store_true", help="显式创建拓扑、Key 与 prompt")
     onboard.add_argument("--dry-run", action="store_true", help="只读预览（优先于 --apply）")
     onboard.set_defaults(func=cmd_onboard)
+
+    connect = sub.add_parser("connect", parents=[common], help="Agent发起自身到TF平台的连通性校验")
+    connect.add_argument("--entry", default=None, help="入口 id；Agent只有一个有效入口时可省略")
+    connect.add_argument("--apply", action="store_true", help="写入一条连通性校验记录")
+    connect.add_argument("--dry-run", action="store_true", help="只读预览（优先于 --apply）")
+    connect.set_defaults(func=cmd_connect)
 
     drill = sub.add_parser("drill", parents=[common], help="收件演练：send/claim/respond/ack/list")
     drill.add_argument("--action", required=True, choices=["send", "claim", "respond", "ack", "list"])
