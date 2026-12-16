@@ -2,10 +2,10 @@ meta:
   id: board@5
   supersedes: board@4
   status: draft
-  revision: 6
-  revised: 2026-12-02
-  revision_note: '033：区分规格、独立需求、依赖需求三种对象；新增交付唯一性与先后规则（C1/C2/C3）；「冻结」限定为交付记录；新增规格当前修订指针。036：测试验收改以执行结果为主判据，新增执行行放行标记（批准人/理由），结论一经记录不得被后续版本改写。046/047：缺陷表新增解决版本号；开发节点闸门要求缺陷脱离 open、变更单脱离 todo；开发验收闸门要求规格+回归+缺陷三项同时成立（此前仅规格）。057/060：删 MS用例号，发现与解决版本改关联，新增关联用例、单测结果、本版发现、本版发现数、测试版本号；发布条件追加本版发现数为 0。059：执行记录新增验证方式。062：契约与建表模板对齐，冲突表述收敛为单一口径。068：版本表待清零缺陷集合改名为「关联的已知bug」，本版发现的缺陷不计入该集合，写入期拒绝挂入；测试验收登记缺陷不再回挂。'
-  updated: 2026-12-02
+  revision: 7
+  revised: 2026-12-16
+  revision_note: '033：区分规格、独立需求、依赖需求三种对象；新增交付唯一性与先后规则（C1/C2/C3）；「冻结」限定为交付记录；新增规格当前修订指针。036：测试验收改以执行结果为主判据，新增执行行放行标记（批准人/理由），结论一经记录不得被后续版本改写。046/047：缺陷表新增解决版本号；开发节点闸门要求缺陷脱离 open、变更单脱离 todo；开发验收闸门要求规格+回归+缺陷三项同时成立（此前仅规格）。057/060：删 MS用例号，发现与解决版本改关联，新增关联用例、单测结果、本版发现、本版发现数、测试版本号；发布条件追加本版发现数为 0。059：执行记录新增验证方式。062：契约与建表模板对齐，冲突表述收敛为单一口径。068：版本表待清零缺陷集合改名为「关联的已知bug」，本版发现的缺陷不计入该集合，写入期拒绝挂入；测试验收登记缺陷不再回挂。082：缺陷来源收口为 test/manual，标题、状态、严重度、来源、发现版本、证据设为必填。'
+  updated: 2026-12-16
   project: tableflow
   scope:
   - 六张表的字段：语义键、名称、类型、枚举、必填、只读/可写、是否闸门
@@ -749,14 +749,15 @@ tables:
       - critical
       - major
       - minor
+      required: true
     - key: bug.source
       name: 来源
       type: enum
       values:
-      - ms_case
+      - test
       - manual
-      - prod
-      - review
+      required: true
+      note: 082：只保留测试发现（test）与手工登记（manual）；旧 ms_case/prod/review 通过迁移收口
     - key: bug.indep
       name: 关联规格
       type: relation
@@ -766,6 +767,7 @@ tables:
       name: 发现版本号
       type: relation
       target: ver
+      required: true
       constraints:
         relation_must_exist: true
       note: 057：关联版本表，单值；决定该缺陷进入哪一版的本版发现集合。017 的文本口径已被本版取代
@@ -779,6 +781,7 @@ tables:
     - key: bug.evidence
       name: 证据
       type: text
+      required: true
     - key: bug.rest
       name: 剩余事项
       type: text

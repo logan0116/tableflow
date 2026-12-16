@@ -199,8 +199,8 @@ def _register_defects(
     )
     source_values = _enum_values(bug.field("来源"))
     chosen_source = (
-        "test_accept" if "test_accept" in source_values
-        else "review" if "review" in source_values
+        "test" if "test" in source_values
+        else "manual" if "manual" in source_values
         else None
     )
 

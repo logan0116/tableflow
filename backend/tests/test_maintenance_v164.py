@@ -113,7 +113,10 @@ def _build_seed(template, *, bug_field_name: str = "关联的已知bug") -> dict
                 "t-b-id": "BUG-92",
                 "t-b-title": "另一条既有缺陷",
                 "t-b-status": "closed",
+                "t-b-severity": "major",
+                "t-b-source": "manual",
                 "t-b-found-ver": ["v1.6.1"],
+                "t-b-evidence": "历史缺陷证据",
             },
         },
         {
@@ -122,7 +125,10 @@ def _build_seed(template, *, bug_field_name: str = "关联的已知bug") -> dict
                 "t-b-id": "BUG-96",
                 "t-b-title": "本版待清缺陷仍 open",
                 "t-b-status": "open",
+                "t-b-severity": "major",
+                "t-b-source": "manual",
                 "t-b-found-ver": ["v1.6.2"],
+                "t-b-evidence": "旧缺陷证据",
             },
         },
     ]

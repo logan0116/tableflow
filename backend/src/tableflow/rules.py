@@ -239,6 +239,47 @@ RULES: tuple[Rule, ...] = (
         enforced="engine",
         since="081",
     ),
+    # ---------- 需求与bug统一登记（082） ----------
+    Rule(
+        id="P7",
+        title="需求登记不挂版本",
+        meaning="tf-register只登记独立需求或依赖需求本身；目标版本归属留给开发过程，登记动作不改版本关系。",
+        expr="register_requirement ⇒ 不接收版本字段 ∧ 不写 ver",
+        impl="tf_register._normalize_item / _requirement_plan",
+        counterexample="登记新需求时给 version 字段或把需求挂到版本",
+        enforced="skill",
+        since="082",
+    ),
+    Rule(
+        id="P8",
+        title="登记前先出确认单，确认后写入",
+        meaning="任何登记写入都必须基于用户确认过的确认单；用户修改输入或看板状态变化后必须重新预览。",
+        expr="registration_write ⇒ confirmation_id == build_plan(items).confirmation_id",
+        impl="tf_register.apply_plan / main",
+        counterexample="不带预览确认号直接 --apply 写入",
+        enforced="skill",
+        since="082",
+    ),
+    Rule(
+        id="P9",
+        title="bug登记字段完整且来源只有两值",
+        meaning="新登记bug必须填标题、状态open、严重度、来源、发现版本、证据；来源只能是测试发现(test)或手工登记(manual)。",
+        expr="bug.create ⇒ title≠'' ∧ status=open ∧ severity∈枚举 ∧ source∈{test,manual} ∧ found_version存在 ∧ evidence≠''",
+        impl="tf_register._bug_plan",
+        counterexample="bug缺证据，或来源写成 review",
+        enforced="skill",
+        since="082",
+    ),
+    Rule(
+        id="P10",
+        title="重复bug只追加证据",
+        meaning="指定已有bug编号时只追加证据和可选关联，不新建行，不改标题、来源、严重度、状态和首次发现版本。",
+        expr="append_bug(existing) ⇒ 不创建新行 ∧ found_version 保持不变",
+        impl="tf_register._bug_plan",
+        counterexample="用已有bug编号创建新行，或顺手改掉首次发现版本",
+        enforced="skill",
+        since="082",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

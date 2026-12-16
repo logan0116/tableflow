@@ -74,10 +74,8 @@ BUG_SEVERITY = [
 ]
 
 BUG_SOURCE = [
-    {"value": "ms_case", "label": "用例执行", "tone": "info"},
-    {"value": "manual", "label": "人工确认", "tone": "warning"},
-    {"value": "prod", "label": "线上发现", "tone": "danger"},
-    {"value": "review", "label": "评审发现", "tone": "neutral"},
+    {"value": "test", "label": "测试发现", "tone": "info"},
+    {"value": "manual", "label": "手工登记", "tone": "warning"},
 ]
 
 RUN_STATE = [
@@ -368,13 +366,13 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 (fid("b-status"), "状态", "enum", {
                     "items": BUG_STATUS, "constraints": {"required": True}}),
                 (fid("b-severity"), "严重度", "enum", {
-                    "items": BUG_SEVERITY}),
+                    "items": BUG_SEVERITY, "constraints": {"required": True}}),
                 (fid("b-source"), "来源", "enum", {
-                    "items": BUG_SOURCE}),
+                    "items": BUG_SOURCE, "constraints": {"required": True}}),
                 (fid("b-indep"), "关联规格", "relation", rel("indep")),
-                (fid("b-found-ver"), "发现版本号", "relation", rel("ver")),
+                (fid("b-found-ver"), "发现版本号", "relation", rel("ver", required=True)),
                 (fid("b-fixed-ver"), "解决版本号", "relation", rel("ver")),
-                (fid("b-evidence"), "证据", "text", None),
+                (fid("b-evidence"), "证据", "text", {"constraints": {"required": True}}),
                 (fid("b-rest"), "剩余事项", "text", None),
                 (fid("b-owner"), "负责人", "text", None),
                 (fid("b-cases"), "关联用例", "relation", rel("case")),

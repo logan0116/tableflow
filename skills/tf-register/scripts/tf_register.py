@@ -1,62 +1,253 @@
 #!/usr/bin/env python3
-"""tf-register：一条需求该落在哪张表？（登记入口）
+"""tf-register：需求与 bug 的统一登记入口（082）。
 
-取代已废弃的 `tf-update`。按契约 `classify.order` 的五种情况自动分派，
-发请求前做规则自检（040 的规则清单以引擎为准，这里只预检、不复制判定）：
+规则：
 
-| 判定 | 条件 | 动作 |
-|---|---|---|
-| `in_place` | 给了 `--spec` 且该规格尚未 accepted | 不改结构，只更新该独立需求的条款 |
-| `change` | 给了 `--spec` 且该规格已 accepted | 在依赖需求表建行 |
-| `cross` | 给了多份 `--spec` | 在依赖需求表建一行，关联多份规格 |
-| `new_spec` | 没给 `--spec` | 在独立需求表建行 |
-| `out_of_board` | 显式 `--kind out_of_board` | 不进看板，只提示记入版本变更说明 |
-
-用法：
-
-    # 先看分派结果（不写）
-    python3 skills/tf-register/scripts/tf_register.py --clause "..." --version v0.8.0 \
-        --spec 033-AR --dry-run
-
-    # 新规格
-    python3 skills/tf-register/scripts/tf_register.py --clause "..." --version v0.8.0 \
-        --id 043-AR --dir specs/043-xxx/
-
-    # 变更单（可多份规格）
-    python3 skills/tf-register/scripts/tf_register.py --clause "..." --version v0.8.0 \
-        --spec 026-AR --spec 027-AR --id DEP-07-BR --impact "..." --affected "..."
+- 需求登记不挂版本；版本归属留给开发过程。
+- bug 来源只有 ``test``（测试发现）和 ``manual``（手工登记）；标题、状态、
+  严重度、来源、发现版本、证据必须齐全。发现版本由登记方显式给出，本版不做
+  默认归属或版本状态副作用。
+- 先出确认单，用户可修改输入后重新预览；确认后带 ``--apply`` 一次写入一批。
+- 已有 bug 编号只追加证据与可选关联，保留首次发现版本和其余字段。
+- 需求／bug 判定与写入只有一套实现：``build_plan`` / ``apply_plan`` 可被其他
+  技能作为子函数导入调用。
 """
 
 from __future__ import annotations
 
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+
 from _tf_common import (
+    Report,
     SkillFailure,
-    base_parser,
     entry,
     make_client,
-    require_version,
 )
 
-ALLOWED = ("ver", "indep", "dep")
-NODE = "需求登记"
+ALLOWED = ("ver", "indep", "dep", "bug", "case")
 KINDS = ("in_place", "change", "cross", "new_spec", "out_of_board")
+REQUIREMENT_FIELDS = ("编号", "条款", "验收状态")
+BUG_REQUIRED = ("标题", "严重度", "来源", "发现版本号", "证据")
+TABLE_LABEL = {"indep": "独立需求", "dep": "依赖需求", "bug": "缺陷"}
 
 
-def build_parser():
-    parser = base_parser("按 classify 分派一条需求落在哪张表，并完成登记")
-    parser.add_argument("--clause", required=True, help="需求原文（归一化后写入条款）")
-    parser.add_argument("--spec", action="append", default=[], help="涉及的已有规格编号，可重复")
-    parser.add_argument("--id", help="新行编号（new_spec：NNN-AR；change/cross：DEP-NN-BR）")
-    parser.add_argument("--dir", help="new_spec 的规格目录，如 specs/043-xxx/")
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="统一登记需求与 bug：默认只生成确认单，确认后 --apply 写入",
+    )
+    parser.add_argument("--base", default=os.environ.get("TF_BASE"), help="看板地址，默认 TF_BASE")
+    parser.add_argument("--project", default=os.environ.get("TF_PROJECT", "tableflow"))
+    parser.add_argument("--agent", default=os.environ.get("TF_AGENT", "agent-tf-role"))
+    parser.add_argument("--apply", action="store_true", help="用户已确认，写入本次确认单")
+    parser.add_argument("--confirm", help="用户确认单的 confirmation_id；--apply 时必须与当前清单一致")
+    parser.add_argument("--dry-run", action="store_true", help="只读生成确认单（默认行为）")
+
+    batch = parser.add_mutually_exclusive_group()
+    batch.add_argument("--payload", help="登记项 JSON 文件；数组或 {\"items\": [...]}")
+    batch.add_argument("--json", help="登记项 JSON 字符串；数组或 {\"items\": [...]}")
+
+    # 单条需求
+    parser.add_argument("--clause", help="需求原文（不给 payload 时登记一条需求）")
+    parser.add_argument("--spec", action="append", default=[], help="关联规格编号，可重复")
+    parser.add_argument("--id", help="新行编号（需求 id 或 bug id）")
+    parser.add_argument("--dir", help="new_spec 的规格目录")
     parser.add_argument("--impact", help="change/cross 的影响面")
-    parser.add_argument("--affected", help="change/cross 的受影响条款（一行一份）")
-    parser.add_argument("--kind", choices=KINDS, help="强制指定分派结果（默认自动判定）")
+    parser.add_argument("--affected", help="change/cross 的受影响条款")
+    parser.add_argument("--kind", choices=KINDS, help="需求分派结果（强制指定）")
+
+    # 单条 bug
+    parser.add_argument("--bug", action="store_true", help="按bug参数登记一条bug")
+    parser.add_argument("--title", help="bug 标题")
+    parser.add_argument("--severity", help="bug 严重度")
+    parser.add_argument("--source", choices=("test", "manual"), help="bug 来源")
+    parser.add_argument("--found-version", help="bug 发现版本（必填）")
+    parser.add_argument("--evidence", help="证据/说明")
+    parser.add_argument("--existing-bug-id", help="已有bug编号：只追加证据与关联")
+    parser.add_argument("--bug-id", help="新bug编号；省略自动生成 BUG-<发现版本>-<序号>")
+    parser.add_argument("--case", action="append", default=[], help="关联用例编号，可重复")
+    parser.add_argument("--owner", help="负责人")
     return parser
 
 
-def classify(indep, specs: list[str], forced: str | None) -> str:
-    """按契约 classify 判定；给不出证据时拒绝登记。"""
+# ---------------------------------------------------------------------------
+# 输入归一化
+# ---------------------------------------------------------------------------
+
+def _as_list(value: object) -> list[str]:
+    if value is None or value == "":
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [str(item) for item in value if isinstance(item, str) and item.strip()]
+    raise SkillFailure("关联编号必须是字符串或字符串数组")
+
+
+def _load_batch(args: argparse.Namespace) -> list[dict]:
+    raw_text: str | None = None
+    source = ""
+    if args.payload:
+        path = Path(args.payload).expanduser()
+        try:
+            raw_text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise SkillFailure(f"读取登记文件失败：{exc}") from exc
+        source = str(path)
+    elif args.json:
+        raw_text = args.json
+        source = "--json"
+    if raw_text is None:
+        return []
+    try:
+        loaded = json.loads(raw_text)
+    except ValueError as exc:
+        raise SkillFailure(f"登记 JSON 无法解析（{source}）：{exc}") from exc
+    if isinstance(loaded, dict) and isinstance(loaded.get("items"), list):
+        loaded = loaded["items"]
+    elif isinstance(loaded, dict):
+        loaded = [loaded]
+    if not isinstance(loaded, list) or not loaded:
+        raise SkillFailure("登记输入必须是对象、对象数组或 {\"items\": [...]}，且至少一项")
+    return loaded
+
+
+def _items_from_args(args: argparse.Namespace) -> list[dict]:
+    loaded = _load_batch(args)
+    if loaded:
+        if args.clause or args.bug or args.title or args.found_version:
+            raise SkillFailure("--payload/--json 不能与单条登记参数同时使用")
+        return loaded
+    if args.bug:
+        return [{
+            "type": "bug",
+            "id": args.id or args.bug_id,
+            "title": args.title,
+            "severity": args.severity,
+            "source": args.source,
+            "found_version": args.found_version,
+            "evidence": args.evidence,
+            "existing_bug_id": args.existing_bug_id,
+            "cases": args.case,
+            "specs": args.spec,
+            "owner": args.owner,
+        }]
+    if args.clause is not None:
+        return [{
+            "type": "requirement",
+            "clause": args.clause,
+            "specs": args.spec,
+            "id": args.id,
+            "dir": args.dir,
+            "impact": args.impact,
+            "affected": args.affected,
+            "kind": args.kind,
+        }]
+    raise SkillFailure("请提供 --payload/--json、需求参数（--clause）或bug参数（--bug）")
+
+
+def _normalize_item(raw: dict, index: int) -> dict:
+    if not isinstance(raw, dict):
+        raise SkillFailure(f"第 {index} 项必须是对象")
+    item = dict(raw)
+    item["_index"] = index
+    type_name = item.get("type")
+    if type_name is None:
+        if item.get("clause") is not None:
+            type_name = "requirement"
+        elif item.get("title") is not None or item.get("evidence") is not None or item.get("found_version") is not None:
+            type_name = "bug"
+    type_name = str(type_name or "").lower()
+    if type_name in ("requirement", "req", "需求"):
+        type_name = "requirement"
+    elif type_name in ("bug", "缺陷"):
+        type_name = "bug"
+    else:
+        raise SkillFailure(f"第 {index} 项 type 必须是 requirement 或 bug")
+    item["type"] = type_name
+    if type_name == "requirement":
+        forbidden = [key for key in ("version", "version_id", "target_version", "版本", "版本号") if item.get(key)]
+        if forbidden:
+            raise SkillFailure(
+                "P7：需求登记不挂版本，不接受版本字段：" + "、".join(forbidden)
+            )
+    if "spec" in item and "specs" not in item:
+        item["specs"] = item["spec"]
+    return item
+
+
+# ---------------------------------------------------------------------------
+# 字段与计划
+# ---------------------------------------------------------------------------
+
+def _enum_values(table, name: str) -> set[str]:
+    field = table.field(name)
+    if field is None:
+        return set()
+    options = field.get("options")
+    if isinstance(options, str):
+        try:
+            options = json.loads(options)
+        except ValueError:
+            options = None
+    items = options.get("items") if isinstance(options, dict) else options
+    if not isinstance(items, list):
+        return set()
+    return {
+        str(item.get("value"))
+        for item in items
+        if isinstance(item, dict) and item.get("value") is not None
+    }
+
+
+def _text(item: dict, key: str) -> str | None:
+    value = item.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise SkillFailure(f"{key} 必须是字符串")
+    value = value.strip()
+    return value or None
+
+
+def _field_value(table, name: str, value: object) -> object:
+    """按字段类型转换关系值：relation 写数组，其余按标量。"""
+    field = table.field(name)
+    if field is not None and field.get("type") == "relation":
+        if isinstance(value, list):
+            return value
+        return [value] if value not in (None, "") else []
+    return value
+
+
+def _merge_text(old: str | None, new: str | None) -> str | None:
+    old_text = (old or "").strip()
+    new_text = (new or "").strip()
+    if not new_text:
+        return old_text or None
+    if not old_text:
+        return new_text
+    if new_text in old_text:
+        return old_text
+    return old_text + "\n" + new_text
+
+
+def _merge_relation(old: object, new: list[str]) -> list[str]:
+    base = old if isinstance(old, list) else ([old] if isinstance(old, str) and old else [])
+    out = [str(item) for item in base if isinstance(item, str)]
+    for item in new:
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def _classify_requirement(specs: list[str], indep, forced: str | None) -> str:
     if forced:
+        if forced not in KINDS:
+            raise SkillFailure(f"未知分派结果：{forced}")
         return forced
     if not specs:
         return "new_spec"
@@ -66,133 +257,450 @@ def classify(indep, specs: list[str], forced: str | None) -> str:
     return "change" if state == "accepted" else "in_place"
 
 
-def main(args, report) -> None:
-    report.note("role", "系统工程")
-    report.note("node", NODE)
-    client = make_client(args, ALLOWED)
-    ver = client.table("ver")
-    ver.require(["版本号", "发布状态", "独立需求管理", "依赖需求管理"])
-    indep = client.table("indep")
-    indep.require(["编号", "条款", "验收状态"])
-    dep = client.table("dep")
+def classify(indep, specs: list[str], forced: str | None) -> str:
+    """兼容旧调用：按需求分派规则给出 in_place/change/cross/new_spec/out_of_board。"""
+    return _classify_requirement(specs, indep, forced)
 
-    specs = list(dict.fromkeys(args.spec))
+
+def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
+    index = item["_index"]
+    indep, dep = tables["indep"], tables["dep"]
+    clause = _text(item, "clause")
+    if not clause:
+        raise SkillFailure("需求登记必须给出 clause（条款原文）")
+    specs = list(dict.fromkeys(_as_list(item.get("specs"))))
     for spec_id in specs:
         if not indep.row_exists(spec_id):
             raise SkillFailure(f"规格「{spec_id}」不存在，无法作为登记依据")
-    kind = classify(indep, specs, args.kind)
-    report.note("classify", {"kind": kind, "specs": specs})
-    report.check("分派结果", True, f"{kind}（规格 {len(specs)} 份）")
+    kind = _classify_requirement(specs, indep, item.get("kind"))
+    target_id = _text(item, "id")
+    confirmation = {
+        "type": "requirement",
+        "classification": kind,
+        "clause": clause,
+        "specs": specs,
+    }
 
     if kind == "out_of_board":
-        report.note("action", "不进看板：把这条记进版本变更说明，不要建行")
-        report.finish("success")
-        return
+        return {
+            "item": index,
+            "type": "requirement",
+            "classification": kind,
+            "action": "none",
+            "confirmation": {**confirmation, "action": "no_write", "note": "不进看板，只记版本变更说明"},
+        }
 
-    # 规则预检：只报明显冲突，最终判定仍由引擎执行（同源原则）
     if kind in ("change", "cross"):
         for spec_id in specs:
             state = indep.value(spec_id, "验收状态")
-            report.check(
-                f"规格 {spec_id} 已验收", state == "accepted",
-                f"验收状态={state}" + ("" if state == "accepted" else "（未验收时按 in_place 直接改规格）"),
-            )
             if state != "accepted":
                 raise SkillFailure(
-                    f"规格 {spec_id} 尚未验收，不能开依赖需求（C4）；"
-                    "规格未验收时按 classify.in_place 直接改规格与其独立需求行"
+                    f"规格「{spec_id}」尚未验收（验收状态={state}），不能登记依赖需求；"
+                    "未验收时按 in_place 直接改规格"
                 )
-        if not args.id:
-            raise SkillFailure("变更单必须指定 --id（形如 DEP-07-BR）")
-        if not args.impact:
-            raise SkillFailure("变更单必须指定 --impact（受影响的能力/接口/场景/下游）")
-        if not args.affected:
-            raise SkillFailure(
-                "变更单必须指定 --affected：没有实际增量（无受影响条款）的关联不构成依赖需求（037 FR-009）"
-            )
-
-    if kind == "new_spec" and not args.id:
-        raise SkillFailure("新规格必须指定 --id（形如 043-AR）")
-
-    require_version(ver, args.version, report)
-    version_specs = ver.relation(args.version, "独立需求管理")
-    version_changes = ver.relation(args.version, "依赖需求管理")
+        if not target_id:
+            raise SkillFailure("依赖需求必须指定 id（形如 DEP-07-BR）")
+        if dep.row_exists(target_id):
+            raise SkillFailure(f"依赖需求「{target_id}」已存在，登记不会复用既有行")
+        if ("dep", target_id) in reserved:
+            raise SkillFailure(f"本批登记里依赖需求「{target_id}」重复")
+        impact = _text(item, "impact")
+        affected = _text(item, "affected")
+        if not impact:
+            raise SkillFailure("依赖需求必须给出 impact（影响面）")
+        if not affected:
+            raise SkillFailure("依赖需求必须给出 affected（受影响条款）")
+        values = {
+            dep.fid("编号"): target_id,
+            dep.fid("条款"): clause,
+            dep.fid("关联的独立规格需求"): specs,
+            dep.fid("影响面"): impact,
+            dep.fid("回归状态"): "todo",
+        }
+        affected_id = dep.fid("受影响条款", required=False)
+        if affected_id:
+            values[affected_id] = affected
+        reserved.add(("dep", target_id))
+        expected = {
+            "编号": target_id,
+            "条款": clause,
+            "关联的独立规格需求": specs,
+            "影响面": impact,
+            "回归状态": "todo",
+        }
+        return {
+            "item": index,
+            "type": "requirement",
+            "classification": kind,
+            "action": "create",
+            "table": "dep",
+            "id": target_id,
+            "confirmation": {
+                **confirmation,
+                "action": "create",
+                "target": f"依赖需求/{target_id}",
+                "impact": impact,
+                "affected": affected,
+            },
+            "write": {"op": "create", "table": "dep", "row_id": target_id, "values": values, "expected": expected},
+        }
 
     if kind == "new_spec":
-        if args.id in version_specs:
-            raise SkillFailure(f"{args.id} 已在本版交付范围内（C1）")
-        values = {indep.fid("编号"): args.id, indep.fid("条款"): args.clause}
-        if args.dir:
-            values[indep.fid("规格目录")] = args.dir
-        if indep.fid("验收状态", required=False):
-            values[indep.fid("验收状态")] = "pending"
-        report.note("plan", f"新建独立需求 {args.id} 并挂到 {args.version}")
-        if args.dry_run:
-            report.write(f"indep/{args.id}", "<create>", args.clause[:40], "skipped", error="dry-run：未写")
-            report.finish("success")
-            return
-        detail = client.write_verified("create", "indep", args.id, values, {"条款": args.clause})
-        report.write(f"indep/{args.id}", "<create>", args.clause[:40], detail["state"], detail.get("http"), detail.get("error"))
-        if detail["state"] != "success":
-            raise SkillFailure(f"新建独立需求失败：{detail.get('error') or '回读不一致'}", state=detail["state"])
-        patch = client.write_verified(
-            "update", "ver", args.version,
-            {ver.fid("独立需求管理"): version_specs + [args.id]},
-            {"独立需求管理": version_specs + [args.id]},
-        )
-        report.write(f"ver/{args.version}", "独立需求管理", version_specs + [args.id], patch["state"], patch.get("http"), patch.get("error"))
-        if patch["state"] != "success":
-            raise SkillFailure(f"挂到版本失败：{patch.get('error') or '回读不一致'}", state=patch["state"])
-        report.finish("success")
-        return
+        if not target_id:
+            raise SkillFailure("独立需求必须指定 id（形如 083-AR）")
+        if indep.row_exists(target_id):
+            raise SkillFailure(f"独立需求「{target_id}」已存在，登记不会复用既有行")
+        if ("indep", target_id) in reserved:
+            raise SkillFailure(f"本批登记里独立需求「{target_id}」重复")
+        values = {
+            indep.fid("编号"): target_id,
+            indep.fid("条款"): clause,
+        }
+        dir_id = indep.fid("规格目录", required=False)
+        if dir_id and _text(item, "dir"):
+            values[dir_id] = _text(item, "dir")
+        acceptance_id = indep.fid("验收状态", required=False)
+        if acceptance_id:
+            values[acceptance_id] = "pending"
+        reserved.add(("indep", target_id))
+        expected = {"编号": target_id, "条款": clause, "验收状态": "pending"}
+        return {
+            "item": index,
+            "type": "requirement",
+            "classification": kind,
+            "action": "create",
+            "table": "indep",
+            "id": target_id,
+            "confirmation": {
+                **confirmation,
+                "action": "create",
+                "target": f"独立需求/{target_id}",
+                "dir": _text(item, "dir"),
+            },
+            "write": {"op": "create", "table": "indep", "row_id": target_id, "values": values, "expected": expected},
+        }
 
-    if kind == "in_place":
-        spec_id = specs[0]
-        report.note("plan", f"就地更新 {spec_id} 的条款，不新建行")
-        if args.dry_run:
-            report.write(f"indep/{spec_id}", "条款", args.clause[:40], "skipped", error="dry-run：未写")
-            report.finish("success")
-            return
-        detail = client.write_verified(
-            "update", "indep", spec_id,
-            {indep.fid("条款"): args.clause}, {"条款": args.clause},
+    # in_place
+    if len(specs) != 1:
+        raise SkillFailure("in_place 必须且只能给一份 --spec")
+    spec_id = specs[0]
+    state = indep.value(spec_id, "验收状态")
+    if state == "accepted":
+        raise SkillFailure(
+            f"规格「{spec_id}」已验收，改条款应登记依赖需求（change），不能 in_place 修改已验收规格"
         )
-        report.write(f"indep/{spec_id}", "条款", args.clause[:40], detail["state"], detail.get("http"), detail.get("error"))
-        if detail["state"] != "success":
-            raise SkillFailure(f"更新条款失败：{detail.get('error') or '回读不一致'}", state=detail["state"])
-        report.note("reminder", "记得同步修改 specs/<dir>/spec.md 的内容，条款与规格要一致")
-        report.finish("success")
-        return
-
-    # change / cross
-    if args.id in version_changes:
-        raise SkillFailure(f"{args.id} 已在本版依赖需求范围内（C2）")
-    values = {
-        dep.fid("编号"): args.id,
-        dep.fid("条款"): args.clause,
-        dep.fid("关联的独立规格需求"): specs,
-        dep.fid("影响面"): args.impact,
-        dep.fid("回归状态"): "todo",
+    values = {indep.fid("条款"): clause}
+    expected = {"条款": clause}
+    return {
+        "item": index,
+        "type": "requirement",
+        "classification": kind,
+        "action": "update",
+        "table": "indep",
+        "id": spec_id,
+        "confirmation": {
+            **confirmation,
+            "action": "update",
+            "target": f"独立需求/{spec_id}",
+        },
+        "write": {"op": "update", "table": "indep", "row_id": spec_id, "values": values, "expected": expected},
     }
-    if args.affected and dep.fid("受影响条款", required=False):
-        values[dep.fid("受影响条款")] = args.affected
-    report.note("plan", f"新建依赖需求 {args.id}，关联 {len(specs)} 份规格并挂到 {args.version}")
-    if args.dry_run:
-        report.write(f"dep/{args.id}", "<create>", args.clause[:40], "skipped", error="dry-run：未写")
+
+
+def _next_bug_id(bug, found_version: str, reserved: set[tuple[str, str]]) -> str:
+    prefix = f"BUG-{found_version}-"
+    used = {
+        row_id for row_id in bug.rows
+        if row_id.startswith(prefix)
+    } | {row_id for table, row_id in reserved if table == "bug"}
+    index = 1
+    while f"{prefix}{index:02d}" in used:
+        index += 1
+    return f"{prefix}{index:02d}"
+
+
+def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
+    index = item["_index"]
+    bug, ver = tables["bug"], tables["ver"]
+    source_values = _enum_values(bug, "来源")
+    severity_values = _enum_values(bug, "严重度")
+    if "test" not in source_values or "manual" not in source_values:
+        raise SkillFailure("P9：缺陷来源枚举尚未收口为 test/manual；请先同步契约与字段")
+    existing_id = _text(item, "existing_bug_id")
+    evidence = _text(item, "evidence")
+
+    if existing_id:
+        if not bug.row_exists(existing_id):
+            raise SkillFailure(f"P10：已有缺陷「{existing_id}」不存在")
+        if not evidence:
+            raise SkillFailure("P10：追加已有缺陷必须给出 evidence（追加说明）")
+        old_evidence = bug.value(existing_id, "证据", default="") or ""
+        merged_evidence = _merge_text(str(old_evidence), evidence)
+        updates: dict[str, object] = {}
+        expected: dict[str, object] = {}
+        evidence_id = bug.fid("证据")
+        if merged_evidence != old_evidence:
+            updates[evidence_id] = merged_evidence
+            expected["证据"] = merged_evidence
+        cases = list(dict.fromkeys(_as_list(item.get("cases"))))
+        specs = list(dict.fromkeys(_as_list(item.get("specs"))))
+        for name, values in (("关联用例", cases), ("关联规格", specs)):
+            if not values:
+                continue
+            field_id = bug.fid(name, required=False)
+            if field_id is None:
+                raise SkillFailure(f"缺陷表缺少字段「{name}」，无法写入关联")
+            old = bug.value(existing_id, name, default=[])
+            merged = _merge_relation(old, values)
+            if merged != _merge_relation(old, []):
+                updates[field_id] = merged
+                expected[name] = merged
+        if not updates:
+            raise SkillFailure("P10：追加内容与已有缺陷证据/关联完全一致，没有可写入的变化")
+        found = bug.value(existing_id, "发现版本号", default=None)
+        if isinstance(found, list):
+            found = found[0] if found else None
+        return {
+            "item": index,
+            "type": "bug",
+            "action": "append",
+            "table": "bug",
+            "id": existing_id,
+            "confirmation": {
+                "type": "bug",
+                "action": "append",
+                "target": f"缺陷/{existing_id}",
+                "evidence": evidence,
+                "found_version": found,
+                "cases": cases,
+                "specs": specs,
+                "note": "不新建行、不改首次发现版本与标题/来源/严重度/状态",
+            },
+            "write": {"op": "update", "table": "bug", "row_id": existing_id, "values": updates, "expected": expected},
+        }
+
+    missing = []
+    for label, key in (
+        ("标题", "title"), ("严重度", "severity"), ("来源", "source"),
+        ("发现版本", "found_version"), ("证据", "evidence"),
+    ):
+        value = _text(item, key)
+        if not value:
+            missing.append(label)
+    if missing:
+        raise SkillFailure("P9：bug登记缺少必填字段：" + "、".join(missing))
+    title = _text(item, "title")
+    severity = _text(item, "severity")
+    source = _text(item, "source")
+    found_version = _text(item, "found_version")
+    assert title and severity and source and found_version and evidence
+    if source not in ("test", "manual"):
+        raise SkillFailure("P9：bug来源只能是 test（测试发现）或 manual（手工登记）")
+    if source not in source_values:
+        raise SkillFailure(f"P9：缺陷表来源枚举不支持 {source}")
+    if severity not in severity_values:
+        raise SkillFailure(f"P9：严重度不在缺陷表枚举内：{severity}")
+    if not ver.row_exists(found_version):
+        raise SkillFailure(f"P9：发现版本「{found_version}」不存在；请先确认版本号")
+    input_status = _text(item, "status")
+    if input_status and input_status != "open":
+        raise SkillFailure("P9：新登记bug的状态只能是 open")
+    bug_id = _text(item, "id") or _next_bug_id(bug, found_version, reserved)
+    if bug.row_exists(bug_id):
+        raise SkillFailure(f"P9：缺陷「{bug_id}」已存在，登记不会复用既有行")
+    if ("bug", bug_id) in reserved:
+        raise SkillFailure(f"P9：本批登记里缺陷「{bug_id}」重复")
+    cases = list(dict.fromkeys(_as_list(item.get("cases"))))
+    specs = list(dict.fromkeys(_as_list(item.get("specs"))))
+    if specs:
+        missing_specs = [s for s in specs if not tables["indep"].row_exists(s)]
+        if missing_specs:
+            raise SkillFailure("关联规格不存在：" + "、".join(missing_specs))
+    case_table = tables.get("case")
+    if cases:
+        if case_table is None:
+            raise SkillFailure("当前项目没有用例表，不能写入关联用例")
+        missing_cases = [c for c in cases if not case_table.row_exists(c)]
+        if missing_cases:
+            raise SkillFailure("关联用例不存在：" + "、".join(missing_cases))
+    values = {
+        bug.fid("编号"): bug_id,
+        bug.fid("标题"): title,
+        bug.fid("状态"): "open",
+        bug.fid("严重度"): severity,
+        bug.fid("来源"): source,
+        bug.fid("发现版本号"): _field_value(bug, "发现版本号", found_version),
+        bug.fid("证据"): evidence,
+    }
+    expected: dict[str, object] = {
+        "编号": bug_id, "标题": title, "状态": "open",
+        "严重度": severity, "来源": source,
+        "发现版本号": _field_value(bug, "发现版本号", found_version),
+        "证据": evidence,
+    }
+    for name, values_list in (("关联用例", cases), ("关联规格", specs)):
+        if not values_list:
+            continue
+        field_id = bug.fid(name, required=False)
+        if field_id is None:
+            raise SkillFailure(f"缺陷表缺少字段「{name}」，无法写入关联")
+        values[field_id] = values_list
+        expected[name] = values_list
+    owner = _text(item, "owner")
+    owner_id = bug.fid("负责人", required=False)
+    if owner and owner_id:
+        values[owner_id] = owner
+        expected["负责人"] = owner
+    reserved.add(("bug", bug_id))
+    return {
+        "item": index,
+        "type": "bug",
+        "action": "create",
+        "table": "bug",
+        "id": bug_id,
+        "confirmation": {
+            "type": "bug",
+            "action": "create",
+            "target": f"缺陷/{bug_id}",
+            "title": title,
+            "severity": severity,
+            "source": source,
+            "found_version": found_version,
+            "evidence": evidence,
+            "cases": cases,
+            "specs": specs,
+            "owner": owner,
+        },
+        "write": {"op": "create", "table": "bug", "row_id": bug_id, "values": values, "expected": expected},
+    }
+
+
+def build_plan(client, raw_items: list[dict]) -> dict:
+    """校验一批登记项并生成确认单；不写看板。可被其他技能导入调用。"""
+    tables = {
+        "ver": client.table("ver"),
+        "indep": client.table("indep"),
+        "dep": client.table("dep"),
+        "bug": client.table("bug"),
+    }
+    tables["ver"].require(["版本号"])
+    for key in ("indep", "dep", "bug"):
+        tables[key].require(["编号"])
+    try:
+        tables["case"] = client.table("case")
+    except SkillFailure:
+        tables["case"] = None
+    tables["indep"].require(["编号", "条款", "验收状态"])
+    tables["bug"].require(["编号", "标题", "状态", "严重度", "来源", "发现版本号", "证据"])
+    reserved: set[tuple[str, str]] = set()
+    planned: list[dict] = []
+    errors: list[str] = []
+    for position, raw in enumerate(raw_items, start=1):
+        try:
+            item = _normalize_item(raw, position)
+            if item["type"] == "bug":
+                planned.append(_bug_plan(item, tables, reserved))
+            else:
+                planned.append(_requirement_plan(item, tables, reserved))
+        except SkillFailure as exc:
+            errors.append(f"第 {position} 项：{exc}")
+    digest_source = json.dumps(
+        [item["confirmation"] for item in planned],
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    )
+    confirmation_id = hashlib.sha256(digest_source.encode("utf-8")).hexdigest()[:12]
+    return {"items": planned, "errors": errors, "confirmation_id": confirmation_id}
+
+
+def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None) -> list[dict]:
+    """写入已确认的登记单；写入前必须已通过 build_plan 预检。"""
+    if plan.get("errors"):
+        raise SkillFailure("确认单预检未通过：" + "；".join(plan["errors"]))
+    expected_id = plan.get("confirmation_id")
+    if not confirm:
+        raise SkillFailure("P8：写入前必须带上预览生成的 confirmation_id（--confirm）")
+    if confirm != expected_id:
+        raise SkillFailure(
+            "P8：确认号与当前登记清单不一致；输入或看板状态已变化，请重新预览并让用户确认"
+        )
+    results: list[dict] = []
+    for entry_ in plan["items"]:
+        item_no = entry_["item"]
+        write = entry_.get("write")
+        if not write:
+            report.write(
+                f"requirement/{entry_.get('confirmation', {}).get('target', item_no)}",
+                "out_of_board", "no_write", "skipped",
+            )
+            results.append({"item": item_no, "action": "none", "state": "success"})
+            continue
+        detail = client.write_verified(
+            write["op"], write["table"], write["row_id"], write["values"], write["expected"]
+        )
+        target = f"{write['table']}/{write['row_id']}"
+        report.write(
+            target, entry_["action"], entry_["confirmation"].get("title") or entry_["confirmation"].get("clause") or "",
+            detail["state"], detail.get("http"), detail.get("error"),
+        )
+        if detail["state"] != "success":
+            raise SkillFailure(
+                f"第 {item_no} 项登记写入失败：{detail.get('error') or '回读不一致'}",
+                state=detail["state"],
+            )
+        results.append({
+            "item": item_no, "target": target, "table": write["table"],
+            "row_id": write["row_id"], "action": entry_["action"], "state": "success",
+        })
+    return results
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def main(args: argparse.Namespace, report: Report) -> None:
+    apply = bool(args.apply) and not bool(args.dry_run)
+    report.data["mode"] = "apply" if apply else "preview"
+    raw_items = _items_from_args(args)
+    client = make_client(args, ALLOWED)
+    plan = build_plan(client, raw_items)
+    report.note("confirmation", [entry_["confirmation"] for entry_ in plan["items"]])
+    report.note("confirmation_id", plan["confirmation_id"])
+    report.note("classification", [entry_.get("classification") for entry_ in plan["items"] if entry_.get("classification")])
+    report.count(
+        items=len(raw_items),
+        requirements=sum(1 for item in plan["items"] if item["type"] == "requirement"),
+        bugs=sum(1 for item in plan["items"] if item["type"] == "bug"),
+        writes=sum(1 for item in plan["items"] if item.get("write")),
+    )
+    for entry_ in plan["items"]:
+        report.check(
+            f"第 {entry_['item']} 项",
+            True,
+            f"{entry_['type']} / {entry_.get('classification') or entry_['action']} -> "
+            f"{entry_.get('confirmation', {}).get('target', entry_.get('confirmation', {}).get('action'))}",
+        )
+    if plan["errors"]:
+        for error in plan["errors"]:
+            report.check("预检项", False, error)
+        raise SkillFailure("确认单预检未通过：" + "；".join(plan["errors"]))
+    if not apply:
+        plan_items = [
+            {"item": item["item"], "action": item["action"], "target": item["confirmation"].get("target")}
+            for item in plan["items"]
+        ]
+        report.note(
+            "next_step",
+            "把 confirmation 列表交给用户确认；用户可修改后重新预览，"
+            f"确认后带 --apply --confirm {plan['confirmation_id']} 写入",
+        )
+        report.note("planned", plan_items)
         report.finish("success")
         return
-    detail = client.write_verified("create", "dep", args.id, values, {"条款": args.clause})
-    report.write(f"dep/{args.id}", "<create>", args.clause[:40], detail["state"], detail.get("http"), detail.get("error"))
-    if detail["state"] != "success":
-        raise SkillFailure(f"新建依赖需求失败：{detail.get('error') or '回读不一致'}", state=detail["state"])
-    patch = client.write_verified(
-        "update", "ver", args.version,
-        {ver.fid("依赖需求管理"): version_changes + [args.id]},
-        {"依赖需求管理": version_changes + [args.id]},
-    )
-    report.write(f"ver/{args.version}", "依赖需求管理", version_changes + [args.id], patch["state"], patch.get("http"), patch.get("error"))
-    if patch["state"] != "success":
-        raise SkillFailure(f"挂到版本失败：{patch.get('error') or '回读不一致'}", state=patch["state"])
+    if not args.confirm:
+        raise SkillFailure("P8：写入前必须带上预览生成的 confirmation_id（--confirm）")
+    results = apply_plan(client, plan, report, confirm=args.confirm)
+    report.note("applied", results)
     report.finish("success")
 
 

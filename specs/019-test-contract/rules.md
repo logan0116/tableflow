@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 20 条。
+共 24 条。
 
 ## 需求 033
 
@@ -185,3 +185,37 @@
 - **实现位置**：`init_flow.record_connectivity_check`
 - **反例**：用另一Agent的Key或旧X-Agent-Id标签记录连通性校验
 - **执行方**：engine
+
+## 需求 082
+
+### P7 需求登记不挂版本
+
+- **含义**：tf-register只登记独立需求或依赖需求本身；目标版本归属留给开发过程，登记动作不改版本关系。
+- **判定式**：`register_requirement ⇒ 不接收版本字段 ∧ 不写 ver`
+- **实现位置**：`tf_register._normalize_item / _requirement_plan`
+- **反例**：登记新需求时给 version 字段或把需求挂到版本
+- **执行方**：skill
+
+### P8 登记前先出确认单，确认后写入
+
+- **含义**：任何登记写入都必须基于用户确认过的确认单；用户修改输入或看板状态变化后必须重新预览。
+- **判定式**：`registration_write ⇒ confirmation_id == build_plan(items).confirmation_id`
+- **实现位置**：`tf_register.apply_plan / main`
+- **反例**：不带预览确认号直接 --apply 写入
+- **执行方**：skill
+
+### P9 bug登记字段完整且来源只有两值
+
+- **含义**：新登记bug必须填标题、状态open、严重度、来源、发现版本、证据；来源只能是测试发现(test)或手工登记(manual)。
+- **判定式**：`bug.create ⇒ title≠'' ∧ status=open ∧ severity∈枚举 ∧ source∈{test,manual} ∧ found_version存在 ∧ evidence≠''`
+- **实现位置**：`tf_register._bug_plan`
+- **反例**：bug缺证据，或来源写成 review
+- **执行方**：skill
+
+### P10 重复bug只追加证据
+
+- **含义**：指定已有bug编号时只追加证据和可选关联，不新建行，不改标题、来源、严重度、状态和首次发现版本。
+- **判定式**：`append_bug(existing) ⇒ 不创建新行 ∧ found_version 保持不变`
+- **实现位置**：`tf_register._bug_plan`
+- **反例**：用已有bug编号创建新行，或顺手改掉首次发现版本
+- **执行方**：skill

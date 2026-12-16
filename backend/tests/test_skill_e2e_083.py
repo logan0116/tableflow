@@ -214,10 +214,8 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                                 {"value": "minor", "label": "轻微", "tone": "neutral"},
                             ], 6),
                             _field("b-source", "来源", "enum", [
-                                {"value": "ms_case", "label": "用例执行", "tone": "neutral"},
-                                {"value": "manual", "label": "人工确认", "tone": "info"},
-                                {"value": "prod", "label": "线上发现", "tone": "warning"},
-                                {"value": "review", "label": "评审发现", "tone": "info"},
+                                {"value": "test", "label": "测试发现", "tone": "neutral"},
+                                {"value": "manual", "label": "手工登记", "tone": "info"},
                             ], 7),
                             _field("b-cases", "关联用例", "relation", {"table_id": "t-case"}, 8),
                             _field("b-specs", "关联规格", "relation", {"table_id": "t-indep"}, 9),
@@ -734,7 +732,7 @@ def test_044_defect_is_actionable(tmp_path) -> None:
         (bug_id, values), = _rows(db, "t-bug").items()
         assert "· 1 项" in values["b-title"], values["b-title"]
         assert values["b-severity"] == "major"
-        assert values["b-source"] == "review"
+        assert values["b-source"] == "test"
         assert values["b-cases"] == ["042-US1-AS1"]
         assert values["b-specs"] == [SPEC_ID]
         evidence = values["b-evidence"]

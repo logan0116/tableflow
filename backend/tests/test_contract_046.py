@@ -71,9 +71,9 @@ def test_template_runs_declares_result_field() -> None:
     assert options["status_field"].endswith("r-state")
 
 
-def test_template_does_not_require_severity_or_source() -> None:
-    """DEP-09-BR：契约不要求严重度/来源必填，模板不得加 required。"""
+def test_template_requires_severity_and_source() -> None:
+    """082：严重度/来源是bug必填字段，模板必须带 required。"""
     tables = _load_template().build_tables("tf", "tf")
     for suffix in ("b-severity", "b-source"):
         _name, _type, options = _bug_field(tables, suffix)
-        assert "required" not in (options or {}).get("constraints", {}), suffix
+        assert (options or {}).get("constraints", {}).get("required") is True, suffix

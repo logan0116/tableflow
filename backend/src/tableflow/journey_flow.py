@@ -327,7 +327,7 @@ def _create_defect(
         put("严重度", _enum_default(severity, ("critical", "major", "minor", "blocker")))
     source = _field_by_name(fields, "来源")
     if source is not None:
-        put("来源", _enum_default(source, ("manual", "ms_case", "review", "prod")))
+        put("来源", _enum_default(source, ("test", "manual")))
     put("发现版本号", [delivery_row["version_id"]])
     case_snap = _case_snapshot(manifest, case_id)
     specs = _relation_value(case_snap.get("来源规格"))
