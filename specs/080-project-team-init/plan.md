@@ -26,4 +26,4 @@
 
 - 单测范围：初始化、规则清单、tf-init技能端到端。
 - 验证命令：`cd backend && .venv/bin/python -m pytest -q`；`cd frontend && npm test && npm run build`。
-- 结论：后端`683 passed`；前端`33 passed`且构建成功。
+- 结论：后端`684 passed`；前端`33 passed`且构建成功。
