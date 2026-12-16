@@ -122,7 +122,11 @@ rules:
   - id: no_dual_authority
     rule: 同一项目、同一交付不能同时依据新旧两套规则取得发布资格。
   - id: old_write_rejected
-    rule: 受管对象的通用行写、改表、导入、删除以及未绑定/跨项目的旧入口必须被拒绝；拒绝不得改变业务数据，失败审计可查。
+    rule: >-
+      board@6 项目的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、
+      未绑定项目或跨项目的 Key 必须被拒绝。通用表/字段/行写、项目删除与初始化要求
+      scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令沿用其既有范围。
+      拒绝不得改变业务数据，失败审计可查。项目创建是建立项目的入口，创建后立即受此约束。
   - id: release_only_by_domain_command
     rule: 版本的发布状态只能由发布领域命令在事务中写入；通用 PATCH 和其他写入口不得直接改发布状态。
   - id: release_recheck
