@@ -1,6 +1,6 @@
 # TableFlow v1.20.x 总入口
 
-> 本文件是 v1.20.x 系列的唯一导航入口。规则真源、14个场景台账、遗留问题和各版规格都从这里进入；不要另建第二份规则清单。
+> 本文件是 v1.20.x 系列的资料导航入口：14个场景台账、遗留问题、各版规格和文档审计从这里进入。**注意：当前规则尚未统一到一个真源**，不要把它当“规则已经统一”的证明；详见下文第1节和[文档一致性审计](doc-audit.md)。
 
 **更新时间**：2026-12-17
 
@@ -10,21 +10,23 @@
 |---|---|---|---|
 | v1.20.0 | 080-AR | 项目层团队初始化；项目与版本解耦 | 六灯完成，发布状态`planned` |
 | v1.20.1 | 081-AR | Agent自助连通性校验；未联测Agent不得创建版本 | 六灯完成，发布状态`planned` |
-| v1.20.2 | 082-AR | `tf-register`统一登记需求与bug、确认单、重复追加 | A侧前四灯完成；B测试/测试验收待做；测试版本`v1.20.2test` |
-| v1.20.3 | 083（待写） | `tf-dev-plan`创建版本、挂需求/bug、版本责任与退回重跑 | 方案讨论中，未写规格、未实现 |
+| v1.20.2 | 082-AR | `tf-register`统一登记需求与bug、确认单、重复追加 | A侧前四灯完成；B测试完成，测试验收`failed`；本版发现2个open bug（`BUG-v1.20.2-01`、`BUG-v1.20.2-02`）；待修复重验；测试版本`v1.20.2test` |
+| v1.20.3 | 下一需求（拟083-AR，待登记） | `tf-dev-plan`创建版本、挂需求/bug、版本责任与退回重跑 | 方案讨论中，未写规格、未实现 |
 
-当前8090/8091仍运行旧构建；v1.20.2的bug来源/必填契约迁移脚本尚未在线上执行，详见[遗留问题](open-issues.md)。
+部署/迁移状态见[遗留问题O-016](open-issues.md)；`v1.20.2`的bug来源/必填契约迁移脚本仍需在部署新构建后执行。
 
 ## 三个入口
 
-### 1. 受管规则在哪里
+### 1. 受管规则在哪里（当前未统一）
 
-- **唯一真源**：[`backend/src/tableflow/rules.py`](../../backend/src/tableflow/rules.py)
-- **自动生成的规则清单**：[`specs/019-test-contract/rules.md`](../019-test-contract/rules.md)
+当前规则分散在四处，**不存在一个覆盖全部受管规则的单一真源**：
 
-`rules.md`由`backend/scripts/render_rules.py`从`rules.py`生成，当前共24条；P1-P6为080/081项目与联测规则，P7-P10为082统一登记规则。规则编号必须同时出现在执行代码中，由测试校验同源。
+- **跨行/流程规则注册表**：[`backend/src/tableflow/rules.py`](../../backend/src/tableflow/rules.py) → 自动生成 [`specs/019-test-contract/rules.md`](../019-test-contract/rules.md)，当前24条。按040口径，它只收“契约YAML表达不了的规则”（C/L/S/D/P段）。
+- **契约规则**：[`specs/019-test-contract/board@6.yaml`](../019-test-contract/board@6.yaml)（新项目默认，`status: approved`，14条规则，继承/覆盖board@5）与[`board@5.yaml`](../019-test-contract/board@5.yaml)（旧项目，72条规则）。
+- **协议规则**：[`specs/012-protocol/protocol@3.md`](../012-protocol/protocol@3.md)（新项目）与`protocol@2`（旧项目）。
+- **规格里的行为规则**：`specs/*/spec.md`中的FR/验收条款。
 
-**注意**：`rules.md`只收已落地并强制执行的规则。已确认但尚未实现的规则、待讨论问题记录在[14场景台账](14-scenarios.md)和[遗留问题](open-issues.md)；实现时必须先补`rules.py`、代码和测试，再重生成`rules.md`。
+**注意**：`rules.py`头部的“唯一来源”只对“040跨行规则”这一子集成立，不能理解为全部受管规则。你之前提出的“规则统一管理”尚未闭合，已记为[O-018](open-issues.md)；`docs/v1.20.x`只做导航与台账，不是第二份规则表。
 
 ### 2. 14个场景在哪里
 
@@ -43,8 +45,8 @@
 | 场景 | 规格 | 版本 | 状态 |
 |---|---|---|---|
 | 1 项目初始化（创建+联测） | [`080-project-team-init`](../../specs/080-project-team-init/spec.md)、[`081-agent-connectivity`](../../specs/081-agent-connectivity/spec.md) | v1.20.0、v1.20.1 | 已实现并完成B测试 |
-| 2 需求/bug登记 | [`082-unified-registration`](../../specs/082-unified-registration/spec.md) | v1.20.2 | A侧完成；默认发现版本/转红/废弃和调用方接入延后 |
-| 3/4 创建版本、挂需求/bug | 待写`083` | v1.20.3 | 方案已基本确定，未实现 |
+| 2 需求/bug登记 | [`082-unified-registration`](../../specs/082-unified-registration/spec.md) | v1.20.2 | A侧完成；B实测发现2个bug，测试验收failed；默认发现版本/转红/废弃和调用方接入延后 |
+| 3/4 创建版本、挂需求/bug | 下一需求（拟`083-AR`，待登记） | v1.20.3 | 方案已基本确定，未实现 |
 | 5-14 其余场景 | 待逐场景确认 | 后续版本 | 见台账与遗留问题 |
 
 ## 更新纪律
@@ -58,6 +60,10 @@
 5. 在本文件更新版本状态；需要流程图时再更新图示。
 
 不要把已确认但未实现的口径只留在聊天里；不要在`rules.md`之外另维护一套“规则表”。
+
+## 文档一致性
+
+当前顶层文档的冲突、过期和待修项见[`docs/v1.20.x/doc-audit.md`](doc-audit.md)。`AGENTS.md`、`README.md`、`docs/roadmap.md`、旧合同注释和旧规格尚未自动修完；审计列出了建议归属和优先级。
 
 ## 历史资料
 
