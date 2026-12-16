@@ -126,8 +126,8 @@ def _ver_field_ids(client) -> dict[str, str]:
 def _payload(*, managed: bool = False, **overrides) -> dict:
     payload = {
         "agents": [
-            {"id": "agent-a", "name": "开发 Agent A", "capabilities": ["dev"]},
-            {"id": "agent-b", "name": "验收 Agent B", "capabilities": ["test"]},
+            {"id": "agent-a", "name": "开发 Agent A", "capabilities": ["dev"], "device_id": "dev-local"},
+            {"id": "agent-b", "name": "验收 Agent B", "capabilities": ["test"], "device_id": "dev-local"},
         ],
         "devices": [{"id": "dev-local", "name": "本机"}],
         "entries": [
@@ -451,7 +451,7 @@ def test_us2_as3_dev_contributor_cannot_accept_same_version(env):
 
     # 加 C 并让它验收候选；即使开发换给 C，A 作为既有开发贡献者仍不能验收
     body = _payload(managed=True, expected_revision=2)
-    body["agents"].append({"id": "agent-c", "name": "候选 C", "capabilities": ["test"]})
+    body["agents"].append({"id": "agent-c", "name": "候选 C", "capabilities": ["test"], "device_id": "dev-local"})
     body["entries"].append({
         "id": "e-c", "device_id": "dev-local", "agent_id": "agent-c",
         "receive_mode": "manual", "credential_ref": "key-ref-c", "capabilities": ["test"],
@@ -527,7 +527,7 @@ def test_us3_as2_reassign_one_version_defaults_unchanged_and_old_revision_confli
     _setup_pilot(env)
     # 加候选 C 并完成联测
     body = _payload(managed=True, expected_revision=2)
-    body["agents"].append({"id": "agent-c", "name": "候选 C", "capabilities": ["test"]})
+    body["agents"].append({"id": "agent-c", "name": "候选 C", "capabilities": ["test"], "device_id": "dev-local"})
     body["entries"].append({
         "id": "e-c", "device_id": "dev-local", "agent_id": "agent-c",
         "receive_mode": "manual", "credential_ref": "key-ref-c", "capabilities": ["test"],
@@ -703,3 +703,30 @@ def test_key_metadata_subject_project_scope(env, monkeypatch):
     denied = _save_project(client, raw, _payload(expected_revision=1))
     assert denied.status_code == 400
     assert "范围" in denied.json()["error"]
+
+
+def test_managed_pilot_starts_without_project_defaults_or_drill(env):
+    """v1.20.0：项目层不再用默认对和联测作为受管试点开启条件。"""
+    body = _payload(managed=True, expected_revision=0)
+    body["defaults"] = {}
+    resp = _save_project(env.client, env.keys["a"]["key"], body)
+    assert resp.status_code == 200, resp.text
+    view = env.client.get(f"/api/projects/{PROJECT}/init").json()
+    assert view["managed_pilot"] is True
+    assert not view["defaults"].get("dev")
+    assert not view["defaults"].get("test")
+    assert view["readiness"]["problems"] == []
+    assert view["readiness"]["topology_complete"] is True
+    conn = connect_write(env.db)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM init_drills").fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
+def test_project_agent_without_device_is_rejected(env):
+    body = _payload(managed=False, expected_revision=0)
+    body["agents"][0].pop("device_id")
+    resp = _save_project(env.client, env.keys["a"]["key"], body)
+    assert resp.status_code == 400, resp.text
+    assert "设备归属" in resp.json()["error"]

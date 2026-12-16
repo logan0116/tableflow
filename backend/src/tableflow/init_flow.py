@@ -271,21 +271,20 @@ def _project_readiness(
     entries_by_id = {e["id"]: e for e in state["entries"]}
     defaults = state.get("defaults") or {}
     problems: list[str] = []
+    if not state.get("exists"):
+        problems.append("项目尚未初始化")
     path_states: dict[str, dict[str, Any]] = {}
     resolved: dict[str, tuple[str | None, str | None]] = {}
     for role in ("dev", "test"):
         agent, entry_id, problem = _defaults_valid(entries_by_id, agents_by_id, defaults, role)
         resolved[role] = (agent, entry_id)
         if problem:
-            problems.append(problem)
             path_states[role] = {"state": "未编组", "agent_id": agent, "entry_id": entry_id}
             continue
         entry = entries_by_id[entry_id]
         if not entry.get("active", True):
-            problems.append(f"{R0(role)}默认入口已停用")
             path_states[role] = {"state": "授权无效", "agent_id": agent, "entry_id": entry_id}
         elif entry_id not in verified:
-            problems.append(f"{R0(role)}默认入口未联测")
             path_states[role] = {"state": "未联测", "agent_id": agent, "entry_id": entry_id}
         else:
             claimed = any(
@@ -300,13 +299,6 @@ def _project_readiness(
             }
     dev_agent, dev_entry = resolved["dev"]
     test_agent, test_entry = resolved["test"]
-    if dev_agent and test_agent and dev_agent == test_agent:
-        problems.append("开发与验收默认分工为同一主体：同一交付两域必须分属不同主体")
-    iso_entries = {item.get("entry_id") for item in state["isolation"]}
-    if dev_entry and dev_entry not in iso_entries:
-        problems.append("开发默认入口缺少隔离披露")
-    if test_entry and test_entry not in iso_entries:
-        problems.append("验收默认入口缺少隔离披露")
     drill_ok = any(
         d["status"] == "acknowledged"
         and {d["from_agent"], d["to_agent"]} == {dev_agent, test_agent}
@@ -640,7 +632,9 @@ def save_project_init(
     device_ids = {device["id"] for device in devices}
     for agent in agents:
         bound_device = agent.get("device_id")
-        if bound_device and bound_device not in device_ids:
+        if not bound_device:
+            raise WriteError(f"P1：agent {agent['id']} 缺少设备归属")
+        if bound_device not in device_ids:
             raise WriteError(
                 f"agent {agent['id']} 的所属设备不存在：{bound_device}"
             )
@@ -659,6 +653,7 @@ def save_project_init(
         body.get("settings") if "settings" in body else current.get("settings"),
         current.get("settings") or {},
     )
+    # P2：新项目开启受管试点不依赖项目默认对或联测。
     managed = body.get("managed_pilot", current["managed_pilot"])
     if not isinstance(managed, bool):
         raise WriteError("managed_pilot 必须是布尔值")
@@ -676,55 +671,6 @@ def save_project_init(
     if defaults.get("dev") and defaults.get("test"):
         if defaults["dev"]["agent_id"] == defaults["test"]["agent_id"]:
             raise WriteError("默认开发与默认验收必须是不同主体：同一主体不得同版自验")
-
-    drills = _drills(conn, project_id)
-    verified = _verified_entries(drills)
-    if managed:
-        agents_by_id = {a["id"]: a for a in agents}
-        entries_by_id = {e["id"]: e for e in entries}
-        missing: list[str] = []
-        dev_agent, dev_entry = (defaults.get("dev") or {}).get("agent_id"), (
-            defaults.get("dev") or {}
-        ).get("entry_id")
-        test_agent, test_entry = (defaults.get("test") or {}).get("agent_id"), (
-            defaults.get("test") or {}
-        ).get("entry_id")
-        if not dev_agent or not dev_entry:
-            missing.append("缺少默认开发责任")
-        if not test_agent or not test_entry:
-            missing.append("缺少默认验收责任")
-        if dev_agent and test_agent and dev_agent == test_agent:
-            missing.append("开发与验收为同一主体")
-        if dev_entry and dev_entry not in entries_by_id:
-            missing.append("默认开发入口不存在")
-        if test_entry and test_entry not in entries_by_id:
-            missing.append("默认验收入口不存在")
-        for role, entry_id in (("dev", dev_entry), ("test", test_entry)):
-            if entry_id and entry_id in entries_by_id and not entries_by_id[entry_id].get("active", True):
-                missing.append(f"默认{R0(role)}入口已停用")
-        iso_entries = {item["entry_id"] for item in isolation}
-        if dev_entry and dev_entry not in iso_entries:
-            missing.append("开发入口缺少隔离披露")
-        if test_entry and test_entry not in iso_entries:
-            missing.append("验收入口缺少隔离披露")
-        first_enable = not current["managed_pilot"]
-        if first_enable:
-            if dev_entry and test_entry and not (
-                dev_entry in verified and test_entry in verified
-            ):
-                missing.append("默认路径未完成联测（需要 A→B→A 收件演练确认）")
-            drill_ok = any(
-                d["status"] == "acknowledged"
-                and {d["from_agent"], d["to_agent"]} == {dev_agent, test_agent}
-                and {d["from_entry"], d["to_entry"]} == {dev_entry, test_entry}
-                for d in drills
-            ) if dev_agent and test_agent and dev_agent != test_agent else False
-            if not drill_ok:
-                missing.append("默认开发↔验收路径缺少已确认的收件演练")
-        if missing:
-            raise WriteError(
-                "启用受管试点条件不满足：" + "；".join(dict.fromkeys(missing))
-            )
 
     if current["exists"] and _semantic_state(current) == _semantic_state(new_state):
         result = {

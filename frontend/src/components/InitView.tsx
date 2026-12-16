@@ -74,12 +74,16 @@ export function InitView({
                     ))}
                   </ul>
                 ) : null}
-                <p>
-                  默认开发：{data.defaults.dev?.agent_id ?? "未设置"}（
-                  {data.defaults.dev?.entry_id ?? "—"}）；默认验收：
-                  {data.defaults.test?.agent_id ?? "未设置"}（
-                  {data.defaults.test?.entry_id ?? "—"}）
-                </p>
+                {data.defaults.dev || data.defaults.test ? (
+                  <p>
+                    默认开发：{data.defaults.dev?.agent_id ?? "未设置"}（
+                    {data.defaults.dev?.entry_id ?? "—"}）；默认验收：
+                    {data.defaults.test?.agent_id ?? "未设置"}（
+                    {data.defaults.test?.entry_id ?? "—"}）
+                  </p>
+                ) : (
+                  <p>项目层不设置默认开发/验收对；版本按需指定。</p>
+                )}
               </section>
 
               <section>

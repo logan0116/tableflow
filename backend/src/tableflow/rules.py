@@ -177,6 +177,47 @@ RULES: tuple[Rule, ...] = (
         enforced="engine",
         since="037",
     ),
+    # ---------- 项目层团队（080） ----------
+    Rule(
+        id="P1",
+        title="Agent必须有设备归属",
+        meaning="项目层每个Agent必须归属一台存在的设备，不能悬空。",
+        expr="∀agent ∈ project.agents: agent.device_id ∈ project.devices",
+        impl="init_flow.save_project_init",
+        counterexample="保存 agent-a 时省略 device_id",
+        enforced="engine",
+        since="080",
+    ),
+    Rule(
+        id="P2",
+        title="受管试点创建阶段不要求项目默认对或联测",
+        meaning="新项目开启受管试点时，不再把项目默认开发/验收对、默认路径联测作为前提；这些条件留给版本层。",
+        expr="initialize(managed_pilot=true) ⇒ 不要求 defaults.dev/test ∧ 不要求 acknowledged drill",
+        impl="init_flow.save_project_init",
+        counterexample="空项目没有项目默认对和联测记录，开启受管试点被拒",
+        enforced="engine",
+        since="080",
+    ),
+    Rule(
+        id="P3",
+        title="新项目onboard必须开启受管试点",
+        meaning="新项目通过onboard初始化团队后，项目必须处于受管试点模式。",
+        expr="onboard(project) ⇒ managed_pilot=true",
+        impl="tf-init.cmd_onboard",
+        counterexample="onboard 创建项目后 managed_pilot=false",
+        enforced="skill",
+        since="080",
+    ),
+    Rule(
+        id="P4",
+        title="新项目至少一个开发Agent和一个测试Agent",
+        meaning="新项目团队必须同时具备开发角色和测试角色，才能进入后续版本流程。",
+        expr="onboard(project) ⇒ count(devAgents) ≥ 1 ∧ count(testAgents) ≥ 1",
+        impl="tf-init._onboard_roster",
+        counterexample="名册只有开发Agent，没有测试Agent",
+        enforced="skill",
+        since="080",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

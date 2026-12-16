@@ -52,8 +52,8 @@ def _issue(db: Path, label: str, subject: str) -> str:
 def _payload() -> dict:
     return {
         "agents": [
-            {"id": "agent-a", "name": "开发 A", "capabilities": ["dev"]},
-            {"id": "agent-b", "name": "验收 B", "capabilities": ["test"]},
+            {"id": "agent-a", "name": "开发 A", "capabilities": ["dev"], "device_id": "dev-local"},
+            {"id": "agent-b", "name": "验收 B", "capabilities": ["test"], "device_id": "dev-local"},
         ],
         "devices": [{"id": "dev-local", "name": "本机"}],
         "entries": [
@@ -154,7 +154,7 @@ def test_tf_init_project_drill_version_flow(tmp_path) -> None:
         assert code == 0 and report["mode"] == "preview", raw
 
 
-def test_tf_init_onboard_builds_topology_and_stops_at_prompts(tmp_path, monkeypatch) -> None:
+def test_tf_init_onboard_builds_team_without_default_pair_or_drill(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", "admin-onboard-token")
     with running_board(skill_board(), tmp_path) as (base, db):
         code, report, raw = _run(base, None, "onboard", "--device-ip", "192.168.1.118",
@@ -164,14 +164,57 @@ def test_tf_init_onboard_builds_topology_and_stops_at_prompts(tmp_path, monkeypa
         assert len(report["prompts"]) == 2
         assert report["prompts"][0]["role"] == "开发"
         assert report["prompts"][1]["role"] == "测试"
-        assert report["readback"]["defaults"]["dev"]
-        assert report["readback"]["defaults"]["test"]
-        assert report["readback"]["managed_pilot"] is False
-        # onboard 只创建拓扑与 prompt，不执行联测、不启用试点
+        assert report["readback"]["managed_pilot"] is True
+        assert not report["readback"]["defaults"].get("dev")
+        assert not report["readback"]["defaults"].get("test")
+        # onboard 创建项目层团队并开启受管试点；不设项目默认对，不执行联测
         import urllib.request
         init = json.loads(urllib.request.urlopen(f"{base}/api/projects/{PROJECT}/init").read())
         assert sorted(a["role"] for a in init["agents"]) == ["dev", "test"]
-        assert init["defaults"]["dev"]["agent_id"] != init["defaults"]["test"]["agent_id"]
+        assert init["managed_pilot"] is True
+        assert not init["defaults"].get("dev")
+        assert not init["defaults"].get("test")
+        conn = __import__("sqlite3").connect(db)
+        try:
+            assert conn.execute("SELECT COUNT(*) FROM init_drills").fetchone()[0] == 0
+        finally:
+            conn.close()
+
+
+def test_tf_init_onboard_creates_many_devices_and_agents(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", "admin-onboard-token")
+    roster = {
+        "devices": [
+            {"name": "开发机1", "ip": "192.168.1.101", "agents": [{"name": "开发 A1", "role": "dev"}]},
+            {"name": "开发机2", "ip": "192.168.1.102", "agents": [
+                {"name": "开发 A2", "role": "dev"},
+                {"name": "开发 A3", "role": "开发"},
+            ]},
+            {"name": "空设备", "ip": "192.168.1.103", "agents": []},
+            {"name": "开发机4", "ip": "192.168.1.104", "agents": [{"name": "开发 A4", "role": "dev"}]},
+            {"name": "开发机5", "ip": "192.168.1.105", "agents": [{"name": "开发 A5", "role": "dev"}]},
+            {"name": "测试机", "ip": "192.168.1.120", "agents": [{"name": "测试 X", "role": "test"}]},
+        ]
+    }
+    with running_board(skill_board(), tmp_path) as (base, db):
+        code, report, raw = _run(
+            base, None, "onboard", "--json", json.dumps(roster, ensure_ascii=False), "--apply"
+        )
+        assert code == 0, raw
+        assert report["result"] == "success"
+        assert report["readback"]["managed_pilot"] is True
+        assert not report["readback"]["defaults"].get("dev")
+        assert not report["readback"]["defaults"].get("test")
+        assert len(report["readback"]["devices"]) == 6
+        assert len(report["readback"]["agents"]) == 6
+        assert len(report["prompts"]) == 6
+        devices = {item["name"]: item["id"] for item in report["readback"]["devices"]}
+        by_device: dict[str, list[str]] = {name: [] for name in devices}
+        for item in report["readback"]["entries"]:
+            by_device[next(name for name, dev_id in devices.items() if dev_id == item["device_id"])].append(item["agent_id"])
+        assert by_device["开发机2"] and len(by_device["开发机2"]) == 2
+        assert by_device["空设备"] == []
+        assert sorted(item["role"] for item in report["readback"]["agents"]) == ["dev"] * 5 + ["test"]
         conn = __import__("sqlite3").connect(db)
         try:
             assert conn.execute("SELECT COUNT(*) FROM init_drills").fetchone()[0] == 0

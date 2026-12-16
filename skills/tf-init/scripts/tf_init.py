@@ -2,7 +2,7 @@
 """tf-init：项目与版本初始化（070-AR / DEP-12-BR）。
 
 子命令：
-  onboard  空项目创建拓扑、Key、默认分工与隔离披露，输出 A/B prompt（不执行联测）
+  onboard  空项目创建项目层设备、Agent、独立Key与隔离披露，启用受管试点（不设默认对、不联测）
   project  只读查看/预览，或 --apply 保存项目名册、拓扑、隔离披露与默认分工
   version  只读预览，或 --apply 保存某版本委派修订
   drill    演示件 A→B→A 收发演练（send/claim/respond/ack/list）
@@ -182,12 +182,72 @@ def _onboard_prompt(base: str, project: str, agent: dict, role_label: str, plain
     ])
 
 
+def _onboard_roster(args) -> list[dict[str, Any]]:
+    """项目层的设备与Agent名册；设备可以没有Agent，Agent只能挂在一台设备上。"""
+    payload = _load_payload(args)
+    if payload is None:
+        payload = {
+            "devices": [
+                {
+                    "name": args.device_name,
+                    "ip": args.device_ip,
+                    "agents": [
+                        {"name": args.dev_name, "role": "dev"},
+                        {"name": args.test_name, "role": "test"},
+                    ],
+                }
+            ]
+        }
+    devices = payload.get("devices")
+    if not isinstance(devices, list) or not devices:
+        raise InitFailure("名册 devices 必须是非空数组")
+    roles = {"dev": "dev", "开发": "dev", "test": "test", "测试": "test"}
+    out: list[dict[str, Any]] = []
+    counts = {"dev": 0, "test": 0}
+    for raw_device in devices:
+        if not isinstance(raw_device, dict):
+            raise InitFailure("设备项必须是对象")
+        name = raw_device.get("name")
+        ip = raw_device.get("ip")
+        if not isinstance(name, str) or not name.strip():
+            raise InitFailure("每台设备必须有非空名称")
+        if not isinstance(ip, str) or not ip.strip():
+            raise InitFailure(f"设备「{name}」必须有 IP")
+        raw_agents = raw_device.get("agents", [])
+        if not isinstance(raw_agents, list):
+            raise InitFailure(f"设备「{name}」的 agents 必须是数组")
+        agents: list[dict[str, str]] = []
+        for raw_agent in raw_agents:
+            if not isinstance(raw_agent, dict):
+                raise InitFailure(f"设备「{name}」的 Agent 项必须是对象")
+            agent_name = raw_agent.get("name")
+            role_raw = raw_agent.get("role")
+            if not isinstance(agent_name, str) or not agent_name.strip():
+                raise InitFailure(f"设备「{name}」上的 Agent 必须有非空名称")
+            role = roles.get(role_raw) if isinstance(role_raw, str) else None
+            if role is None:
+                raise InitFailure(
+                    f"Agent「{agent_name}」的 role 只能是开发/dev 或 测试/test"
+                )
+            counts[role] += 1
+            agents.append({"name": agent_name.strip(), "role": role})
+        out.append({"name": name.strip(), "ip": ip.strip(), "agents": agents})
+    if not counts["dev"] or not counts["test"]:
+        raise InitFailure("P4：项目初始化至少需要一个开发Agent和一个测试Agent")
+    return out
+
+
+def _role_label(role: str) -> str:
+    return "开发" if role == "dev" else "测试"
+
+
 def cmd_onboard(args) -> int:
     project = _project_arg(args.project)
     report: dict[str, Any] = {
         "skill": "tf-init", "action": "onboard", "project": project,
         "mode": "read", "checks": [], "writes": [], "readback": {},
     }
+    roster = _onboard_roster(args)
     view = _get_view(project)
     report["checks"].append({
         "name": "项目初始化只读视图", "ok": True,
@@ -202,12 +262,9 @@ def cmd_onboard(args) -> int:
     if not args.apply or args.dry_run:
         report["mode"] = "preview"
         report["planned"] = {
-            "device": {"name": args.device_name, "ip": args.device_ip},
-            "agents": [
-                {"name": args.dev_name, "role": "开发"},
-                {"name": args.test_name, "role": "测试"},
-            ],
-            "after_apply": "创建拓扑、默认分工、隔离披露与两把 Key；只输出 A/B prompt，不执行联测",
+            "devices": roster,
+            "managed_pilot": True,
+            "after_apply": "创建设备、Agent、独立Key与隔离披露；启用受管试点；不设置项目默认对，不执行联测",
         }
         report["checks"].append({
             "name": "预览不写业务", "ok": True,
@@ -217,33 +274,45 @@ def cmd_onboard(args) -> int:
 
     admin_token = _admin_token()
     report["mode"] = "apply"
-    device = _request(
-        "POST", f"/api/admin/projects/{project}/devices",
-        {"name": args.device_name, "ip": args.device_ip}, admin_token=admin_token,
-    )
-    report["writes"].append({
-        "target": f"admin/{project}/devices", "state": device["state"], "http": device["http"],
-    })
-    if device["state"] != "success":
-        return _finish(report, device["state"], device.get("error"))
-    device_id = device["payload"]["device"]["id"]
-
+    devices: list[dict[str, Any]] = []
     agents: list[dict[str, Any]] = []
-    for name, role, label in ((args.dev_name, "dev", "开发"), (args.test_name, "test", "测试")):
-        created = _request(
-            "POST", f"/api/admin/projects/{project}/agents",
-            {"name": name, "role": role, "device_id": device_id}, admin_token=admin_token,
+    for item in roster:
+        device = _request(
+            "POST", f"/api/admin/projects/{project}/devices",
+            {"name": item["name"], "ip": item["ip"]}, admin_token=admin_token,
         )
         report["writes"].append({
-            "target": f"admin/{project}/agents/{role}", "state": created["state"], "http": created["http"],
+            "target": f"admin/{project}/devices/{item['name']}", "state": device["state"], "http": device["http"],
         })
-        if created["state"] != "success":
-            return _finish(report, created["state"], created.get("error"))
-        payload = created["payload"]
-        agents.append({"role": role, "label": label, **payload})
+        if device["state"] != "success":
+            return _finish(report, device["state"], device.get("error"))
+        device_id = device["payload"]["device"]["id"]
+        devices.append({"id": device_id, "name": item["name"], "ip": item["ip"]})
+        for agent_spec in item["agents"]:
+            created = _request(
+                "POST", f"/api/admin/projects/{project}/agents",
+                {
+                    "name": agent_spec["name"],
+                    "role": agent_spec["role"],
+                    "device_id": device_id,
+                },
+                admin_token=admin_token,
+            )
+            report["writes"].append({
+                "target": f"admin/{project}/agents/{agent_spec['name']}",
+                "state": created["state"], "http": created["http"],
+            })
+            if created["state"] != "success":
+                return _finish(report, created["state"], created.get("error"))
+            payload = created["payload"]
+            agents.append({
+                "role": agent_spec["role"],
+                "label": _role_label(agent_spec["role"]),
+                "device_id": device_id,
+                **payload,
+            })
 
     after_create = _get_view(project)
-    dev, test = agents
     isolation = [
         {
             "entry_id": item["entry"]["id"],
@@ -252,19 +321,16 @@ def cmd_onboard(args) -> int:
             "data": "user_declared",
             "basis": "由 tf-init onboard 声明共享环境；可后续由用户更新",
         }
-        for item in (dev, test)
+        for item in agents
     ]
     saved = _request(
         "POST", f"/api/agent/projects/{project}/init/project",
         {
             "expected_revision": after_create["config_revision"],
-            "defaults": {
-                "dev": {"agent_id": dev["agent"]["id"], "entry_id": dev["entry"]["id"]},
-                "test": {"agent_id": test["agent"]["id"], "entry_id": test["entry"]["id"]},
-            },
             "isolation": isolation,
+            "managed_pilot": True,
         },
-        api_key=dev["plaintext"],
+        api_key=agents[0]["plaintext"],
     )
     report["writes"].append({
         "target": f"init/{project}/project", "state": saved["state"], "http": saved["http"],
@@ -275,9 +341,10 @@ def cmd_onboard(args) -> int:
     after = _get_view(project)
     report["readback"] = {
         "config_revision": after["config_revision"],
+        "devices": devices,
         "agents": [{"id": item["agent"]["id"], "name": item["agent"]["name"], "role": item["agent"]["role"]} for item in agents],
         "entries": [
-            {"id": item["entry"]["id"], "agent_id": item["entry"]["agent_id"]}
+            {"id": item["entry"]["id"], "agent_id": item["entry"]["agent_id"], "device_id": item["device_id"]}
             for item in agents
         ],
         "defaults": after.get("defaults"),
@@ -296,7 +363,11 @@ def cmd_onboard(args) -> int:
         "name": "联测未执行", "ok": True,
         "detail": "onboard 停在 prompt；prompt 交给谁、在哪里执行由用户决定",
     })
-    report["next_step"] = "将两份 prompt 交给对应 Agent；联测完成后再按项目流程启用试点"
+    report["checks"].append({
+        "name": "P3：受管试点创建即启用", "ok": after.get("managed_pilot") is True,
+        "detail": f"managed_pilot={after.get('managed_pilot')}",
+    })
+    report["next_step"] = "把各 Agent 的启动 prompt 交给对应 Agent；联测按后续版本场景安排"
     return _finish(report, "success")
 
 
@@ -435,7 +506,9 @@ def build_parser() -> argparse.ArgumentParser:
     version.add_argument("--dry-run", action="store_true", help="只读预览（与不加 --apply 等价）")
     version.set_defaults(func=cmd_version)
 
-    onboard = sub.add_parser("onboard", parents=[common], help="空项目一键创建拓扑与 Key，输出 A/B prompt（不执行联测）")
+    onboard = sub.add_parser("onboard", parents=[common], help="空项目一键创建项目层团队与 Key，开启受管试点（不执行联测）")
+    onboard.add_argument("--payload", help="项目团队 JSON 文件（devices[].agents[]）")
+    onboard.add_argument("--json", help="项目团队 JSON 字符串（devices[].agents[]）")
     onboard.add_argument("--device-name", default="本机")
     onboard.add_argument("--device-ip", default="127.0.0.1")
     onboard.add_argument("--dev-name", default="开发 Agent")

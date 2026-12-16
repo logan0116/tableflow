@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 14 条。
+共 18 条。
 
 ## 需求 033
 
@@ -133,3 +133,37 @@
 - **实现位置**：`stage_evidence._check_reuse`
 - **反例**：宪法版本已升到 v2，证据仍写 reused:.specify/memory/constitution.md@v1
 - **执行方**：engine
+
+## 需求 080
+
+### P1 Agent必须有设备归属
+
+- **含义**：项目层每个Agent必须归属一台存在的设备，不能悬空。
+- **判定式**：`∀agent ∈ project.agents: agent.device_id ∈ project.devices`
+- **实现位置**：`init_flow.save_project_init`
+- **反例**：保存 agent-a 时省略 device_id
+- **执行方**：engine
+
+### P2 受管试点创建阶段不要求项目默认对或联测
+
+- **含义**：新项目开启受管试点时，不再把项目默认开发/验收对、默认路径联测作为前提；这些条件留给版本层。
+- **判定式**：`initialize(managed_pilot=true) ⇒ 不要求 defaults.dev/test ∧ 不要求 acknowledged drill`
+- **实现位置**：`init_flow.save_project_init`
+- **反例**：空项目没有项目默认对和联测记录，开启受管试点被拒
+- **执行方**：engine
+
+### P3 新项目onboard必须开启受管试点
+
+- **含义**：新项目通过onboard初始化团队后，项目必须处于受管试点模式。
+- **判定式**：`onboard(project) ⇒ managed_pilot=true`
+- **实现位置**：`tf-init.cmd_onboard`
+- **反例**：onboard 创建项目后 managed_pilot=false
+- **执行方**：skill
+
+### P4 新项目至少一个开发Agent和一个测试Agent
+
+- **含义**：新项目团队必须同时具备开发角色和测试角色，才能进入后续版本流程。
+- **判定式**：`onboard(project) ⇒ count(devAgents) ≥ 1 ∧ count(testAgents) ≥ 1`
+- **实现位置**：`tf-init._onboard_roster`
+- **反例**：名册只有开发Agent，没有测试Agent
+- **执行方**：skill

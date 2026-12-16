@@ -31,6 +31,10 @@ VALIDATOR_SOURCES = (
     "tableflow/spec_lifecycle.py",
     "tableflow/stage_evidence.py",
     "tableflow/change_flow.py",
+    "tableflow/init_flow.py",
+)
+SKILL_VALIDATOR_SOURCES = (
+    "skills/tf-init/scripts/tf_init.py",
 )
 
 
@@ -51,12 +55,18 @@ def test_rule_ids_are_unique_and_lookup_works() -> None:
 
 
 def test_every_rule_id_appears_in_a_validator() -> None:
-    source = "\n".join(
+    engine_source = "\n".join(
         (SRC / name).read_text(encoding="utf-8") for name in VALIDATOR_SOURCES
+    )
+    skill_source = "\n".join(
+        (REPO_ROOT / name).read_text(encoding="utf-8") for name in SKILL_VALIDATOR_SOURCES
     )
     # 规则号可能直接写在消息里（`f"C3：..."`），也可能作为参数传入
     # （`_check_once("C1", ...)`），两种都算"在实现里出现过"。
-    missing = [rule.id for rule in RULES if rule.id not in source]
+    missing = [
+        rule.id for rule in RULES
+        if rule.id not in (skill_source if rule.enforced == "skill" else engine_source)
+    ]
     assert missing == [], f"规则号未出现在任何校验模块里：{missing}"
 
 

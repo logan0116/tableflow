@@ -1,6 +1,6 @@
 ---
 name: tf-init
-description: "项目与版本初始化（070-AR / DEP-12-BR）：onboard 在空项目一键建设备、开发/测试 Agent、Key、默认分工与隔离披露，输出 A/B prompt 后停止（不执行联测）；project 保存项目名册与拓扑，version 固定版本委派，drill 走 A→B→A 收发演练。project/version/drill 不签发密钥；onboard 例外需要管理口令。触发词：tf-init、onboard、一键初始化、项目初始化、版本初始化、设备拓扑、版本委派、收件演练。"
+description: "项目与版本初始化（070-AR / DEP-12-BR）：onboard 在空项目一键建设备、任意数量开发/测试 Agent、独立 Key 与隔离披露，创建即启用受管试点，不设置项目默认开发/验收对、不执行联测；project 保存项目名册与拓扑，version 固定版本委派，drill 走 A→B→A 收发演练。project/version/drill 不签发密钥；onboard 例外需要管理口令。触发词：tf-init、onboard、一键初始化、项目初始化、版本初始化、设备拓扑、版本委派、收件演练。"
 ---
 
 # tf-init：项目与版本初始化
@@ -8,8 +8,8 @@ description: "项目与版本初始化（070-AR / DEP-12-BR）：onboard 在空�
 受管试点的兼容新增入口；旧项目不受影响。**初始化不点灯、不占版本号、不授予点灯权限**。
 `project`/`version`/`drill` 仍必须在项目外已有授权渠道签发的有效 API Key 下写入（不接受旧
 `X-Agent-Id` 标签回退），且不签发密钥。`onboard` 是授权例外：用管理口令创建空项目拓扑、
-Agent 与项目 Key，写完默认分工和隔离披露后只输出两份 prompt；不执行联测，prompt 在何处
-执行由用户决定。预览与只读查询不发写请求。
+设备、Agent 与独立 Key，写完隔离披露并启用受管试点后输出每个 Agent 的 prompt；不设置
+项目默认开发/验收对，不执行联测，prompt 在何处执行由用户决定。预览与只读查询不发写请求。
 
 ## 环境变量
 
@@ -21,7 +21,7 @@ Agent 与项目 Key，写完默认分工和隔离披露后只输出两份 prompt
 
 | 动作 | 作用 | 写/读 |
 |---|---|---|
-| `onboard` | 空项目一键建设备、两个 Agent、Key、默认分工与隔离披露；只输出 A/B prompt，不执行联测 | 默认预览；`--apply` 写 |
+| `onboard` | 空项目一键建设备、任意数量开发/测试 Agent、独立 Key 与隔离披露；启用受管试点；不设置项目默认对，不执行联测 | 默认预览；`--apply` 写 |
 | `project` | 只读查看或保存项目名册/设备/入口/隔离披露/默认分工/试点开关 | `--show` 或 `--dry-run` 只读；`--apply` 写 |
 | `version` | 只读预览或保存某版本委派修订（默认分工或显式改派） | 默认预览；`--apply` 写 |
 | `drill` | 演示件收发：`send`/`claim`/`respond`/`ack`/`list` | 写动作需要 `--apply` |
@@ -32,9 +32,15 @@ Agent 与项目 Key，写完默认分工和隔离披露后只输出两份 prompt
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow
 export TF_API_KEY=...  # 有效 API Key（受管初始化必需）
 
-# 0) 空项目一键初始化（只建拓扑/Key 并输出 A/B prompt；不执行联测）
+# 0) 空项目一键初始化（默认一设备两Agent；只输出各 Agent 的 prompt；不执行联测）
 python3 scripts/tf_init.py onboard --device-ip 192.168.1.118 --dev-name "开发 A" --test-name "测试 B" --dry-run
 python3 scripts/tf_init.py onboard --device-ip 192.168.1.118 --dev-name "开发 A" --test-name "测试 B" --apply
+
+# 多设备、多Agent：--payload 或 --json；设备可以没有Agent，所有Agent必须挂在设备上
+# {"devices":[{"name":"开发机1","ip":"192.168.1.101","agents":[{"name":"开发 A","role":"dev"}]},
+#             {"name":"测试机","ip":"192.168.1.120","agents":[{"name":"测试 X","role":"test"}]}]}
+python3 scripts/tf_init.py onboard --payload team.json --dry-run
+python3 scripts/tf_init.py onboard --payload team.json --apply
 
 # 1) 项目名册/默认分工：先预览，再保存（保存时自动带上当前 config_revision）
 python3 scripts/tf_init.py project --payload project.json --dry-run
@@ -81,9 +87,10 @@ python3 scripts/tf_init.py version --version v1.7.1 \
 
 - **只读预览**：`project --show`、默认（无 `--apply`）的 `project`/`version` 预览、`drill --action list` 均不发写请求。
 - **凭据签发**：`project`/`version`/`drill` 仍不签发密钥，凭据走管理渠道；`onboard` 例外，
-  它通过管理口令创建 Agent 并签发项目 Key，随后停在两份 prompt。
-- **onboard 边界**：只接受空拓扑项目；创建默认分工与隔离披露（shared/unverified/user_declared），
-  不执行联测、不启用受管试点、不写版本或业务行；prompt 的执行位置由用户决定。
+  它通过管理口令创建 Agent 并签发每个 Agent 的项目 Key，随后输出对应 prompt。
+- **onboard 边界**：只接受空拓扑项目；设备可以为空，所有Agent必须挂在一台设备上；
+  至少一个开发Agent和一个测试Agent；创建隔离披露（shared/unverified/user_declared）并启用
+  受管试点；不设置项目默认开发/验收对，不执行联测，不写版本或业务行。
 - **不改旧项目判定**：仅 `managed_pilot=true` 的项目在创建/推进版本灯时校验本版有效委派、执行主体与凭据。
 - **换绑**：先停用旧入口/换新入口并保存项目配置；受影响版本显示需接替；新入口完成收件演练后重跑 `version` 初始化，再续未结工作。
 - **不做**：不代填版本节点、不写业务表行、不派业务任务、不创建正式版本行。
