@@ -1452,6 +1452,7 @@ def create_row(
     _validate_values(conn, table_id, fields, values)
     values = {**values, **_missing_defaults(fields, values)}
     if not internal:
+        contract_binding.reject_generic_release(conn, table_id, fields, values)
         _reject_system_maintained(fields, values)
     declared_bug = _check_case_ownership(
         conn, table_id, fields, values, body.get("link_bug")
@@ -1548,6 +1549,9 @@ def update_row(
         _reject_system_maintained(fields, values)
     old_values = _loads(row["data"]) or {}
     if not internal:
+        contract_binding.reject_generic_release(
+            conn, table_id, fields, values, old_values, internal=internal
+        )
         _reject_immutable_edit(fields, values, old_values)
     # 048：六节点回退联动。注入的字段随本次写入一起落库、记业务变更与审计；
     # 先复制一份，避免改动调用方传进来的请求体。

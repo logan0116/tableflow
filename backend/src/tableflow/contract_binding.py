@@ -182,3 +182,44 @@ def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: st
             status=403,
             code="forbidden",
         )
+
+
+def reject_generic_release(
+    conn: sqlite3.Connection,
+    table_id: str,
+    fields: dict[str, Any],
+    submitted: dict[str, Any],
+    previous: dict[str, Any] | None = None,
+    *,
+    internal: bool = False,
+) -> None:
+    """board@6 项目的 released 只能由发布领域命令写入。
+
+    planned/dropped 仍按既有版本管理入口；已发布版本降级另由 release_immutable 拒绝。
+    这里不依赖 stage_nodes，避免版本表暂未符合六节点结构时把发布状态绕过放行。
+    """
+    if internal:
+        return
+    row = conn.execute("SELECT project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+    if row is None:
+        return
+    current = binding(conn, row["project_id"])
+    if current["board"] != NEW_BOARD:
+        return
+    release_fields = [field for field in fields.values() if field["name"] == "发布状态"]
+    for field in release_fields:
+        field_id = field["id"]
+        if field_id not in submitted:
+            continue
+        if submitted.get(field_id) == "released":
+            raise WriteError(
+                "新契约项目的发布状态只能由发布命令写入；通用行写不得置为 released",
+                status=403,
+                code="old_write_rejected",
+            )
+        if previous is not None and previous.get(field_id) == "released":
+            raise WriteError(
+                "已发布版本不能经通用行写降级或改写发布状态",
+                status=403,
+                code="release_immutable",
+            )
