@@ -2,6 +2,19 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.11.1] - 2026-12-16
+
+### 修复
+
+- **BUG-105 / BUG-106**：`tf_journey.py show` 读取 target、checklist、journey、successors、inheritance、deployments 时直接返回 HTTP 200 裸载荷，不再被共享客户端的三态判定误判为 failed；六种读取均返回 success 与完整数据。
+- 新增真实 uvicorn + 子进程的技能端到端回归 `backend/tests/test_journey_show_105_106.py`，覆盖六种 `--what`。
+- **BUG-v1.9.0-01**：073 的六个未通过场景纳入 v1.11.1 执行清单复验；根因 BUG-104（静态挂载遮蔽认证交付路由）已在 v1.10.0 修复。
+
+### 说明
+
+- 后端测试 639 条通过；前端测试 17 条通过、构建通过。
+- 本版为缺陷修复版，不新增能力；v1.10.0 与 v1.11.0 仍因本版发现缺陷不发布，v1.11.1 经独立测试后再按发布条件判定。
+
 ## [1.11.0] - 2026-12-16
 
 ### 新增
