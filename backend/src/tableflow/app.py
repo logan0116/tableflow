@@ -960,6 +960,44 @@ def admin_list_keys(
     return {"result": "success", "keys": auth.list_keys(conn)}
 
 
+@app.get("/api/admin/projects/{project_id}/keys")
+def admin_list_project_keys(
+    project_id: str,
+    token: str | None = Depends(admin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(token)
+    except (admin.AdminDisabled, admin.AdminError) as exc:
+        return _admin_reject(exc)
+    if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+        return JSONResponse(status_code=404, content={"result": "failed", "error": "项目不存在"})
+    return {"result": "success", "keys": auth.list_keys(conn, project_id=project_id)}
+
+
+@app.get("/api/admin/projects/{project_id}/keys/{key_id}/secret")
+def admin_reveal_project_key(
+    project_id: str,
+    key_id: str,
+    token: str | None = Depends(admin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(token)
+    except (admin.AdminDisabled, admin.AdminError) as exc:
+        return _admin_reject(exc)
+    try:
+        secret = auth.reveal_key(
+            conn, key_id, token or "", project_id=project_id
+        )
+    except write_service.WriteError as exc:
+        return JSONResponse(
+            status_code=404 if "不存在" in str(exc) or "不属于" in str(exc) else 400,
+            content={"result": "failed", "error": str(exc)},
+        )
+    return {"result": "success", "secret": secret}
+
+
 @app.post("/api/admin/keys")
 def admin_issue_key(
     token: str | None = Depends(admin_header),
@@ -998,6 +1036,50 @@ def admin_revoke_key(
             status_code=400, content={"result": "failed", "error": str(exc)}
         )
     return {"result": "success", "key": record}
+
+
+@app.post("/api/admin/projects/{project_id}/keys/{key_id}/revoke")
+def admin_revoke_project_key(
+    project_id: str,
+    key_id: str,
+    token: str | None = Depends(admin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(token)
+    except (admin.AdminDisabled, admin.AdminError) as exc:
+        return _admin_reject(exc)
+    try:
+        record = auth.revoke_key(
+            conn, key_id, by="admin", origin="human-request", project_id=project_id
+        )
+    except write_service.WriteError as exc:
+        management_flow.record_key_revoke_failure(conn, key_id, str(exc))
+        return JSONResponse(
+            status_code=400, content={"result": "failed", "error": str(exc)}
+        )
+    return {"result": "success", "key": record}
+
+
+@app.delete("/api/admin/projects/{project_id}/agents/{agent_id}")
+def admin_delete_agent(
+    project_id: str,
+    agent_id: str,
+    token: str | None = Depends(admin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(token)
+    except (admin.AdminDisabled, admin.AdminError) as exc:
+        return _admin_reject(exc)
+    try:
+        result = management_flow.delete_agent(conn, project_id, agent_id)
+    except write_service.WriteError as exc:
+        return JSONResponse(
+            status_code=getattr(exc, "status", 400),
+            content={"result": "failed", "error": str(exc)},
+        )
+    return {"result": "success", **result}
 
 
 @app.post("/api/admin/projects/{project_id}/devices")

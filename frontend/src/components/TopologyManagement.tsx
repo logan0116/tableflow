@@ -4,7 +4,9 @@ import {
   AdminRequestError,
   adminCreateAgent,
   adminCreateDevice,
+  adminDeleteAgent,
   adminListKeys,
+  adminRevealKey,
   adminRevokeKey,
   adminUnlock,
   type ApiKeyRecord,
@@ -47,6 +49,54 @@ function describeError(error: unknown): string {
 
 function formatTime(value: string): string {
   return value.replace("T", " ").slice(0, 19);
+}
+
+async function copyText(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    /* HTTP 部署或浏览器拒绝剪贴板 API 时走兼容路径 */
+  }
+  const area = document.createElement("textarea");
+  area.value = value;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
+function buildOnboardingPrompt(
+  init: ProjectInitView,
+  agent: ProjectAgent,
+  plaintext: string,
+): string {
+  const role = agentRoleLabel(agent);
+  const base = window.location.origin;
+  return [
+    `你将在 TableFlow 项目 ${init.project_id} 中作为${role} Agent「${agent.name}」工作。`,
+    "",
+    `服务地址：${base}`,
+    `项目 ID：${init.project_id}`,
+    `Agent：${agent.name}（${role}）`,
+    `API Key：${plaintext}`,
+    "",
+    "请先把 API Key 配到环境变量 TF_API_KEY，不要把 Key 写进代码、日志或聊天记录。",
+    "如果本机尚未安装项目 skill，请先安装 tf-init 和 tf-work。",
+    "1. 用 tf-init 查看项目名册、入口与当前联测状态；",
+    "2. 按项目和版本当前安排，与另一侧 Agent 完成 A→B→A 收件演练（send → claim → respond → ack）；",
+    "3. 把联测回执发给项目维护人。联测确认前不要开始正式版本工作。",
+  ].join("\n");
 }
 
 function ModalShell({
@@ -129,13 +179,15 @@ export function TopologyManagement({
   const [agentRole, setAgentRole] = useState<"dev" | "test">("dev");
   const [agentDevice, setAgentDevice] = useState("");
   const [copied, setCopied] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [promptCopied, setPromptCopied] = useState(false);
 
   // 打开时用已存口令自动恢复；失效则清掉，不让用户看到假解锁
   useEffect(() => {
     const saved = readToken();
     if (!saved) return;
     let cancelled = false;
-    adminListKeys(saved)
+    adminListKeys(saved, init.project_id)
       .then((list) => {
         if (cancelled) return;
         setToken(saved);
@@ -162,6 +214,7 @@ export function TopologyManagement({
       } else {
         setRevealed(null);
         setCopied(false);
+        setPromptCopied(false);
         onRefresh();
       }
     };
@@ -175,6 +228,7 @@ export function TopologyManagement({
     setUnlocked(false);
     setKeys(null);
     setRevealed(null);
+    setPromptCopied(false);
     setModal(null);
     setModalError(null);
   }, []);
@@ -238,7 +292,7 @@ export function TopologyManagement({
     setPageError(null);
     try {
       await adminUnlock(value);
-      const list = await adminListKeys(value);
+      const list = await adminListKeys(value, init.project_id);
       writeToken(value);
       setToken(value);
       setKeys(list);
@@ -254,7 +308,7 @@ export function TopologyManagement({
 
   const refreshKeys = useCallback(
     async (value = token) => {
-      const list = await adminListKeys(value);
+      const list = await adminListKeys(value, init.project_id);
       setKeys(list);
     },
     [token],
@@ -297,6 +351,7 @@ export function TopologyManagement({
       setModal(null);
       setRevealed({ agent: result.agent, device, plaintext: result.plaintext });
       setCopied(false);
+      setPromptCopied(false);
       setAgentName("");
     } catch (error) {
       handleAdminFailure(error, setModalError);
@@ -316,7 +371,7 @@ export function TopologyManagement({
     setBusy(true);
     setPageError(null);
     try {
-      await adminRevokeKey(token, record.id);
+      await adminRevokeKey(token, init.project_id, record.id);
       await refreshKeys();
     } catch (error) {
       handleAdminFailure(error, setPageError);
@@ -327,11 +382,42 @@ export function TopologyManagement({
 
   const copyPlaintext = async () => {
     if (!revealed) return;
+    setCopied(await copyText(revealed.plaintext));
+  };
+
+  const copyPrompt = async () => {
+    if (!revealed) return;
+    setPromptCopied(
+      await copyText(buildOnboardingPrompt(init, revealed.agent, revealed.plaintext)),
+    );
+  };
+
+  const copyRecord = async (record: ApiKeyRecord) => {
+    setPageError(null);
     try {
-      await navigator.clipboard.writeText(revealed.plaintext);
-      setCopied(true);
-    } catch {
-      setCopied(false);
+      const secret = await adminRevealKey(token, init.project_id, record.id);
+      const ok = await copyText(secret);
+      if (!ok) throw new Error("浏览器没有允许写入剪贴板，请手动复制或重试");
+      setCopiedKey(record.id);
+    } catch (error) {
+      handleAdminFailure(error, setPageError);
+    }
+  };
+
+  const deleteAgent = async (agent: ProjectAgent) => {
+    if (!window.confirm(`删除 Agent ${agent.name}？删除会同时吊销它的 API Key。`)) {
+      return;
+    }
+    setBusy(true);
+    setPageError(null);
+    try {
+      await adminDeleteAgent(token, init.project_id, agent.id);
+      await refreshKeys();
+      onRefresh();
+    } catch (error) {
+      handleAdminFailure(error, setPageError);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -385,10 +471,72 @@ export function TopologyManagement({
       {children}
 
       {unlocked ? (
+        <section className="manage-block" aria-label="Agent 名册">
+          <div className="manage-head">
+            <h3>Agent</h3>
+            <span>删除会吊销该 Agent 的 API Key；默认分工或版本委派仍在使用的 Agent 需先改派。</span>
+          </div>
+          {init.agents.length === 0 ? (
+            <p className="quiet">还没有 Agent。</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="grid-table">
+                <thead>
+                  <tr>
+                    <th>Agent</th>
+                    <th>角色</th>
+                    <th>所属设备</th>
+                    <th>联测状态</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {init.agents.map((agent) => {
+                    const role = agentRoleLabel(agent);
+                    const roleClass =
+                      role === "开发" ? "role-dev" : role === "测试" ? "role-test" : "";
+                    const device = init.devices.find((item) => item.id === agent.device_id);
+                    const entries = init.entries.filter((item) => item.agent_id === agent.id);
+                    const verified = entries.some((entry) => entry.verification === "verified");
+                    return (
+                      <tr key={agent.id}>
+                        <td>
+                          <strong style={{ fontWeight: 600 }}>{agent.name}</strong>
+                        </td>
+                        <td>
+                          <span className={`agent-role-chip ${roleClass}`}>{role}</span>
+                        </td>
+                        <td>{device ? device.name : "未记录"}</td>
+                        <td>
+                          <span className={verified ? "chip ok" : "chip"}>
+                            {verified ? "已联测" : "待联测"}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() => deleteAgent(agent)}
+                            disabled={busy}
+                          >
+                            删除
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {unlocked ? (
         <section className="manage-block" aria-label="API Key 管理">
           <div className="manage-head">
             <h3>API Key</h3>
-            <span>创建 Agent 时自动签发；明文只在创建时显示一次；已有 Key 可吊销。</span>
+            <span>按当前项目列管；创建 Agent 时自动签发；管理口令可保护明文以便重复复制；已有 Key 可吊销。</span>
           </div>
           {keys === null ? (
             <p className="quiet">加载中…</p>
@@ -431,14 +579,27 @@ export function TopologyManagement({
                         <td>{formatTime(record.created_at)}</td>
                         <td>
                           {record.revoked_at ? null : (
-                            <button
-                              type="button"
-                              className="mini-btn"
-                              onClick={() => revoke(record)}
-                              disabled={busy}
-                            >
-                              吊销
-                            </button>
+                            <>
+                              {record.secret_available ? (
+                                <button
+                                  type="button"
+                                  className="mini-btn"
+                                  onClick={() => copyRecord(record)}
+                                  disabled={busy}
+                                  style={{ marginRight: 6 }}
+                                >
+                                  {copiedKey === record.id ? "已复制" : "复制"}
+                                </button>
+                              ) : null}
+                              <button
+                                type="button"
+                                className="mini-btn"
+                                onClick={() => revoke(record)}
+                                disabled={busy}
+                              >
+                                吊销
+                              </button>
+                            </>
                           )}
                         </td>
                       </tr>
@@ -533,7 +694,7 @@ export function TopologyManagement({
       {modal === "agent" ? (
         <ModalShell
           title="创建 Agent"
-          subtitle="提交时同时签发 API Key；明文只显示一次。"
+          subtitle="提交时同时签发 API Key；明文由管理口令保护，可在项目内重复复制。"
           onClose={closeModal}
         >
           <form className="form" onSubmit={createAgent}>
@@ -594,10 +755,11 @@ export function TopologyManagement({
       {revealed ? (
         <ModalShell
           title="Agent 已创建"
-          subtitle="API Key 的明文只显示这一次；关闭后只能看到 Key 标识。"
+          subtitle="API Key 可在项目内再次复制；关闭后列表显示 Key 标识、状态与签发时间。"
           onClose={() => {
             setRevealed(null);
             setCopied(false);
+            setPromptCopied(false);
             onRefresh();
           }}
         >
@@ -614,15 +776,22 @@ export function TopologyManagement({
             </div>
           </dl>
           <div className="key-reveal">
-            <div className="key-reveal-label">API Key · 只显示这一次</div>
+            <div className="key-reveal-label">API Key · 可在项目内重复复制</div>
             <code>{revealed.plaintext}</code>
             <button type="button" className="btn" onClick={copyPlaintext}>
               {copied ? "已复制" : "复制"}
             </button>
           </div>
           <p className="form-hint" style={{ marginTop: 10 }}>
-            把它配到该 Agent 的 TF_API_KEY；平台只保存摘要。
+            把它配到该 Agent 的 TF_API_KEY；服务端用管理口令保护密文，鉴权仍只使用摘要。
           </p>
+          <div className="prompt-reveal">
+            <div className="key-reveal-label">联测引导 prompt · 包含本次 API Key</div>
+            <pre>{buildOnboardingPrompt(init, revealed.agent, revealed.plaintext)}</pre>
+            <button type="button" className="btn" onClick={copyPrompt}>
+              {promptCopied ? "已复制" : "复制 prompt"}
+            </button>
+          </div>
           <div className="modal-foot" style={{ paddingLeft: 0, paddingRight: 0, marginTop: 10 }}>
             <span className="quiet">只读业务，管理配置单独留痕</span>
             <span className="spacer" />
@@ -632,6 +801,7 @@ export function TopologyManagement({
               onClick={() => {
                 setRevealed(null);
                 setCopied(false);
+                setPromptCopied(false);
                 onRefresh();
               }}
             >

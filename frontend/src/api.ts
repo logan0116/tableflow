@@ -82,6 +82,7 @@ export interface ApiKeyRecord {
   created_at: string;
   revoked_at: string | null;
   revoked_by: string | null;
+  secret_available?: boolean;
 }
 
 export interface AdminCreateDeviceResult {
@@ -163,8 +164,14 @@ export function adminUnlock(token: string): Promise<void> {
   }).then(() => undefined);
 }
 
-export function adminListKeys(token: string): Promise<ApiKeyRecord[]> {
-  return adminRequest<{ keys: ApiKeyRecord[] }>("/api/admin/keys", token).then(
+export function adminListKeys(
+  token: string,
+  projectId: string,
+): Promise<ApiKeyRecord[]> {
+  return adminRequest<{ keys: ApiKeyRecord[] }>(
+    `/api/admin/projects/${encodeURIComponent(projectId)}/keys`,
+    token,
+  ).then(
     (data) => data.keys,
   );
 }
@@ -196,12 +203,39 @@ export function adminCreateAgent(
   );
 }
 
-export function adminRevokeKey(token: string, keyId: string): Promise<ApiKeyRecord> {
+export function adminRevokeKey(
+  token: string,
+  projectId: string,
+  keyId: string,
+): Promise<ApiKeyRecord> {
   return adminRequest<{ key: ApiKeyRecord }>(
-    `/api/admin/keys/${encodeURIComponent(keyId)}/revoke`,
+    `/api/admin/projects/${encodeURIComponent(projectId)}/keys/${encodeURIComponent(keyId)}/revoke`,
     token,
     { method: "POST" },
   ).then((data) => data.key);
+}
+
+export function adminRevealKey(
+  token: string,
+  projectId: string,
+  keyId: string,
+): Promise<string> {
+  return adminRequest<{ secret: string }>(
+    `/api/admin/projects/${encodeURIComponent(projectId)}/keys/${encodeURIComponent(keyId)}/secret`,
+    token,
+  ).then((data) => data.secret);
+}
+
+export function adminDeleteAgent(
+  token: string,
+  projectId: string,
+  agentId: string,
+): Promise<void> {
+  return adminRequest<{ result: string }>(
+    `/api/admin/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}`,
+    token,
+    { method: "DELETE" },
+  ).then(() => undefined);
 }
 
 /** 077：人侧只读工作台摘要，按项目聚合既有工作、交付与验收事实。 */

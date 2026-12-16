@@ -1476,6 +1476,15 @@ td:has(> .group-ratio) {
 .topology-node-agent rect {
   fill: color-mix(in srgb, var(--color-surface) 80%, var(--color-success) 20%);
 }
+.topology-node-agent.topology-node-role-dev rect {
+  fill: color-mix(in srgb, var(--color-surface) 80%, var(--color-info) 20%);
+}
+.topology-node-agent.topology-node-role-test rect {
+  fill: color-mix(in srgb, var(--color-surface) 76%, var(--color-warning) 24%);
+}
+.topology-node-agent.topology-node-role-both rect {
+  fill: color-mix(in srgb, var(--color-surface) 78%, var(--color-success) 22%);
+}
 .topology-node-version rect {
   fill: color-mix(in srgb, var(--color-surface) 80%, var(--color-warning) 20%);
 }

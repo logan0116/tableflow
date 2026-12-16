@@ -95,3 +95,12 @@ test("078 项目拓扑展示设备 IP、Agent 角色与待联测状态", () => {
   assert.equal(agentRoleLabel(data.agents[1]), "测试");
   assert.equal(agentRoleLabel({ role: "dev", capabilities: [] }), "开发");
 });
+
+test("v1.16 开发/测试 Agent 在拓扑节点带不同角色标识", () => {
+  const data = fixture();
+  data.agents[0].role = "dev";
+  data.agents[1].role = "test";
+  const nodes = buildProjectTopology(data).nodes;
+  assert.equal(nodes.find(node => node.title === "A")!.role, "dev");
+  assert.equal(nodes.find(node => node.title === "B")!.role, "test");
+});

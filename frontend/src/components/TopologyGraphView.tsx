@@ -152,7 +152,9 @@ export function TopologyGraphView({
           return (
             <g
               key={node.id}
-              className={`topology-node topology-node-${node.kind} topology-tone-${node.tone}`}
+              className={`topology-node topology-node-${node.kind} topology-tone-${node.tone}${
+                node.kind === "agent" && node.role ? ` topology-node-role-${node.role}` : ""
+              }`}
               transform={`translate(${point.x}, ${point.y})`}
               tabIndex={0}
               role="img"

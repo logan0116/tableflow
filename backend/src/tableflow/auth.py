@@ -5,8 +5,9 @@
 - `enforced`（生产）：写请求必须带有效 `X-API-Key`，`X-Agent-Id` 不再被信任；
   缺 key → 401，无效/已吊销 key → 401。读接口不鉴权（现状设计不变）。
 
-安全约束：`api_keys` 只存 SHA-256 摘要与标识，明文只在签发时返回一次；
-签发/吊销本身也落 `write_audit`（action=`key.issue` / `key.revoke`），审计可倒查。
+安全约束：`api_keys` 的鉴权只使用 SHA-256 摘要；v1.16.0 起，管理页创建的项目
+Agent Key 额外保存由管理口令保护的可解密密文，供管理员在项目内重复复制明文；
+密文与明文都不进审计/日志。签发/吊销本身也落 `write_audit`，审计可倒查。
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from . import key_vault
 from .errors import AuthError, WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -116,6 +118,11 @@ def _key_record(row: sqlite3.Row) -> dict[str, Any]:
         "created_at": row["created_at"],
         "revoked_at": row["revoked_at"],
         "revoked_by": row["revoked_by"],
+        "secret_available": (
+            bool(row["secret_blob"])
+            if "secret_blob" in row.keys()
+            else bool(row["has_secret"]) if "has_secret" in row.keys() else False
+        ),
     }
 
 
@@ -130,6 +137,7 @@ def issue_key(
     by: str = "cli",
     commit: bool = True,
     origin: str = "agent",
+    vault_token: str | None = None,
 ) -> tuple[dict[str, Any], str]:
     """签发一把 key：返回（不含明文的记录, 明文）。明文只此一次。"""
     if not isinstance(label, str) or not label.strip():
@@ -154,11 +162,12 @@ def issue_key(
     raw = KEY_PREFIX + secrets.token_urlsafe(24)
     key_id = _new_key_id(conn)
     created_at = _now()
+    secret_blob = key_vault.seal(vault_token, raw) if vault_token else None
     conn.execute(
         "INSERT INTO api_keys"
-        " (id, key_hash, label, note, subject_id, project_id, scope, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (key_id, hash_key(raw), label, note, subject_id, project_id, scope_text, created_at),
+        " (id, key_hash, label, note, subject_id, project_id, scope, created_at, secret_blob)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (key_id, hash_key(raw), label, note, subject_id, project_id, scope_text, created_at, secret_blob),
     )
     _audit_key_event(
         conn,
@@ -181,6 +190,7 @@ def issue_key(
             "created_at": created_at,
             "revoked_at": None,
             "revoked_by": None,
+            "secret_available": bool(vault_token),
         },
         raw,
     )
@@ -193,11 +203,14 @@ def revoke_key(
     by: str = "cli",
     origin: str = "agent",
     commit: bool = True,
+    project_id: str | None = None,
 ) -> dict[str, Any]:
     """吊销一把 key；已吊销或不存在都失败（幂等由调用方判断）。"""
     row = conn.execute("SELECT * FROM api_keys WHERE id = ?", (key_id,)).fetchone()
     if row is None:
         raise WriteError(f"API key 不存在：{key_id}")
+    if project_id is not None and row["project_id"] != project_id:
+        raise WriteError(f"API key {key_id} 不属于当前项目")
     if row["revoked_at"] is not None:
         raise WriteError(f"API key 已吊销：{key_id}（{row['revoked_at']}）")
     revoked_at = _now()
@@ -219,14 +232,47 @@ def revoke_key(
     return _key_record(updated)
 
 
-def list_keys(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """列出全部 key（不含摘要与明文），按签发时间排序。"""
-    rows = conn.execute(
+def list_keys(
+    conn: sqlite3.Connection, project_id: str | None = None
+) -> list[dict[str, Any]]:
+    """列出 key（不含摘要与明文）；给 project_id 时只列该项目的 Key。"""
+    sql = (
         "SELECT id, label, note, subject_id, project_id, scope,"
-        " created_at, revoked_at, revoked_by"
-        " FROM api_keys ORDER BY created_at, id"
-    ).fetchall()
+        " created_at, revoked_at, revoked_by,"
+        " secret_blob IS NOT NULL AS has_secret"
+        " FROM api_keys"
+    )
+    params: tuple[Any, ...] = ()
+    if project_id is not None:
+        sql += " WHERE project_id = ?"
+        params = (project_id,)
+    sql += " ORDER BY created_at, id"
+    rows = conn.execute(sql, params).fetchall()
     return [_key_record(row) for row in rows]
+
+
+def reveal_key(
+    conn: sqlite3.Connection,
+    key_id: str,
+    vault_token: str,
+    *,
+    project_id: str | None = None,
+) -> str:
+    """在管理口令保护下取回同一把 Key 的明文，供项目内重复复制。"""
+    row = conn.execute("SELECT * FROM api_keys WHERE id = ?", (key_id,)).fetchone()
+    if row is None:
+        raise WriteError(f"API key 不存在：{key_id}")
+    if project_id is not None and row["project_id"] != project_id:
+        raise WriteError(f"API key {key_id} 不属于当前项目")
+    if row["revoked_at"] is not None:
+        raise WriteError(f"API key 已吊销：{key_id}")
+    blob = row["secret_blob"] if "secret_blob" in row.keys() else None
+    if not blob:
+        raise WriteError("该 API Key 签发时未保存密文，只能重新签发")
+    try:
+        return key_vault.unseal(vault_token, blob)
+    except key_vault.KeyVaultError as exc:
+        raise WriteError(str(exc)) from exc
 
 
 def list_audit(conn: sqlite3.Connection, limit: int = 20) -> list[dict[str, Any]]:

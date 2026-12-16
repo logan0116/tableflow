@@ -13,7 +13,7 @@ v0.3.0（003）表结构变化：
 - 新增 `computed_values`：计算字段的落库值（`override_*` 为人工覆盖），读侧只读不计算。
 
 v0.6.2（013）表结构变化：
-- 新增 `api_keys`：调用者 key 的摘要、label、吊销信息（只存 SHA-256，不存明文）。
+- 新增 `api_keys`：调用者 key 的摘要、label、吊销信息；v1.16.0 起管理页 Key 另存管理口令保护的密文，鉴权仍只查摘要。
 - `write_audit` 新增 `key_id`：本次写请求由哪把 key 发起；无 key 的旧调用为 NULL。
 
 board@4（019）表结构变化：
@@ -120,7 +120,8 @@ CREATE TABLE IF NOT EXISTS api_keys (
     scope      TEXT,
     created_at TEXT NOT NULL,
     revoked_at TEXT,
-    revoked_by TEXT
+    revoked_by TEXT,
+    secret_blob TEXT
 );
 
 -- 070：项目初始化名册/拓扑（名册与默认分工按项目保存，配置修订做乐观并发）。
@@ -575,6 +576,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
         "write_epoch",
         "write_epoch INTEGER NOT NULL DEFAULT 0",
     )
+    _ensure_column(conn, "api_keys", "secret_blob", "secret_blob TEXT")
     conn.execute(
         "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)"
         " VALUES (1, 'managed_contract_baseline', ?)",

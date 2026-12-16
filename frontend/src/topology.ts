@@ -3,6 +3,7 @@ import type { ProjectInitView } from "./types";
 /** 拓扑图数据模型：只从初始化只读视图投影，不写业务、不推断权限。 */
 export type TopologyNodeKind = "device" | "agent" | "version";
 export type TopologyTone = "ok" | "warn" | "danger" | "muted";
+export type TopologyAgentRole = "dev" | "test" | "both" | "unknown";
 
 export interface TopologyNode {
   id: string;
@@ -12,6 +13,7 @@ export interface TopologyNode {
   meta: string;
   details: string[];
   tone: TopologyTone;
+  role?: TopologyAgentRole;
 }
 
 export interface TopologyEdge {
@@ -86,6 +88,14 @@ export function agentRoleLabel(
   return "未标注角色";
 }
 
+function agentRoleKey(agent: { role?: string; capabilities?: string[] }): TopologyAgentRole {
+  const label = agentRoleLabel(agent);
+  if (label === "开发") return "dev";
+  if (label === "测试") return "test";
+  if (label === "开发 / 测试") return "both";
+  return "unknown";
+}
+
 export function stateLabel(value: string): string {
   return Object.hasOwn(STATE_LABEL, value) ? STATE_LABEL[value] : "待核实";
 }
@@ -157,6 +167,7 @@ export function buildProjectTopology(view: ProjectInitView): TopologyGraph {
         ...badges,
       ],
       tone: verified ? "ok" : "warn",
+      role: agentRoleKey(agent),
     };
     nodes.push(node);
     agentNodes.set(agent.id, node);

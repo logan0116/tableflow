@@ -13,7 +13,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import auth, contract_binding, init_flow
+from . import admin, auth, contract_binding, init_flow
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -187,6 +187,7 @@ def create_agent(
             by=ADMIN_ACTOR,
             commit=False,
             origin=ADMIN_ORIGIN,
+            vault_token=admin.admin_token(),
         )
         agent = {
             "id": agent_id,
@@ -247,6 +248,118 @@ def create_agent(
                 "role": raw_role if isinstance(raw_role, str) else None,
                 "device_id": raw_device if isinstance(raw_device, str) else None,
             },
+            result="failed",
+            error=str(exc),
+        )
+        conn.commit()
+        raise
+
+
+def delete_agent(
+    conn: sqlite3.Connection, project_id: str, agent_id: str
+) -> dict[str, Any]:
+    """删除未被默认分工或版本委派引用的 Agent；撤销其 Key 并移除绑定。
+
+    历史演练和审计保留；默认分工和版本委派仍引用时拒绝，避免从管理页越过
+    "不写默认分工/版本委派"的配置例外。旧项目的 Agent 记录没有 role 字段也可删除。
+    """
+    target = f"project:{project_id}/agents/{agent_id}"
+    try:
+        init_flow._project_exists(conn, project_id)
+        contract_binding.assert_not_frozen(conn, project_id)
+        current = init_flow._load_state(conn, project_id)
+        agent = next((item for item in current["agents"] if item.get("id") == agent_id), None)
+        if agent is None:
+            raise WriteError(f"Agent 不存在：{agent_id}", status=404)
+        for role in ("dev", "test"):
+            assigned = (current.get("defaults") or {}).get(role) or {}
+            if assigned.get("agent_id") == agent_id:
+                raise WriteError(
+                    f"Agent {agent_id} 仍是默认{init_flow.ROLE_LABELS[role]}责任主体；"
+                    "请先在项目初始化中改派默认分工，再删除",
+                    status=409,
+                )
+        delegated = conn.execute(
+            "SELECT 1 FROM version_delegations"
+            " WHERE project_id = ? AND (dev_agent = ? OR test_agent = ?) LIMIT 1",
+            (project_id, agent_id, agent_id),
+        ).fetchone()
+        if delegated is not None:
+            raise WriteError(
+                f"Agent {agent_id} 已被版本委派引用，不能删除；历史版本仍需追溯",
+                status=409,
+            )
+        active_claim = conn.execute(
+            "SELECT 1 FROM work_claims WHERE subject_id = ? AND active = 1 LIMIT 1",
+            (agent_id,),
+        ).fetchone()
+        if active_claim is not None:
+            raise WriteError(
+                f"Agent {agent_id} 仍持有有效工作领取，请先归还或完成再接替",
+                status=409,
+            )
+        entries = [
+            item for item in current["entries"] if item.get("agent_id") == agent_id
+        ]
+        removed_entries = {item["id"] for item in entries}
+        remaining_entries = [
+            item for item in current["entries"] if item.get("agent_id") != agent_id
+        ]
+        remaining_isolation = [
+            item for item in current["isolation"]
+            if item.get("entry_id") not in removed_entries
+        ]
+        remaining_agents = [
+            item for item in current["agents"] if item.get("id") != agent_id
+        ]
+        init_flow.save_project_init(
+            conn,
+            project_id,
+            {
+                "expected_revision": current["config_revision"],
+                "agents": remaining_agents,
+                "entries": remaining_entries,
+                "isolation": remaining_isolation,
+                "defaults": current.get("defaults") or {},
+                "settings": current.get("settings") or {},
+                "managed_pilot": current["managed_pilot"],
+            },
+            caller=_admin_caller(project_id),
+        )
+        keys = conn.execute(
+            "SELECT id FROM api_keys WHERE project_id = ? AND subject_id = ? AND revoked_at IS NULL",
+            (project_id, agent_id),
+        ).fetchall()
+        for key in keys:
+            auth.revoke_key(
+                conn, key["id"], by=ADMIN_ACTOR, origin=ADMIN_ORIGIN, commit=False
+            )
+        contract_binding.record_write(conn, project_id)
+        _audit(
+            conn,
+            action="agent.delete",
+            target=target,
+            payload={
+                "name": agent.get("name"),
+                "role": agent.get("role"),
+                "removed_entries": sorted(removed_entries),
+                "revoked_keys": [row["id"] for row in keys],
+            },
+            result="success",
+        )
+        conn.commit()
+        return {
+            "agent_id": agent_id,
+            "removed_entries": sorted(removed_entries),
+            "revoked_keys": [row["id"] for row in keys],
+        }
+    except WriteError as exc:
+        conn.rollback()
+        _audit(
+            conn,
+            action="agent.delete",
+            target=target,
+            payload={"agent_id": agent_id},
             result="failed",
             error=str(exc),
         )
