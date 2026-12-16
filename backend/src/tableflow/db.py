@@ -24,6 +24,7 @@ board@4（019）表结构变化：
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_SQL = """
@@ -40,7 +41,33 @@ CREATE TABLE IF NOT EXISTS project_contracts (
     contract_revision INTEGER NOT NULL DEFAULT 1,
     contract_digest  TEXT NOT NULL DEFAULT '',
     bound_at         TEXT NOT NULL,
-    migration_id     TEXT
+    migration_id     TEXT,
+    write_epoch      INTEGER NOT NULL DEFAULT 0
+);
+
+-- 项目契约迁移账本：冻结、备份、应用和回退都留痕；写守卫在 frozen 窗口拒绝写入。
+CREATE TABLE IF NOT EXISTS project_migrations (
+    id              TEXT PRIMARY KEY,
+    project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    from_contract   TEXT NOT NULL,
+    to_contract     TEXT NOT NULL,
+    state           TEXT NOT NULL CHECK (state IN ('frozen', 'applied', 'rolled_back', 'failed')),
+    backup_path     TEXT,
+    write_epoch     INTEGER NOT NULL DEFAULT 0,
+    preflight       TEXT NOT NULL DEFAULT '{}',
+    created_at      TEXT NOT NULL,
+    applied_at      TEXT,
+    rolled_back_at  TEXT,
+    note            TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_project_migrations_project
+    ON project_migrations(project_id, created_at);
+
+-- 数据库 schema 版本。当前只有契约绑定这一批结构基线；后续结构迁移按版本追加。
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version    INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL,
+    applied_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS tables (
@@ -542,4 +569,15 @@ def init_schema(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "api_keys", "subject_id", "subject_id TEXT")
     _ensure_column(conn, "api_keys", "project_id", "project_id TEXT")
     _ensure_column(conn, "api_keys", "scope", "scope TEXT")
+    _ensure_column(
+        conn,
+        "project_contracts",
+        "write_epoch",
+        "write_epoch INTEGER NOT NULL DEFAULT 0",
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)"
+        " VALUES (1, 'managed_contract_baseline', ?)",
+        (datetime.now(timezone.utc).isoformat(timespec="seconds"),),
+    )
     conn.commit()

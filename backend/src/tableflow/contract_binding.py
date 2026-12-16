@@ -31,6 +31,8 @@ CAPABILITY_ERROR_CODES = [
     "release_ineligible",
     "release_immutable",
     "stage_schema_invalid",
+    "migration_frozen",
+    "migration_new_writes",
     "storage_unavailable",
 ]
 
@@ -61,7 +63,8 @@ def binding(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
     """读项目绑定；没有绑定行代表旧项目，不补写旧项目的契约行。"""
     row = conn.execute(
         "SELECT project_id, contract, contract_revision, contract_digest,"
-        " bound_at, migration_id FROM project_contracts WHERE project_id = ?",
+        " bound_at, migration_id, write_epoch FROM project_contracts"
+        " WHERE project_id = ?",
         (project_id,),
     ).fetchone()
     if row is None:
@@ -74,6 +77,7 @@ def binding(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
             "digest": "",
             "bound_at": None,
             "migration_id": None,
+            "write_epoch": 0,
             "explicit": False,
         }
     board, protocol = split_contract(str(row["contract"]))
@@ -86,6 +90,7 @@ def binding(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
         "digest": row["contract_digest"] or "",
         "bound_at": row["bound_at"],
         "migration_id": row["migration_id"],
+        "write_epoch": row["write_epoch"],
         "explicit": True,
     }
 
@@ -148,6 +153,30 @@ def _required_scopes(action: str) -> set[str] | None:
     return None
 
 
+
+def record_write(conn: sqlite3.Connection, project_id: str) -> None:
+    """成功写入后累计项目写代次；用于迁移后回退判定。"""
+    current = binding(conn, project_id)
+    if current["board"] != NEW_BOARD:
+        return
+    conn.execute(
+        "UPDATE project_contracts SET write_epoch = write_epoch + 1 WHERE project_id = ?",
+        (project_id,),
+    )
+
+
+def assert_not_frozen(conn: sqlite3.Connection, project_id: str) -> None:
+    if conn.execute(
+        "SELECT 1 FROM project_migrations WHERE project_id = ? AND state = 'frozen'",
+        (project_id,),
+    ).fetchone():
+        raise WriteError(
+            "项目正在契约迁移冻结窗口，拒绝写入；说明或回执见迁移账本",
+            status=409,
+            code="migration_frozen",
+        )
+
+
 def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: str) -> None:
     """board@6 项目的旧写入口拒绝：必须是绑定该项目的 API Key，并满足 action 范围。
 
@@ -159,6 +188,7 @@ def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: st
         return
     if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
         return
+    assert_not_frozen(conn, project_id)
     current = binding(conn, project_id)
     if current["board"] != NEW_BOARD:
         return
@@ -182,6 +212,7 @@ def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: st
             status=403,
             code="forbidden",
         )
+    record_write(conn, project_id)
 
 
 def reject_generic_release(

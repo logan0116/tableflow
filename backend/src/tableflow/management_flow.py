@@ -13,7 +13,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import auth, init_flow
+from . import auth, contract_binding, init_flow
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -109,6 +109,7 @@ def create_device(
     raw_ip = body.get("ip") if isinstance(body.get("ip"), str) else None
     try:
         init_flow._project_exists(conn, project_id)
+        contract_binding.assert_not_frozen(conn, project_id)
         name = _text(raw_name, "设备名称")
         if not init_flow.is_ipv4(raw_ip):
             raise WriteError("设备 IP 必须是点分十进制 IPv4 地址")
@@ -129,6 +130,7 @@ def create_device(
             },
             caller=_admin_caller(project_id),
         )
+        contract_binding.record_write(conn, project_id)
         _audit(
             conn,
             action="device.create",
@@ -162,6 +164,7 @@ def create_agent(
     raw_device = body.get("device_id")
     try:
         init_flow._project_exists(conn, project_id)
+        contract_binding.assert_not_frozen(conn, project_id)
         name = _text(raw_name, "Agent 名称")
         if not isinstance(raw_role, str) or raw_role not in init_flow.AGENT_ROLE_ALIASES:
             raise WriteError("Agent 角色只能是开发或测试")
@@ -211,6 +214,7 @@ def create_agent(
             },
             caller=_admin_caller(project_id),
         )
+        contract_binding.record_write(conn, project_id)
         _audit(
             conn,
             action="agent.create",
