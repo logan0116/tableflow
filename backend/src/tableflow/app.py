@@ -33,6 +33,7 @@ from . import (
     delivery_flow,
     init_flow,
     journey_flow,
+    management_flow,
     successor_flow,
     overview,
     repository,
@@ -913,24 +914,19 @@ def admin_list_keys(
 @app.post("/api/admin/keys")
 def admin_issue_key(
     token: str | None = Depends(admin_header),
-    body: dict[str, Any] = Body(default={}),
-    conn: sqlite3.Connection = Depends(get_write_conn),
 ):
+    """078 起取消通用 label/note 签发；Key 只在创建 Agent 时签发。"""
     try:
         admin.verify_admin(token)
     except (admin.AdminDisabled, admin.AdminError) as exc:
         return _admin_reject(exc)
-    try:
-        record, raw = auth.issue_key(
-            conn, body.get("label"), note=body.get("note"),
-            subject_id=body.get("subject_id"), project_id=body.get("project_id"),
-            scope=body.get("scope"), by="admin",
-        )
-    except write_service.WriteError as exc:
-        return JSONResponse(
-            status_code=400, content={"result": "failed", "error": str(exc)}
-        )
-    return {"result": "success", "key": record, "plaintext": raw}
+    return JSONResponse(
+        status_code=410,
+        content={
+            "result": "failed",
+            "error": "独立签发已取消：请在项目拓扑管理中创建 Agent，Key 随 Agent 创建时签发",
+        },
+    )
 
 
 @app.post("/api/admin/keys/{key_id}/revoke")
@@ -944,12 +940,54 @@ def admin_revoke_key(
     except (admin.AdminDisabled, admin.AdminError) as exc:
         return _admin_reject(exc)
     try:
-        record = auth.revoke_key(conn, key_id, by="admin")
+        record = auth.revoke_key(
+            conn, key_id, by="admin", origin="human-request"
+        )
     except write_service.WriteError as exc:
         return JSONResponse(
             status_code=400, content={"result": "failed", "error": str(exc)}
         )
     return {"result": "success", "key": record}
+
+
+@app.post("/api/admin/projects/{project_id}/devices")
+def admin_create_device(
+    project_id: str,
+    token: str | None = Depends(admin_header),
+    body: dict[str, Any] = Body(default={}),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(token)
+    except (admin.AdminDisabled, admin.AdminError) as exc:
+        return _admin_reject(exc)
+    try:
+        result = management_flow.create_device(conn, project_id, body)
+    except write_service.WriteError as exc:
+        return JSONResponse(
+            status_code=400, content={"result": "failed", "error": str(exc)}
+        )
+    return {"result": "success", **result}
+
+
+@app.post("/api/admin/projects/{project_id}/agents")
+def admin_create_agent(
+    project_id: str,
+    token: str | None = Depends(admin_header),
+    body: dict[str, Any] = Body(default={}),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(token)
+    except (admin.AdminDisabled, admin.AdminError) as exc:
+        return _admin_reject(exc)
+    try:
+        result = management_flow.create_agent(conn, project_id, body)
+    except write_service.WriteError as exc:
+        return JSONResponse(
+            status_code=400, content={"result": "failed", "error": str(exc)}
+        )
+    return {"result": "success", **result}
 
 
 # ---------- 073 一次封版与交付凭证（认证 HTTP） ----------

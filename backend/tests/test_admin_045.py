@@ -1,7 +1,8 @@
-"""045 设置页：管理口令 + API key 管理接口。
+"""045 设置页：管理口令 + API key 管理接口（078 后保留列表与吊销）。
 
-覆盖口令 fail-closed（未配置/过短/错误）、列表不含明文与摘要、签发一次性明文、
-吊销立即生效、审计落 `key.issue` / `key.revoke`、label 校验零写入。
+078 起通用 label/note 签发取消，Key 只在项目拓扑管理中随 Agent 创建签发；
+045 保留管理口令、Key 列表与吊销。覆盖口令 fail-closed、列表不回显明文、吊销
+立即生效与管理员审计。
 """
 
 from __future__ import annotations
@@ -91,6 +92,16 @@ def _db_path() -> Path:
     return Path(os.environ["TABLEFLOW_DB"])
 
 
+def _create_key_directly(label: str = "direct-key"):
+    conn = connect_write(_db_path())
+    try:
+        init_schema(conn)
+        record, plaintext = auth.issue_key(conn, label, by="test")
+        return record, plaintext
+    finally:
+        conn.close()
+
+
 def test_unconfigured_token_is_fail_closed(client):
     """未配置口令：管理接口 503，绝不「无口令放行」。"""
     test_client, _ = client
@@ -118,62 +129,55 @@ def test_wrong_token_rejected(admin_env):
 
 
 def test_missing_token_header_rejected(admin_env):
-    """配了口令但不带头：401，不是 503。"""
     test_client, _ = admin_env
-    assert test_client.get("/api/admin/keys").status_code == 401
+    assert _get(test_client, "/api/admin/keys", headers={}).status_code == 401
 
 
 def test_unlock_and_list(admin_env):
-    """正确口令可解锁并读到 key 列表。"""
     test_client, _ = admin_env
-    assert _post(test_client, "/api/admin/unlock").status_code == 200
+    response = _post(test_client, "/api/admin/unlock")
+    assert response.status_code == 200
+    assert response.json()["result"] == "success"
     response = _get(test_client, "/api/admin/keys")
     assert response.status_code == 200
     assert response.json()["keys"] == []
 
 
-def test_issue_returns_plaintext_once(admin_env):
-    """签发返回一次性明文；之后列表只有标识、没有明文与摘要。"""
+def test_generic_issue_removed(admin_env):
+    """078 起独立 label/note 签发取消，Key 只随 Agent 创建签发。"""
     test_client, db = admin_env
-    response = _post(
-        test_client, "/api/admin/keys", json={"label": "demo-agent", "note": "演示"}
-    )
-    assert response.status_code == 200
-    payload = response.json()
-    plaintext = payload["plaintext"]
-    assert plaintext.startswith(auth.KEY_PREFIX)
-    key_id = payload["key"]["id"]
+    before = _count(db, "SELECT COUNT(*) FROM api_keys")
+    response = _post(test_client, "/api/admin/keys", json={"label": "demo-agent"})
+    assert response.status_code == 410
+    assert "取消" in response.json()["error"]
+    assert _count(db, "SELECT COUNT(*) FROM api_keys") == before
 
+
+def test_list_keys_without_plaintext(admin_env):
+    """直接签发的存量 Key 继续可见；列表不返回明文与摘要。"""
+    test_client, db = admin_env
+    record, plaintext = _create_key_directly("listed")
     listed = _get(test_client, "/api/admin/keys").json()["keys"]
-    assert [row["id"] for row in listed] == [key_id]
-    assert listed[0]["label"] == "demo-agent"
-    assert listed[0]["note"] == "演示"
-    assert "plaintext" not in listed[0]
-    assert "key_hash" not in listed[0]
+    row = next(item for item in listed if item["id"] == record["id"])
+    assert row["label"] == "listed"
+    assert "plaintext" not in row
+    assert "key_hash" not in row
     assert plaintext not in str(listed)
-
-    # 库里只存摘要：按摘要能命中，按明文命不中
     assert _count(db, "SELECT COUNT(*) FROM api_keys WHERE key_hash = ?", (auth.hash_key(plaintext),)) == 1
     assert _count(db, "SELECT COUNT(*) FROM api_keys WHERE key_hash = ?", (plaintext,)) == 0
 
 
 def test_audit_records_admin_actor(admin_env):
-    """签发与吊销都落 write_audit，actor=admin。"""
+    """管理吊销保留管理员身份与人工来源审计。"""
     test_client, db = admin_env
-    key_id = _post(test_client, "/api/admin/keys", json={"label": "audit-agent"}).json()["key"]["id"]
-    assert (
-        _count(
-            db,
-            "SELECT COUNT(*) FROM write_audit WHERE action='key.issue' AND agent_id='admin' AND target=?",
-            (key_id,),
-        )
-        == 1
-    )
+    key_id = _create_key_directly("audit-agent")[0]["id"]
     _post(test_client, f"/api/admin/keys/{key_id}/revoke")
     assert (
         _count(
             db,
-            "SELECT COUNT(*) FROM write_audit WHERE action='key.revoke' AND agent_id='admin' AND target=?",
+            "SELECT COUNT(*) FROM write_audit"
+            " WHERE action='key.revoke' AND agent_id='admin'"
+            " AND origin='human-request' AND target=?",
             (key_id,),
         )
         == 1
@@ -183,8 +187,8 @@ def test_audit_records_admin_actor(admin_env):
 def test_revoke_takes_effect_immediately(admin_env):
     """吊销后：列表状态变为已吊销，且用该 key 调写接口立即 401。"""
     test_client, _ = admin_env
-    issued = _post(test_client, "/api/admin/keys", json={"label": "revoke-me"}).json()
-    key_id, plaintext = issued["key"]["id"], issued["plaintext"]
+    record, plaintext = _create_key_directly("revoke-me")
+    key_id = record["id"]
 
     # 吊销前：写接口可用（legacy 模式下带 key 即识别调用者）
     ok = test_client.post(
@@ -199,7 +203,7 @@ def test_revoke_takes_effect_immediately(admin_env):
     assert revoked.json()["key"]["revoked_at"] is not None
 
     listed = _get(test_client, "/api/admin/keys").json()["keys"]
-    assert listed[0]["revoked_at"] is not None
+    assert next(item for item in listed if item["id"] == key_id)["revoked_at"] is not None
 
     denied = test_client.post(
         "/api/agent/tables/t-ver/rows/v0.0.2",
@@ -213,7 +217,7 @@ def test_revoke_takes_effect_immediately(admin_env):
 def test_revoke_twice_rejected(admin_env):
     """重复吊销 400，保持状态可信。"""
     test_client, _ = admin_env
-    key_id = _post(test_client, "/api/admin/keys", json={"label": "twice"}).json()["key"]["id"]
+    key_id = _create_key_directly("twice")[0]["id"]
     assert _post(test_client, f"/api/admin/keys/{key_id}/revoke").status_code == 200
     assert _post(test_client, f"/api/admin/keys/{key_id}/revoke").status_code == 400
 
@@ -222,16 +226,6 @@ def test_revoke_unknown_key_rejected(admin_env):
     """吊销不存在的 key 400。"""
     test_client, _ = admin_env
     assert _post(test_client, "/api/admin/keys/k-deadbeef/revoke").status_code == 400
-
-
-def test_invalid_label_rejected_without_write(admin_env):
-    """label 为空或超长 400，且不落库。"""
-    test_client, db = admin_env
-    before = _count(db, "SELECT COUNT(*) FROM api_keys")
-    assert _post(test_client, "/api/admin/keys", json={"label": "  "}).status_code == 400
-    assert _post(test_client, "/api/admin/keys", json={"label": "x" * 65}).status_code == 400
-    assert _post(test_client, "/api/admin/keys", json={}).status_code == 400
-    assert _count(db, "SELECT COUNT(*) FROM api_keys") == before
 
 
 def test_credential_not_leaked_in_health(client):

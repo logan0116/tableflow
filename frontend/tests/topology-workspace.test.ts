@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildProjectTopology, buildVersionTopology, stateLabel } from "../src/topology.ts";
+import { agentRoleLabel, buildProjectTopology, buildVersionTopology, stateLabel } from "../src/topology.ts";
 import type { ProjectInitView } from "../src/types.ts";
 
 function fixture(): ProjectInitView {
@@ -74,4 +74,24 @@ test("077 收件回执使用演练状态，未知状态不报成功", () => {
   assert.equal(stateLabel("claimed"), "已领取演示件");
   assert.equal(stateLabel("acknowledged"), "已确认回执");
   assert.equal(stateLabel("unexpected"), "待核实");
+});
+
+
+test("078 项目拓扑展示设备 IP、Agent 角色与待联测状态", () => {
+  const data = fixture();
+  data.devices[0].ip = "192.168.1.118";
+  data.agents[0].role = "dev";
+  data.agents[1].role = "test";
+  data.agents[0].device_id = "host";
+  data.agents[1].device_id = "host";
+  data.entries.find(entry => entry.agent_id === "b")!.verification = "not_drilled";
+  const graph = buildProjectTopology(data);
+  const device = graph.nodes.find(node => node.kind === "device")!;
+  assert.match(device.subtitle, /192\.168\.1\.118/);
+  assert.equal(device.meta, "已登记");
+  const agent = graph.nodes.find(node => node.title === "B")!;
+  assert.match(agent.subtitle, /Agent · 测试/);
+  assert.match(agent.meta, /待联测/);
+  assert.equal(agentRoleLabel(data.agents[1]), "测试");
+  assert.equal(agentRoleLabel({ role: "dev", capabilities: [] }), "开发");
 });

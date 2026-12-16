@@ -5,15 +5,18 @@ import { buildProjectTopology, buildVersionTopology, stateLabel } from "../topol
 import type { ProjectInitView } from "../types";
 import { agentName } from "../workspace";
 import { TopologyGraphView } from "./TopologyGraphView";
+import { TopologyManagement } from "./TopologyManagement";
 
 export function TopologyPage({
   init,
   error,
   currentVersionId,
+  onRefresh,
 }: {
   init: ProjectInitView | null;
   error?: string | null;
   currentVersionId?: string;
+  onRefresh: () => void;
 }) {
   const versionIds = useMemo(
     () => Object.keys(init?.versions ?? {}).sort((a, b) => compareVersion(b, a)),
@@ -49,7 +52,7 @@ export function TopologyPage({
   }
   const selectedVersion = init.versions[versionId];
   return (
-    <div className="topology-page">
+    <TopologyManagement init={init} onRefresh={onRefresh}>
       <div className="card page-card">
         <div className="init-summary">
           <div>
@@ -209,6 +212,6 @@ export function TopologyPage({
           )}
         </details>
       </div>
-    </div>
+    </TopologyManagement>
   );
 }

@@ -94,12 +94,13 @@ def _audit_key_event(
     target: str,
     result: str,
     error: str | None = None,
+    origin: str = "agent",
 ) -> None:
     conn.execute(
         "INSERT INTO write_audit"
         " (agent_id, key_id, origin, action, target, payload, result, error, created_at)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (actor, None, "agent", action, target, None, result, error, _now()),
+        (actor, None, origin, action, target, None, result, error, _now()),
     )
 
 
@@ -127,6 +128,8 @@ def issue_key(
     project_id: str | None = None,
     scope: list[str] | None = None,
     by: str = "cli",
+    commit: bool = True,
+    origin: str = "agent",
 ) -> tuple[dict[str, Any], str]:
     """签发一把 key：返回（不含明文的记录, 明文）。明文只此一次。"""
     if not isinstance(label, str) or not label.strip():
@@ -158,9 +161,15 @@ def issue_key(
         (key_id, hash_key(raw), label, note, subject_id, project_id, scope_text, created_at),
     )
     _audit_key_event(
-        conn, actor=by, action="key.issue", target=key_id, result="success"
+        conn,
+        actor=by,
+        action="key.issue",
+        target=key_id,
+        result="success",
+        origin=origin,
     )
-    conn.commit()
+    if commit:
+        conn.commit()
     return (
         {
             "id": key_id,
@@ -177,7 +186,14 @@ def issue_key(
     )
 
 
-def revoke_key(conn: sqlite3.Connection, key_id: str, *, by: str = "cli") -> dict[str, Any]:
+def revoke_key(
+    conn: sqlite3.Connection,
+    key_id: str,
+    *,
+    by: str = "cli",
+    origin: str = "agent",
+    commit: bool = True,
+) -> dict[str, Any]:
     """吊销一把 key；已吊销或不存在都失败（幂等由调用方判断）。"""
     row = conn.execute("SELECT * FROM api_keys WHERE id = ?", (key_id,)).fetchone()
     if row is None:
@@ -190,9 +206,15 @@ def revoke_key(conn: sqlite3.Connection, key_id: str, *, by: str = "cli") -> dic
         (revoked_at, by, key_id),
     )
     _audit_key_event(
-        conn, actor=by, action="key.revoke", target=key_id, result="success"
+        conn,
+        actor=by,
+        action="key.revoke",
+        target=key_id,
+        result="success",
+        origin=origin,
     )
-    conn.commit()
+    if commit:
+        conn.commit()
     updated = conn.execute("SELECT * FROM api_keys WHERE id = ?", (key_id,)).fetchone()
     return _key_record(updated)
 

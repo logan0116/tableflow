@@ -155,14 +155,28 @@ export interface BucketResponse {
   rows: BucketRow[];
 }
 
-/** 070 项目与版本初始化只读视图。 */
+/** 070 项目与版本初始化只读视图（078 增加设备 IP、Agent 角色与设备绑定）。 */
+export interface ProjectDevice {
+  id: string;
+  name: string;
+  ip?: string;
+}
+
+export interface ProjectAgent {
+  id: string;
+  name: string;
+  capabilities: string[];
+  role?: string;
+  device_id?: string;
+}
+
 export interface ProjectInitView {
   project_id: string;
   initialized: boolean;
   config_revision: number;
   managed_pilot: boolean;
-  agents: Array<{ id: string; name: string; capabilities: string[] }>;
-  devices: Array<{ id: string; name: string }>;
+  agents: ProjectAgent[];
+  devices: ProjectDevice[];
   entries: Array<{
     id: string;
     device_id: string;

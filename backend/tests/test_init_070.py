@@ -678,19 +678,17 @@ def test_key_metadata_subject_project_scope(env, monkeypatch):
     assert "项目" in resp.json()["error"] or "凭据" in resp.json()["error"]
     # 管理口签发带主体/项目/范围的 key，列表回读可见且不回显明文
     monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", "test-admin-token")
-    resp = client.post(
-        "/api/admin/keys",
-        json={"label": "scoped", "subject_id": "agent-a", "project_id": PROJECT,
-              "scope": ["init"]},
-        headers={"X-Admin-Token": "test-admin-token"},
-    )
-    assert resp.status_code == 200, resp.text
-    payload = resp.json()
-    plaintext = payload["plaintext"]
+    conn = connect_write(env.db)
+    try:
+        payload, plaintext = auth.issue_key(
+            conn, "scoped", subject_id="agent-a", project_id=PROJECT, scope=["init"]
+        )
+    finally:
+        conn.close()
     listed = client.get(
         "/api/admin/keys", headers={"X-Admin-Token": "test-admin-token"}
     ).json()["keys"]
-    row = next(item for item in listed if item["id"] == payload["key"]["id"])
+    row = next(item for item in listed if item["id"] == payload["id"])
     assert row["subject_id"] == "agent-a"
     assert row["project_id"] == PROJECT
     assert row["scope"] == ["init"]

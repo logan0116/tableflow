@@ -73,6 +73,19 @@ const STATE_LABEL: Record<string, string> = {
   "未编组": "未编组",
 };
 
+export function agentRoleLabel(
+  agent: { role?: string; capabilities?: string[] } | null | undefined,
+): string {
+  if (!agent) return "未标注角色";
+  if (agent.role === "dev") return "开发";
+  if (agent.role === "test") return "测试";
+  const caps = agent.capabilities ?? [];
+  if (caps.includes("dev") && caps.includes("test")) return "开发 / 测试";
+  if (caps.includes("dev")) return "开发";
+  if (caps.includes("test")) return "测试";
+  return "未标注角色";
+}
+
 export function stateLabel(value: string): string {
   return Object.hasOwn(STATE_LABEL, value) ? STATE_LABEL[value] : "待核实";
 }
@@ -111,9 +124,12 @@ export function buildProjectTopology(view: ProjectInitView): TopologyGraph {
       id: `device:${device.id}`,
       kind: "device",
       title: device.name || device.id,
-      subtitle: `设备 · ${device.id}`,
-      meta: "",
-      details: [`设备 ${device.name || device.id}（${device.id}）`],
+      subtitle: device.ip ? `设备 · ${device.ip}` : `设备 · ${device.id}`,
+      meta: "已登记",
+      details: [
+        `设备 ${device.name || device.id}（${device.id}）`,
+        device.ip ? `IP：${device.ip}` : "IP：未记录",
+      ],
       tone: "muted",
     };
     nodes.push(node);
@@ -124,17 +140,23 @@ export function buildProjectTopology(view: ProjectInitView): TopologyGraph {
     const badges: string[] = [];
     if (defaults.dev?.agent_id === agent.id) badges.push("默认开发");
     if (defaults.test?.agent_id === agent.id) badges.push("默认验收");
-    const caps = agent.capabilities?.length
-      ? agent.capabilities.map(cap => cap === "dev" || cap === "test" ? stateLabel(cap) : cap).join(" / ")
-      : "未标注能力";
+    const role = agentRoleLabel(agent);
+    const agentEntries = entries.filter((entry) => entry.agent_id === agent.id);
+    const verified = agentEntries.some((entry) => entry.verification === "verified");
+    const status = verified ? "已联测" : "待联测";
     const node: TopologyNode = {
       id: `agent:${agent.id}`,
       kind: "agent",
       title: agent.name || agent.id,
-      subtitle: `Agent · ${caps}`,
-      meta: badges.join(" · "),
-      details: [`Agent ${agent.name || agent.id}（${agent.id}）`, `能力：${caps}`, ...badges],
-      tone: badges.length > 0 ? "ok" : "muted",
+      subtitle: `Agent · ${role}`,
+      meta: [...badges, status].join(" · "),
+      details: [
+        `Agent ${agent.name || agent.id}（${agent.id}）`,
+        `角色：${role}`,
+        `状态：${status}`,
+        ...badges,
+      ],
+      tone: verified ? "ok" : "warn",
     };
     nodes.push(node);
     agentNodes.set(agent.id, node);

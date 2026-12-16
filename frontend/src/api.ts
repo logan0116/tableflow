@@ -2,7 +2,10 @@ import type {
   BucketName,
   BucketResponse,
   Project,
+  ProjectAgent,
+  ProjectDevice,
   ProjectOverview,
+  ProjectInitView,
   RowDetailResponse,
   TableResponse,
   TableSummary,
@@ -73,9 +76,35 @@ export interface ApiKeyRecord {
   id: string;
   label: string;
   note: string | null;
+  subject_id?: string | null;
+  project_id?: string | null;
+  scope?: string[] | null;
   created_at: string;
   revoked_at: string | null;
   revoked_by: string | null;
+}
+
+export interface AdminCreateDeviceResult {
+  result: string;
+  device: ProjectDevice;
+  revision: number;
+}
+
+export interface AdminCreateAgentResult {
+  result: string;
+  agent: ProjectAgent;
+  entry: {
+    id: string;
+    device_id: string;
+    agent_id: string;
+    receive_mode: string;
+    credential_ref: string | null;
+    capabilities: string[];
+    active: boolean;
+  };
+  key: ApiKeyRecord;
+  plaintext: string;
+  revision: number;
 }
 
 /** 管理接口错误带 HTTP 状态：503=未配置口令，401=口令错误，400=参数不合法。 */
@@ -140,15 +169,31 @@ export function adminListKeys(token: string): Promise<ApiKeyRecord[]> {
   );
 }
 
-export function adminIssueKey(
+export function adminCreateDevice(
   token: string,
-  label: string,
-  note: string,
-): Promise<{ key: ApiKeyRecord; plaintext: string }> {
-  return adminRequest<{ key: ApiKeyRecord; plaintext: string }>("/api/admin/keys", token, {
-    method: "POST",
-    body: { label, note: note.trim() ? note.trim() : null },
-  });
+  projectId: string,
+  name: string,
+  ip: string,
+): Promise<AdminCreateDeviceResult> {
+  return adminRequest<AdminCreateDeviceResult>(
+    `/api/admin/projects/${encodeURIComponent(projectId)}/devices`,
+    token,
+    { method: "POST", body: { name, ip } },
+  );
+}
+
+export function adminCreateAgent(
+  token: string,
+  projectId: string,
+  name: string,
+  role: "dev" | "test",
+  deviceId: string,
+): Promise<AdminCreateAgentResult> {
+  return adminRequest<AdminCreateAgentResult>(
+    `/api/admin/projects/${encodeURIComponent(projectId)}/agents`,
+    token,
+    { method: "POST", body: { name, role, device_id: deviceId } },
+  );
 }
 
 export function adminRevokeKey(token: string, keyId: string): Promise<ApiKeyRecord> {
@@ -179,8 +224,8 @@ export function fetchHealth(): Promise<Health> {
 }
 
 /** 070 项目与版本初始化只读视图。 */
-export function fetchProjectInit(projectId: string): Promise<import("./types").ProjectInitView> {
-  return getJson<import("./types").ProjectInitView>(
+export function fetchProjectInit(projectId: string): Promise<ProjectInitView> {
+  return getJson<ProjectInitView>(
     `/api/projects/${encodeURIComponent(projectId)}/init`,
   );
 }

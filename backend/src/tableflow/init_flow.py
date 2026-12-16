@@ -24,6 +24,12 @@ from .errors import WriteError
 TZ = timezone(timedelta(hours=8))
 ISOLATION_STATES = frozenset({"unverified", "user_declared", "shared", "verified"})
 ROLE_LABELS = {"dev": "开发", "test": "验收"}
+AGENT_ROLE_ALIASES = {
+    "dev": "dev",
+    "test": "test",
+    "开发": "dev",
+    "测试": "test",
+}
 NODE_ROLES = {
     "plan": "dev",
     "test_design": "dev",
@@ -48,6 +54,16 @@ DRILL_SEND_KEYS = frozenset({
 
 def _now() -> str:
     return datetime.now(TZ).isoformat(timespec="seconds")
+
+
+def is_ipv4(value: object) -> bool:
+    """点分十进制 IPv4，逐段 0–255；只接受标准四段形式。"""
+    if not isinstance(value, str):
+        return False
+    parts = value.split(".")
+    return len(parts) == 4 and all(
+        part.isdigit() and 0 <= int(part) <= 255 for part in parts
+    )
 
 
 def _loads(raw: object, default: Any) -> Any:
@@ -330,11 +346,28 @@ def _normalize_agents(raw: object) -> list[dict[str, Any]]:
         caps = item.get("capabilities") or []
         if not isinstance(caps, list) or any(not isinstance(c, str) for c in caps):
             raise WriteError(f"agent {agent_id} 的 capabilities 必须是字符串数组")
-        out.append({
+        role_raw = item.get("role")
+        if role_raw is not None:
+            if not isinstance(role_raw, str) or role_raw not in AGENT_ROLE_ALIASES:
+                raise WriteError(f"agent {agent_id} 的 role 只能是开发或测试")
+            role = AGENT_ROLE_ALIASES[role_raw]
+        else:
+            role = None
+        device_id = item.get("device_id")
+        if device_id is not None:
+            if not isinstance(device_id, str) or not device_id.strip():
+                raise WriteError(f"agent {agent_id} 的 device_id 必须是非空字符串或省略")
+            device_id = device_id.strip()
+        rec = {
             "id": agent_id,
             "name": (name or agent_id).strip(),
             "capabilities": sorted(dict.fromkeys(caps)),
-        })
+        }
+        if role is not None:
+            rec["role"] = role
+        if device_id is not None:
+            rec["device_id"] = device_id
+        out.append(rec)
     return out
 
 
@@ -343,6 +376,7 @@ def _normalize_devices(raw: object) -> list[dict[str, Any]]:
         raise WriteError("devices 必须是数组")
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
+    seen_ips: set[str] = set()
     for item in raw:
         if not isinstance(item, dict):
             raise WriteError("devices 的每一项必须是对象")
@@ -356,7 +390,17 @@ def _normalize_devices(raw: object) -> list[dict[str, Any]]:
         name = item.get("name")
         if name is not None and not isinstance(name, str):
             raise WriteError(f"device {device_id} 的 name 必须是字符串")
-        out.append({"id": device_id, "name": (name or device_id).strip()})
+        ip = item.get("ip")
+        if ip is not None:
+            if not is_ipv4(ip):
+                raise WriteError(f"device {device_id} 的 ip 必须是合法 IPv4 地址")
+            if ip in seen_ips:
+                raise WriteError(f"设备 IP 重复：{ip}")
+            seen_ips.add(ip)
+        rec = {"id": device_id, "name": (name or device_id).strip()}
+        if ip is not None:
+            rec["ip"] = ip
+        out.append(rec)
     return out
 
 
@@ -593,6 +637,13 @@ def save_project_init(
     # 改了名册后仍要保证旧条目引用有效（缺省时沿用已存列表）
     if "agents" in body or "devices" in body or "entries" in body:
         entries = _normalize_entries(entries, agents, devices)
+    device_ids = {device["id"] for device in devices}
+    for agent in agents:
+        bound_device = agent.get("device_id")
+        if bound_device and bound_device not in device_ids:
+            raise WriteError(
+                f"agent {agent['id']} 的所属设备不存在：{bound_device}"
+            )
     isolation = (
         _normalize_isolation(body["isolation"], entries)
         if "isolation" in body

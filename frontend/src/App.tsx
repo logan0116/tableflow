@@ -13,7 +13,6 @@ import { DataTable } from "./components/DataTable";
 import { EmptyState } from "./components/EmptyState";
 import { RelationListModal } from "./components/RelationListModal";
 import { RelationModal } from "./components/RelationModal";
-import { SettingsModal } from "./components/SettingsModal";
 import { TopologyPage } from "./components/TopologyPage";
 import { VersionDrawer } from "./components/VersionDrawer";
 import { Workbench } from "./components/Workbench";
@@ -47,7 +46,6 @@ function navigationUrl(next: Route): string {
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(location.search));
   const [tick, setTick] = useState(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [drawerVersionId, setDrawerVersionId] = useState<string | null>(null);
   const [relationList, setRelationList] = useState<ListTarget | null>(null);
 
@@ -233,7 +231,14 @@ export default function App() {
       />
     );
   } else if (page === "topology") {
-    content = <TopologyPage init={init.data} error={init.error} currentVersionId={currentVersion?.id} />;
+    content = (
+      <TopologyPage
+        init={init.data}
+        error={init.error}
+        currentVersionId={currentVersion?.id}
+        onRefresh={() => setTick((value) => value + 1)}
+      />
+    );
   } else if (tablePage) {
     if (!pageTableSummary) {
       content = <EmptyState kind="no-tables" />;
@@ -335,9 +340,6 @@ export default function App() {
         </select>
         <span className="spacer" />
         <div className="top-actions">
-          <button type="button" className="btn ghost" onClick={() => setSettingsOpen(true)} title="设置：管理口令进入后可签发与吊销 API key">
-            设置
-          </button>
           <button
             type="button"
             className="btn icon ghost"
@@ -412,7 +414,6 @@ export default function App() {
         </main>
       </div>
 
-      {settingsOpen ? <SettingsModal onClose={() => setSettingsOpen(false)} /> : null}
 
       {drawerVersion ? (
         <VersionDrawer
