@@ -1,13 +1,15 @@
 ---
 name: tf-init
-description: "项目与版本初始化（070-AR / DEP-12-BR）：project 保存项目名册、设备↔Agent 拓扑、入口、隔离披露与默认分工；version 在第一灯前解析并固定本版委派修订；drill 走 A→B→A 演示件收发演练。只读预览与写入分开，--apply 才写，不签发密钥、不点灯、不派业务任务。触发词：tf-init、项目初始化、版本初始化、设备拓扑、版本委派、收件演练。"
+description: "项目与版本初始化（070-AR / DEP-12-BR）：onboard 在空项目一键建设备、开发/测试 Agent、Key、默认分工与隔离披露，输出 A/B prompt 后停止（不执行联测）；project 保存项目名册与拓扑，version 固定版本委派，drill 走 A→B→A 收发演练。project/version/drill 不签发密钥；onboard 例外需要管理口令。触发词：tf-init、onboard、一键初始化、项目初始化、版本初始化、设备拓扑、版本委派、收件演练。"
 ---
 
 # tf-init：项目与版本初始化
 
 受管试点的兼容新增入口；旧项目不受影响。**初始化不点灯、不占版本号、不授予点灯权限**。
-项目配置与版本委派都必须在项目外已有授权渠道签发的有效 API Key 下写入（不接受旧
-`X-Agent-Id` 标签回退）。预览与只读查询不发写请求。
+`project`/`version`/`drill` 仍必须在项目外已有授权渠道签发的有效 API Key 下写入（不接受旧
+`X-Agent-Id` 标签回退），且不签发密钥。`onboard` 是授权例外：用管理口令创建空项目拓扑、
+Agent 与项目 Key，写完默认分工和隔离披露后只输出两份 prompt；不执行联测，prompt 在何处
+执行由用户决定。预览与只读查询不发写请求。
 
 ## 环境变量
 
