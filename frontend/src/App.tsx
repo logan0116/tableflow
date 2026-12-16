@@ -18,7 +18,8 @@ import { VersionManagement, VersionNextBar } from "./components/VersionManagemen
 import { VersionModal } from "./components/VersionModal";
 import { useRead } from "./hooks/useRead";
 import { boardTables } from "./table-kind";
-import type { Field, Project, TableSummary } from "./types";
+import { optionObject } from "./field-utils";
+import type { Field, Project, RelationOptions, TableSummary } from "./types";
 import { compareVersion, latestVersionId } from "./ui-prefs";
 import {
   isTablePage,
@@ -187,7 +188,6 @@ export default function App() {
       ? "目标记录所属的表不属于当前项目，已忽略该链接。"
       : null;
   const relationOpen = Boolean(route.row && targetTable);
-  const runsField = versionTable.data?.fields.find((field) => field.id.endsWith("-v-runs")) ?? null;
 
   const pageRows = useMemo(() => {
     if (!pageTable.data) return [];
@@ -453,14 +453,17 @@ export default function App() {
           version={detailVersion}
           init={init.data}
           data={workspace.data}
-          runsField={runsField}
+          versionFields={versionTable.data?.fields ?? []}
           onClose={() => setDetailVersionId(null)}
           onOpenRaw={() => {
             setDetailVersionId(null);
             if (versionTableId) go({ table: versionTableId, row: detailVersion.id });
           }}
-          onOpenRuns={(field, runIds) => {
-            if (runTableId) setRelationList({ tableId: runTableId, rowIds: runIds, field });
+          onOpenRelationList={(field, rowIds) => {
+            const options = optionObject<RelationOptions>(field.options);
+            if (!options?.table_id) return;
+            setDetailVersionId(null);
+            setRelationList({ tableId: options.table_id, rowIds, field });
           }}
         />
       ) : null}

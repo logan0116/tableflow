@@ -47,6 +47,30 @@ function Fact({ name, children }: { name: string; children?: ReactNode }) {
   );
 }
 
+function ScopeLink({
+  field,
+  ids,
+  onOpen,
+  children,
+}: {
+  field: Field | null;
+  ids: string[];
+  onOpen: (field: Field, rowIds: string[]) => void;
+  children: ReactNode;
+}) {
+  if (!field || ids.length === 0) return <>{children}</>;
+  return (
+    <button
+      type="button"
+      className="scope-link"
+      aria-label="查看关联条目"
+      onClick={() => onOpen(field, ids)}
+    >
+      {children}
+    </button>
+  );
+}
+
 const eventLabels: Record<string, string> = {
   transfer: "验收移交",
   receipt: "回执",
@@ -72,18 +96,18 @@ export function VersionModal({
   version,
   init,
   data,
-  runsField,
+  versionFields,
   onClose,
   onOpenRaw,
-  onOpenRuns,
+  onOpenRelationList,
 }: {
   version: Row;
   init: ProjectInitView | null;
   data: WorkspaceData | null;
-  runsField: Field | null;
+  versionFields: Field[];
   onClose: () => void;
   onOpenRaw: () => void;
-  onOpenRuns: (field: Field, runIds: string[]) => void;
+  onOpenRelationList: (field: Field, rowIds: string[]) => void;
 }) {
   const dialogRef = useFocusTrap<HTMLDivElement>();
   useEffect(() => {
@@ -111,6 +135,7 @@ export function VersionModal({
   const specs = idsOf(version, "-v-indep");
   const deps = idsOf(version, "-v-dep");
   const known = idsOf(version, "-v-bug");
+  const foundIds = idsOf(version, "-v-found");
   const specRatio = valueOf(version, "-v-spec-ratio");
   const depRatio = valueOf(version, "-v-change-ratio");
   const bugRatio = valueOf(version, "-v-bug-ratio");
@@ -119,6 +144,8 @@ export function VersionModal({
   const found = Number(valueOf(version, "-v-found-count") ?? 0);
   const owner = valueOf(version, "-v-owner");
   const testVersion = valueOf(version, "-v-test-version");
+  const fieldFor = (suffix: string) =>
+    versionFields.find((field) => field.id.endsWith(suffix)) ?? null;
 
   return (
     <div className="modal-wrap">
@@ -187,39 +214,45 @@ export function VersionModal({
               <div className="scope-row">
                 <dt>独立需求</dt>
                 <dd>
-                  <Ids ids={specs} /> {specRatio ? <span className="count-note">{String(specRatio)}</span> : null}
+                  <ScopeLink field={fieldFor("-v-indep")} ids={specs} onOpen={onOpenRelationList}>
+                    <Ids ids={specs} /> {specRatio ? <span className="count-note">{String(specRatio)}</span> : null}
+                  </ScopeLink>
                 </dd>
               </div>
               <div className="scope-row">
                 <dt>依赖需求</dt>
                 <dd>
-                  <Ids ids={deps} /> {depRatio ? <span className="count-note">{String(depRatio)}</span> : null}
+                  <ScopeLink field={fieldFor("-v-dep")} ids={deps} onOpen={onOpenRelationList}>
+                    <Ids ids={deps} /> {depRatio ? <span className="count-note">{String(depRatio)}</span> : null}
+                  </ScopeLink>
                 </dd>
               </div>
               <div className="scope-row">
                 <dt>已知缺陷</dt>
                 <dd>
-                  <Ids ids={known} /> {bugRatio ? <span className="count-note">{String(bugRatio)}</span> : null}
+                  <ScopeLink field={fieldFor("-v-bug")} ids={known} onOpen={onOpenRelationList}>
+                    <Ids ids={known} /> {bugRatio ? <span className="count-note">{String(bugRatio)}</span> : null}
+                  </ScopeLink>
                 </dd>
               </div>
               <div className="scope-row">
                 <dt>本版发现</dt>
                 <dd>
-                  <b>{found}</b> 项
+                  <ScopeLink field={fieldFor("-v-found")} ids={foundIds} onOpen={onOpenRelationList}>
+                    <b>{found}</b> 项
+                  </ScopeLink>
                 </dd>
               </div>
               <div className="scope-row">
                 <dt>测试用例</dt>
                 <dd>
-                  <b>
-                    {caseDone} / {caseTotal}
-                  </b>{" "}
-                  已执行
-                  {runsField && runs.length > 0 ? (
-                    <button type="button" className="sec-link" onClick={() => onOpenRuns(runsField, runs)}>
-                      查看用例执行
-                    </button>
-                  ) : null}
+                  <ScopeLink field={fieldFor("-v-runs")} ids={runs} onOpen={onOpenRelationList}>
+                    <b>
+                      {caseDone} / {caseTotal}
+                    </b>{" "}
+                    已执行
+                    {runs.length > 0 ? <span className="scope-open-hint">查看用例执行</span> : null}
+                  </ScopeLink>
                 </dd>
               </div>
             </div>
