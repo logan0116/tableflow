@@ -8,6 +8,8 @@
 
 **Input**: 需求 `025-AR`。board@4 给版本表加了六个四态节点（`ver.stage.plan/test_design/dev/dev_accept/test/test_accept`），发布条件自 board@4 起只由「六节点是否全部完成」决定。字段存在不等于闸门存在：节点是普通 enum，任何客户端都能一行 PATCH 把它们改成六个 `done`，于是「发布条件」可以在一条用例都没跑、一个缺陷都没关的情况下变绿。本规格把契约 `rules.version_stage_serial` / `rules.version_stage_gate_consistency` 落到写侧，并明确「人工能记录进度，但不能绕过判定」。
 
+**v1.20.0 调整**　按 080-AR，项目层不再为新项目设置默认开发/验收对；版本责任由版本层明确指定，旧项目的默认分工数据保留兼容。本规格的六节点顺序、串行推进和闸门不变。
+
 **实现落点**:
 
 | 落点 | 内容 |
