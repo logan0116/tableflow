@@ -32,6 +32,17 @@ CREATE TABLE IF NOT EXISTS projects (
     name TEXT NOT NULL
 );
 
+-- 受管新约（v1.15.0 / DEP-20-BR）：没有绑定行的旧项目按 board@5/protocol@2 读出；
+-- 新项目创建时写入 board@6/protocol@3。绑定只能经显式迁移改变。
+CREATE TABLE IF NOT EXISTS project_contracts (
+    project_id       TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    contract         TEXT NOT NULL,
+    contract_revision INTEGER NOT NULL DEFAULT 1,
+    contract_digest  TEXT NOT NULL DEFAULT '',
+    bound_at         TEXT NOT NULL,
+    migration_id     TEXT
+);
+
 CREATE TABLE IF NOT EXISTS tables (
     id         TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES projects(id),

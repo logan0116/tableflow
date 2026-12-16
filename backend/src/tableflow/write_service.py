@@ -48,6 +48,7 @@ from . import (
     board_rules,
     calculation,
     change_flow,
+    contract_binding,
     delivery_flow,
     evidence_integrity,
     init_flow,
@@ -665,6 +666,7 @@ def create_project(conn: sqlite3.Connection, body: dict[str, Any]) -> str:
     if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone():
         raise WriteError(f"项目 id 已存在：{project_id}")
     conn.execute("INSERT INTO projects (id, name) VALUES (?, ?)", (project_id, name))
+    contract_binding.bind_new_project(conn, project_id)
     return project_id
 
 

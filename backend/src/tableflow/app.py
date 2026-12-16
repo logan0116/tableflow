@@ -29,6 +29,7 @@ from . import (
     auth,
     board_rules,
     calculation,
+    contract_binding,
     db,
     delivery_flow,
     init_flow,
@@ -485,6 +486,47 @@ def agent_create_project(
 ):
     return _handle(conn, identity, origin, "project.create", "-", body,
                    lambda caller: write_service.create_project(conn, body))
+
+
+@app.get("/api/agent/v3/projects/{project_id}/capabilities")
+def agent_capabilities(
+    project_id: str,
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """协议入口：返回当前项目契约及其允许的受管动作，不把未知契约当旧版。"""
+    try:
+        caller = auth.resolve_caller(
+            conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+        )
+    except auth.AuthError as exc:
+        return JSONResponse(
+            status_code=401,
+            content={"result": "failed", "error": str(exc), "error_code": "auth_required"},
+        )
+    except write_service.WriteError as exc:
+        return JSONResponse(
+            status_code=401,
+            content={"result": "failed", "error": str(exc), "error_code": "auth_required"},
+        )
+    if caller.project_id and caller.project_id != project_id:
+        return JSONResponse(
+            status_code=403,
+            content={
+                "result": "failed",
+                "error": f"该凭据属于项目 {caller.project_id}，不能用于项目 {project_id}",
+                "error_code": "forbidden",
+            },
+        )
+    if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+        return JSONResponse(
+            status_code=404,
+            content={"result": "failed", "error": f"项目不存在：{project_id}", "error_code": "not_found"},
+        )
+    return {
+        "result": "success",
+        "data": contract_binding.capabilities(conn, project_id),
+    }
 
 
 @app.post("/api/agent/projects/{project_id}/init/project")
