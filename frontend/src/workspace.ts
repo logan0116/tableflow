@@ -1,4 +1,4 @@
-import type { ProjectInitView, Row, TableResponse } from "./types";
+import type { Field, ProjectInitView, RelationOptions, Row, TableResponse } from "./types";
 import type { WorkspaceData, WorkspaceDeployment } from "./workspace-data";
 
 export const pages = {
@@ -22,6 +22,13 @@ export const pageSuffix: Record<TablePage, string> = {
 
 export function isTablePage(page: Page): page is TablePage {
   return (tablePages as Page[]).includes(page);
+}
+
+/** 关联字段的目标表 id；从字段 options 读取，不按字段名猜。 */
+export function relationTargetTableId(field: Field): string | null {
+  const options = field.options;
+  if (!options || Array.isArray(options) || typeof options !== "object") return null;
+  return (options as RelationOptions).table_id ?? null;
 }
 
 export interface Route {

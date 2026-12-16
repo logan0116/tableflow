@@ -18,12 +18,12 @@ import { VersionManagement, VersionNextBar } from "./components/VersionManagemen
 import { VersionModal } from "./components/VersionModal";
 import { useRead } from "./hooks/useRead";
 import { boardTables } from "./table-kind";
-import { optionObject } from "./field-utils";
-import type { Field, Project, RelationOptions, TableSummary } from "./types";
+import type { Field, Project, TableSummary } from "./types";
 import { compareVersion, latestVersionId } from "./ui-prefs";
 import {
   isTablePage,
   pageOrder,
+  relationTargetTableId,
   pageSuffix,
   pages,
   parseRoute,
@@ -460,10 +460,10 @@ export default function App() {
             if (versionTableId) go({ table: versionTableId, row: detailVersion.id });
           }}
           onOpenRelationList={(field, rowIds) => {
-            const options = optionObject<RelationOptions>(field.options);
-            if (!options?.table_id) return;
+            const targetTable = relationTargetTableId(field);
+            if (!targetTable) return;
             setDetailVersionId(null);
-            setRelationList({ tableId: options.table_id, rowIds, field });
+            setRelationList({ tableId: targetTable, rowIds, field });
           }}
         />
       ) : null}

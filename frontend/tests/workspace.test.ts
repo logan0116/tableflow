@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actionFor, deployed, pages, parseRoute, routeQuery, visibleRows, stageFacts } from "../src/workspace.ts";
+import { actionFor, deployed, pages, parseRoute, relationTargetTableId, routeQuery, visibleRows, stageFacts } from "../src/workspace.ts";
 import type { ProjectInitView, TableResponse } from "../src/types.ts";
 import type { WorkspaceData, WorkspaceWork } from "../src/workspace-data.ts";
 
@@ -80,4 +80,14 @@ test("范围冲突只提示仍在承接中的后继，不覆盖原版否决和�
 test("v1.18 首页为版本管理表而非一屏工作台", () => {
   assert.equal(pages.home, "版本管理");
   assert.equal(pages.topology, "项目拓扑");
+});
+
+
+test("v1.19.1 关联目标表按 relation field options 解析", () => {
+  const field = {
+    id: "tf-v-indep", name: "独立需求", type: "relation", order: 1, visible: 1,
+    options: { table_id: "tf-indep", display_field: "tf-i-clause" },
+  } as const;
+  assert.equal(relationTargetTableId(field as never), "tf-indep");
+  assert.equal(relationTargetTableId({ ...field, options: null } as never), null);
 });
