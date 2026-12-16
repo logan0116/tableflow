@@ -4,7 +4,7 @@
 
 **一个人、一台电脑、两个 Agent，可以只打开一个工作区和一个主会话。** 项目开始时确定设备与 Agent 的可用关系，每个版本开始时确定本版分工。用户可手动安排隔离或分别启动。技术交接由 TableFlow 保留。
 
-**当前进度（2026-12-16）**　[v1.12.0](../../../specs/077-delivery-workspace/spec.md) 已按用户确认的新设计重排为 077-AR「一屏工作台、项目拓扑与四个表页」与 [DEP-19-BR](changes.md#br19)。原评审稿建议的 v2.1.0 窗口由 v1.12.0 取代。版本需求设计、测试设计与开发已按新设计完成，待开发验收；本版只做 077，设备、Agent 与 API Key 的人侧管理不纳入。正式验收仍由 B 从成品浏览器入口独立验证九个场景。
+**当前进度（2026-12-16）**　[v1.12.0](../../../specs/077-delivery-workspace/spec.md) 已按用户确认的新设计重排为 077-AR「一屏工作台、项目拓扑与四个表页」与 [DEP-19-BR](changes.md#br19)。原评审稿建议的 v2.1.0 窗口由 v1.12.0 取代。版本需求设计、测试设计、开发与开发验收已按新设计完成，待测试；测试版本 v1.12.0test；本版只做 077，设备、Agent 与 API Key 的人侧管理不纳入。正式验收仍由 B 从成品浏览器入口独立验证九个场景。
 
 **前期交接记录（截至 v1.11.1 交测）**　[070-AR](requirements/070-project-team/spec.md) 与 [DEP-12-BR](changes.md#br12) 已随 v1.7.0 完成六灯，因 BUG-103 本版不发布；BUG-103 随 v1.7.1 修复，v1.7.1 六灯通过并已发布（tag v1.7.1）。[071-AR](requirements/071-work-inbox/spec.md) 与 [DEP-13-BR](changes.md#br13) 已随 v1.8.0 完成六灯，发布条件成立、尚未发布。[073-AR](requirements/073-sealed-delivery/spec.md) 与 [DEP-15-BR](changes.md#br15) 已随 v1.9.0 推进到测试验收失败；根因 BUG-104 已随 v1.10.0 修复，失败聚合缺陷 BUG-v1.9.0-01 纳入 v1.11.1 复验。[075-AR](requirements/075-user-journey/spec.md) 与 [DEP-17-BR](changes.md#br17) 已随 v1.10.0 完成六灯，6条用例全通过，但本版发现 BUG-105（tf_journey show 把 HTTP 200 裸载荷误判为失败）不发布；[076-AR](requirements/076-successor/spec.md) 与 [DEP-18-BR](changes.md#br18) 已随 v1.11.0 完成六灯，6条用例全通过，但本版发现同源的 BUG-106 不发布。修复版 v1.11.1 已挂 BUG-105、BUG-106、BUG-v1.9.0-01，完成前四灯，8条用例待 B 执行；测试镜像 tableflow:1.11.1 已切到 8091。详见[首版交接与验收](init.md#first-release)。
 
