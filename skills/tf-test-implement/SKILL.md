@@ -179,6 +179,8 @@ python3 scripts/tf_journey.py deploy --delivery-id <交付号> --expected-revisi
   --body '{"risk":"用户升级后按钮不可用"}' --evidence '{"log":"risk.log"}'
 ```
 
+- `show` 的六个只读接口（target/checklist/journey/successors/inheritance/deployments）
+  返回 HTTP 200 裸载荷即视为成功读取；非 200 或明确 failed/unknown 仍按三态报错。
 - 实际复验通过后链接记录 `verified`；后继真正发布时缺陷关闭、链接记录 `released`；
   复验前发布会被拒绝。
 - 旧版执行/批准不能复用：新版本必须有自己的交付、新的 B 实测与新的审批。

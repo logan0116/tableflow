@@ -44,6 +44,21 @@ def _send(client: Client, action: str, delivery_id: str, payload: dict) -> dict:
     return client._request("POST", path, payload)
 
 
+def _read(client: Client, path: str) -> dict:
+    """读取工作入口的裸载荷（HTTP 200 即成功，不要求协议信封）。
+
+    target/checklist/journey/successors/inheritance/deployments 这六个只读
+    接口直接返回数据对象；_tf_common.classify 只认 ``result=success`` 信封，
+    会把成功读取误判为 failed。这里仅对 show 的 GET 放宽，写入口仍走原三态。
+    """
+    resp = client._request("GET", path)
+    if resp.get("http") == 200 and isinstance(resp.get("payload"), dict):
+        if resp["payload"].get("result") not in ("failed", "unknown"):
+            resp = {**resp, "state": "success"}
+            resp.pop("error", None)
+    return resp
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -106,7 +121,7 @@ def main(argv: list[str], client: Client) -> tuple[bool, dict]:
     if args.action == "show":
         path = (f"/api/agent/v3/projects/{client.project}/deliveries/{args.delivery_id}/"
                 f"{args.what}")
-        resp = client._request("GET", path)
+        resp = _read(client, path)
         return resp.get("state") == "success", resp
     if args.action == "attempt":
         payload = {
