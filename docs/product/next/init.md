@@ -1,6 +1,6 @@
 # 项目初始化与版本初始化
 
-**产品评审稿 0.4 · 070-AR / DEP-12-BR · 已随 v1.7.0 完成开发与开发验收，测试两灯待执行**
+**产品评审稿 0.4 · 070-AR / DEP-12-BR · 已随 v1.7.1 六灯通过并发布**
 
 [产品计划](README.md) · [070 验收场景](requirements/070-project-team/spec.md) · [界面](interface.md) · [Skill 分工](handoff.md)
 
