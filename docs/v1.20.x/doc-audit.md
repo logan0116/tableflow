@@ -4,6 +4,8 @@
 **审计范围**：根`AGENTS.md`、`README.md`、`docs/roadmap.md`、`docs/product/next/`、v1.20.x总入口、`specs/019-test-contract/`、`specs/012-protocol/`、080/081/082规格、规则注册表和当前看板状态。
 **原则**：只按“当前仓库事实”和“用户已确认口径”判断；历史规格单独标注，不把历史文档当成当前真源。
 
+**2026-12-17更新**：已创建[`docs/RULES.md`](../RULES.md)作为所有规则的唯一标准；下文D-01“规则未统一”的标准问题已解决，但源文件/旧文档回接仍待完成（见O-018）。
+
 ## 结论
 
 存在冲突，而且最关键的一条正是“统一管理”本身：
@@ -18,7 +20,7 @@
 
 | 编号 | 级别 | 冲突/不一致 | 证据 |
 |---|---|---|---|
-| D-01 | P0 | **规则未统一**：`rules.py`只收040的“YAML表达不了的规则”，不是全部受管规则的唯一来源；board@6的契约绑定、旧写拒绝、发布事务等规则不在`rules.md`中 | `backend/src/tableflow/rules.py:1-3`；`specs/019-test-contract/rules.md`（24条）；`specs/019-test-contract/board@6.yaml:118`（14条规则）；`board@5.yaml:106`（72条规则）；`specs/012-protocol/protocol@3.md` |
+| D-01 | P0→已建标准 | **规则未统一**：审计时`rules.py`只收040的“YAML表达不了的规则”，不是全部受管规则的唯一来源；现已建`docs/RULES.md`作为唯一标准，源文件/旧文档回接待完成 | `backend/src/tableflow/rules.py:1-3`；`specs/019-test-contract/rules.md`（24条）；`specs/019-test-contract/board@6.yaml:118`（14条规则）；`board@5.yaml:106`（72条规则）；`specs/012-protocol/protocol@3.md` |
 | D-02 | P0 | **当前契约说法互相冲突**：AGENTS说当前只有board@5、board@6/protocol@3尚未建立；README说唯一来源是board@5；产品计划说board@6/protocol@3为拟议；实际board@6已`approved`，新项目默认board@6/protocol@3 | `AGENTS.md:8`；`README.md:159-161`；`docs/product/next/README.md:74`；`specs/019-test-contract/board@6.yaml:3-5`；`backend/src/tableflow/contract_binding.py:3,15-20`；`backend/src/tableflow/db.py:36-37` |
 | D-03 | P0 | **阶段/统计过期**：AGENTS当前阶段写v1.12/v1.13；README写639条后端测试；路线图写线上v1.5.8、67份规格、9个技能、543条测试；实际看板已到v1.20.2（测试验收failed）、仓库88个specs、11个skills、700条后端测试 | `AGENTS.md:3,10`；`README.md:16`；`docs/roadmap.md:5-9`；`docs/product/next/README.md:7-9` |
 | D-04 | P1 | **行为约定与现行规则冲突**：AGENTS说“技能没有覆盖的动作（如缺陷、用例登记）按现行写接口执行”；但P7-P10已经把bug登记收进`tf-register`，测试用例真源是`spec.md`；AGENTS还说“已发布版本只追加事实”，与用户决定的“已发布版本可废弃、可登记bug”（尚未实现）冲突 | `AGENTS.md:15,26`；`rules.md`P7-P10；`specs/082-unified-registration/spec.md`；`docs/v1.20.x/open-issues.md`O-002 |

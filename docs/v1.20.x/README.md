@@ -1,6 +1,6 @@
 # TableFlow v1.20.x 总入口
 
-> 本文件是 v1.20.x 系列的资料导航入口：14个场景台账、遗留问题、各版规格和文档审计从这里进入。**注意：当前规则尚未统一到一个真源**，不要把它当“规则已经统一”的证明；详见下文第1节和[文档一致性审计](doc-audit.md)。
+> 本文件是 v1.20.x 系列的资料导航入口：14个场景台账、遗留问题、各版规格和文档审计从这里进入。**所有规则的唯一标准已统一到 [`docs/RULES.md`](../RULES.md)**；其他文件只作实现、历史或待清理材料。
 
 **更新时间**：2026-12-17
 
@@ -17,16 +17,13 @@
 
 ## 三个入口
 
-### 1. 受管规则在哪里（当前未统一）
+### 1. 规则唯一标准在哪里
 
-当前规则分散在四处，**不存在一个覆盖全部受管规则的单一真源**：
+[`docs/RULES.md`](../RULES.md)
 
-- **跨行/流程规则注册表**：[`backend/src/tableflow/rules.py`](../../backend/src/tableflow/rules.py) → 自动生成 [`specs/019-test-contract/rules.md`](../019-test-contract/rules.md)，当前24条。按040口径，它只收“契约YAML表达不了的规则”（C/L/S/D/P段）。
-- **契约规则**：[`specs/019-test-contract/board@6.yaml`](../019-test-contract/board@6.yaml)（新项目默认，`status: approved`，14条规则，继承/覆盖board@5）与[`board@5.yaml`](../019-test-contract/board@5.yaml)（旧项目，72条规则）。
-- **协议规则**：[`specs/012-protocol/protocol@3.md`](../012-protocol/protocol@3.md)（新项目）与`protocol@2`（旧项目）。
-- **规格里的行为规则**：`specs/*/spec.md`中的FR/验收条款。
+所有规则（规则注册表C/L/S/D/P、board@6新约、board@5基础、protocol@3、protocol@2旧项目过渡、已确认待生效规则）都汇集在`docs/RULES.md`。它是除宪法外的唯一标准；其他文件中的规则条款与本文件冲突时以本文件为准。
 
-**注意**：`rules.py`头部的“唯一来源”只对“040跨行规则”这一子集成立，不能理解为全部受管规则。你之前提出的“规则统一管理”尚未闭合，已记为[O-018](open-issues.md)；`docs/v1.20.x`只做导航与台账，不是第二份规则表。
+当前`rules.py`/`rules.md`、`board@5/6`、`protocol@2/3`仍保留机器可读定义，需继续与`RULES.md`回接；`AGENTS.md`、`README.md`等旧文档中的规则表述已不再具有独立标准地位，待清理项见[O-018](open-issues.md)和[文档审计](doc-audit.md)。
 
 ### 2. 14个场景在哪里
 
