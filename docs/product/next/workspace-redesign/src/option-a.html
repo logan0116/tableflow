@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>方案 A · 原表增强（第一轮备选）· TableFlow 重设计</title>
+  <link rel="stylesheet" href="design.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#2e4a7d"/><path fill="#fff" d="M5 6h14v3H5z"/><path fill="#fff" d="M5 11h5v7H5z"/><path fill="#b9c8dd" d="M12 11h7v3h-7zM12 15h4v3h-4z"/></svg>
+      TableFlow
+      <span class="readonly-tag">只读</span>
+    </div>
+    <span class="top-rule"></span>
+    <span class="top-project">tableflow</span>
+    <span class="spacer"></span>
+    <div class="top-actions">
+      <button class="btn" type="button" data-open-init>初始化</button>
+      <button class="btn ghost" type="button" id="btn-settings">设置</button>
+      <button class="btn icon ghost" type="button" id="btn-refresh" aria-label="刷新数据" title="刷新数据">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="项目导航">
+      <div class="side-title">项目 <span id="proj-count"></span></div>
+      <nav class="proj-list" id="proj-list"></nav>
+      <div class="side-foot"><span class="dot"></span>协调服务 1.11.1 · 正常</div>
+    </aside>
+
+    <main class="main">
+      <div class="page-head">
+        <div class="crumbs"><span class="project">tableflow</span><span class="sep">/</span><h1 id="page-title">版本管理</h1></div>
+        <div class="head-side" id="head-side"></div>
+      </div>
+
+      <div id="next-slot"></div>
+
+      <div class="tabbed-area">
+        <div id="tabs-slot"></div>
+        <div id="card-slot"></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="mock-badge"><i></i>方案 A（第一轮备选）· 原表增强 · 设计预览（示例数据）</div>
+  <div id="tf-overlay-root"></div>
+
+  <script src="mock-data.js"></script>
+  <script src="mock-ui.js"></script>
+  <script>
+    (function () {
+      const A = { tab: "ver", filter: "all" };
+      const ALL_TABS = [
+        ["ver", "版本管理"],
+        ["specs", "独立规格需求"],
+        ["deps", "依赖变更需求"],
+        ["bugs", "缺陷"],
+        ["cases", "测试用例"],
+      ];
+      const $ = (s) => document.querySelector(s);
+      const M = TF.M;
+      const latest = TF.latest();
+      function tabsForPage() { return ALL_TABS; }
+      function scopeVersion() {
+        if (A.filter === "all") return null;
+        if (A.filter === "latest") return latest;
+        return TF.V(A.filter) || latest;
+      }
+      function nextVersion() {
+        if (A.filter === "all" || A.filter === "latest") return latest;
+        return TF.V(A.filter) || latest;
+      }
+      function renderProjects() {
+        $("#proj-list").innerHTML = M.projects.map((p) =>
+          `<button type="button" class="proj${p.id === M.meta.project ? " active" : ""}" data-project="${p.id}"><span>${TF.esc(p.name)}</span><span class="mark"></span></button>`
+        ).join("");
+        $("#proj-count").textContent = String(M.projects.length);
+      }
+      function tabsHtml() {
+        const tabs = tabsForPage();
+        if (!tabs.some(([k]) => k === A.tab)) A.tab = "ver";
+        return `<div class="tabs" role="tablist" aria-label="数据表">${tabs.map(([k, label]) =>
+          `<button type="button" class="tab${k === A.tab ? " active" : ""}" role="tab" aria-selected="${k === A.tab}" data-tab="${k}">${label}</button>`
+        ).join("")}</div>`;
+      }
+      function filterOptions() {
+        return `<option value="all"${A.filter === "all" ? " selected" : ""}>全部版本</option>` +
+          `<option value="latest"${A.filter === "latest" ? " selected" : ""}>最新版本 · ${latest.id}</option>` +
+          M.versions.map((v) => `<option value="${v.id}"${A.filter === v.id ? " selected" : ""}>${v.id}</option>`).join("");
+      }
+      function scopeText() {
+        const sc = scopeVersion();
+        if (!sc) return "范围：全部版本";
+        return `范围：${sc.id}${A.filter === "latest" ? "（最新）" : ""}`;
+      }
+      function renderNext() {
+        if (A.tab !== "ver") { $("#next-slot").innerHTML = ""; return; }
+        const v = nextVersion();
+        const n = v.next;
+        $("#next-slot").innerHTML = `<div class="next-bar" data-tone="${n.tone}">
+          <span class="next-label">下一步 <span class="next-ver">${v.id}</span></span>
+          <div class="next-body">
+            <div class="next-title">${TF.esc(n.title)}</div>
+            <div class="next-reason">${TF.esc(n.reason)}</div>
+            <div class="next-receipt">最近回执 · ${TF.esc(n.receipt)}</div>
+          </div>
+          <div class="next-side"><button type="button" class="btn" data-open-version="${v.id}">查看交付与验收 ${TF.ICON.arrow}</button></div>
+        </div>`;
+      }
+      function renderCard() {
+        const sc = scopeVersion();
+        const rows = TF.rowsFor(A.tab, sc);
+        const foot = A.tab === "ver"
+          ? "六节点状态取自版本表：开发 1–4 灯，验收 5–6 灯。"
+          : "行来自项目 SQLite 的原始记录；字段渲染、关联与筛选沿用原实现。";
+        $("#card-slot").innerHTML = `<div class="card">
+          <div class="table-toolbar">
+            <span class="toolbar-label">版本</span>
+            <div class="select-wrap"><select id="ver-filter" aria-label="版本筛选">${filterOptions()}</select>${TF.ICON.chevronDown}</div>
+            <span class="toolbar-label">共 ${rows.length} 条</span>
+            <span class="toolbar-meta">只读 · 字段由 Agent 定义</span>
+          </div>
+          ${TF.tableFor(A.tab, sc)}
+          <div class="table-foot"><span>${foot}</span><span>${scopeText()}</span></div>
+        </div>`;
+        const sel = document.getElementById("ver-filter");
+        if (sel) sel.addEventListener("change", () => { A.filter = sel.value; render(); });
+      }
+      function renderHead() {
+        $("#page-title").textContent = TF.TAB_LABEL[A.tab] || "版本管理";
+        const s = M.site;
+        $("#head-side").innerHTML = `<span>现场</span><span>目标 <b>${TF.esc(s.target)}</b></span><span>实际部署 <b title="${TF.esc(s.deployedNote)}">${TF.esc(s.deployed)}</b></span><span>看板最近发布 <b>${TF.esc(s.latestRelease)}</b></span>`;
+      }
+      function render() {
+        $("#tabs-slot").innerHTML = tabsHtml();
+        renderNext();
+        renderCard();
+        renderHead();
+      }
+
+      $("#tabs-slot").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-tab]");
+        if (!b) return;
+        A.tab = b.dataset.tab;
+        render();
+      });
+      $("#proj-list").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-project]");
+        if (!b) return;
+        if (b.dataset.project !== M.meta.project) TF.toast("设计预览仅载入 tableflow 的示例数据");
+      });
+      $("#btn-settings").addEventListener("click", () => TF.toast("设置沿用原弹窗，不在本次重设计范围"));
+      $("#btn-refresh").addEventListener("click", () => TF.toast("刷新沿用原接口；设计稿不重拉数据"));
+      TF.onOpenRecords = (id) => { A.tab = "ver"; A.filter = id; render(); };
+
+      renderProjects();
+      render();
+    })();
+  </script>
+</body>
+</html>

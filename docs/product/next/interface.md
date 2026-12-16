@@ -1,5 +1,7 @@
 # 从下一步提示到全站工作台
 
+> **版本说明**：v1.12.0 的 077-AR 已按新设计重排为一屏工作台、只读项目拓扑页与四个表页；本页的 P1 导航示意保留作产品草案背景，正式规格见 [specs/077-delivery-workspace/spec.md](../../../specs/077-delivery-workspace/spec.md)。
+
 [返回产品计划](README.md)　·　[072 分支图规格](requirements/072-branch-plan/spec.md)　·　[077 工作台规格](requirements/077-delivery-workspace/spec.md)
 
 ## P0 · 同一名册，两张拓扑

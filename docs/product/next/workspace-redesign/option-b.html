@@ -1,0 +1,3257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>方案 B · 一屏工作台 · TableFlow 重设计</title>
+  <style>
+/* TableFlow 工作台重设计 · 方案预览共用样式
+   设计稿，不进入前端构建。 */
+
+:root {
+  --page: #f5f4f0;
+  --surface: #ffffff;
+  --surface-2: #faf9f6;
+  --ink: #1c1e21;
+  --ink-2: #50555d;
+  --ink-3: #858a92;
+  --line: #e6e3dc;
+  --line-2: #d6d2c8;
+  --line-soft: #efede8;
+  --accent: #2e4a7d;
+  --accent-strong: #22385f;
+  --accent-tint: #edf1f7;
+  --ok: #2f6b4f;
+  --ok-tint: #e9f1ec;
+  --warn: #8a5a1e;
+  --warn-tint: #f6efe1;
+  --bad: #a83a2a;
+  --bad-tint: #f8eae7;
+  --neutral-tint: #f0efeb;
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow-sm: 0 1px 2px rgba(28, 26, 22, 0.04);
+  --shadow: 0 1px 2px rgba(28, 26, 22, 0.04), 0 10px 30px -22px rgba(28, 26, 22, 0.35);
+  --font: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: var(--font);
+  background: var(--page);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+ol, ul { margin: 0; padding: 0; list-style: none; }
+table { border-collapse: collapse; width: 100%; }
+svg { display: block; }
+
+/* ---------- 预览标记 ---------- */
+.mock-badge {
+  position: fixed;
+  left: 16px;
+  bottom: 14px;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: rgba(28, 30, 33, 0.88);
+  color: #fff;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.mock-badge i { width: 6px; height: 6px; border-radius: 50%; background: #f0c36a; }
+
+/* ---------- 顶栏 ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 52px;
+  padding: 0 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; }
+.brand svg { width: 24px; height: 24px; }
+.readonly-tag {
+  margin-left: 2px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+  letter-spacing: 0.03em;
+}
+.top-rule { width: 1px; height: 18px; background: var(--line); }
+.spacer { flex: 1; }
+.seg-label { font-size: 11.5px; color: var(--ink-3); }
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--neutral-tint);
+}
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(28, 26, 22, 0.08), 0 0 0 1px rgba(28, 26, 22, 0.04);
+}
+.seg .role-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.seg button[data-role="systems"] .role-dot { background: var(--accent); }
+.seg button[data-role="dev"] .role-dot { background: var(--ok); }
+.seg button[data-role="test"] .role-dot { background: var(--warn); }
+.top-actions { display: flex; align-items: center; gap: 4px; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.btn:hover { background: var(--surface-2); border-color: var(--line-2); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
+.btn.ghost:hover { background: var(--neutral-tint); color: var(--ink); }
+.btn.icon { width: 30px; padding: 0; }
+.btn.primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-strong); }
+.btn.text { border-color: transparent; background: transparent; padding: 0; height: auto; color: var(--accent); }
+.btn.text:hover { text-decoration: underline; text-underline-offset: 3px; background: transparent; }
+.btn svg { width: 15px; height: 15px; }
+
+/* ---------- 布局 ---------- */
+.shell { display: flex; align-items: flex-start; min-height: calc(100vh - 52px); }
+.sidebar {
+  position: sticky;
+  top: 52px;
+  flex: 0 0 212px;
+  width: 212px;
+  height: calc(100vh - 52px);
+  padding: 18px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  background: #f0eee8;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.side-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 10px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+.side-title span { font-weight: 400; letter-spacing: 0; }
+.proj-list { display: flex; flex-direction: column; gap: 1px; }
+.proj {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  text-align: left;
+}
+.proj:hover { background: #e9e6df; color: var(--ink); }
+.proj.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(28, 26, 22, 0.05), 0 0 0 1px var(--line);
+}
+.proj .mark { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); opacity: 0; }
+.proj.active .mark { opacity: 1; }
+.side-foot {
+  margin-top: auto;
+  padding: 12px 10px 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.side-foot .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+
+.main { flex: 1; min-width: 0; padding: 26px 28px 56px; background: var(--page); }
+.page-head { display: flex; align-items: flex-end; gap: 18px; margin-bottom: 16px; }
+.crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.crumbs .project { font-size: 13px; color: var(--ink-3); }
+.crumbs .sep { color: var(--line-2); font-size: 13px; }
+.crumbs h1 { font-size: 22px; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; }
+.head-side {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.head-side b { font-weight: 500; color: var(--ink-2); }
+
+/* ---------- 下一步 ---------- */
+.next-bar {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 13px 18px 13px 20px;
+  margin-bottom: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.next-bar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--tone, var(--accent));
+}
+[data-tone="fail"] { --tone: var(--bad); }
+[data-tone="decide"] { --tone: var(--warn); }
+[data-tone="done"] { --tone: var(--ok); }
+[data-tone="action"] { --tone: var(--accent); }
+.next-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding-top: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--tone, var(--accent));
+  white-space: nowrap;
+}
+.next-label::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.next-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.next-title { font-size: 15px; font-weight: 650; line-height: 1.4; }
+.next-reason { font-size: 12.5px; color: var(--ink-2); }
+.next-receipt { font-size: 11.5px; color: var(--ink-3); }
+.next-side { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 14px; flex: none; }
+
+/* ---------- 页签 ---------- */
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+
+/* ---------- 卡片、表格 ---------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.toolbar-label { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.select-wrap { position: relative; display: inline-flex; align-items: center; }
+.select-wrap select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 30px;
+  padding: 0 30px 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.select-wrap svg {
+  position: absolute;
+  right: 8px;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.toolbar-meta { margin-left: auto; font-size: 11.5px; color: var(--ink-3); }
+.table-scroll { overflow-x: auto; }
+.grid-table th {
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ink-3);
+  text-align: left;
+  white-space: nowrap;
+}
+.grid-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+  color: var(--ink);
+  vertical-align: middle;
+}
+.grid-table tr:last-child td { border-bottom: 0; }
+.grid-table th:first-child, .grid-table td:first-child { padding-left: 18px; }
+.grid-table th:last-child, .grid-table td:last-child { padding-right: 18px; }
+.grid-table tbody tr[data-open-version] { cursor: pointer; }
+.grid-table tbody tr[data-open-version]:hover { background: var(--surface-2); }
+.grid-table tbody tr[data-open-version]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ver-cell { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.ver-id { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.cell-note { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: 12.5px; }
+.cell-stack { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.cell-stack b { font-weight: 500; color: var(--ink); }
+.cell-stack .quiet { color: var(--ink-3); }
+.mono { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+.row-chevron { color: var(--ink-3); width: 15px; height: 15px; }
+.table-foot {
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 11.5px;
+  color: var(--ink-3);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ---------- 状态、灯组 ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: nowrap;
+  background: var(--neutral-tint);
+  color: var(--ink-2);
+}
+.chip.ok { background: var(--ok-tint); color: var(--ok); }
+.chip.warn { background: var(--warn-tint); color: var(--warn); }
+.chip.bad { background: var(--bad-tint); color: var(--bad); }
+.chip.accent { background: var(--accent-tint); color: var(--accent); }
+.chip.mini { padding: 0 6px; font-size: 10.5px; }
+.chip .chip-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+
+.lights { display: inline-flex; align-items: center; gap: 5px; }
+.light {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 10.5px;
+  line-height: 1;
+  border: 1px solid var(--line-2);
+  color: var(--ink-3);
+  background: var(--surface);
+}
+.light[data-state="done"] { border-color: var(--ok); background: var(--ok); color: #fff; }
+.light[data-state="failed"] { border-color: var(--bad); background: var(--bad); color: #fff; }
+.light[data-state="doing"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); }
+.light[data-state="todo"] { border-color: var(--line-2); color: var(--ink-3); }
+.light[data-state="unknown"] { border-style: dashed; }
+
+/* ---------- 六节点轨道 ---------- */
+.rail {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) auto minmax(0, 2fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.rail-group { min-width: 0; }
+.rail-group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.rail-group-head b { font-weight: 600; color: var(--ink-2); }
+.rail-group-head .owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--neutral-tint);
+  font-size: 10.5px;
+  color: var(--ink-2);
+}
+.rail-steps { display: grid; gap: 8px; }
+.rail-group.dev .rail-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rail-group.test .rail-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.step { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+.step-dot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1;
+}
+.step[data-state="done"] .step-dot { border-color: var(--ok); background: var(--ok); color: #fff; }
+.step[data-state="failed"] .step-dot { border-color: var(--bad); background: var(--bad); color: #fff; }
+.step[data-state="doing"] .step-dot { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); }
+.step[data-state="unknown"] .step-dot { border-style: dashed; }
+.step-label { font-size: 12.5px; line-height: 1.35; color: var(--ink); }
+.step-state { font-size: 11px; color: var(--ink-3); }
+.step[data-state="done"] .step-state { color: var(--ok); }
+.step[data-state="failed"] .step-state { color: var(--bad); }
+.step[data-state="doing"] .step-state { color: var(--accent); }
+.seal-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 2px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.seal-mark::before, .seal-mark::after {
+  content: "";
+  flex: 1;
+  width: 1px;
+  min-height: 12px;
+  background: repeating-linear-gradient(to bottom, var(--line-2) 0 3px, transparent 3px 6px);
+}
+
+/* ---------- 抽屉 ---------- */
+.tf-overlay { position: relative; z-index: 70; }
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 26, 22, 0.34);
+  animation: fade 0.16s ease-out;
+}
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(660px, 100vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  box-shadow: -24px 0 60px -30px rgba(0, 0, 0, 0.35);
+  animation: slide-in 0.2s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.drawer-head { padding: 20px 26px 16px; border-bottom: 1px solid var(--line); }
+.drawer-top { display: flex; align-items: center; gap: 10px; }
+.drawer-eyebrow { font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; color: var(--ink-3); }
+.drawer-close {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+}
+.drawer-close:hover { background: var(--neutral-tint); color: var(--ink); }
+.drawer-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.drawer-title-row h2 { font-size: 26px; line-height: 1.2; font-weight: 650; letter-spacing: -0.015em; }
+.drawer-note { margin-top: 8px; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.drawer-body { flex: 1; overflow-y: auto; padding: 6px 26px 26px; }
+.drawer-section { padding: 18px 0; border-bottom: 1px solid var(--line); }
+.drawer-section:last-child { border-bottom: 0; padding-bottom: 6px; }
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.sec-title { font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; color: var(--ink-3); }
+.sec-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  color: var(--accent);
+}
+.sec-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.drawer .next-panel {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone, var(--accent));
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: var(--surface-2);
+}
+.next-panel .next-title { font-size: 14.5px; }
+.next-panel .next-reason { margin-top: 2px; }
+.next-panel .next-receipt { margin-top: 4px; }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+.fact dt { font-size: 11.5px; color: var(--ink-3); margin-bottom: 1px; }
+.fact dd { margin: 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.fact dd.quiet { color: var(--ink-3); }
+.facts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.id-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.id-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.id-chip b { font-weight: 500; color: var(--ink); margin-left: 4px; }
+.scope-block { display: flex; flex-direction: column; gap: 10px; }
+.scope-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px 12px; align-items: baseline; }
+.scope-row dt { font-size: 11.5px; color: var(--ink-3); }
+.scope-row dd { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.scope-row dd b { color: var(--ink); font-weight: 500; }
+.subcard {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 14px 16px;
+}
+.subcard .facts { gap: 10px 20px; }
+.seal-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 15px;
+  border: 1px dashed var(--line-2);
+  border-radius: 10px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  background: var(--surface-2);
+}
+.seal-empty strong { display: block; font-size: 13px; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
+.seal-empty svg { flex: none; margin-top: 2px; color: var(--ink-3); }
+.records { display: flex; flex-direction: column; margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.record { display: grid; grid-template-columns: 92px 46px minmax(0, 1fr); gap: 10px; align-items: center; padding: 9px 13px; font-size: 12px; border-bottom: 1px solid var(--line-soft); }
+.record:last-child { border-bottom: 0; }
+.record .mono { font-size: 11px; color: var(--ink); }
+.record .evidence { color: var(--ink-2); overflow-wrap: anywhere; }
+.record .chip { justify-self: start; }
+.acceptance-summary { font-size: 13px; color: var(--ink); }
+.acceptance-summary b { font-weight: 600; }
+.acc-pass b { color: var(--ok); }
+.acc-fail b { color: var(--bad); }
+.acc-found b { color: var(--warn); }
+.drawer-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 26px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.drawer-foot .spacer { flex: 1; }
+
+/* ---------- 初始化弹层 ---------- */
+.modal-wrap { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+.modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(900px, 100%);
+  max-height: calc(100vh - 48px);
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  animation: rise 0.18s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.modal-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 24px 0; }
+.modal-title { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.modal-title h2 { font-size: 18px; line-height: 1.3; font-weight: 650; }
+.modal-title .proj-tag { padding: 1px 7px; border-radius: 6px; background: var(--neutral-tint); font-size: 11.5px; color: var(--ink-2); }
+.modal-sub { margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+.modal-head .drawer-close { margin-left: auto; }
+.modal-tabs { display: flex; gap: 2px; padding: 12px 24px 0; border-bottom: 1px solid var(--line); }
+.modal-tabs button {
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.modal-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.modal-body { padding: 18px 24px 22px; overflow-y: auto; }
+.modal-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.modal-foot .spacer { flex: 1; }
+.init-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.init-banner .ok-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ok-tint); color: var(--ok); font-size: 11px; }
+.init-banner .quiet { color: var(--ink-3); }
+.init-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 20px; align-items: start; }
+.topo-card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); overflow: hidden; }
+.topo-head { padding: 14px 16px 0; }
+.topo-head h3 { font-size: 13px; font-weight: 600; }
+.topo-head p { margin-top: 2px; font-size: 11.5px; color: var(--ink-3); }
+.topo-canvas {
+  margin: 12px 14px 14px;
+  padding: 16px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background-color: #fbfbf9;
+  background-image: radial-gradient(rgba(46, 74, 125, 0.11) 1px, transparent 1px);
+  background-size: 16px 16px;
+  min-height: 190px;
+  display: flex;
+  align-items: center;
+}
+.topo { display: grid; grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1.12fr); align-items: center; width: 100%; gap: 0; }
+.topo .wire { height: 128px; }
+.topo .wire svg { width: 100%; height: 100%; overflow: visible; }
+.topo .wire path { fill: none; stroke: var(--accent); stroke-width: 1.25; opacity: 0.45; vector-effect: non-scaling-stroke; }
+.topo .wire path.dash { stroke-dasharray: 3 4; }
+.node {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(28, 26, 22, 0.04);
+  min-width: 0;
+}
+.node .node-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent-tint); color: var(--accent); }
+.node .node-ic svg { width: 17px; height: 17px; }
+.node .node-text { min-width: 0; }
+.node strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node small { display: block; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo .stack { display: flex; flex-direction: column; gap: 12px; }
+.node .node-state { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--ok); }
+.node .node-state::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.node .node-state.quiet { color: var(--ink-3); }
+.node-state-line { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 10.5px; color: var(--ok); }
+.node-state-line::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.node.version-node { flex-direction: column; align-items: flex-start; gap: 5px; }
+.node.version-node .ver-id { font-size: 15px; }
+.panel-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.panel-title h3 { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink-3); }
+.panel-title span { font-size: 11px; color: var(--ink-3); }
+.init-side { display: flex; flex-direction: column; gap: 16px; }
+.init-side section { padding: 13px 15px; border: 1px solid var(--line); border-radius: 12px; }
+.init-side .sec-title { margin-bottom: 9px; }
+.kv { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 4px 0; font-size: 12.5px; }
+.kv dt { color: var(--ink-3); flex: none; }
+.kv dd { margin: 0; color: var(--ink); text-align: right; }
+.iso-list { display: flex; flex-direction: column; gap: 6px; }
+.iso-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.iso-row .iso-item { width: 34px; color: var(--ink-3); flex: none; }
+.iso-row .iso-note { color: var(--ink-3); font-size: 11.5px; margin-left: auto; text-align: right; }
+.iso-state { font-size: 11.5px; color: var(--ok); }
+.iso-state.shared { color: var(--warn); }
+.drill-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink); }
+.drill-row .ok-mark { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--ok-tint); color: var(--ok); font-size: 10px; flex: none; }
+.drill-row small { color: var(--ink-3); font-size: 11.5px; margin-left: auto; }
+.init-hint { font-size: 11.5px; color: var(--ink-3); line-height: 1.6; }
+.ver-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.ver-toolbar .quiet { margin-left: auto; font-size: 11.5px; color: var(--ink-3); }
+.role-pair { display: flex; flex-direction: column; gap: 8px; }
+.role-pair .node { box-shadow: none; }
+.role-pair .node small { white-space: normal; }
+.init-empty-note { margin-top: 14px; font-size: 12px; color: var(--ink-3); }
+
+/* ---------- B 方案：版本工作台 ---------- */
+.view-switch { display: inline-flex; border-bottom: 1px solid var(--line); gap: 2px; }
+.view-switch button {
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.view-switch button[aria-pressed="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.workspace { display: grid; grid-template-columns: minmax(200px, 236px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.ver-rail-side {
+  min-width: 0;
+  position: sticky;
+  top: 68px;
+  align-self: start;
+  max-height: calc(100vh - 84px);
+  display: flex;
+  flex-direction: column;
+}
+.ver-rail-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px 8px; }
+.ver-rail-head h2 { font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; color: var(--ink-3); }
+.ver-rail-head .sec-link { display: inline-flex; align-items: center; gap: 4px; }
+.ver-rail-head span { font-size: 11.5px; color: var(--ink-3); }
+.ver-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.ver-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  text-align: left;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.ver-item:hover { background: rgba(255, 255, 255, 0.65); }
+.ver-item[aria-current="true"] {
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+.ver-item-top { display: flex; align-items: center; gap: 7px; }
+.ver-item-top .ver-id { font-size: 13.5px; }
+.ver-item-top .chip { margin-left: auto; }
+.ver-item-note { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ver-rail-foot { padding: 10px 4px 0; font-size: 11.5px; color: var(--ink-3); }
+.ver-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 24px 28px 18px;
+  min-width: 0;
+}
+.ver-panel-head { display: flex; align-items: flex-start; gap: 14px; }
+.ver-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--ink-3); margin-bottom: 4px; }
+.ver-panel-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.ver-panel-title h2 { font-size: 30px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ver-panel-note { margin-top: 8px; font-size: 12.5px; color: var(--ink-2); max-width: 70ch; }
+.ver-panel-meta { margin-left: auto; text-align: right; font-size: 12px; color: var(--ink-3); line-height: 1.7; flex: none; }
+.ver-panel-meta b { display: block; font-weight: 500; color: var(--ink-2); }
+.ver-panel .next-panel { margin: 18px 0 20px; border: 1px solid var(--line); border-left: 3px solid var(--tone, var(--accent)); border-radius: 12px; background: var(--surface-2); padding: 15px 18px; }
+.ver-panel .next-title { font-size: 17px; }
+.ver-panel .next-reason { font-size: 13px; margin-top: 3px; }
+.ver-panel .next-receipt { margin-top: 5px; }
+.ver-panel .next-panel .next-side { margin-left: 0; margin-top: 12px; justify-content: flex-start; }
+.ver-panel .rail { padding: 16px 0 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.ver-panel .rail-group-head { font-size: 12px; }
+.ver-panel .step-dot { width: 24px; height: 24px; }
+.ver-panel .step-label { font-size: 13px; }
+.ver-panel .step-state { font-size: 11.5px; }
+.ver-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; padding: 18px 0 4px; }
+.ver-summary .fact dd { font-size: 13.5px; }
+.ver-summary .fact dd b { font-weight: 600; }
+.ver-summary .sub { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-3); }
+.scope-line { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 14px 0 2px; font-size: 12px; color: var(--ink-2); }
+.scope-line .label { color: var(--ink-3); }
+.scope-line .id-chip { margin-left: 2px; }
+.site-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 18px;
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.site-line b { font-weight: 500; color: var(--ink-2); }
+.site-line .site-label { font-weight: 600; letter-spacing: 0.04em; }
+.data-view { display: flex; flex-direction: column; gap: 0; }
+.data-view .tabs { margin-top: 2px; }
+.data-view .card { border-top-left-radius: 0; border-top-right-radius: 0; border-top: 0; }
+
+/* ---------- 提示 ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  z-index: 100;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 99px;
+  background: rgba(28, 30, 33, 0.92);
+  color: #fff;
+  font-size: 12px;
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.45);
+  animation: rise 0.18s ease-out;
+}
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(18px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1120px) {
+  .workspace { grid-template-columns: minmax(190px, 210px) minmax(0, 1fr); gap: 16px; }
+  .ver-panel { padding: 20px 20px 16px; }
+  .cell-note { max-width: 180px; }
+}
+@media (max-width: 960px) {
+  .main { padding: 20px 18px 48px; }
+  .side-only-wide { display: none; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .ver-rail-side { position: static; max-height: none; display: block; }
+  .ver-rail { flex-direction: row; overflow-x: auto; overflow-y: visible; padding-bottom: 4px; scroll-snap-type: x proximity; }
+  .ver-item { flex: 0 0 190px; background: rgba(255, 255, 255, 0.5); border-color: var(--line); scroll-snap-align: start; }
+  .ver-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .init-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 820px) {
+  .sidebar { display: none; }
+  .topbar { gap: 8px; padding: 0 12px; }
+  .seg-label, .readonly-tag, .top-rule { display: none; }
+  .seg button { padding: 4px 8px; font-size: 12px; }
+  .top-actions .btn:not(.icon) { display: none; }
+  .page-head { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .head-side { margin-left: 0; justify-content: flex-start; }
+  .next-bar { flex-wrap: wrap; gap: 8px 16px; }
+  .next-side { margin-left: 0; width: 100%; }
+  .ver-panel-head { flex-direction: column; }
+  .ver-panel-meta { margin-left: 0; text-align: left; display: flex; gap: 14px; }
+  .rail { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .rail-group.dev .rail-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rail-group.test .rail-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .seal-mark { flex-direction: row; gap: 8px; padding: 2px 0; }
+  .seal-mark::before, .seal-mark::after { width: auto; height: 1px; min-height: 0; flex: 1; background: repeating-linear-gradient(to right, var(--line-2) 0 3px, transparent 3px 6px); }
+  .drawer { width: 100vw; }
+  .drawer-head { padding: 16px 18px 12px; }
+  .drawer-body { padding: 4px 18px 22px; }
+  .drawer-foot { padding: 11px 18px; }
+  .modal-body { padding: 14px 16px 18px; }
+  .modal-head { padding: 16px 16px 0; }
+  .modal-tabs { padding: 10px 16px 0; }
+  .modal-foot { padding: 10px 16px; }
+  .topo { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .topo .wire { display: none; }
+  .topo .stack { flex-direction: row; flex-wrap: wrap; }
+  .topo .stack > * { flex: 1 1 150px; }
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .facts.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .next-side .btn { width: 100%; }
+  .table-toolbar { flex-wrap: wrap; }
+  .toolbar-meta { margin-left: 0; width: 100%; }
+}
+@media (max-width: 560px) {
+  .ver-panel-title h2 { font-size: 25px; }
+  .ver-summary { grid-template-columns: minmax(0, 1fr); }
+  .record { grid-template-columns: 80px 40px minmax(0, 1fr); }
+  .scope-row { grid-template-columns: 64px minmax(0, 1fr); }
+  .drawer-foot { flex-wrap: wrap; }
+}
+
+/* ---------- 补充 ---------- */
+.tabbed-area .card {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: transparent;
+}
+.empty-row { padding: 28px 18px; color: var(--ink-3); font-size: 12.5px; text-align: center; }
+.cell-stack .cond-yes { color: var(--ok); }
+.cell-stack .found-note { color: var(--warn); }
+.cell-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 460px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.next-panel .next-label { margin-bottom: 4px; }
+.next-panel .next-title { line-height: 1.45; }
+.next-bar .next-receipt { margin-top: 2px; }
+
+.count-note { font-size: 11px; color: var(--ink-3); margin-left: 2px; }
+
+.next-label .next-ver { margin-left: 5px; font-weight: 500; letter-spacing: 0; color: var(--ink-3); }
+
+/* ---------- 第二轮：去掉视角、表页回到一级导航 ---------- */
+.top-project { font-size: 12.5px; color: var(--ink-3); }
+.page-card {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: transparent;
+}
+.page-workspace { margin-top: 16px; }
+
+/* ---------- 第四轮：项目拓扑页 ---------- */
+.topology-page { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; }
+.topology-page .init-banner { margin-bottom: 0; }
+.topology-version { padding-top: 18px; border-top: 1px solid var(--line); }
+
+/* ---------- 第五轮：项目拓扑管理（设备/Agent/API Key） ---------- */
+.topo-admin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.topo-admin-state { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--ink); }
+.topo-admin-state .lock {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--neutral-tint);
+  color: var(--ink-3);
+  flex: none;
+}
+.topo-admin-state[data-unlocked="true"] .lock { background: var(--accent-tint); color: var(--accent); }
+.topo-admin-state strong { font-weight: 600; white-space: nowrap; }
+.topo-admin-state .quiet { color: var(--ink-3); font-size: 11.5px; }
+.topo-admin-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.topo-admin-actions .btn { height: 28px; padding: 0 10px; font-size: 12px; }
+
+.topo-groups { display: flex; flex-direction: column; gap: 18px; width: 100%; }
+.topo-groups .topo + .topo { padding-top: 18px; border-top: 1px solid var(--line-soft); }
+.topo.topo-managed { align-items: stretch; }
+.topo.topo-managed > .node { align-self: center; }
+.topo.topo-managed > .stack { align-self: center; }
+.topo.topo-managed .wire { height: auto; min-height: 128px; }
+.node.node-empty { border-style: dashed; }
+.node.node-empty .node-text strong { color: var(--ink-2); font-weight: 500; }
+
+.manage-block {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 16px 18px;
+}
+.manage-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; }
+.manage-head h3 { font-size: 13px; font-weight: 600; }
+.manage-head span { font-size: 11.5px; color: var(--ink-3); }
+.manage-block .grid-table th { background: var(--surface-2); }
+.manage-block .grid-table td, .manage-block .grid-table th { padding: 9px 12px; }
+.manage-block .grid-table th:first-child, .manage-block .grid-table td:first-child { padding-left: 10px; }
+.manage-block .grid-table th:last-child, .manage-block .grid-table td:last-child { padding-right: 10px; }
+.mini-btn { border: 0; background: transparent; padding: 0; font-size: 12px; color: var(--accent); }
+.mini-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.modal.manage-modal { width: min(480px, 100%); }
+.modal.manage-modal .modal-head { padding-bottom: 2px; }
+.modal.manage-modal .modal-body { padding-top: 12px; }
+.form { display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 12px; font-weight: 550; color: var(--ink-2); }
+.field input, .field select {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.field input:focus, .field select:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+.field .hint { font-size: 11px; color: var(--ink-3); line-height: 1.5; }
+.form-hint { margin: 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.6; }
+.form-error { min-height: 18px; margin: 0; font-size: 12px; color: var(--bad); }
+.form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.key-reveal { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.key-reveal-label { margin-bottom: 6px; font-size: 11.5px; color: var(--ink-3); }
+.key-reveal code {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--neutral-tint);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink);
+  line-height: 1.5;
+  word-break: break-all;
+}
+.key-reveal .btn { margin-top: 8px; height: 28px; font-size: 12px; }
+.facts.compact { gap: 8px 18px; }
+
+@media (max-width: 560px) {
+  .topo-admin { align-items: flex-start; }
+  .topo-admin-actions { margin-left: 0; width: 100%; }
+  .manage-block { padding: 12px; }
+  .modal.manage-modal { width: 100%; }
+}
+
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#2e4a7d"/><path fill="#fff" d="M5 6h14v3H5z"/><path fill="#fff" d="M5 11h5v7H5z"/><path fill="#b9c8dd" d="M12 11h7v3h-7zM12 15h4v3h-4z"/></svg>
+      TableFlow
+      <span class="readonly-tag">业务只读</span>
+    </div>
+    <span class="top-rule"></span>
+    <span class="top-project">tableflow</span>
+    <span class="spacer"></span>
+    <div class="top-actions">
+      <button class="btn icon ghost" type="button" id="btn-refresh" aria-label="刷新数据" title="刷新数据">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="项目导航">
+      <div class="side-title">项目 <span id="proj-count"></span></div>
+      <nav class="proj-list" id="proj-list"></nav>
+      <div class="side-foot"><span class="dot"></span>协调服务 1.11.1 · 正常</div>
+    </aside>
+
+    <main class="main">
+      <div class="page-head">
+        <div class="crumbs"><span class="project">tableflow</span><span class="sep">/</span><h1 id="page-title">工作台</h1></div>
+      </div>
+      <div id="page-tabs"></div>
+      <div id="view-slot"></div>
+    </main>
+  </div>
+
+  <div class="mock-badge"><i></i>方案 B（第五轮）· 一屏工作台 + 项目拓扑 · 设计预览（示例数据）</div>
+  <div id="tf-overlay-root"></div>
+  <div id="b-modal-root"></div>
+
+  <script>
+window.TF_MOCK = {
+ "meta": {
+  "demo": true,
+  "project": "tableflow",
+  "generatedFrom": "协调端 v1.11.1 看板，2026-12-16",
+  "latestRelease": "v1.7.1",
+  "coordinator": "1.11.1"
+ },
+ "projects": [
+  {
+   "id": "aibench",
+   "name": "AIBench"
+  },
+  {
+   "id": "cnc_nexus",
+   "name": "cnc_nexus"
+  },
+  {
+   "id": "fd_system",
+   "name": "fd_system"
+  },
+  {
+   "id": "im_kg_desktop",
+   "name": "IM-KG Desktop"
+  },
+  {
+   "id": "im_kg_tools",
+   "name": "IM-KG-Tools"
+  },
+  {
+   "id": "jishu_cloud",
+   "name": "jishu_cloud"
+  },
+  {
+   "id": "jishu_edge",
+   "name": "jishu_edge"
+  },
+  {
+   "id": "plc_gen",
+   "name": "PLC_gen"
+  },
+  {
+   "id": "screenpilot",
+   "name": "dsh-screenpilot"
+  },
+  {
+   "id": "tableflow",
+   "name": "tableflow"
+  }
+ ],
+ "site": {
+  "target": "本机 · 117",
+  "deployed": "未核实",
+  "deployedNote": "缺少目标环境部署回执",
+  "latestRelease": "v1.7.1",
+  "coordinator": "1.11.1"
+ },
+ "init": {
+  "initialized": true,
+  "configRevision": 3,
+  "managedPilot": false,
+  "device": {
+   "name": "本机 · 117",
+   "platform": "Ubuntu",
+   "entry": "dsh 终端"
+  },
+  "agents": [
+   {
+    "id": "agent-a-dev",
+    "name": "A",
+    "role": "开发",
+    "entry": "dsh 终端",
+    "verified": true
+   },
+   {
+    "id": "agent-b-test",
+    "name": "B",
+    "role": "验收",
+    "entry": "dsh 终端",
+    "verified": true
+   }
+  ],
+  "defaults": {
+   "dev": {
+    "agent": "agent-a-dev",
+    "entry": "dsh 终端"
+   },
+   "test": {
+    "agent": "agent-b-test",
+    "entry": "dsh 终端"
+   }
+  },
+  "isolation": [
+   {
+    "item": "凭据",
+    "state": "已核验",
+    "note": "独立 API key"
+   },
+   {
+    "item": "进程",
+    "state": "共用",
+    "note": "同一 DSH 进程"
+   },
+   {
+    "item": "数据",
+    "state": "已核验",
+    "note": "独立数据卷"
+   }
+  ],
+  "drill": {
+   "state": "已完成",
+   "text": "A → B，12-15 10:02 回执已确认"
+  },
+  "versions": {
+   "v1.12.0": {
+    "status": "已生效",
+    "revision": 2,
+    "source": "沿用项目默认分工",
+    "problems": []
+   },
+   "v1.11.1": {
+    "status": "已生效",
+    "revision": 2,
+    "source": "沿用项目默认分工",
+    "problems": []
+   },
+   "v1.11.0": {
+    "status": "已生效",
+    "revision": 1,
+    "source": "沿用项目默认分工",
+    "problems": []
+   },
+   "v1.10.0": {
+    "status": "已生效",
+    "revision": 1,
+    "source": "沿用项目默认分工",
+    "problems": []
+   },
+   "v1.9.0": {
+    "status": "已生效",
+    "revision": 1,
+    "source": "沿用项目默认分工",
+    "problems": []
+   },
+   "v1.8.0": {
+    "status": "已生效",
+    "revision": 1,
+    "source": "沿用项目默认分工",
+    "problems": []
+   },
+   "v1.7.1": {
+    "status": "已生效",
+    "revision": 1,
+    "source": "沿用项目默认分工",
+    "problems": []
+   }
+  }
+ },
+ "versions": [
+  {
+   "id": "v1.12.0",
+   "status": "planned",
+   "condition": false,
+   "stages": {
+    "plan": "done",
+    "test-design": "done",
+    "dev": "todo",
+    "dev-accept": "todo",
+    "test": "todo",
+    "test-accept": "todo"
+   },
+   "owner": "agent-a-dev",
+   "note": "077 全站工作台与责任追踪，首屏初始化、交付与验收追踪、六表查证。",
+   "testVersion": "",
+   "specs": {
+    "done": 0,
+    "total": 1,
+    "ids": [
+     "077-AR"
+    ]
+   },
+   "deps": {
+    "ids": [
+     "DEP-19-BR"
+    ],
+    "done": 0,
+    "total": 1
+   },
+   "cases": {
+    "total": 9,
+    "done": 0,
+    "ids": [
+     "077-US1-AS1",
+     "077-US1-AS2",
+     "077-US1-AS3",
+     "077-US2-AS1",
+     "077-US2-AS2",
+     "077-US2-AS3",
+     "077-US3-AS1",
+     "077-US3-AS2",
+     "077-US3-AS3"
+    ]
+   },
+   "known": {
+    "ids": [],
+    "fixed": 0,
+    "total": 0
+   },
+   "found": {
+    "ids": [],
+    "count": 0
+   },
+   "next": {
+    "tone": "action",
+    "title": "请启动开发 Agent A",
+    "reason": "版本初始化已生效，开发（第 3 灯）尚未开始。",
+    "receipt": "12-16 10:12 创建开发工作 · agent-a-dev",
+    "owner": "agent-a-dev"
+   },
+   "seal": {
+    "sealed": false,
+    "reason": "第 4 灯（开发验收）完成后生成封版来源；本版尚未封版。"
+   },
+   "acceptance": {
+    "state": "todo",
+    "summary": "尚未开始",
+    "detail": "第 4 灯封版后，由 B 从成品真实入口独立验收。",
+    "records": []
+   }
+  },
+  {
+   "id": "v1.11.1",
+   "status": "planned",
+   "condition": true,
+   "stages": {
+    "plan": "done",
+    "test-design": "done",
+    "dev": "done",
+    "dev-accept": "done",
+    "test": "done",
+    "test-accept": "done"
+   },
+   "owner": "agent-a-dev",
+   "note": "修复版：解决全部未关闭缺陷 BUG-105、BUG-106、BUG-v1.9.0-01；修复 tf_journey show 对 HTTP 200 裸载荷的误判，补齐 075/076 六种读取回归与 073 复验。",
+   "testVersion": "v1.11.1test",
+   "specs": {
+    "done": 0,
+    "total": 0,
+    "ids": []
+   },
+   "deps": {
+    "ids": [],
+    "done": 0,
+    "total": 0
+   },
+   "cases": {
+    "total": 8,
+    "done": 8,
+    "ids": [
+     "073-US1-AS1",
+     "073-US1-AS2",
+     "073-US1-AS3",
+     "073-US2-AS1",
+     "073-US2-AS2",
+     "073-US2-AS3",
+     "075-US2-AS1",
+     "BUG106-SHOW6"
+    ]
+   },
+   "known": {
+    "ids": [
+     "BUG-105",
+     "BUG-106",
+     "BUG-v1.9.0-01"
+    ],
+    "fixed": 3,
+    "total": 3
+   },
+   "found": {
+    "ids": [],
+    "count": 0
+   },
+   "next": {
+    "tone": "decide",
+    "title": "可发布，等待产品决定",
+    "reason": "六节点全部完成，本版发现为 0；发布状态仍为计划中。",
+    "receipt": "12-15 17:50 测试验收完成 · agent-b-test"
+   },
+   "seal": {
+    "sealed": true,
+    "deliveryId": "D-v1.11.1",
+    "sealedAt": "12-15 12:40",
+    "baseline": "v1.11.0",
+    "revision": "3 个提交 · 5 个文件",
+    "contributors": "agent-a-dev",
+    "digest": "sha256:9f2c41e0…",
+    "manifest": "sha256:4d88a0c2…"
+   },
+   "acceptance": {
+    "state": "pass",
+    "summary": "8 / 8 通过 · 本版发现 0",
+    "detail": "6 节点全部完成，发布条件成立。",
+    "records": [
+     {
+      "case": "073-US1-AS1",
+      "result": "pass",
+      "evidence": "release/v1.11.1/acceptance-073.out"
+     },
+     {
+      "case": "075-US2-AS1",
+      "result": "pass",
+      "evidence": "release/v1.11.1/acceptance-075.out"
+     },
+     {
+      "case": "BUG106-SHOW6",
+      "result": "pass",
+      "evidence": "release/v1.11.1/acceptance-bug106.out"
+     }
+    ]
+   }
+  },
+  {
+   "id": "v1.11.0",
+   "status": "planned",
+   "condition": false,
+   "stages": {
+    "plan": "done",
+    "test-design": "done",
+    "dev": "done",
+    "dev-accept": "done",
+    "test": "done",
+    "test-accept": "done"
+   },
+   "owner": "agent-a-dev",
+   "note": "076 后继承接与零传话复验",
+   "testVersion": "v1.11.0test",
+   "specs": {
+    "done": 1,
+    "total": 1,
+    "ids": [
+     "076-AR"
+    ]
+   },
+   "deps": {
+    "ids": [
+     "DEP-18-BR"
+    ],
+    "done": 1,
+    "total": 1
+   },
+   "cases": {
+    "total": 6,
+    "done": 6,
+    "ids": [
+     "076-US1-AS1",
+     "076-US1-AS2",
+     "076-US1-AS3",
+     "076-US2-AS1",
+     "076-US2-AS2",
+     "076-US2-AS3"
+    ]
+   },
+   "known": {
+    "ids": [],
+    "fixed": 0,
+    "total": 0
+   },
+   "found": {
+    "ids": [
+     "BUG-106"
+    ],
+    "count": 1
+   },
+   "next": {
+    "tone": "fail",
+    "title": "已确认缺陷，本版不发布",
+    "reason": "BUG-106 由后继 v1.11.1 承接修复，原版保持否决。",
+    "receipt": "12-15 09:32 确认缺陷 · agent-b-test"
+   },
+   "seal": {
+    "sealed": true,
+    "deliveryId": "D-v1.11.0",
+    "sealedAt": "12-15 12:40",
+    "baseline": "v1.10.0",
+    "revision": "3 个提交 · 5 个文件",
+    "contributors": "agent-a-dev",
+    "digest": "sha256:9f2c41e0…",
+    "manifest": "sha256:4d88a0c2…"
+   },
+   "acceptance": {
+    "state": "found",
+    "summary": "6 / 6 通过 · 本版发现 1",
+    "detail": "确认 BUG-106，原版保持否决。",
+    "records": [
+     {
+      "case": "076-US1-AS1",
+      "result": "pass",
+      "evidence": "release/v1.11.0/acceptance-076.out"
+     },
+     {
+      "case": "076-US2-AS2",
+      "result": "pass",
+      "evidence": "release/v1.11.0/acceptance-076.out"
+     },
+     {
+      "case": "回归检查",
+      "result": "fail",
+      "evidence": "BUG-106：tf_journey show 读取成功却报 failed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "v1.10.0",
+   "status": "planned",
+   "condition": false,
+   "stages": {
+    "plan": "done",
+    "test-design": "done",
+    "dev": "done",
+    "dev-accept": "done",
+    "test": "done",
+    "test-accept": "done"
+   },
+   "owner": "agent-a-dev",
+   "note": "075 同机独立用户实测与反例",
+   "testVersion": "v1.10.0test",
+   "specs": {
+    "done": 1,
+    "total": 1,
+    "ids": [
+     "075-AR"
+    ]
+   },
+   "deps": {
+    "ids": [
+     "DEP-17-BR"
+    ],
+    "done": 1,
+    "total": 1
+   },
+   "cases": {
+    "total": 6,
+    "done": 6,
+    "ids": [
+     "075-US1-AS1",
+     "075-US1-AS2",
+     "075-US1-AS3",
+     "075-US2-AS1",
+     "075-US2-AS2",
+     "075-US2-AS3"
+    ]
+   },
+   "known": {
+    "ids": [],
+    "fixed": 0,
+    "total": 0
+   },
+   "found": {
+    "ids": [
+     "BUG-105"
+    ],
+    "count": 1
+   },
+   "next": {
+    "tone": "fail",
+    "title": "已确认缺陷，本版不发布",
+    "reason": "BUG-105 由后继 v1.11.1 承接修复，原版保持否决。",
+    "receipt": "12-14 16:08 确认缺陷 · agent-b-test"
+   },
+   "seal": {
+    "sealed": true,
+    "deliveryId": "D-v1.10.0",
+    "sealedAt": "12-15 12:40",
+    "baseline": "v1.9.0",
+    "revision": "3 个提交 · 5 个文件",
+    "contributors": "agent-a-dev",
+    "digest": "sha256:9f2c41e0…",
+    "manifest": "sha256:4d88a0c2…"
+   },
+   "acceptance": {
+    "state": "found",
+    "summary": "6 / 6 通过 · 本版发现 1",
+    "detail": "确认 BUG-105，原版保持否决。",
+    "records": [
+     {
+      "case": "075-US1-AS1",
+      "result": "pass",
+      "evidence": "release/v1.10.0/acceptance-075.out"
+     },
+     {
+      "case": "075-US2-AS3",
+      "result": "pass",
+      "evidence": "release/v1.10.0/acceptance-075.out"
+     },
+     {
+      "case": "回归检查",
+      "result": "fail",
+      "evidence": "BUG-105：200 裸载荷被判为失败"
+     }
+    ]
+   }
+  },
+  {
+   "id": "v1.9.0",
+   "status": "planned",
+   "condition": false,
+   "stages": {
+    "plan": "done",
+    "test-design": "done",
+    "dev": "done",
+    "dev-accept": "done",
+    "test": "done",
+    "test-accept": "failed"
+   },
+   "owner": "agent-a-dev",
+   "note": "新增 073-AR 第四灯一次封版与交付凭证 + 配套 DEP-15-BR 第四灯封版与开发责任收口（单线基线、一次封版、冻结清单与唯一验收待办；兼容新增入口，旧项目判定不变）。",
+   "testVersion": "v1.9.0test",
+   "specs": {
+    "done": 1,
+    "total": 1,
+    "ids": [
+     "073-AR"
+    ]
+   },
+   "deps": {
+    "ids": [
+     "DEP-15-BR"
+    ],
+    "done": 1,
+    "total": 1
+   },
+   "cases": {
+    "total": 6,
+    "done": 6,
+    "ids": [
+     "073-US1-AS1",
+     "073-US1-AS2",
+     "073-US1-AS3",
+     "073-US2-AS1",
+     "073-US2-AS2",
+     "073-US2-AS3"
+    ]
+   },
+   "known": {
+    "ids": [],
+    "fixed": 0,
+    "total": 0
+   },
+   "found": {
+    "ids": [
+     "BUG-104",
+     "BUG-v1.9.0-01"
+    ],
+    "count": 2
+   },
+   "next": {
+    "tone": "fail",
+    "title": "测试验收失败，本版不发布",
+    "reason": "BUG-104 由后继 v1.10.0 修复；BUG-v1.9.0-01 待 v1.11.1 复验。",
+    "receipt": "12-13 18:20 测试验收失败 · agent-b-test"
+   },
+   "seal": {
+    "sealed": true,
+    "deliveryId": "D-v1.9.0",
+    "sealedAt": "12-15 12:40",
+    "baseline": "v1.8.0",
+    "revision": "3 个提交 · 5 个文件",
+    "contributors": "agent-a-dev",
+    "digest": "sha256:9f2c41e0…",
+    "manifest": "sha256:4d88a0c2…"
+   },
+   "acceptance": {
+    "state": "fail",
+    "summary": "6 / 6 已执行 · 测试验收失败",
+    "detail": "确认 BUG-104 与 BUG-v1.9.0-01。",
+    "records": [
+     {
+      "case": "073-US1-AS1",
+      "result": "fail",
+      "evidence": "缺构建回执等三条预检路径报 Method Not Allowed"
+     },
+     {
+      "case": "073-US1-AS2",
+      "result": "fail",
+      "evidence": "无法从真实入口核对封版与待验任务"
+     },
+     {
+      "case": "073-US2-AS1",
+      "result": "fail",
+      "evidence": "同 BUG-104"
+     }
+    ]
+   }
+  },
+  {
+   "id": "v1.8.0",
+   "status": "planned",
+   "condition": true,
+   "stages": {
+    "plan": "done",
+    "test-design": "done",
+    "dev": "done",
+    "dev-accept": "done",
+    "test": "done",
+    "test-accept": "done"
+   },
+   "owner": "agent-a-dev",
+   "note": "新增 071-AR 启动查待办与双向接续 + 配套 DEP-13-BR 启动发现、双向工作与 Skill 接入（持久收件、认领、咨询答复、恢复与回执；兼容新增入口，旧项目判定不变）。",
+   "testVersion": "v1.8.0test",
+   "specs": {
+    "done": 1,
+    "total": 1,
+    "ids": [
+     "071-AR"
+    ]
+   },
+   "deps": {
+    "ids": [
+     "DEP-13-BR"
+    ],
+    "done": 1,
+    "total": 1
+   },
+   "cases": {
+    "total": 6,
+    "done": 6,
+    "ids": [
+     "071-US1-AS1",
+     "071-US1-AS2",
+     "071-US1-AS3",
+     "071-US2-AS1",
+     "071-US2-AS2",
+     "071-US2-AS3"
+    ]
+   },
+   "known": {
+    "ids": [],
+    "fixed": 0,
+    "total": 0
+   },
+   "found": {
+    "ids": [],
+    "count": 0
+   },
+   "next": {
+    "tone": "decide",
+    "title": "可发布，等待产品决定",
+    "reason": "六节点全部完成，本版发现为 0；发布状态仍为计划中。",
+    "receipt": "12-12 15:40 测试验收完成 · agent-b-test"
+   },
+   "seal": {
+    "sealed": true,
+    "deliveryId": "D-v1.8.0",
+    "sealedAt": "12-15 12:40",
+    "baseline": "v1.7.1",
+    "revision": "3 个提交 · 5 个文件",
+    "contributors": "agent-a-dev",
+    "digest": "sha256:9f2c41e0…",
+    "manifest": "sha256:4d88a0c2…"
+   },
+   "acceptance": {
+    "state": "pass",
+    "summary": "6 / 6 通过 · 本版发现 0",
+    "detail": "6 节点全部完成，发布条件成立。",
+    "records": [
+     {
+      "case": "071-US1-AS1",
+      "result": "pass",
+      "evidence": "release/v1.8.0/acceptance-071.out"
+     },
+     {
+      "case": "071-US2-AS3",
+      "result": "pass",
+      "evidence": "release/v1.8.0/acceptance-071.out"
+     }
+    ]
+   }
+  },
+  {
+   "id": "v1.7.1",
+   "status": "released",
+   "condition": true,
+   "stages": {
+    "plan": "done",
+    "test-design": "done",
+    "dev": "done",
+    "dev-accept": "done",
+    "test": "done",
+    "test-accept": "done"
+   },
+   "owner": "agent-a-dev",
+   "note": "修复版：初始化视图补齐设备↔Agent 与版本↔Agent 两张拓扑图（节点/连线、职责与入口状态、本地布局预览），修复 BUG-103。",
+   "testVersion": "v1.7.1test",
+   "specs": {
+    "done": 0,
+    "total": 0,
+    "ids": []
+   },
+   "deps": {
+    "ids": [],
+    "done": 0,
+    "total": 0
+   },
+   "cases": {
+    "total": 1,
+    "done": 1,
+    "ids": [
+     "BUG103-TOPO"
+    ]
+   },
+   "known": {
+    "ids": [
+     "BUG-103"
+    ],
+    "fixed": 1,
+    "total": 1
+   },
+   "found": {
+    "ids": [],
+    "count": 0
+   },
+   "next": {
+    "tone": "done",
+    "title": "已发布，暂无待接手工作",
+    "reason": "发布状态为已发布，本版发现为 0。",
+    "receipt": "12-11 11:05 发布完成"
+   },
+   "seal": {
+    "sealed": true,
+    "deliveryId": "D-v1.7.1",
+    "sealedAt": "12-15 12:40",
+    "baseline": "v1.7.0",
+    "revision": "3 个提交 · 5 个文件",
+    "contributors": "agent-a-dev",
+    "digest": "sha256:9f2c41e0…",
+    "manifest": "sha256:4d88a0c2…"
+   },
+   "acceptance": {
+    "state": "pass",
+    "summary": "1 / 1 通过 · 本版发现 0",
+    "detail": "BUG-103 修复后六灯通过，已发布。",
+    "records": [
+     {
+      "case": "BUG103-TOPO",
+      "result": "pass",
+      "evidence": "release/v1.7.1/acceptance-bug103.out"
+     }
+    ]
+   }
+  }
+ ],
+ "tables": {
+  "specs": [
+   {
+    "id": "071-AR",
+    "clause": "启动查待办与双向接续：每个 Agent 从固定项目与受限身份启动，无历史会话也能查询并领取唯一首项待办；工作、材料引用、检查点、问答与结果持久化，支持认领续期归还、咨询答复原责任续办、按操作号对账重试与失联恢复；撤权、超时或重派立即终止旧执行权并保留迟到补证路径。",
+    "dir": "specs/071-work-inbox/",
+    "acceptance": "accepted",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "073-AR",
+    "clause": "第四灯一次封版与交付凭证：开发方独立完成前四灯，tf-dev-plan 记录默认线、实际基线与范围，第三灯确认实际修订、贡献者及差异；第四灯核对来源、开发自验、最终成品与测试方取用权后，在事务外完成构建归档，一次提交冻结版本委派与贡献主体、范围、依赖、用户承诺、验收下限、源码、构建输入、签名成品、配置契约与既有开发证据，并同时完成第四灯与唯一主验收待办；封版后所有写入口拒绝同号重建、改范围/配置/清单、退灯或二次签名，发布只能提升已验证的原成品；重试返回同一回执，验收人变更只追加移交记录。",
+    "dir": "specs/073-sealed-delivery/",
+    "acceptance": "accepted",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "075-AR",
+    "clause": "同机独立用户实测与反例：B 基于用户可观察行为验证真实入口、逐次留证、报告阻塞并确认缺陷；确认即永久否决原版、登记缺陷并派修 A",
+    "dir": "specs/075-user-journey/",
+    "acceptance": "accepted",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "076-AR",
+    "clause": "后继承接与零传话复验：确认缺陷时绑定同线首个可编辑后继，无则建修复草案；继承未发范围、原最低清单与原反例；后继独立复验后发布关闭",
+    "dir": "specs/076-successor/",
+    "acceptance": "accepted",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-AR",
+    "clause": "全站工作台与责任追踪。首页可见初始化、下一责任和交付状态，追溯验收证据与后继，保留六表导航。",
+    "dir": "specs/077-delivery-workspace/",
+    "acceptance": "pending",
+    "owner": "agent-a-dev"
+   }
+  ],
+  "deps": [
+   {
+    "id": "DEP-13-BR",
+    "clause": "启动发现、双向工作与 Skill 接入：按 070 已生效的版本委派和最新有效移交派工，首项只给本版主责，项目名册不直接产生待办；任务查询、有效领取、预期修订与回执可找回未决操作和检查点；角色技能增加按任务取参、受限动作、三态回读及无副作用预览，明示下一责任与等待原因；技能安装器在 tf-init 基础上增加独立的 tf-work，支持按需单装及脚本摘要清单。",
+    "regress": "passed",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "DEP-15-BR",
+    "clause": "第四灯封版与开发责任收口：开发方独立完成前四灯；交付包含单线固定来源、冻结的最低用户清单、开发证据和可校验成品；封版只能一次，冻结范围、分工快照与开发贡献者，换验收人只追加移交；受管清单在出域前按增量原子纳入并核对，冻结后禁止修改；原项目保留旧写协议，通用写、导入、删除、回退或重签均不能覆盖已封版交付，合法测试事件仍可追加。",
+    "regress": "passed",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "DEP-17-BR",
+    "clause": "DEP-17 单现场实测、证据判据与即时派修：每次用户旅程尝试独立追加、环境阻塞不记缺陷、确认缺陷即永久否决原版并唯一派修",
+    "regress": "passed",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "DEP-18-BR",
+    "clause": "DEP-18 后继承接、范围继承与下版复验：同一确认提交保留原发现、否决和唯一派修，后继独立初始化与复验，已验证待发布与发布后关闭分开",
+    "regress": "passed",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "DEP-19-BR",
+    "clause": "工作台统一导航与六表呈现，沿用四视角、筛选与统计，分隔封版与验收。",
+    "regress": "todo",
+    "owner": "agent-a-dev"
+   }
+  ],
+  "bugs": [
+   {
+    "id": "BUG-103",
+    "title": "1.7.0 初始化视图只有文字清单，没有设备↔Agent 与版本↔Agent 两张拓扑图",
+    "status": "closed",
+    "severity": "major",
+    "found": [
+     "v1.7.0"
+    ],
+    "fixed": [
+     "v1.7.1"
+    ],
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "BUG-104",
+    "title": "v1.9.0 部署镜像的交付封版接口被静态资源挂载遮蔽：073 六场景全部无法执行",
+    "status": "closed",
+    "severity": "blocker",
+    "found": [
+     "v1.9.0"
+    ],
+    "fixed": [
+     "v1.10.0"
+    ],
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "BUG-105",
+    "title": "v1.10.0 tf_journey show 读取成功却报 failed：target/checklist/journey 的 200 裸载荷被判为失败",
+    "status": "closed",
+    "severity": "major",
+    "found": [
+     "v1.10.0"
+    ],
+    "fixed": [
+     "v1.11.1"
+    ],
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "BUG-106",
+    "title": "v1.11.0 仍存在 BUG-105：tf_journey show 读取成功却报 failed（六种 --what）",
+    "status": "closed",
+    "severity": "major",
+    "found": [
+     "v1.11.0"
+    ],
+    "fixed": [
+     "v1.11.1"
+    ],
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "BUG-v1.9.0-01",
+    "title": "[v1.9.0] 执行结果未通过 · 6 项",
+    "status": "closed",
+    "severity": "major",
+    "found": [
+     "v1.9.0"
+    ],
+    "fixed": [
+     "v1.11.1"
+    ],
+    "owner": "agent-b-test"
+   }
+  ],
+  "cases": [
+   {
+    "id": "071-US1-AS1",
+    "name": "B 自行查询可处理工作、运行要求及待恢复项，查询本身不占用任务（FR-001）",
+    "spec": [
+     "071-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "071-US1-AS2",
+    "name": "只有一方获得有效领取，另一方得到冲突和当前状态（FR-002）",
+    "spec": [
+     "071-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "071-US1-AS3",
+    "name": "自行取得目标、冻结材料引用、未完成项、允许动作及必要证据，A 无需在线（FR-003）",
+    "spec": [
+     "071-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "071-US2-AS1",
+    "name": "B 回到原工作和答复，原责任不变，不自动过灯，全程无人转述（FR-004）",
+    "spec": [
+     "071-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "071-US2-AS2",
+    "name": "只出现一条业务结果，同键改内容明确冲突（FR-005）",
+    "spec": [
+     "071-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "071-US2-AS3",
+    "name": "旧提交不能改变状态，新执行者能看到原检查点（FR-006）",
+    "spec": [
+     "071-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "073-US1-AS1",
+    "name": "第四灯不能完成，显示具体缺口，不创建验收任务（FR-001）",
+    "spec": [
+     "073-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "073-US1-AS2",
+    "name": "封版、第四灯、唯一验收待办同时可见，新启动的 B 不靠用户提供版本或路径就能核对成品（FR-002）",
+    "spec": [
+     "073-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "073-US1-AS3",
+    "name": "返回同一交付号和待办号，无第二份交付（FR-003）",
+    "spec": [
+     "073-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "073-US2-AS1",
+    "name": "所有路径拒绝，原交付摘要保持不变（FR-004）",
+    "spec": [
+     "073-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "073-US2-AS2",
+    "name": "原版内容、旧证据及作者保持不变（FR-005）",
+    "spec": [
+     "073-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "073-US2-AS3",
+    "name": "因摘要不同拒绝，必须交由新正式版本重新验收（FR-006）",
+    "spec": [
+     "073-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "075-US1-AS1",
+    "name": "用户旅程失败，内部通过不能点亮验收（FR-001）",
+    "spec": [
+     "075-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "075-US1-AS2",
+    "name": "用户看到一条缺陷、正确关联与数量，登记成功和业务拒绝可区分（FR-002）",
+    "spec": [
+     "075-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "075-US1-AS3",
+    "name": "缺少可信的本次证据，禁止通过，恢复现场后只重验原包（FR-003）",
+    "spec": [
+     "075-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "075-US2-AS1",
+    "name": "独立结果可追溯，原清单保持不变（FR-004）",
+    "spec": [
+     "075-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "075-US2-AS2",
+    "name": "明示恢复责任，保留原待验项，不记产品缺陷，模拟或跳过均不能通过第六灯（FR-005）",
+    "spec": [
+     "075-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "075-US2-AS3",
+    "name": "立即否决并生成唯一派修待办，A 重启即见复现步骤和原始证据，后续成功不能改判（FR-006）",
+    "spec": [
+     "075-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "076-US1-AS1",
+    "name": "已有的唯一派修任务指向自动建立的修复草案，原版保持否决，其他实测仍可继续（FR-001）",
+    "spec": [
+     "076-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "076-US1-AS2",
+    "name": "继续原待验项，不产生修复版，未复验前仍不得放行（FR-002）",
+    "spec": [
+     "076-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "076-US1-AS3",
+    "name": "指派到首个可编辑后继，审查所有已封受影响版本，不改其交付（FR-003）",
+    "spec": [
+     "076-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "076-US2-AS1",
+    "name": "新版本标明带入的 X、Y、原最低清单和原始反例，不重复占首次需求（FR-004）",
+    "spec": [
+     "076-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "076-US2-AS2",
+    "name": "自行取得新包、原反例和适用回归，实际重验通过后记录已验证，实际发布后关闭（FR-005）",
+    "spec": [
+     "076-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "076-US2-AS3",
+    "name": "保留原发布事实，追加当前风险、后继责任及后续回执（FR-006）",
+    "spec": [
+     "076-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-US1-AS1",
+    "name": "当前现场和未发成品分列，显示进行中工作和最早阻塞（FR-001）",
+    "spec": [
+     "077-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-US1-AS2",
+    "name": "可见负责人、固定基线、实际修订、增量和成品摘要，不需要先建图（FR-002）",
+    "spec": [
+     "077-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-US1-AS3",
+    "name": "提示从启动 B 变为启动 A，显示最近回执与原因，主验收责任仍属 B（FR-003）",
+    "spec": [
+     "077-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-US2-AS1",
+    "name": "可以从用户操作追到发现项、修复责任及后继版本，再返回原位置（FR-004）",
+    "spec": [
+     "077-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-US2-AS2",
+    "name": "状态有文字和焦点，窄屏有等价顺序列表，关键操作不只依靠悬停（FR-005）",
+    "spec": [
+     "077-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-US2-AS3",
+    "name": "明确显示错误或历史缺证，保留导航能力，不能显示假绿或业务编辑控件（FR-006）",
+    "spec": [
+     "077-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-US3-AS1",
+    "name": "首屏可见初始化、缺少的责任和下一步，能直接查看设备与 Agent、联测及隔离情况，仍可进入旧表（FR-007）",
+    "spec": [
+     "077-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-US3-AS2",
+    "name": "两张拓扑可辨认默认和本版分工，演练回执独立显示，不把演练当成实际接手（FR-007）",
+    "spec": [
+     "077-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "077-US3-AS3",
+    "name": "原项目的记录、版本和筛选范围正确，另一项目不显示其数据（FR-006、FR-008）",
+    "spec": [
+     "077-AR"
+    ],
+    "priority": "P1",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "BUG103-TOPO",
+    "name": "初始化视图以节点连线呈现设备↔Agent 与版本↔Agent 两张拓扑图",
+    "spec": [],
+    "priority": "P0",
+    "owner": "agent-a-dev"
+   },
+   {
+    "id": "BUG106-SHOW6",
+    "name": "tf_journey show 六种读取对 HTTP 200 裸载荷均返回成功",
+    "spec": [],
+    "priority": "P1",
+    "owner": "agent-b-test"
+   }
+  ]
+ }
+};
+
+</script>
+  <script>
+/* TableFlow 工作台重设计 · 方案预览共用组件与交互
+   设计稿，不进入前端构建；数据见 mock-data.js。 */
+(function () {
+  const M = window.TF_MOCK;
+  const TF = (window.TF = window.TF || {});
+
+  const STAGE = [
+    { key: "plan", label: "版本需求设计", group: "dev" },
+    { key: "test-design", label: "测试设计", group: "dev" },
+    { key: "dev", label: "开发", group: "dev" },
+    { key: "dev-accept", label: "开发验收", group: "dev" },
+    { key: "test", label: "测试", group: "test" },
+    { key: "test-accept", label: "测试验收", group: "test" },
+  ];
+  const STATE = { done: "已完成", doing: "进行中", failed: "失败", todo: "未开始", unknown: "未核实" };
+  const GLYPH = { done: "✓", doing: "•", failed: "×", todo: "○", unknown: "?" };
+  const STATUS = { planned: "计划中", released: "已发布", dropped: "已终止" };
+  const TAB_LABEL = {
+    ver: "版本管理",
+    specs: "独立规格需求",
+    deps: "依赖变更需求",
+    bugs: "缺陷",
+    cases: "测试用例",
+  };
+  const TAB_COUNT = {
+    ver: () => M.versions.length,
+    specs: () => M.tables.specs.length,
+    deps: () => M.tables.deps.length,
+    bugs: () => M.tables.bugs.length,
+    cases: () => M.tables.cases.length,
+  };
+
+  const svg = (inner, size = 16) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  const ICON = {
+    chevronRight: svg('<path d="m9 6 6 6-6 6"/>', 15),
+    chevronDown: svg('<path d="m6 9 6 6 6-6"/>', 14),
+    close: svg('<path d="M6 6l12 12M18 6 6 18"/>', 16),
+    arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>', 15),
+    lock: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 17),
+    device: svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 17),
+    agent: svg('<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>', 17),
+    refresh: svg('<path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/>', 15),
+  };
+
+  const esc = (value) =>
+    String(value == null ? "" : value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const V = (id) => M.versions.find((v) => v.id === id) || null;
+  const latest = () => M.versions[0];
+  const statusLabel = (v) => STATUS[v.status] || "未核实";
+  const statusClass = (v) => (v.status === "released" ? "ok" : "");
+  const statusChip = (v, mini) => `<span class="chip ${statusClass(v)}${mini ? " mini" : ""}">${statusLabel(v)}</span>`;
+
+  function lights(v) {
+    const list = STAGE.map((s) => {
+      const st = v.stages[s.key] || "unknown";
+      return `<i class="light" data-state="${st}" title="${s.label}：${STATE[st]}">${GLYPH[st]}</i>`;
+    }).join("");
+    const label = STAGE.map((s) => `${s.label}${STATE[v.stages[s.key] || "unknown"]}`).join("，");
+    return `<span class="lights" role="img" aria-label="六节点进度：${label}">${list}</span>`;
+  }
+
+  function rail(v) {
+    const step = (s) => {
+      const st = v.stages[s.key] || "unknown";
+      return `<li class="step" data-state="${st}"><span class="step-dot" aria-hidden="true">${GLYPH[st]}</span><span class="step-label">${s.label}</span><span class="step-state">${STATE[st]}</span></li>`;
+    };
+    const dev = STAGE.filter((s) => s.group === "dev").map(step).join("");
+    const test = STAGE.filter((s) => s.group === "test").map(step).join("");
+    return `<div class="rail">
+      <div class="rail-group dev"><div class="rail-group-head"><b>开发</b><span class="owner">A · 1–4 灯</span></div><ol class="rail-steps">${dev}</ol></div>
+      <div class="seal-mark" aria-hidden="true"><span>封版</span></div>
+      <div class="rail-group test"><div class="rail-group-head"><b>验收</b><span class="owner">B · 5–6 灯</span></div><ol class="rail-steps">${test}</ol></div>
+    </div>`;
+  }
+
+  function nextPanel(v, opts = {}) {
+    const n = v.next;
+    return `<div class="next-panel" data-tone="${n.tone}">
+      <div class="next-label">下一步</div>
+      <div class="next-title">${esc(n.title)}</div>
+      <div class="next-reason">${esc(n.reason)}</div>
+      ${n.receipt ? `<div class="next-receipt">最近回执 · ${esc(n.receipt)}</div>` : ""}
+      ${opts.action ? `<div class="next-side"><button class="btn primary" data-open-version="${v.id}">${opts.actionLabel || "查看交付与验收"} ${ICON.arrow}</button></div>` : ""}
+    </div>`;
+  }
+
+  function rowsFor(kind, scope) {
+    if (kind === "ver") return scope ? [scope] : M.versions;
+    const rows = M.tables[kind] || [];
+    if (!scope) return rows;
+    if (kind === "specs") return rows.filter((r) => scope.specs.ids.includes(r.id));
+    if (kind === "deps") return rows.filter((r) => scope.deps.ids.includes(r.id));
+    if (kind === "bugs") return rows.filter((r) => [...scope.known.ids, ...scope.found.ids].includes(r.id));
+    if (kind === "cases") return rows.filter((r) => scope.cases.ids.includes(r.id));
+    return rows;
+  }
+
+  function versionTable(rows) {
+    if (!rows.length) return `<div class="empty-row">当前范围内没有版本。</div>`;
+    const body = rows.map((v) => {
+      const isLatest = v.id === latest().id;
+      return `<tr tabindex="0" data-open-version="${v.id}" aria-label="查看 ${v.id} 版本详情">
+        <td><span class="ver-cell"><span class="ver-id">${v.id}</span>${isLatest ? '<span class="chip mini">最新</span>' : ""}</span></td>
+        <td>${lights(v)}</td>
+        <td><span class="cell-stack"><span class="chip ${statusClass(v)}">${statusLabel(v)}</span><span class="${v.condition ? "cond-yes" : "quiet"}">发布条件 ${v.condition ? "是" : "否"}</span></span></td>
+        <td><span class="cell-stack"><span>独立 <b>${v.specs.done}/${v.specs.total}</b></span><span>依赖 <b>${v.deps.done}/${v.deps.total}</b></span></span></td>
+        <td><span class="cell-stack"><span>用例 <b>${v.cases.done}/${v.cases.total}</b></span><span class="${v.found.count ? "found-note" : "quiet"}">本版发现 <b>${v.found.count}</b></span></span></td>
+        <td class="side-only-wide"><span class="mono">${esc(v.owner)}</span></td>
+        <td class="side-only-wide"><div class="cell-note" title="${esc(v.note)}">${esc(v.note)}</div></td>
+        <td>${ICON.chevronRight}</td>
+      </tr>`;
+    }).join("");
+    return `<div class="table-scroll"><table class="grid-table">
+      <thead><tr><th>版本</th><th>六节点进度</th><th>发布</th><th>范围</th><th>验收</th><th class="side-only-wide">负责人</th><th class="side-only-wide">变更说明</th><th></th></tr></thead>
+      <tbody>${body}</tbody>
+    </table></div>`;
+  }
+
+  function tableFor(kind, scope) {
+    const rows = rowsFor(kind, scope);
+    if (kind === "ver") return versionTable(rows);
+    if (!rows.length) return `<div class="empty-row">当前范围内没有${TAB_LABEL[kind]}记录。</div>`;
+    let head = "";
+    let body = "";
+    if (kind === "specs") {
+      head = "<th>编号</th><th>条款</th><th>规格目录</th><th>验收状态</th><th>负责人</th>";
+      body = rows.map((r) => `<tr>
+        <td><span class="ver-id" style="font-size:12.5px">${esc(r.id)}</span></td>
+        <td><div class="cell-clamp" title="${esc(r.clause)}">${esc(r.clause)}</div></td>
+        <td><span class="mono">${esc(r.dir)}</span></td>
+        <td><span class="chip ${r.acceptance === "accepted" ? "ok" : "warn"}">${r.acceptance === "accepted" ? "已验收" : r.acceptance === "pending" ? "待验收" : esc(r.acceptance || "未核实")}</span></td>
+        <td><span class="mono">${esc(r.owner)}</span></td>
+      </tr>`).join("");
+    } else if (kind === "deps") {
+      head = "<th>编号</th><th>条款</th><th>回归状态</th><th>负责人</th>";
+      body = rows.map((r) => `<tr>
+        <td><span class="ver-id" style="font-size:12.5px">${esc(r.id)}</span></td>
+        <td><div class="cell-clamp" title="${esc(r.clause)}">${esc(r.clause)}</div></td>
+        <td><span class="chip ${r.regress === "passed" ? "ok" : "warn"}">${r.regress === "passed" ? "回归通过" : r.regress === "todo" ? "待回归" : esc(r.regress || "未核实")}</span></td>
+        <td><span class="mono">${esc(r.owner)}</span></td>
+      </tr>`).join("");
+    } else if (kind === "bugs") {
+      head = "<th>编号</th><th>标题</th><th>状态</th><th>严重度</th><th>发现版本</th><th>解决版本</th>";
+      body = rows.map((r) => `<tr>
+        <td><span class="ver-id" style="font-size:12.5px">${esc(r.id)}</span></td>
+        <td><div class="cell-clamp" title="${esc(r.title)}">${esc(r.title)}</div></td>
+        <td><span class="chip ${r.status === "closed" ? "ok" : "warn"}">${r.status === "closed" ? "已关闭" : "待修复"}</span></td>
+        <td>${r.severity === "blocker" ? "阻断" : r.severity === "major" ? "严重" : "一般"}</td>
+        <td>${(r.found || []).map((x) => `<span class="id-chip">${esc(x)}</span>`).join(" ") || "—"}</td>
+        <td>${(r.fixed || []).map((x) => `<span class="id-chip">${esc(x)}</span>`).join(" ") || "—"}</td>
+      </tr>`).join("");
+    } else if (kind === "cases") {
+      head = "<th>用例号</th><th>用例名</th><th>来源规格</th><th>优先级</th><th>负责人</th>";
+      body = rows.map((r) => `<tr>
+        <td><span class="ver-id" style="font-size:12.5px">${esc(r.id)}</span></td>
+        <td><div class="cell-clamp" title="${esc(r.name)}">${esc(r.name)}</div></td>
+        <td>${(r.spec || []).map((x) => `<span class="id-chip">${esc(x)}</span>`).join(" ") || "—"}</td>
+        <td>${esc(r.priority || "—")}</td>
+        <td><span class="mono">${esc(r.owner || "—")}</span></td>
+      </tr>`).join("");
+    }
+    return `<div class="table-scroll"><table class="grid-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
+  function chipList(ids, suffix) {
+    if (!ids.length) return "无关联";
+    return ids.map((id) => `<span class="id-chip">${esc(id)}${suffix ? `<b>${suffix}</b>` : ""}</span>`).join(" ");
+  }
+
+  function sealSection(v) {
+    if (!v.seal.sealed) {
+      return `<div class="seal-empty">${ICON.lock}<div><strong>尚未封版</strong>${esc(v.seal.reason)}</div></div>`;
+    }
+    const s = v.seal;
+    return `<div class="subcard"><dl class="facts">
+      <div class="fact"><dt>交付编号</dt><dd>${esc(s.deliveryId)} · ${esc(s.sealedAt)}</dd></div>
+      <div class="fact"><dt>封版人</dt><dd>${esc(v.owner)}</dd></div>
+      <div class="fact"><dt>固定基线</dt><dd>${esc(s.baseline)}</dd></div>
+      <div class="fact"><dt>实际修订</dt><dd>${esc(s.revision)}</dd></div>
+      <div class="fact"><dt>开发贡献</dt><dd>${esc(s.contributors)}</dd></div>
+      <div class="fact"><dt>成品摘要</dt><dd><span class="mono">${esc(s.digest)}</span></dd></div>
+      <div class="fact"><dt>清单摘要</dt><dd><span class="mono">${esc(s.manifest)}</span></dd></div>
+    </dl></div>`;
+  }
+
+  function acceptanceSection(v) {
+    const a = v.acceptance;
+    const cls = a.state === "pass" ? "acc-pass" : a.state === "fail" ? "acc-fail" : a.state === "found" ? "acc-found" : "";
+    const records = (a.records || []).length
+      ? `<div class="records">${a.records.map((r) => `<div class="record">
+          <span class="mono">${esc(r.case)}</span>
+          <span class="chip ${r.result === "pass" ? "ok" : r.result === "fail" ? "bad" : "warn"}">${r.result === "pass" ? "通过" : r.result === "fail" ? "失败" : "已记录"}</span>
+          <span class="evidence">${esc(r.evidence)}</span>
+        </div>`).join("")}</div>`
+      : "";
+    return `<div class="acceptance-summary ${cls}"><b>${esc(a.summary)}</b></div>
+      <p style="margin-top:4px;font-size:12.5px;color:var(--ink-2)">${esc(a.detail)}</p>${records}`;
+  }
+
+  function site() {
+    return `<dl class="facts">
+      <div class="fact"><dt>目标环境</dt><dd>${esc(M.site.target)}</dd></div>
+      <div class="fact"><dt>实际部署</dt><dd class="quiet">${esc(M.site.deployed)} · ${esc(M.site.deployedNote)}</dd></div>
+      <div class="fact"><dt>看板最近发布</dt><dd>${esc(M.site.latestRelease)}</dd></div>
+      <div class="fact"><dt>协调服务</dt><dd>${esc(M.site.coordinator)}</dd></div>
+    </dl>`;
+  }
+
+  function drawer(v) {
+    const specScope = `<div class="scope-block">
+      <div class="scope-row"><dt>独立需求</dt><dd>${v.specs.ids.length ? `<b>${v.specs.done} / ${v.specs.total}</b> 已完成<div class="id-list">${chipList(v.specs.ids)}</div>` : "无关联"}</dd></div>
+      <div class="scope-row"><dt>依赖需求</dt><dd>${v.deps.ids.length ? `<b>${v.deps.done} / ${v.deps.total}</b> 已完成<div class="id-list">${chipList(v.deps.ids)}</div>` : "无关联"}</dd></div>
+      <div class="scope-row"><dt>已知缺陷</dt><dd>${v.known.ids.length ? `<b>${v.known.fixed} / ${v.known.total}</b> 已关闭<div class="id-list">${chipList(v.known.ids)}</div>` : "无关联"}</dd></div>
+      <div class="scope-row"><dt>本版发现</dt><dd>${v.found.count ? `<b>${v.found.count}</b> 项<div class="id-list">${chipList(v.found.ids)}</div>` : "无"}</dd></div>
+      <div class="scope-row"><dt>测试用例</dt><dd><b>${v.cases.done} / ${v.cases.total}</b> 已执行</dd></div>
+    </div>`;
+    return `<div class="tf-overlay">
+      <div class="backdrop" data-close></div>
+      <aside class="drawer" role="dialog" aria-modal="true" aria-label="${v.id} 版本详情">
+        <div class="drawer-head">
+          <div class="drawer-top"><span class="drawer-eyebrow">版本详情</span><button class="drawer-close" data-close aria-label="关闭">${ICON.close}</button></div>
+          <div class="drawer-title-row"><h2>${v.id}</h2>${statusChip(v)}<span class="chip ${v.condition ? "ok" : ""}">发布条件 ${v.condition ? "是" : "否"}</span></div>
+          <p class="drawer-note">${esc(v.note)}</p>
+        </div>
+        <div class="drawer-body">
+          <div class="drawer-section" style="padding-top:14px">${nextPanel(v)}</div>
+          <div class="drawer-section"><div class="sec-head"><span class="sec-title">六节点进度</span></div>${rail(v)}</div>
+          <div class="drawer-section"><div class="sec-head"><span class="sec-title">版本事实</span></div><dl class="facts">
+            <div class="fact"><dt>负责人</dt><dd><span class="mono">${esc(v.owner)}</span></dd></div>
+            <div class="fact"><dt>发布状态</dt><dd>${statusLabel(v)}</dd></div>
+            <div class="fact"><dt>发布条件</dt><dd>${v.condition ? "是" : "否"}</dd></div>
+            <div class="fact"><dt>测试版本号</dt><dd>${esc(v.testVersion || "未指定")}</dd></div>
+          </dl></div>
+          <div class="drawer-section"><div class="sec-head"><span class="sec-title">范围与验收</span></div>${specScope}</div>
+          <div class="drawer-section"><div class="sec-head"><span class="sec-title">封版来源</span></div>${sealSection(v)}</div>
+          <div class="drawer-section"><div class="sec-head"><span class="sec-title">验收记录</span><button class="sec-link" data-open-records="${v.id}">查看原始记录</button></div>${acceptanceSection(v)}</div>
+          <div class="drawer-section"><div class="sec-head"><span class="sec-title">现场</span></div>${site()}</div>
+        </div>
+        <div class="drawer-foot"><span>只读视图</span><span class="spacer"></span><span>版本、证据与现场各取自有据可查的记录</span></div>
+      </aside>
+    </div>`;
+  }
+
+  /* ---------- 初始化弹层 ---------- */
+  let initState = { tab: "project", verId: latest().id };
+  const WIRES = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <path class="dash" d="M0 50 C 42 50 56 24 100 24"/>
+    <path d="M0 50 C 42 50 56 76 100 76"/>
+  </svg>`;
+
+  function agentNode(roleName, roleText, agentId, detail) {
+    return `<div class="node">
+      <span class="node-ic">${ICON.agent}</span>
+      <div class="node-text"><strong>${roleName} · ${roleText}</strong><small>${detail}</small><small class="node-state-line">已联测 · ${agentId}</small></div>
+    </div>`;
+  }
+
+  function projectInit() {
+    const i = M.init;
+    return `<div class="init-banner"><span class="ok-mark">✓</span><b>已初始化</b><span class="quiet">配置修订 ${i.configRevision} · 受管试点${i.managedPilot ? "已启用" : "未启用"} · 最近更新 12-15 10:04</span></div>
+      <div class="init-grid">
+        <div class="topo-card">
+          <div class="topo-head"><h3>设备 ↔ Agent</h3><p>1 台设备 · 2 个 Agent · 2 个有效入口</p></div>
+          <div class="topo-canvas"><div class="topo">
+            <div class="node"><span class="node-ic">${ICON.device}</span><div class="node-text"><strong>${i.device.name}</strong><small>${i.device.platform} · ${i.device.entry}</small></div></div>
+            <div class="wire">${WIRES}</div>
+            <div class="stack">
+              ${agentNode("A", "开发", "agent-a-dev", "dsh 终端")}
+              ${agentNode("B", "验收", "agent-b-test", "dsh 终端")}
+            </div>
+          </div></div>
+        </div>
+        <div class="init-side">
+          <section><div class="sec-title">默认分工</div>
+            <dl>
+              <div class="kv"><dt>开发</dt><dd>A · agent-a-dev</dd></div>
+              <div class="kv"><dt>验收</dt><dd>B · agent-b-test</dd></div>
+              <div class="kv"><dt>配置检查</dt><dd>无缺项</dd></div>
+            </dl>
+          </section>
+          <section><div class="sec-title">隔离披露</div>
+            <div class="iso-list">${i.isolation.map((x) => `<div class="iso-row"><span class="iso-item">${x.item}</span><span class="iso-state ${x.state === "已核验" ? "" : "shared"}">${x.state}</span><span class="iso-note">${x.note}</span></div>`).join("")}</div>
+          </section>
+          <section><div class="sec-title">最近演练</div>
+            <div class="drill-row"><span class="ok-mark">✓</span><span>${i.drill.text}</span></div>
+          </section>
+          <p class="init-hint">配置由获授权 Agent 通过 tf-init 提交，本页只读。拓扑是可用关系，不代表进程在线或已经接手。</p>
+        </div>
+      </div>`;
+  }
+
+  function versionInit(verId, selectAttr) {
+    const i = M.init;
+    const ids = Object.keys(i.versions);
+    let current = verId || initState.verId;
+    if (!ids.includes(current)) current = ids[ids.length - 1];
+    const v = V(current);
+    const info = i.versions[current];
+    const attr = selectAttr || "data-init-version";
+    const options = ids.map((id) => `<option value="${id}" ${id === current ? "selected" : ""}>${id}</option>`).join("");
+    return `<div class="ver-toolbar"><span class="toolbar-label">版本</span><div class="select-wrap"><select ${attr} aria-label="选择版本">${options}</select>${ICON.chevronDown}</div><span class="quiet">分工生效后才能开工 · 第一灯前完成</span></div>
+      <div class="init-grid">
+        <div class="topo-card">
+          <div class="topo-head"><h3>版本 ↔ Agent</h3><p>${esc(info.source)} · 无冲突</p></div>
+          <div class="topo-canvas"><div class="topo">
+            <div class="node version-node"><span class="ver-id">${current}</span><small>${v.seal.sealed ? "已封版 · 只读" : "六节点进度见版本详情"}</small></div>
+            <div class="wire">${WIRES}</div>
+            <div class="stack">
+              <div class="node"><span class="node-ic">${ICON.agent}</span><div class="node-text"><strong>A · 开发</strong><small>负责 1–4 灯 · dsh 终端</small></div></div>
+              <div class="node"><span class="node-ic">${ICON.agent}</span><div class="node-text"><strong>B · 验收</strong><small>负责 5–6 灯 · dsh 终端</small></div></div>
+            </div>
+          </div></div>
+        </div>
+        <div class="init-side">
+          <section><div class="sec-title">本版分工</div>
+            <dl>
+              <div class="kv"><dt>来源</dt><dd>${esc(info.source)}</dd></div>
+              <div class="kv"><dt>状态</dt><dd>${esc(info.status)} · 修订 ${info.revision}</dd></div>
+              <div class="kv"><dt>冲突</dt><dd>${info.problems.length ? esc(info.problems.join("；")) : "无"}</dd></div>
+              <div class="kv"><dt>本版范围</dt><dd>${v.specs.ids.concat(v.deps.ids).map(esc).join("、") || "仅缺陷修复"}</dd></div>
+            </dl>
+          </section>
+          <section><div class="sec-title">封版后的变化</div>
+            <p class="init-hint">${v.seal.sealed ? "本版已封版，原交付、分工与验收责任只读。后续变化只追加验收移交事件，不改原版。" : "尚未封版。封版时冻结当时的分工、贡献者与唯一主验收；之后不再改原版。"}</p>
+          </section>
+          <p class="init-hint">版本分工由获授权 Agent 提交。已有既存记录时只追加，不覆盖历史。</p>
+        </div>
+      </div>`;
+  }
+
+  function initModal() {
+    const tab = initState.tab;
+    return `<div class="tf-overlay">
+      <div class="modal-wrap">
+      <div class="backdrop" data-close></div>
+      <div class="modal" role="dialog" aria-modal="true" aria-label="项目初始化">
+        <div class="modal-head">
+          <div><div class="modal-title"><h2>项目初始化</h2><span class="proj-tag">${esc(M.meta.project)}</span></div><p class="modal-sub">只读视图 · 由获授权 Agent 维护</p></div>
+          <button class="drawer-close" data-close aria-label="关闭">${ICON.close}</button>
+        </div>
+        <div class="modal-tabs" role="tablist">
+          <button role="tab" aria-selected="${tab === "project"}" data-init-tab="project">项目初始化</button>
+          <button role="tab" aria-selected="${tab === "version"}" data-init-tab="version">版本初始化</button>
+        </div>
+        <div class="modal-body">${tab === "project" ? projectInit() : versionInit()}</div>
+        <div class="modal-foot"><span>配置与分工的变更只经原受控渠道提交</span><span class="spacer"></span><button class="btn" data-close>关闭</button></div>
+      </div>
+      </div>
+    </div>`;
+  }
+
+  /* ---------- 遮罩层管理 ---------- */
+  let overlay = null;
+  function ensureRoot() {
+    let el = document.getElementById("tf-overlay-root");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "tf-overlay-root";
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+  function renderOverlay() {
+    const root = ensureRoot();
+    if (!overlay) {
+      root.innerHTML = "";
+      document.body.style.overflow = "";
+      return;
+    }
+    document.body.style.overflow = "hidden";
+    root.innerHTML = overlay.type === "drawer" ? drawer(V(overlay.id)) : initModal();
+    const closeBtn = root.querySelector(".drawer-close");
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+  }
+  function openDrawer(id) {
+    if (!V(id)) return;
+    overlay = { type: "drawer", id };
+    renderOverlay();
+  }
+  function openInit(tab) {
+    overlay = { type: "init", tab: tab || initState.tab || "project" };
+    if (overlay.tab) initState.tab = overlay.tab;
+    renderOverlay();
+  }
+  function closeOverlay() {
+    overlay = null;
+    renderOverlay();
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    const openV = t.closest("[data-open-version]");
+    if (openV) {
+      e.preventDefault();
+      openDrawer(openV.getAttribute("data-open-version"));
+      return;
+    }
+    const openInitBtn = t.closest("[data-open-init]");
+    if (openInitBtn) {
+      e.preventDefault();
+      openInit("project");
+      return;
+    }
+    const records = t.closest("[data-open-records]");
+    if (records) {
+      e.preventDefault();
+      const id = records.getAttribute("data-open-records");
+      closeOverlay();
+      if (typeof TF.onOpenRecords === "function") TF.onOpenRecords(id);
+      else toast("演示稿：跳转到业务数据原表");
+      return;
+    }
+    const tab = t.closest("[data-init-tab]");
+    if (tab) {
+      initState.tab = tab.getAttribute("data-init-tab");
+      overlay = { type: "init" };
+      renderOverlay();
+      return;
+    }
+    if (t.closest("[data-close]")) {
+      e.preventDefault();
+      closeOverlay();
+    }
+  });
+
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t instanceof HTMLSelectElement && t.hasAttribute("data-init-version")) {
+      initState.verId = t.value;
+      overlay = { type: "init" };
+      renderOverlay();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && overlay) {
+      closeOverlay();
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && document.activeElement instanceof HTMLElement && document.activeElement.matches("tr[data-open-version]")) {
+      e.preventDefault();
+      openDrawer(document.activeElement.getAttribute("data-open-version"));
+    }
+  });
+
+  let toastTimer = null;
+  function toast(message) {
+    let el = document.querySelector(".toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "toast";
+      el.setAttribute("role", "status");
+      document.body.appendChild(el);
+    }
+    el.textContent = message;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.remove(), 2400);
+  }
+
+  Object.assign(TF, {
+    M,
+    STAGE,
+    STATE,
+    GLOW: GLYPH,
+    ICON,
+    esc,
+    V,
+    latest,
+    statusLabel,
+    statusChip,
+    lights,
+    rail,
+    nextPanel,
+    projectInit,
+    versionInit,
+    TAB_LABEL,
+    TAB_COUNT,
+    rowsFor,
+    tableFor,
+    versionTable,
+    chipList,
+    site,
+    drawer,
+    openDrawer,
+    openInit,
+    closeOverlay,
+    toast,
+  });
+})();
+
+</script>
+  <script>
+    (function () {
+      const M = TF.M;
+      const latest = TF.latest();
+      const $ = (s) => document.querySelector(s);
+      const B = {
+        page: "home",
+        selected: latest.id,
+        filter: "all",
+        topologyVer: latest.id,
+        unlocked: false,
+        modal: null,
+        seq: 0,
+        devices: [
+          { id: "dev-117", name: M.init.device.name, ip: "192.168.1.117", platform: M.init.device.platform, entry: M.init.device.entry },
+        ],
+        agents: [
+          { id: "agent-a-dev", name: "A", role: "开发", deviceId: "dev-117", entry: "dsh 终端", status: "已联测" },
+          { id: "agent-b-test", name: "B", role: "验收", deviceId: "dev-117", entry: "dsh 终端", status: "已联测" },
+        ],
+        keys: [
+          { id: "k-7f3a1c02", agentId: "agent-a-dev", status: "active", createdAt: "2026-12-15 10:02" },
+          { id: "k-7f3a1c03", agentId: "agent-b-test", status: "active", createdAt: "2026-12-15 10:02" },
+        ],
+      };
+      const PAGES = [
+        ["home", "工作台"],
+        ["topology", "项目拓扑"],
+        ["specs", "独立规格需求"],
+        ["deps", "依赖变更需求"],
+        ["bugs", "缺陷"],
+        ["cases", "测试用例"],
+      ];
+
+      function scopeVersion() {
+        if (B.filter === "all") return null;
+        if (B.filter === "latest") return latest;
+        return TF.V(B.filter) || latest;
+      }
+      function filterOptions() {
+        return `<option value="all"${B.filter === "all" ? " selected" : ""}>全部版本</option>` +
+          `<option value="latest"${B.filter === "latest" ? " selected" : ""}>最新版本 · ${latest.id}</option>` +
+          M.versions.map((v) => `<option value="${v.id}"${B.filter === v.id ? " selected" : ""}>${v.id}</option>`).join("");
+      }
+      function renderProjects() {
+        $("#proj-list").innerHTML = M.projects.map((p) =>
+          `<button type="button" class="proj${p.id === M.meta.project ? " active" : ""}" data-project="${p.id}"><span>${TF.esc(p.name)}</span><span class="mark"></span></button>`
+        ).join("");
+        $("#proj-count").textContent = String(M.projects.length);
+      }
+      function idsOrNone(ids, suffix, fallback) {
+        if (!ids || !ids.length) return fallback || "无关联";
+        return ids.map((id) => `<span class="id-chip">${TF.esc(id)}</span>`).join(" ") + (suffix ? ` <span class="count-note">${suffix}</span>` : "");
+      }
+      function renderNav() {
+        $("#page-tabs").innerHTML = `<div class="tabs" role="tablist" aria-label="页面">${PAGES.map(([k, label]) =>
+          `<button type="button" class="tab${k === B.page ? " active" : ""}" role="tab" aria-selected="${k === B.page}" data-page="${k}">${label}</button>`
+        ).join("")}</div>`;
+        $("#page-title").textContent = (PAGES.find(([k]) => k === B.page) || PAGES[0])[1];
+      }
+      function renderHome() {
+        const v = TF.V(B.selected) || latest;
+        B.selected = v.id;
+        const s = M.site;
+        const items = M.versions.map((x) => `<button type="button" class="ver-item" data-version="${x.id}" aria-current="${x.id === v.id}">
+          <span class="ver-item-top"><span class="ver-id">${x.id}</span>${TF.statusChip(x, true)}</span>
+          ${TF.lights(x)}
+        </button>`).join("");
+        const specs = idsOrNone(v.specs.ids, v.specs.total ? `${v.specs.done}/${v.specs.total}` : "");
+        const deps = idsOrNone(v.deps.ids, v.deps.total ? `${v.deps.done}/${v.deps.total}` : "");
+        const known = idsOrNone(v.known.ids, v.known.total ? `${v.known.fixed}/${v.known.total}` : "", "无");
+        $("#view-slot").innerHTML = `<div class="workspace page-workspace">
+          <aside class="ver-rail-side">
+            <div class="ver-rail-head"><h2>版本</h2><span>共 ${M.versions.length} 个</span></div>
+            <div class="ver-rail" role="list">${items}</div>
+            <div class="ver-rail-foot">按语义序排列 · 点击切换当前版本</div>
+          </aside>
+          <section class="ver-panel" aria-label="当前版本">
+            <div class="ver-panel-head">
+              <div>
+                <div class="ver-eyebrow">当前版本</div>
+                <div class="ver-panel-title"><h2>${v.id}</h2>${TF.statusChip(v)}</div>
+                <p class="ver-panel-note">${TF.esc(v.note)}</p>
+              </div>
+              <div class="ver-panel-meta"><span>负责人</span><b>${TF.esc(v.owner)}</b><span>测试版本</span><b>${TF.esc(v.testVersion || "—")}</b></div>
+            </div>
+            ${TF.nextPanel(v, { action: true })}
+            ${TF.rail(v)}
+            <div class="ver-summary">
+              <div class="fact"><dt>发布状态</dt><dd>${TF.statusLabel(v)}</dd></div>
+              <div class="fact"><dt>发布条件</dt><dd>${v.condition ? "是" : "否"}</dd></div>
+              <div class="fact"><dt>测试用例</dt><dd>${v.cases.done} / ${v.cases.total}</dd></div>
+              <div class="fact"><dt>本版发现</dt><dd>${v.found.count}</dd></div>
+            </div>
+            <div class="scope-line">
+              <span class="label">关联范围</span>
+              <span>独立需求 ${specs}</span>
+              <span>依赖需求 ${deps}</span>
+              <span>已知缺陷 ${known}</span>
+            </div>
+            <div class="site-line">
+              <span class="site-label">现场</span>
+              <span>目标 <b>${TF.esc(s.target)}</b></span>
+              <span>实际部署 <b title="${TF.esc(s.deployedNote)}">${TF.esc(s.deployed)}</b></span>
+              <span>看板最近发布 <b>${TF.esc(s.latestRelease)}</b></span>
+              <span>协调服务 <b>${TF.esc(s.coordinator)}</b></span>
+            </div>
+          </section>
+        </div>`;
+      }
+
+      function wiresFor(n) {
+        if (!n) return "";
+        const paths = Array.from({ length: n }, (_, i) => {
+          const y = (((i + 0.5) / n) * 100).toFixed(1);
+          return `<path d="M0 50 C 42 50 56 ${y} 100 ${y}"/>`;
+        }).join("");
+        return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`;
+      }
+      function deviceNode(dev) {
+        return `<div class="node">
+          <span class="node-ic">${TF.ICON.device}</span>
+          <div class="node-text"><strong>${TF.esc(dev.name)}</strong><small>${TF.esc(dev.ip)}${dev.platform ? " · " + TF.esc(dev.platform) : ""}</small><small class="node-state-line">${dev.platform ? "已联测 · " + TF.esc(dev.entry || "") : "已登记"}</small></div>
+        </div>`;
+      }
+      function agentNode(a) {
+        const key = B.keys.find((k) => k.agentId === a.id);
+        const keyNote = key ? (key.status === "active" ? "API Key 已签发" : "API Key 已吊销") : "未签发 API Key";
+        return `<div class="node">
+          <span class="node-ic">${TF.ICON.agent}</span>
+          <div class="node-text"><strong>${TF.esc(a.name)} · ${TF.esc(a.role)}</strong><small>${TF.esc(a.entry || keyNote)}</small><small class="node-state-line">${TF.esc(a.status)} · ${TF.esc(a.id)}</small></div>
+        </div>`;
+      }
+      function projectTopologyCard() {
+        const groups = B.devices.map((dev) => {
+          const list = B.agents.filter((a) => a.deviceId === dev.id);
+          const stack = list.length
+            ? list.map(agentNode).join("")
+            : `<div class="node node-empty"><div class="node-text"><strong>还没有 Agent</strong><small>创建 Agent 时会同时生成 API Key</small></div></div>`;
+          return `<div class="topo topo-managed">
+            ${deviceNode(dev)}
+            <div class="wire">${wiresFor(list.length)}</div>
+            <div class="stack">${stack}</div>
+          </div>`;
+        }).join("");
+        return `<div class="topo-card">
+          <div class="topo-head"><h3>设备 ↔ Agent</h3><p>${B.devices.length} 台设备 · ${B.agents.length} 个 Agent</p></div>
+          <div class="topo-canvas"><div class="topo-groups">${groups}</div></div>
+        </div>`;
+      }
+
+      function managementBar() {
+        return `<div class="topo-admin">
+          <div class="topo-admin-state" data-unlocked="${B.unlocked}">
+            <span class="lock">${TF.ICON.lock}</span>
+            <strong>${B.unlocked ? "管理已解锁" : "只读视图"}</strong>
+            <span class="quiet">${B.unlocked ? "可新建设备、创建 Agent、分配与吊销 API Key" : "进入管理后可新建设备、创建 Agent 与分配 API Key"}</span>
+          </div>
+          <div class="topo-admin-actions">
+            ${B.unlocked
+              ? `<button type="button" class="btn" data-admin="device">新建设备</button>
+                 <button type="button" class="btn" data-admin="agent">创建 Agent</button>
+                 <button type="button" class="btn ghost" data-admin="lock">退出管理</button>`
+              : `<button type="button" class="btn" data-admin="unlock">进入管理</button>`}
+          </div>
+        </div>`;
+      }
+      function keySection() {
+        const rows = B.keys.map((k) => {
+          const a = B.agents.find((x) => x.id === k.agentId);
+          const label = a ? `${a.name} · ${a.role}` : "—";
+          return `<tr>
+            <td><strong style="font-weight:600">${TF.esc(label)}</strong></td>
+            <td><span class="mono">${TF.esc(k.id)}</span></td>
+            <td><span class="chip ${k.status === "active" ? "ok" : ""}">${k.status === "active" ? "有效" : "已吊销"}</span></td>
+            <td>${TF.esc(k.createdAt)}</td>
+            <td>${k.status === "active" ? `<button type="button" class="mini-btn" data-revoke-key="${TF.esc(k.id)}">吊销</button>` : ""}</td>
+          </tr>`;
+        }).join("");
+        return `<section class="manage-block" aria-label="API Key 管理">
+          <div class="manage-head"><h3>API Key</h3><span>创建 Agent 时自动签发；明文只在创建时显示一次；已有 Key 可吊销。</span></div>
+          <div class="table-scroll"><table class="grid-table">
+            <thead><tr><th>Agent</th><th>Key 标识</th><th>状态</th><th>签发时间</th><th></th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </section>`;
+      }
+      function renderTopology() {
+        $("#view-slot").innerHTML = `<div class="topology-page">
+          ${managementBar()}
+          ${TF.projectInit()}
+          <div class="topology-version">${TF.versionInit(B.topologyVer, "data-topo-version")}</div>
+          ${B.unlocked ? keySection() : ""}
+        </div>`;
+        const card = document.querySelector("#view-slot > .topology-page > .init-grid > .topo-card");
+        if (card) card.outerHTML = projectTopologyCard();
+      }
+
+      function renderTable() {
+        const kind = B.page;
+        const sc = scopeVersion();
+        const rows = TF.rowsFor(kind, sc);
+        const foot = kind === "ver"
+          ? "六节点状态取自版本表：开发 1–4 灯，验收 5–6 灯。"
+          : "行来自项目 SQLite 的原始记录；字段渲染、关联与筛选沿用原实现。";
+        const scope = sc ? `范围：${sc.id}${B.filter === "latest" ? "（最新）" : ""}` : "范围：全部版本";
+        $("#view-slot").innerHTML = `<div class="card page-card">
+          <div class="table-toolbar">
+            <span class="toolbar-label">版本</span>
+            <div class="select-wrap"><select id="ver-filter" aria-label="版本筛选">${filterOptions()}</select>${TF.ICON.chevronDown}</div>
+            <span class="toolbar-label">共 ${rows.length} 条</span>
+            <span class="toolbar-meta">只读 · 字段由 Agent 定义</span>
+          </div>
+          ${TF.tableFor(kind, sc)}
+          <div class="table-foot"><span>${foot}</span><span>${scope}</span></div>
+        </div>`;
+        const sel = document.getElementById("ver-filter");
+        if (sel) sel.addEventListener("change", () => {
+          B.filter = sel.value;
+          if (B.filter === "latest") B.selected = latest.id;
+          else if (B.filter !== "all") B.selected = B.filter;
+          render();
+        });
+      }
+
+      function makeKey() {
+        const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        let s = "";
+        for (let i = 0; i < 28; i += 1) s += chars[Math.floor(Math.random() * chars.length)];
+        return `tfk_${s}`;
+      }
+      function makeKeyId() {
+        let s = "";
+        for (let i = 0; i < 8; i += 1) s += "0123456789abcdef"[Math.floor(Math.random() * 16)];
+        return `k-${s}`;
+      }
+      function modalHead(title, sub) {
+        return `<div class="modal-head"><div><div class="modal-title"><h2>${title}</h2></div><p class="modal-sub">${sub}</p></div><button class="drawer-close" type="button" data-b-close aria-label="关闭">${TF.ICON.close}</button></div>`;
+      }
+      function renderBModal() {
+        const root = document.getElementById("b-modal-root");
+        if (!root) return;
+        if (!B.modal) { root.innerHTML = ""; return; }
+        let html = "";
+        if (B.modal.type === "unlock") {
+          html = `<div class="tf-overlay"><div class="modal-wrap"><div class="backdrop" data-b-close></div>
+            <div class="modal manage-modal" role="dialog" aria-modal="true" aria-label="进入管理">
+              ${modalHead("进入管理", "沿用旧设置页的管理口令；口令只保存在本次会话。")}
+              <div class="modal-body">
+                <form class="form" data-b-form="unlock">
+                  <div class="field"><label for="b-token">管理口令</label><input id="b-token" name="token" type="password" autocomplete="off" placeholder="输入管理口令" /></div>
+                  <p class="form-hint">设计预览：输入任意口令即可解锁，查看管理模式。</p>
+                  <p class="form-error" role="alert"></p>
+                  <div class="form-actions"><button type="button" class="btn" data-b-close>取消</button><button type="submit" class="btn primary">进入管理</button></div>
+                </form>
+              </div>
+            </div></div></div>`;
+        } else if (B.modal.type === "device") {
+          html = `<div class="tf-overlay"><div class="modal-wrap"><div class="backdrop" data-b-close></div>
+            <div class="modal manage-modal" role="dialog" aria-modal="true" aria-label="新建设备">
+              ${modalHead("新建设备", "登记设备节点和 IP；保存后出现在「设备 ↔ Agent」拓扑里。")}
+              <div class="modal-body">
+                <form class="form" data-b-form="device">
+                  <div class="field"><label for="b-dev-name">设备名称</label><input id="b-dev-name" name="name" placeholder="例如 测试台 118" autocomplete="off" /></div>
+                  <div class="field"><label for="b-dev-ip">IP 地址</label><input id="b-dev-ip" name="ip" placeholder="例如 192.168.1.118" inputmode="decimal" autocomplete="off" /></div>
+                  <p class="form-error" role="alert"></p>
+                  <div class="form-actions"><button type="button" class="btn" data-b-close>取消</button><button type="submit" class="btn primary">添加设备</button></div>
+                </form>
+              </div>
+            </div></div></div>`;
+        } else if (B.modal.type === "agent") {
+          const devices = B.devices.map((d) => `<option value="${TF.esc(d.id)}">${TF.esc(d.name)} · ${TF.esc(d.ip)}</option>`).join("");
+          html = `<div class="tf-overlay"><div class="modal-wrap"><div class="backdrop" data-b-close></div>
+            <div class="modal manage-modal" role="dialog" aria-modal="true" aria-label="创建 Agent">
+              ${modalHead("创建 Agent", "提交时同时签发 API Key；明文只显示一次。")}
+              <div class="modal-body">
+                <form class="form" data-b-form="agent">
+                  <div class="field"><label for="b-agent-name">Agent 名称</label><input id="b-agent-name" name="name" placeholder="例如 C" autocomplete="off" /></div>
+                  <div class="field"><label for="b-agent-role">角色</label><select id="b-agent-role" name="role"><option value="开发">开发</option><option value="测试">测试</option></select></div>
+                  <div class="field"><label for="b-agent-device">所属设备</label><select id="b-agent-device" name="device">${devices}</select><span class="hint">创建后进入项目拓扑；已有版本分工不变。</span></div>
+                  <p class="form-error" role="alert"></p>
+                  <div class="form-actions"><button type="button" class="btn" data-b-close>取消</button><button type="submit" class="btn primary">创建 Agent 并签发 Key</button></div>
+                </form>
+              </div>
+            </div></div></div>`;
+        } else if (B.modal.type === "key") {
+          const a = B.agents.find((x) => x.id === B.modal.agentId);
+          const d = a ? B.devices.find((x) => x.id === a.deviceId) : null;
+          html = `<div class="tf-overlay"><div class="modal-wrap"><div class="backdrop" data-b-close></div>
+            <div class="modal manage-modal" role="dialog" aria-modal="true" aria-label="Agent 已创建">
+              ${modalHead("Agent 已创建", "API Key 的明文只显示这一次；关闭后只能看到 Key 标识。")}
+              <div class="modal-body">
+                <dl class="facts compact">
+                  <div class="fact"><dt>Agent</dt><dd>${a ? `${TF.esc(a.name)} · ${TF.esc(a.role)}` : "—"}</dd></div>
+                  <div class="fact"><dt>所属设备</dt><dd>${d ? TF.esc(d.name) : "—"}</dd></div>
+                </dl>
+                <div class="key-reveal">
+                  <div class="key-reveal-label">API Key · 只显示这一次</div>
+                  <code>${TF.esc(B.modal.key)}</code>
+                  <button type="button" class="btn" data-copy-key>复制</button>
+                </div>
+                <p class="form-hint" style="margin-top:10px">把它配到该 Agent 的 TF_API_KEY；平台只保存摘要。</p>
+              </div>
+              <div class="modal-foot"><span>只读业务，管理配置单独留痕</span><span class="spacer"></span><button type="button" class="btn primary" data-b-close>我已保存</button></div>
+            </div></div></div>`;
+        }
+        root.innerHTML = html;
+        const first = root.querySelector("input, select");
+        if (first) first.focus({ preventScroll: true });
+      }
+      function render() {
+        renderNav();
+        if (B.page === "home") renderHome();
+        else if (B.page === "topology") renderTopology();
+        else renderTable();
+        renderBModal();
+      }
+      function setFormError(form, message) {
+        const el = form.querySelector(".form-error");
+        if (el) el.textContent = message;
+      }
+      function isIpv4(value) {
+        const parts = value.split(".");
+        return parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+      }
+
+      document.addEventListener("click", (e) => {
+        const pg = e.target.closest("[data-page]");
+        if (pg) {
+          B.page = pg.dataset.page;
+          if (B.page === "topology") B.topologyVer = B.selected;
+          render();
+          return;
+        }
+        const vb = e.target.closest("[data-version]");
+        if (vb) { B.selected = vb.dataset.version; B.filter = vb.dataset.version; B.page = "home"; render(); return; }
+        const admin = e.target.closest("[data-admin]");
+        if (admin) {
+          const action = admin.dataset.admin;
+          if (action === "lock") { B.unlocked = false; B.modal = null; render(); TF.toast("已退出管理"); }
+          else if (action === "unlock") { B.modal = { type: "unlock" }; renderBModal(); }
+          else if (B.unlocked) { B.modal = { type: action }; renderBModal(); }
+          return;
+        }
+        if (e.target.closest("[data-b-close]")) { B.modal = null; renderBModal(); return; }
+        const revoke = e.target.closest("[data-revoke-key]");
+        if (revoke) {
+          if (!window.confirm("吊销这把 API Key？吊销后立即失效，不可恢复。")) return;
+          const key = B.keys.find((k) => k.id === revoke.dataset.revokeKey);
+          if (key) key.status = "revoked";
+          render();
+          TF.toast("已吊销 API Key");
+          return;
+        }
+        const copy = e.target.closest("[data-copy-key]");
+        if (copy && B.modal && B.modal.key) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(B.modal.key).then(() => TF.toast("已复制 API Key")).catch(() => TF.toast("复制失败，请手动选中"));
+          } else {
+            TF.toast("请手动选中复制");
+          }
+        }
+      });
+      document.addEventListener("change", (e) => {
+        if (e.target && e.target.matches && e.target.matches("[data-topo-version]")) {
+          B.topologyVer = e.target.value;
+          render();
+        }
+      });
+      document.addEventListener("submit", (e) => {
+        const form = e.target.closest && e.target.closest("[data-b-form]");
+        if (!form) return;
+        e.preventDefault();
+        const kind = form.dataset.bForm;
+        const value = (name) => {
+          const el = form.elements.namedItem(name);
+          return el ? String(el.value).trim() : "";
+        };
+        if (kind === "unlock") {
+          if (!value("token")) { setFormError(form, "请输入管理口令"); return; }
+          B.unlocked = true;
+          B.modal = null;
+          render();
+          TF.toast("已进入管理");
+        } else if (kind === "device") {
+          const name = value("name");
+          const ip = value("ip");
+          if (!name) { setFormError(form, "请填写设备名称"); return; }
+          if (!isIpv4(ip)) { setFormError(form, "请填写有效的 IPv4 地址"); return; }
+          if (B.devices.some((d) => d.ip === ip)) { setFormError(form, "这个 IP 已经登记过了"); return; }
+          B.devices.push({ id: `dev-${++B.seq}`, name, ip, platform: "", entry: "" });
+          B.modal = null;
+          render();
+          TF.toast("设备已添加");
+        } else if (kind === "agent") {
+          const name = value("name");
+          const role = value("role");
+          const deviceId = value("device");
+          if (!name) { setFormError(form, "请填写 Agent 名称"); return; }
+          if (B.agents.some((a) => a.name === name)) { setFormError(form, "Agent 名称已存在"); return; }
+          if (!["开发", "测试"].includes(role)) { setFormError(form, "请选择角色"); return; }
+          if (!B.devices.some((d) => d.id === deviceId)) { setFormError(form, "请选择所属设备"); return; }
+          const id = `agent-${++B.seq}`;
+          const key = makeKey();
+          B.agents.push({ id, name, role, deviceId, entry: "", status: "待联测" });
+          B.keys.push({ id: makeKeyId(), agentId: id, status: "active", createdAt: "刚刚" });
+          B.modal = { type: "key", agentId: id, key };
+          render();
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && B.modal) { B.modal = null; renderBModal(); }
+      });
+      $("#proj-list").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-project]");
+        if (!b) return;
+        if (b.dataset.project !== M.meta.project) TF.toast("设计预览仅载入 tableflow 的示例数据");
+      });
+      $("#btn-refresh").addEventListener("click", () => TF.toast("刷新沿用原接口；设计稿不重拉数据"));
+      TF.onOpenRecords = () => TF.toast("版本原始记录沿用原行详情弹层，不作为独立页面");
+
+      renderProjects();
+      render();
+    })();
+  </script>
+</body>
+</html>

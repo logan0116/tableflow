@@ -198,3 +198,7 @@ backend/.venv/bin/python .tmp-shots/021-case-view/fixture/serve_real.py
 - 表 id 遵循 board@4 的 `<前缀>-ver|indep|dep|case|run|bug` 命名；不遵循的项目其表按自定义表处理（所有角色可见）。
 - 024 的技能读写作用域独立于 022 的可见表清单：技能在命令行运行，不受前端导航过滤影响。
 - 现有 `tableflow.ui.columnWidths.v1` / `tableflow.ui.density.v1` 键名与行为不变；新增 `tableflow.ui.role.v1`。
+
+## DEP-19-BR 增补（v1.12.0）
+
+[077-AR](../077-delivery-workspace/spec.md) FR-001、FR-005、FR-006 取消本规格的角色通栏、角色配色、按角色隐藏表与四种阅读视角选择。页面直接展示一屏工作台、项目拓扑页和四张表页。业务只读边界、关联查阅与写权限边界不变。本版不做深色主题。
