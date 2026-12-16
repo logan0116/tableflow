@@ -45,6 +45,7 @@ contract_binding:
     - protocol_id
     - bound_at
     - migration_id
+    - write_epoch
 
 managed_objects:
   project_config:
@@ -148,6 +149,16 @@ rules:
     rule: 受管写带稳定 operation_id、请求指纹与预期修订；同 id 同指纹返回原回执，同 id 异指纹冲突，过期修订拒绝。
   - id: command_audit
     rule: 受管领域命令与原通用写共用写服务的事务、业务变更和审计口径；失败审计同样落盘。
+  - id: migration_freeze
+    rule: >-
+      项目契约迁移按项目记录 project_migrations；开始后进入 frozen 窗口，服务端在冻结窗口
+      拒绝该项目的受管写和管理配置写。应用成功才改绑并解除冻结；失败必须中止迁移、保留失败账本。
+      迁移备份路径、预检快照和操作时间写入账本。
+  - id: migration_rollback
+    rule: >-
+      board@6 项目的每次成功写入累加 project_contracts.write_epoch。迁移后可回退的前提是
+      epoch 未变化；有新写入时拒绝回退，只能停写、对账后向前修复。回退保留迁移账本，
+      不抹去历史备份。
   - id: human_readonly
     rule: 人侧业务数据继续只读；078 的项目级配置管理例外不扩展为业务数据写入口。
 

@@ -20,7 +20,7 @@
 
 - `success` 表示服务端事务已提交，需回读验证业务事实；`failed` 表示明确拒绝或业务规则不成立；`unknown` 表示结果不确定。
 - 超时、连接失败、存储不可用和未收到回执的 5xx 归一为 `unknown`。客户端先按同一授权查原操作，再决定是否用同 `operation_id` 有限重试。
-- 已知错误码（草案）：`auth_required`、`forbidden`、`contract_mismatch`、`old_write_rejected`、`invalid_request`、`not_found`、`revision_conflict`、`operation_conflict`、`release_ineligible`、`release_immutable`、`stage_schema_invalid`、`storage_unavailable`。
+- 已知错误码（草案）：`auth_required`、`forbidden`、`contract_mismatch`、`old_write_rejected`、`invalid_request`、`not_found`、`revision_conflict`、`operation_conflict`、`release_ineligible`、`release_immutable`、`stage_schema_invalid`、`migration_frozen`、`migration_new_writes`、`storage_unavailable`。
 - HTTP 状态表达类别，业务处理只能依赖 `result`、`error_code` 和 `data`。读写都必须有稳定信封；不能有的路径裸载荷、有的路径用 `detail`。
 - 错误不得把失败说成成功。失败的发布、验收或资格重算不得留下部分成功事实；同事务的回执与审计要么都写入，要么都不写入。
 
@@ -102,6 +102,7 @@
 ## 5. 旧写入拒绝与发布规则
 
 - `board@6` 项目的受管写必须使用绑定该项目的有效 API Key。旧 `X-Agent-Id` 回退、无 Key、未绑定项目或跨项目的 Key 一律拒绝；`capabilities` 之外的写入口不能凭旧标签绕过。通用表/字段/行写与项目删除要求 `scope` 含 `init`；`scope` 为空表示该 Key 不受范围限制。项目创建是建立契约的入口，创建后立即受此约束。
+- 项目契约迁移期间进入 frozen 窗口，所有项目写（含管理配置写）返回 `migration_frozen`；迁移后产生新写入的项目不能回退，返回 `migration_new_writes`。迁移预检、备份路径、应用和回退结果写入项目迁移账本。
 - 新契约项目的受管对象只能经受管命令写。通用 `/api/agent/tables/**` 行写、字段/表修改、导入、删除必须检查契约与对象归属；命中受管对象时返回 `old_write_rejected`/`forbidden`，业务不变。
 - 版本发布状态不得由通用 PATCH 写入。发布命令之外对发布状态的写入一律拒绝，即使请求带有效密钥。
 - 版本表身份用表 id 的 `-ver` 约定、发布状态字段或至少两个节点候选识别；节点按契约字段标签或字段 id 的 `stage-*` 语义段识别。标记为版本表后，缺失、重复、类型或值域不符、存在未归属六节点的同值域枚举字段时拒绝推进并返回 `stage_schema_invalid`；不能按字段数量或“碰巧同为四态”猜结构。
