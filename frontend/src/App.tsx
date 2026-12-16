@@ -1,592 +1,442 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, useMemo } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { fetchProjects, fetchTable, fetchTables } from "./api";
+import {
+  fetchHealth,
+  fetchOverview,
+  fetchProjectInit,
+  fetchProjects,
+  fetchTable,
+  fetchTables,
+  fetchWorkspace,
+} from "./api";
 import { DataTable } from "./components/DataTable";
 import { EmptyState } from "./components/EmptyState";
-import { InitView } from "./components/InitView";
-import { KpiStrip } from "./components/KpiStrip";
-import { ProjectNav } from "./components/ProjectNav";
 import { RelationListModal } from "./components/RelationListModal";
 import { RelationModal } from "./components/RelationModal";
-import { RoleBar } from "./components/RoleBar";
 import { SettingsModal } from "./components/SettingsModal";
-import { TableTabs } from "./components/TableTabs";
-import {
-  compareVersion,
-  latestVersionId,
-  readVersionFilter,
-  writeVersionFilter,
-} from "./ui-prefs";
-import { InlineSkeleton, TableSkeleton } from "./components/TableSkeleton";
-import { useRole } from "./hooks/useRole";
-import {
-  firstVisibleTableId,
-  roleDefinition,
-  visibleTablesForRole,
-  type RoleId,
-} from "./roles";
+import { TopologyPage } from "./components/TopologyPage";
+import { VersionDrawer } from "./components/VersionDrawer";
+import { Workbench } from "./components/Workbench";
+import { useRead } from "./hooks/useRead";
 import { boardTables } from "./table-kind";
-import type { Field, Project, TableResponse, TableSummary } from "./types";
+import type { Field, Project, TableSummary } from "./types";
+import { compareVersion, latestVersionId } from "./ui-prefs";
+import {
+  isTablePage,
+  pageOrder,
+  pageSuffix,
+  pages,
+  parseRoute,
+  routeQuery,
+  visibleRows,
+  type Page,
+  type Route,
+  type TablePage,
+} from "./workspace";
 
-type TableState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; table: TableResponse };
+interface ListTarget {
+  tableId: string;
+  rowIds: string[];
+  field: Field;
+}
 
-const DEFAULT_SKELETON_COLUMNS = 6;
+function navigationUrl(next: Route): string {
+  return `${location.pathname}${routeQuery(next)}`;
+}
 
 export default function App() {
-  const [projects, setProjects] = useState<Project[] | null>(null);
-  const [projectsError, setProjectsError] = useState<string | null>(null);
-  const [projectId, setProjectId] = useState<string | null>(null);
-
-  const [tables, setTables] = useState<TableSummary[] | null>(null);
-  const [tablesError, setTablesError] = useState<string | null>(null);
-  const [tableId, setTableId] = useState<string | null>(null);
-
-  const [tableState, setTableState] = useState<TableState>({ status: "loading" });
-  const [refreshing, setRefreshing] = useState(false);
-  /** 069：统计条随顶部刷新一起重取；递增即 remount，不必把取数逻辑塞进 App。 */
-  const [refreshTick, setRefreshTick] = useState(0);
-  const [modal, setModal] = useState<{ tableId: string; rowId: string } | null>(null);
-  const [relationList, setRelationList] = useState<{
-    tableId: string;
-    rowIds: string[];
-    field: Field;
-  } | null>(null);
-  const [versionFilter, setVersionFilter] = useState<string>(() => readVersionFilter());
+  const [route, setRoute] = useState<Route>(() => parseRoute(location.search));
+  const [tick, setTick] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [initOpen, setInitOpen] = useState(false);
+  const [drawerVersionId, setDrawerVersionId] = useState<string | null>(null);
+  const [relationList, setRelationList] = useState<ListTarget | null>(null);
 
-  const [role, setRole] = useRole();
-
-  const seq = useRef(0);
-  const lastFieldCount = useRef(DEFAULT_SKELETON_COLUMNS);
-  /** 刷新令牌：导航会自增以作废进行中的刷新，避免旧结果覆盖新选中项。 */
-  const refreshToken = useRef(0);
-  const projectIdRef = useRef<string | null>(null);
-  const tableIdRef = useRef<string | null>(null);
-  const roleRef = useRef<RoleId>(role);
-
-  /** 角色色由 html[data-role] 上的 CSS 变量驱动；layout 阶段写入避免首屏闪色。 */
-  useLayoutEffect(() => {
-    roleRef.current = role;
-    document.documentElement.dataset.role = role;
-  }, [role]);
-
-  useEffect(() => {
-    projectIdRef.current = projectId;
-  }, [projectId]);
-
-  useEffect(() => {
-    tableIdRef.current = tableId;
-  }, [tableId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setProjectsError(null);
-    fetchProjects()
-      .then((list) => {
-        if (cancelled) {
-          return;
-        }
-        setProjects(list);
-        setProjectId(list[0]?.id ?? null);
-      })
-      .catch((error: Error) => {
-        if (!cancelled) {
-          setProjectsError(error.message);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!projectId) {
-      setTables(null);
-      setTableId(null);
-      return;
-    }
-    let cancelled = false;
-    setTables(null);
-    setTablesError(null);
-    setTableId(null);
-    fetchTables(projectId)
-      .then((list) => {
-        if (cancelled) {
-          return;
-        }
-        setTables(list);
-        setTableId(firstVisibleTableId(boardTables(list), roleRef.current));
-      })
-      .catch((error: Error) => {
-        if (!cancelled) {
-          setTablesError(error.message);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
-
-  useEffect(() => {
-    if (!tableId) {
-      return;
-    }
-    const current = ++seq.current;
-    setTableState({ status: "loading" });
-    fetchTable(tableId)
-      .then((table) => {
-        if (current === seq.current) {
-          lastFieldCount.current = table.fields.length || DEFAULT_SKELETON_COLUMNS;
-          setTableState({ status: "ready", table });
-        }
-      })
-      .catch((error: Error) => {
-        if (current === seq.current) {
-          setTableState({ status: "error", message: error.message });
-        }
-      });
-  }, [tableId]);
-
-  /**
-   * 全部重拉：项目 → 当前项目表格 → 当前表格数据。
-   * 直接保留旧内容直到新结果返回（不闪骨架），并保留当前项目、表格与筛选词。
-   */
-  const refreshAll = async () => {
-    const token = ++refreshToken.current;
-    setRefreshing(true);
-    setRefreshTick((tick) => tick + 1);
-    let stage: "projects" | "tables" | "table" = "projects";
-    try {
-      const list = await fetchProjects();
-      if (token !== refreshToken.current) {
-        return;
-      }
-      setProjects(list);
-      setProjectsError(null);
-
-      const activeProject = projectIdRef.current;
-      const nextProject =
-        activeProject && list.some((project) => project.id === activeProject)
-          ? activeProject
-          : list[0]?.id ?? null;
-      if (nextProject !== activeProject) {
-        setProjectId(nextProject);
-        return;
-      }
-      if (!nextProject) {
-        setTables([]);
-        setTableId(null);
-        return;
-      }
-
-      stage = "tables";
-      const nextTables = await fetchTables(nextProject);
-      if (token !== refreshToken.current) {
-        return;
-      }
-      setTables(nextTables);
-      setTablesError(null);
-
-      const activeTable = tableIdRef.current;
-      const roleTables = visibleTablesForRole(boardTables(nextTables), roleRef.current);
-      const nextTableId =
-        activeTable && roleTables.some((table) => table.id === activeTable)
-          ? activeTable
-          : roleTables[0]?.id ?? null;
-      if (nextTableId !== activeTable) {
-        setTableId(nextTableId);
-        return;
-      }
-      if (!nextTableId) {
-        return;
-      }
-
-      stage = "table";
-      const table = await fetchTable(nextTableId);
-      if (token !== refreshToken.current) {
-        return;
-      }
-      lastFieldCount.current = table.fields.length || DEFAULT_SKELETON_COLUMNS;
-      setTableState({ status: "ready", table });
-    } catch (error) {
-      if (token !== refreshToken.current) {
-        return;
-      }
-      const message = error instanceof Error ? error.message : "刷新失败，请重试";
-      if (stage === "projects") {
-        setProjectsError(message);
-      } else if (stage === "tables") {
-        setTablesError(message);
-      } else {
-        setTableState({ status: "error", message });
-      }
-    } finally {
-      if (token === refreshToken.current) {
-        setRefreshing(false);
-      }
-    }
-  };
-
-  /** 导航即作废进行中的刷新，保证后发起的选中项优先。 */
-  const selectProject = (nextId: string) => {
-    refreshToken.current += 1;
-    setRefreshing(false);
-    setProjectsError(null);
-    setProjectId(nextId);
-  };
-
-  const selectTable = (nextId: string) => {
-    refreshToken.current += 1;
-    setRefreshing(false);
-    setTableId(nextId);
-  };
-
-  /**
-   * 切角色只换「可见表清单」与配色，不重新拉接口。
-   * 当前表不在新角色清单里时，落到新清单的第一张表。
-   */
-  const selectRole = (nextRole: RoleId) => {
-    if (nextRole === role) {
-      return;
-    }
-    setRole(nextRole);
-    const nextTables = tables ? visibleTablesForRole(boardTables(tables), nextRole) : [];
-    setTableId((current) =>
-      current && nextTables.some((table) => table.id === current)
-        ? current
-        : nextTables[0]?.id ?? null,
-    );
-  };
-
-  /**
-   * 表导航只列 board 表。detail 表（用例执行情况）不出现在导航里，
-   * 仍可通过版本行的 relation 弹层读取；kind 缺失时按 board 兼容旧接口。
-   */
-  const navTables = useMemo(() => (tables ? boardTables(tables) : null), [tables]);
-  /** 角色视图：在当前 board 表上再按角色过滤可见表，全局不过滤。 */
-  const roleTables = useMemo(
-    () => (navTables ? visibleTablesForRole(navTables, role) : null),
-    [navTables, role],
-  );
-  const roleLabel = roleDefinition(role).label;
-
-  const currentProject = projects?.find((project) => project.id === projectId) ?? null;
-  const currentTable = roleTables?.find((table) => table.id === tableId) ?? null;
-
-  /** 030：版本筛选全局化——取所选版本的关联集合，供其余四张表过滤。 */
-  const versionTableId = useMemo(
-    () => tables?.find((table) => table.id.endsWith("-ver"))?.id ?? null,
-    [tables],
-  );
-  const runTableId = useMemo(
-    () => tables?.find((table) => table.id.endsWith("-run"))?.id ?? null,
-    [tables],
-  );
-  const [versionScope, setVersionScope] = useState<{
-    indep: Set<string>;
-    dep: Set<string>;
-    bug: Set<string>;
-    case: Set<string>;
-  } | null>(null);
-  const [versionScopeError, setVersionScopeError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!versionTableId || versionFilter === "all") {
-      setVersionScope(null);
-      setVersionScopeError(null);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const ver = await fetchTable(versionTableId);
-        const resolved =
-          versionFilter === "latest"
-            ? latestVersionId(ver.rows.map((row) => row.id))
-            : versionFilter;
-        const row = ver.rows.find((item) => item.id === resolved);
-        if (!row) {
-          if (!cancelled) {
-            setVersionScope({
-              indep: new Set(),
-              dep: new Set(),
-              bug: new Set(),
-              case: new Set(),
-            });
-            setVersionScopeError(resolved ? `找不到版本 ${resolved}` : "没有可用的版本行");
-          }
-          return;
-        }
-        const bySuffix = (suffix: string): string[] => {
-          const field = ver.fields.find((item) => item.id.endsWith(suffix));
-          const value = field ? row.values[field.id] : undefined;
-          return Array.isArray(value) ? value.map(String) : [];
-        };
-        const indep = new Set(bySuffix("-v-indep"));
-        const dep = new Set(bySuffix("-v-dep"));
-        // 057：界面拆成新增bug与bug修复两列，筛选时两边的缺陷都要在
-        const bug = new Set([...bySuffix("-v-bug"), ...bySuffix("-v-found")]);
-        const runIds = bySuffix("-v-runs");
-        const caseIds = new Set<string>();
-        if (runIds.length > 0 && runTableId) {
-          const runs = await fetchTable(runTableId);
-          const caseField = runs.fields.find((item) => item.id.endsWith("-r-case"));
-          if (caseField) {
-            const wanted = new Set(runIds);
-            for (const run of runs.rows) {
-              if (!wanted.has(run.id)) {
-                continue;
-              }
-              const value = run.values[caseField.id];
-              if (Array.isArray(value)) {
-                value.forEach((item) => caseIds.add(String(item)));
-              } else if (typeof value === "string" && value) {
-                caseIds.add(value);
-              }
-            }
-          }
-        }
-        if (!cancelled) {
-          setVersionScope({ indep, dep, bug, case: caseIds });
-          setVersionScopeError(null);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setVersionScope({
-            indep: new Set(),
-            dep: new Set(),
-            bug: new Set(),
-            case: new Set(),
-          });
-          setVersionScopeError(
-            error instanceof Error ? `版本筛选失败：${error.message}` : "版本筛选失败",
-          );
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [versionTableId, runTableId, versionFilter]);
-
-  /** 090-36：跨项目切换后，持久化的具体版本可能不存在——回到「最新版本」。 */
-  useEffect(() => {
-    if (tableState.status !== "ready" || !tableState.table.table.id.endsWith("-ver")) {
-      return;
-    }
-    if (versionFilter === "all" || versionFilter === "latest") {
-      return;
-    }
-    if (!tableState.table.rows.some((row) => row.id === versionFilter)) {
-      setVersionFilter("latest");
-      writeVersionFilter("latest");
-    }
-  }, [tableState, versionFilter]);
-
-  /** 027：版本表默认只看最新版本，可按版本筛选；只作用于渲染，不改接口。 */
-  const versionScopedRows = useMemo(() => {
-    if (tableState.status !== "ready" || !tableState.table.table.id.endsWith("-ver")) {
-      return tableState.status === "ready" ? tableState.table.rows : [];
-    }
-    // 090-34：版本行按语义序排，避免 "v0.10.0" 的字典序排在 "v0.9.0" 前面。
-    const all = [...tableState.table.rows].sort((a, b) => compareVersion(a.id, b.id));
-    if (versionFilter === "all") {
-      return all;
-    }
-    if (versionFilter === "latest") {
-      const latest = latestVersionId(all.map((row) => row.id));
-      return latest ? all.filter((row) => row.id === latest) : all;
-    }
-    return all.filter((row) => row.id === versionFilter);
-  }, [tableState, versionFilter]);
-
-  /** 030：非版本表按所选版本的关联集合过滤；「全部版本」不过滤。 */
-  const versionFilteredRows = useMemo(() => {
-    if (tableState.status !== "ready") {
-      return [];
-    }
-    const rows = tableState.table.rows;
-    const id = tableState.table.table.id;
-    if (id.endsWith("-ver")) {
-      return versionScopedRows;
-    }
-    if (!versionScope) {
-      return rows;
-    }
-    let scope: Set<string> | null = null;
-    if (id.endsWith("-indep")) {
-      scope = versionScope.indep;
-    } else if (id.endsWith("-dep")) {
-      scope = versionScope.dep;
-    } else if (id.endsWith("-bug") || id.endsWith("-found") || id.endsWith("-found-count")) {
-      scope = versionScope.bug;
-    } else if (id.endsWith("-case")) {
-      scope = versionScope.case;
-    }
-    return scope ? rows.filter((row) => scope!.has(row.id)) : rows;
-  }, [tableState, versionScopedRows, versionScope]);
-
-  const totalRows = tableState.status === "ready" ? versionFilteredRows.length : null;
-
-  let content: ReactNode;
-  if (projectsError) {
-    content = <EmptyState kind="error" message={projectsError} onRetry={refreshAll} />;
-  } else if (projects === null) {
-    content = (
-      <div className="state">
-        <InlineSkeleton />
-      </div>
-    );
-  } else if (projects.length === 0) {
-    content = <EmptyState kind="no-projects" />;
-  } else {
-    content = (
-      <>
-        {tablesError ? (
-          <EmptyState kind="error" message={tablesError} onRetry={refreshAll} />
-        ) : roleTables === null ? (
-          <div className="state">
-            <InlineSkeleton />
-          </div>
-        ) : roleTables.length === 0 ? (
-          <EmptyState kind="no-tables" />
-        ) : (
-          <>
-            {role === "systems" && projectId ? (
-              <KpiStrip key={`${projectId}-${refreshTick}`} projectId={projectId} />
-            ) : null}
-            <TableTabs tables={roleTables} currentId={tableId} onSelect={selectTable} />
-            {tableState.status === "loading" ? (
-              <TableSkeleton columns={lastFieldCount.current} />
-            ) : tableState.status === "error" ? (
-              <EmptyState kind="error" message={tableState.message} onRetry={refreshAll} />
-            ) : tableState.table.fields.length === 0 ? (
-              <EmptyState kind="no-fields" />
-            ) : versionScopeError && !tableState.table.table.id.endsWith("-ver") ? (
-              <EmptyState kind="error" message={versionScopeError} onRetry={refreshAll} />
-            ) : (
-              <>
-                {tableState.table.table.id.endsWith("-ver") ? (
-                  <div className="version-filter" role="group" aria-label="版本筛选">
-                    <span className="toolbar-label">版本</span>
-                    <select
-                      aria-label="版本筛选"
-                      value={versionFilter}
-                      onChange={(event) => {
-                        setVersionFilter(event.target.value);
-                        writeVersionFilter(event.target.value);
-                      }}
-                    >
-                      <option value="latest">最新版本</option>
-                      <option value="all">全部版本</option>
-                      {[...tableState.table.rows]
-                        .sort((a, b) => compareVersion(a.id, b.id))
-                        .map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.id}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : null}
-                <DataTable
-                  key={tableState.table.table.id}
-                  tableId={tableState.table.table.id}
-                  fields={tableState.table.fields}
-                  rows={versionFilteredRows}
-                  onOpenRelation={(targetTableId, rowId) =>
-                    setModal({ tableId: targetTableId, rowId })
-                  }
-                  onOpenRelationList={(targetTableId, rowIds, sourceField) =>
-                    setRelationList({ tableId: targetTableId, rowIds, field: sourceField })
-                  }
-                />
-              </>
-            )}
-          </>
-        )}
-      </>
-    );
+  function applyRoute(next: Route, replace = false) {
+    setRoute(next);
+    const url = navigationUrl(next);
+    if (replace) history.replaceState(null, "", url);
+    else history.pushState(null, "", url);
+  }
+  function go(patch: Partial<Route>) {
+    applyRoute({ ...route, ...patch });
+  }
+  function switchProject(id: string) {
+    if (!id || id === projectId) return;
+    go({ project: id, version: "", filter: "all", table: "", row: "" });
   }
 
-  return (
-    <div className="app-shell">
-      <RoleBar role={role} onSelect={selectRole} />
+  useEffect(() => {
+    const onPop = () => setRoute(parseRoute(location.search));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-name">TableFlow</span>
-          <span className="brand-note">只读看板</span>
-        </div>
-        <ProjectNav
-          projects={projects}
-          currentId={projectId}
-          onSelect={selectProject}
-          error={projectsError}
+  const projects = useRead(`projects:${tick}`, fetchProjects);
+  const projectList = projects.data ?? [];
+  const project: Project | undefined = projectList.find((item) => item.id === route.project);
+  const projectId = project?.id ?? "";
+
+  useEffect(() => {
+    if (!projects.data || projects.data.length === 0) return;
+    if (!route.project) {
+      applyRoute({ ...route, project: projects.data[0].id }, true);
+    }
+  }, [projects.data, route.project]);
+
+  useEffect(() => {
+    setDrawerVersionId(null);
+    setRelationList(null);
+  }, [projectId]);
+
+  useEffect(() => {
+    setDrawerVersionId(null);
+    setRelationList(null);
+  }, [route.page]);
+
+  const tables = useRead(projectId ? `tables:${projectId}:${tick}` : null, () => fetchTables(projectId));
+  const allTables = tables.data ?? [];
+  const board = useMemo(() => (tables.data ? boardTables(tables.data) : []), [tables.data]);
+  const bySuffix = (suffix: string, source: TableSummary[] = allTables): TableSummary | undefined =>
+    source.find((table) => table.id.endsWith(suffix));
+  const versionTableSummary = bySuffix("-ver");
+  const runTableSummary = bySuffix("-run");
+  const pageTableSummary = isTablePage(route.page)
+    ? bySuffix(pageSuffix[route.page], board)
+    : undefined;
+
+  const versionTableId = versionTableSummary?.id ?? null;
+  const runTableId = runTableSummary?.id ?? null;
+  const pageTableId = pageTableSummary?.id ?? null;
+
+  const versionTable = useRead(
+    versionTableId ? `versions:${versionTableId}:${tick}` : null,
+    () => fetchTable(versionTableId as string),
+  );
+  const runTable = useRead(
+    runTableId ? `runs:${runTableId}:${tick}` : null,
+    () => fetchTable(runTableId as string),
+  );
+  const pageTable = useRead(
+    pageTableId ? `table:${pageTableId}:${tick}` : null,
+    () => fetchTable(pageTableId as string),
+  );
+  const init = useRead(
+    projectId ? `init:${projectId}:${tick}` : null,
+    () => fetchProjectInit(projectId),
+  );
+  const workspace = useRead(
+    projectId ? `workspace:${projectId}:${tick}` : null,
+    () => fetchWorkspace(projectId),
+  );
+  const overview = useRead(
+    projectId ? `overview:${projectId}:${tick}` : null,
+    () => fetchOverview(projectId),
+  );
+  const health = useRead(`health:${tick}`, fetchHealth);
+
+  const versions = useMemo(
+    () => [...(versionTable.data?.rows ?? [])].sort((a, b) => compareVersion(b.id, a.id)),
+    [versionTable.data],
+  );
+  const latest = latestVersionId(versions.map((row) => row.id));
+  const knownVersionIds = new Set(versions.map((row) => row.id));
+  const rawFilterValid =
+    route.filter === "all" ||
+    route.filter === "latest" ||
+    (route.filter === "latest" && latest === null) ||
+    knownVersionIds.has(route.filter);
+  const filter = rawFilterValid ? route.filter : "all";
+  const rangeNotice =
+    rawFilterValid ? null : `请求的版本筛选 ${route.filter} 不属于当前项目，已按全部版本显示。`;
+  const versionNotice =
+    route.version && versionTable.data && !knownVersionIds.has(route.version)
+      ? `请求的版本 ${route.version} 不属于当前项目，已显示最近版本。`
+      : null;
+  const filterVersionId =
+    filter === "all" ? "" : filter === "latest" ? latest ?? "" : filter;
+  const wantedVersionId = filterVersionId || route.version || latest || "";
+  const currentVersion =
+    versions.find((row) => row.id === wantedVersionId) ?? versions.find((row) => row.id === latest) ?? null;
+  const tableVersion =
+    filter === "all"
+      ? null
+      : versions.find((row) => row.id === (filter === "latest" ? latest ?? "" : filter)) ?? null;
+
+  const page = route.page;
+  const tablePage = isTablePage(page) ? (page as TablePage) : null;
+  const targetTable = route.table ? allTables.find((table) => table.id === route.table) : undefined;
+  const targetNotice =
+    route.table && tables.data && !targetTable
+      ? "目标记录所属的表不属于当前项目，已忽略该链接。"
+      : null;
+  const relationOpen = Boolean(route.row && targetTable);
+  const runsField = versionTable.data?.fields.find((field) => field.id.endsWith("-v-runs")) ?? null;
+
+  const pageRows = useMemo(() => {
+    if (!pageTable.data) return [];
+    return visibleRows(pageTable.data, tableVersion, runTable.data);
+  }, [pageTable.data, tableVersion, runTable.data]);
+
+  const alerts: string[] = [];
+  if (targetNotice) alerts.push(targetNotice);
+  if (rangeNotice) alerts.push(rangeNotice);
+  if (versionNotice) alerts.push(versionNotice);
+  if (page === "home") {
+    if (versionTable.error) alerts.push(`版本读取失败：${versionTable.error}`);
+    if (workspace.error) alerts.push(`工作与交付读取失败：${workspace.error}`);
+    if (init.error) alerts.push(`项目拓扑读取失败：${init.error}`);
+    if (overview.error) alerts.push(`项目发布状态读取失败：${overview.error}`);
+  }
+  if (page === "topology" && init.error) alerts.push(`项目拓扑读取失败：${init.error}`);
+  if (tablePage && versionTable.error) alerts.push(`版本筛选读取失败：${versionTable.error}`);
+  if (tablePage && tablePage === "cases" && runTable.error) alerts.push(`用例执行记录读取失败：${runTable.error}`);
+
+  let content: ReactNode;
+  if (projects.error) {
+    content = <EmptyState kind="error" message={projects.error} onRetry={() => setTick((value) => value + 1)} />;
+  } else if (!projects.data) {
+    content = <EmptyState kind="loading" />;
+  } else if (projects.data.length === 0) {
+    content = <EmptyState kind="no-projects" />;
+  } else if (!project) {
+    content = (
+      <EmptyState
+        kind="error"
+        message={route.project ? `项目 ${route.project} 不存在` : "正在确认项目…"}
+        onRetry={() => setTick((value) => value + 1)}
+      />
+    );
+  } else if (tables.error) {
+    content = <EmptyState kind="error" message={tables.error} onRetry={() => setTick((value) => value + 1)} />;
+  } else if (!tables.data) {
+    content = <EmptyState kind="loading" />;
+  } else if (page === "home") {
+    content = versionTable.error ? (
+      <EmptyState
+        kind="error"
+        message={versionTable.error}
+        onRetry={() => setTick((value) => value + 1)}
+      />
+    ) : !versionTable.data ? (
+      <EmptyState kind="loading" />
+    ) : (
+      <Workbench
+        versions={versions}
+        version={currentVersion}
+        init={init.data}
+        data={workspace.data}
+        overview={overview.data}
+        health={health.data}
+        onSelectVersion={(versionId) => go({ version: versionId, filter: versionId })}
+        onOpenTopology={() => go({ page: "topology", table: "", row: "" })}
+        onOpenDrawer={() => currentVersion && setDrawerVersionId(currentVersion.id)}
+      />
+    );
+  } else if (page === "topology") {
+    content = <TopologyPage init={init.data} error={init.error} currentVersionId={currentVersion?.id} />;
+  } else if (tablePage) {
+    if (!pageTableSummary) {
+      content = <EmptyState kind="no-tables" />;
+    } else if (pageTable.error) {
+      content = (
+        <EmptyState
+          kind="error"
+          message={pageTable.error}
+          onRetry={() => setTick((value) => value + 1)}
         />
-      </aside>
-
-      <main className="app-main">
-        <header className="page-header">
-          <h1>
-            <span className="role-badge">{roleLabel}</span>
-            {currentProject ? (
-              <>
-                <span className="crumb-project">{currentProject.name}</span>
-                {currentTable ? (
-                  <>
-                    <span className="crumb-sep">›</span>
-                    <span className="crumb-table">{currentTable.name}</span>
-                  </>
-                ) : null}
-              </>
-            ) : (
-              <span className="crumb-table">只读状态看板</span>
-            )}
-          </h1>
-          <div className="header-actions">
-            {totalRows !== null && totalRows > 0 ? (
-              <span className="page-count">
-                共 {totalRows} 条
-              </span>
-            ) : null}
-            <button
-              type="button"
-              className="refresh-button settings-button"
-              onClick={() => setInitOpen(true)}
-              title="项目与版本初始化只读视图"
-            >
-              初始化
-            </button>
-            <button
-              type="button"
-              className="refresh-button settings-button"
-              onClick={() => setSettingsOpen(true)}
-              title="设置：管理口令进入后可签发与吊销 API key"
-            >
-              设置
-            </button>
-            <button
-              type="button"
-              className={`refresh-button${refreshing ? " is-loading" : ""}`}
-              onClick={refreshAll}
-              disabled={refreshing}
-              aria-busy={refreshing}
-              title="重新拉取项目、表格与当前表数据"
-            >
-              <span className="refresh-icon" aria-hidden="true">
-                ⟳
-              </span>
-              {refreshing ? "刷新中" : "刷新"}
-            </button>
+      );
+    } else if (!pageTable.data) {
+      content = <EmptyState kind="loading" />;
+    } else if (tablePage === "cases" && filter !== "all" && !runTable.data && runTable.loading) {
+      content = <EmptyState kind="loading" />;
+    } else {
+      content = (
+        <div className="card page-card">
+          <div className="table-toolbar">
+            <span className="toolbar-label">版本</span>
+            <div className="select-wrap">
+              <select
+                aria-label="版本筛选"
+                value={filter}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  if (next === "all") {
+                    go({ filter: "all" });
+                  } else if (next === "latest") {
+                    go({ filter: "latest", version: latest ?? "" });
+                  } else {
+                    go({ filter: next, version: next });
+                  }
+                }}
+              >
+                <option value="all">全部版本</option>
+                {latest ? <option value="latest">最新版本 · {latest}</option> : null}
+                {[...versions].reverse().map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.id}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <span className="toolbar-label">共 {pageRows.length} 条</span>
+            <span className="toolbar-meta">只读 · 字段由 Agent 定义</span>
           </div>
-        </header>
-        {content}
-      </main>
+          <DataTable
+            key={pageTable.data.table.id}
+            tableId={pageTable.data.table.id}
+            fields={pageTable.data.fields}
+            rows={pageRows}
+            onOpenRelation={(targetTableId, rowId) => go({ table: targetTableId, row: rowId })}
+            onOpenRelationList={(targetTableId, rowIds, sourceField) =>
+              setRelationList({ tableId: targetTableId, rowIds, field: sourceField })
+            }
+          />
+          <div className="table-foot">
+            <span>行来自项目 SQLite 的原始记录；字段渲染、关联与筛选沿用原实现。</span>
+            <span>{tableVersion ? `范围：${tableVersion.id}` : "范围：全部版本"}</span>
+          </div>
+        </div>
+      );
+    }
+  }
+
+  const drawerVersion = drawerVersionId
+    ? versions.find((row) => row.id === drawerVersionId) ?? null
+    : null;
+  const relationTable = targetTable;
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="brand">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect width="24" height="24" rx="6" fill="#2e4a7d" />
+            <path fill="#fff" d="M5 6h14v3H5z" />
+            <path fill="#fff" d="M5 11h5v7H5z" />
+            <path fill="#b9c8dd" d="M12 11h7v3h-7zM12 15h4v3h-4z" />
+          </svg>
+          TableFlow
+          <span className="readonly-tag">业务只读</span>
+        </div>
+        <span className="top-rule" />
+        <span className="top-project">{project?.name ?? "未选择项目"}</span>
+        <select
+          className="top-project-select"
+          aria-label="切换项目"
+          value={projectId}
+          onChange={(event) => switchProject(event.target.value)}
+        >
+          {!projectId ? <option value="">选择项目</option> : null}
+          {projectList.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+        <span className="spacer" />
+        <div className="top-actions">
+          <button type="button" className="btn ghost" onClick={() => setSettingsOpen(true)} title="设置：管理口令进入后可签发与吊销 API key">
+            设置
+          </button>
+          <button
+            type="button"
+            className="btn icon ghost"
+            aria-label="刷新数据"
+            title="刷新数据"
+            onClick={() => setTick((value) => value + 1)}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div className="shell">
+        <aside className="sidebar" aria-label="项目导航">
+          <div className="side-title">
+            项目 <span>{projectList.length}</span>
+          </div>
+          <nav className="proj-list" aria-label="项目">
+            {projectList.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={`proj${item.id === projectId ? " active" : ""}`}
+                aria-current={item.id === projectId ? "page" : undefined}
+                onClick={() => switchProject(item.id)}
+              >
+                <span>{item.name}</span>
+                <span className="mark" />
+              </button>
+            ))}
+          </nav>
+          <div className="side-foot">
+            <span className="dot" />
+            协调服务 {health.data?.version ?? "未核实"} · {health.data?.status === "ok" ? "正常" : health.data ? "异常" : "未核实"}
+          </div>
+        </aside>
+
+        <main className="main">
+          <div className="page-head">
+            <div className="crumbs">
+              <span className="project">{project?.name ?? "项目"}</span>
+              <span className="sep">/</span>
+              <h1>{pages[page]}</h1>
+            </div>
+          </div>
+          <div className="tabs" role="tablist" aria-label="页面">
+            {pageOrder.map((key) => (
+              <button
+                type="button"
+                role="tab"
+                key={key}
+                className={`tab${key === page ? " active" : ""}`}
+                aria-selected={key === page}
+                onClick={() => go({ page: key as Page, table: "", row: "" })}
+              >
+                {pages[key]}
+              </button>
+            ))}
+          </div>
+          {alerts.length > 0 ? (
+            <div className="view-slot">
+              {alerts.map((alert) => (
+                <p className="notice" role="alert" key={alert}>
+                  {alert}
+                </p>
+              ))}
+            </div>
+          ) : null}
+          <div className="view-slot">{content}</div>
+        </main>
+      </div>
+
+      {settingsOpen ? <SettingsModal onClose={() => setSettingsOpen(false)} /> : null}
+
+      {drawerVersion ? (
+        <VersionDrawer
+          version={drawerVersion}
+          init={init.data}
+          data={workspace.data}
+          runsField={runsField}
+          onClose={() => setDrawerVersionId(null)}
+          onOpenRaw={() => {
+            if (versionTableId) go({ table: versionTableId, row: drawerVersion.id });
+          }}
+          onOpenRuns={(field, runIds) => {
+            if (runTableId) setRelationList({ tableId: runTableId, rowIds: runIds, field });
+          }}
+        />
+      ) : null}
+
+      {relationOpen && relationTable ? (
+        <RelationModal
+          tableId={relationTable.id}
+          rowId={route.row}
+          onClose={() => go({ table: "", row: "" })}
+        />
+      ) : null}
 
       {relationList ? (
         <RelationListModal
@@ -595,25 +445,12 @@ export default function App() {
           rowIds={relationList.rowIds}
           onClose={() => setRelationList(null)}
           onPick={(rowId) => {
+            const target = relationList;
             setRelationList(null);
-            setModal({ tableId: relationList.tableId, rowId });
+            go({ table: target.tableId, row: rowId });
           }}
         />
       ) : null}
-
-      {modal ? (
-        <RelationModal
-          tableId={modal.tableId}
-          rowId={modal.rowId}
-          onClose={() => setModal(null)}
-        />
-      ) : null}
-
-      {initOpen && projectId ? (
-        <InitView projectId={projectId} onClose={() => setInitOpen(false)} />
-      ) : null}
-
-      {settingsOpen ? <SettingsModal onClose={() => setSettingsOpen(false)} /> : null}
-    </div>
+    </>
   );
 }

@@ -7,6 +7,7 @@ import type {
   TableResponse,
   TableSummary,
 } from "./types";
+import type { WorkspaceData } from "./workspace-data";
 
 const TIMEOUT_MS = 5000;
 
@@ -156,6 +157,25 @@ export function adminRevokeKey(token: string, keyId: string): Promise<ApiKeyReco
     token,
     { method: "POST" },
   ).then((data) => data.key);
+}
+
+/** 077：人侧只读工作台摘要，按项目聚合既有工作、交付与验收事实。 */
+export function fetchWorkspace(projectId: string): Promise<WorkspaceData> {
+  return getJson<WorkspaceData>(
+    `/api/projects/${encodeURIComponent(projectId)}/workspace`,
+  );
+}
+
+export interface Health {
+  status: string;
+  version?: string;
+  reason?: string;
+  commit?: string;
+}
+
+/** 协调服务当前构建与健康状态；只读。 */
+export function fetchHealth(): Promise<Health> {
+  return getJson<Health>("/api/health");
 }
 
 /** 070 项目与版本初始化只读视图。 */

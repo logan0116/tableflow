@@ -42,6 +42,7 @@ export const NODE_GAP_Y = 16;
 export const TOP_PAD = 20;
 export const GRAPH_WIDTH = 720;
 export const VERSION_ROW_HEIGHT = NODE_HEIGHT * 2 + 28;
+const EDGE_ROW_HEIGHT = 58;
 
 const STATE_LABEL: Record<string, string> = {
   verified: "已核验",
@@ -55,22 +56,30 @@ const STATE_LABEL: Record<string, string> = {
   needs_replacement: "需接替",
   conflict: "主体冲突",
   uninitialized: "未初始化",
-  "等待启动": "等待启动",
-  "已接手": "已接手",
+  manual: "手动启动",
+  same_session: "同一主会话",
+  sent: "已发出演示件",
+  claimed: "已领取演示件",
+  reclaimed: "已重新领取",
+  responded: "已回复演示件",
+  acknowledged: "已确认回执",
+  project_default: "沿用项目默认",
+  explicit: "单独指定",
+  dev: "开发",
+  test: "验收",
+  "授权无效": "授权无效",
+  "需接替": "需接替",
+  "未联测": "未联测",
   "未编组": "未编组",
 };
 
 export function stateLabel(value: string): string {
-  return STATE_LABEL[value] ?? value;
+  return Object.hasOwn(STATE_LABEL, value) ? STATE_LABEL[value] : "待核实";
 }
 
 function graphHeight(left: number, right: number): number {
   const rows = Math.max(left, right, 1);
   return TOP_PAD * 2 + rows * NODE_HEIGHT + (rows - 1) * NODE_GAP_Y;
-}
-
-function truncate(value: string, max = 20): string {
-  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 }
 
 export function buildProjectTopology(view: ProjectInitView): TopologyGraph {
@@ -101,7 +110,7 @@ export function buildProjectTopology(view: ProjectInitView): TopologyGraph {
     const node: TopologyNode = {
       id: `device:${device.id}`,
       kind: "device",
-      title: truncate(device.name || device.id),
+      title: device.name || device.id,
       subtitle: `设备 · ${device.id}`,
       meta: "",
       details: [`设备 ${device.name || device.id}（${device.id}）`],
@@ -115,11 +124,13 @@ export function buildProjectTopology(view: ProjectInitView): TopologyGraph {
     const badges: string[] = [];
     if (defaults.dev?.agent_id === agent.id) badges.push("默认开发");
     if (defaults.test?.agent_id === agent.id) badges.push("默认验收");
-    const caps = agent.capabilities?.length ? agent.capabilities.join(" / ") : "未标注能力";
+    const caps = agent.capabilities?.length
+      ? agent.capabilities.map(cap => cap === "dev" || cap === "test" ? stateLabel(cap) : cap).join(" / ")
+      : "未标注能力";
     const node: TopologyNode = {
       id: `agent:${agent.id}`,
       kind: "agent",
-      title: truncate(agent.name || agent.id),
+      title: agent.name || agent.id,
       subtitle: `Agent · ${caps}`,
       meta: badges.join(" · "),
       details: [`Agent ${agent.name || agent.id}（${agent.id}）`, `能力：${caps}`, ...badges],
@@ -130,7 +141,6 @@ export function buildProjectTopology(view: ProjectInitView): TopologyGraph {
   }
 
   const edges: TopologyEdge[] = [];
-  const pairGroups = new Map<string, TopologyEdge[]>();
   for (const entry of entries) {
     const deviceNode = deviceNodes.get(entry.device_id);
     const agentNode = agentNodes.get(entry.agent_id);
@@ -155,42 +165,31 @@ export function buildProjectTopology(view: ProjectInitView): TopologyGraph {
       id: `entry:${entry.id}`,
       from: deviceNode.id,
       to: agentNode.id,
-      label: `入口 ${entry.id} · ${entry.receive_mode || "manual"}`,
+      label: `入口 ${entry.id} · ${stateLabel(entry.receive_mode || "manual")}`,
       sublabel: parts.join(" · "),
       tone,
       labelOffset: 0,
     };
     edges.push(edge);
-    const pairKey = `${edge.from}->${edge.to}`;
-    const group = pairGroups.get(pairKey) ?? [];
-    group.push(edge);
-    pairGroups.set(pairKey, group);
-  }
-  // 同一对端点的多条入口在垂直方向错开标签，避免备份入口互相遮挡。
-  for (const group of pairGroups.values()) {
-    if (group.length <= 1) continue;
-    group.forEach((edge, index) => {
-      edge.labelOffset = (index - (group.length - 1) / 2) * 18;
-    });
   }
 
-  return {
+  return placeLabels({
     id: "project",
     leftLabel: "设备",
     rightLabel: "Agent",
     nodes,
     edges,
-    empty: entries.length === 0 ? "名册已保存，但还没有入口连线；请补 entries 后重新保存项目初始化。" : "",
+    empty: entries.length === 0 ? "名册已保存，请由获授权 Agent 补充接收入口。" : "",
     note: "拖动节点只改本地预览，不写业务；重置布局保留全部入口关系。",
     width: GRAPH_WIDTH,
-    height: graphHeight(devices.length, agents.length),
-  };
+    height: Math.max(graphHeight(devices.length, agents.length), TOP_PAD * 2 + edges.length * EDGE_ROW_HEIGHT),
+  });
 }
 
-export function buildVersionTopology(view: ProjectInitView): TopologyGraph {
-  const versions = Object.entries(view.versions ?? {}).sort(([a], [b]) =>
-    a.localeCompare(b, undefined, { numeric: true }),
-  );
+export function buildVersionTopology(view: ProjectInitView, versionIdFilter?: string | null): TopologyGraph {
+  const versions = Object.entries(view.versions ?? {})
+    .filter(([id]) => versionIdFilter === undefined || id === versionIdFilter)
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
   if (versions.length === 0) {
     return {
       id: "version",
@@ -212,15 +211,22 @@ export function buildVersionTopology(view: ProjectInitView): TopologyGraph {
   const edges: TopologyEdge[] = [];
   for (const [versionId, item] of versions) {
     const roleNotes: string[] = [];
-    const devState = item.roles?.dev?.state;
-    const testState = item.roles?.test?.state;
-    roleNotes.push(`开发：${devState ? stateLabel(devState) : item.dev_agent ? "已编组" : "未编组"}`);
-    roleNotes.push(`验收：${testState ? stateLabel(testState) : item.test_agent ? "已编组" : "未编组"}`);
+    // 070 的入口演练和 071 的真实工作相互独立。版本图只展示委派，不能推断领取。
+    function assignmentState(role: "dev" | "test") {
+      if (!item[`${role}_agent`]) return "未编组";
+      const state = item.roles?.[role]?.state;
+      if (state === "已接手" || state === "等待启动") return undefined;
+      return state;
+    }
+    const devState = assignmentState("dev");
+    const testState = assignmentState("test");
+    roleNotes.push(`开发：${devState ? stateLabel(devState) : "已编组"}`);
+    roleNotes.push(`验收：${testState ? stateLabel(testState) : "已编组"}`);
     const versionNodeId = `version:${versionId}`;
     nodes.push({
       id: versionNodeId,
       kind: "version",
-      title: truncate(versionId),
+      title: versionId,
       subtitle: `修订 ${item.revision} · ${stateLabel(item.status)}`,
       meta: roleNotes.join(" · "),
       details: [`版本 ${versionId}`, ...roleNotes, ...(item.problems ?? [])],
@@ -249,17 +255,13 @@ export function buildVersionTopology(view: ProjectInitView): TopologyGraph {
       nodes.push({
         id: agentNodeId,
         kind: "agent",
-        title: truncate(agent.name || agent.id),
+        title: agent.name || agent.id,
         subtitle: `Agent · ${agent.id}`,
         meta: role === "dev" ? "本版开发" : "本版验收",
         details: [`Agent ${agent.name || agent.id}（${agent.id}）`, label],
         tone: "muted",
       });
-      const stateText = roleState
-        ? stateLabel(roleState)
-        : item.status === "effective"
-          ? "已生效"
-          : stateLabel(item.status);
+      const stateText = stateLabel(roleState ?? item.status);
       edges.push({
         id: `${versionNodeId}:${role}`,
         from: versionNodeId,
@@ -267,21 +269,19 @@ export function buildVersionTopology(view: ProjectInitView): TopologyGraph {
         label,
         sublabel: `${entryId || "未指定入口"} · ${stateText}`,
         tone:
-          roleState === "已接手"
+          item.status === "effective" && !roleState
             ? "ok"
-            : item.status === "effective"
-              ? "ok"
-              : item.status === "conflict" || item.status === "needs_replacement"
-                ? "danger"
-                : "warn",
+            : item.status === "conflict" || item.status === "needs_replacement"
+              ? "danger"
+              : "warn",
         labelOffset: 0,
       });
     };
-    addRole("dev", item.dev_agent, item.dev_entry, "开发 1–4", item.roles?.dev?.state);
-    addRole("test", item.test_agent, item.test_entry, "验收 5–6", item.roles?.test?.state);
+    addRole("dev", item.dev_agent, item.dev_entry, "开发 1–4", devState);
+    addRole("test", item.test_agent, item.test_entry, "验收 5–6", testState);
   }
 
-  return {
+  return placeLabels({
     id: "version",
     leftLabel: "版本",
     rightLabel: "Agent",
@@ -291,7 +291,19 @@ export function buildVersionTopology(view: ProjectInitView): TopologyGraph {
     note: "每个版本单独一行（同一 Agent 可在多版承担职责）；连线标出本版职责与入口，拖动只改本地预览。",
     width: GRAPH_WIDTH,
     height: Math.max(240, TOP_PAD * 2 + versions.length * VERSION_ROW_HEIGHT - 28),
-  };
+  });
+}
+
+/** 每条连线保留一行标签，按原始端点中间位置排序，节点拖动时仍保持顺序。 */
+function placeLabels(graph: TopologyGraph): TopologyGraph {
+  const points = layoutTopology(graph);
+  const middle = (edge: TopologyEdge) => points[edge.from].y + points[edge.to].y;
+  const sorted = [...graph.edges].sort((a, b) => middle(a) - middle(b));
+  const gap = Math.min(NODE_HEIGHT + NODE_GAP_Y, (graph.height - 2 * TOP_PAD) / Math.max(1, sorted.length));
+  sorted.forEach((edge, index) => {
+    edge.labelOffset = (index - (sorted.length - 1) / 2) * gap;
+  });
+  return graph;
 }
 
 export function layoutTopology(
@@ -323,9 +335,8 @@ export function layoutTopology(
   }
   const left = graph.nodes.filter((node) => node.kind === "device");
   const right = graph.nodes.filter((node) => node.kind === "agent");
-  const rows = Math.max(left.length, right.length, 1);
-  const leftY0 = TOP_PAD + ((rows - left.length) * (NODE_HEIGHT + NODE_GAP_Y)) / 2;
-  const rightY0 = TOP_PAD + ((rows - right.length) * (NODE_HEIGHT + NODE_GAP_Y)) / 2;
+  const leftY0 = (graph.height - left.length * (NODE_HEIGHT + NODE_GAP_Y) + NODE_GAP_Y) / 2;
+  const rightY0 = (graph.height - right.length * (NODE_HEIGHT + NODE_GAP_Y) + NODE_GAP_Y) / 2;
   left.forEach((node, index) => {
     out[node.id] = { x: leftX, y: leftY0 + index * (NODE_HEIGHT + NODE_GAP_Y) };
   });

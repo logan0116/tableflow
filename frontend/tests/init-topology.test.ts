@@ -176,9 +176,9 @@ test("版本拓扑：版本连线标出开发 1–4 与验收 5–6 及入口状
   const testEdge = graph.edges.find((edge) => edge.id === "version:v1.7.0:test");
   assert.ok(dev && testEdge);
   assert.equal(dev.label, "开发 1–4");
-  assert.match(dev.sublabel, /e-a · 已接手/);
+  assert.match(dev.sublabel, /e-a · 已生效/);
   assert.equal(testEdge.label, "验收 5–6");
-  assert.match(testEdge.sublabel, /e-b · 等待启动/);
+  assert.match(testEdge.sublabel, /e-b · 已生效/);
   assert.equal(dev.from, "version:v1.7.0");
   assert.equal(dev.to, "agent:v1.7.0:dev");
   assert.equal(testEdge.to, "agent:v1.7.0:test");

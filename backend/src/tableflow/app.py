@@ -40,6 +40,7 @@ from . import (
     spec_lifecycle,
     stage_evidence,
     work_flow,
+    workspace,
     write_service,
 )
 from .config import db_path
@@ -238,6 +239,17 @@ def get_tables(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
 def get_project_overview(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
     """项目级八项统计（069）：系统工程角色统计条的唯一数据来源。"""
     data = overview.project_overview(conn, project_id)
+    if data is None:
+        return JSONResponse(status_code=404, content={"detail": "项目不存在"})
+    return data
+
+
+@app.get("/api/projects/{project_id}/workspace")
+def get_project_workspace(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
+    """077 人侧工作台。一次读取中的交付、实际工作与验收事实取自同一快照。"""
+    with conn:
+        conn.execute("BEGIN")
+        data = workspace.project_workspace(conn, project_id)
     if data is None:
         return JSONResponse(status_code=404, content={"detail": "项目不存在"})
     return data
