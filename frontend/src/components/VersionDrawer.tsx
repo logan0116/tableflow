@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import type { Field, ProjectInitView, Row } from "../types";
 import type { WorkspaceData } from "../workspace-data";
@@ -15,6 +15,7 @@ import {
   workEventLabels,
   workStatusLabels,
 } from "../workspace";
+import { useFocusTrap } from "../hooks/useFocusTrap";
 import { StageRail } from "./VersionProgress";
 
 function stamp(value?: string | null): string {
@@ -84,9 +85,8 @@ export function VersionDrawer({
   onOpenRaw: () => void;
   onOpenRuns: (field: Field, runIds: string[]) => void;
 }) {
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useFocusTrap<HTMLElement>();
   useEffect(() => {
-    closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -123,11 +123,18 @@ export function VersionDrawer({
   return (
     <div className="tf-overlay">
       <div className="backdrop" onClick={onClose} role="presentation" />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="version-drawer-title">
+      <aside
+        ref={dialogRef}
+        tabIndex={-1}
+        className="drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="version-drawer-title"
+      >
         <div className="drawer-head">
           <div className="drawer-top">
             <span className="drawer-eyebrow">版本详情</span>
-            <button ref={closeRef} type="button" className="drawer-close" onClick={onClose} aria-label="关闭">
+            <button type="button" className="drawer-close" onClick={onClose} aria-label="关闭">
               ×
             </button>
           </div>

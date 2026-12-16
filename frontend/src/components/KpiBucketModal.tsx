@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { fetchOverviewBucket } from "../api";
 import type { BucketName, BucketResponse } from "../types";
+import { useFocusTrap } from "../hooks/useFocusTrap";
 import { EnumTag } from "./EnumTag";
 
 interface KpiBucketModalProps {
@@ -22,6 +23,7 @@ type ModalState =
  */
 export function KpiBucketModal({ projectId, bucket, label, onClose }: KpiBucketModalProps) {
   const [state, setState] = useState<ModalState>({ status: "loading" });
+  const dialogRef = useFocusTrap<HTMLDivElement>();
 
   useEffect(() => {
     let cancelled = false;
@@ -62,7 +64,7 @@ export function KpiBucketModal({ projectId, bucket, label, onClose }: KpiBucketM
         }
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-label={label}>
+      <div ref={dialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-label={label}>
         <header>
           <h2>
             {label}

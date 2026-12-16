@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   fetchHealth,
@@ -45,6 +45,8 @@ function navigationUrl(next: Route): string {
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(location.search));
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const previousPageRef = useRef<Page>(route.page);
   const [tick, setTick] = useState(0);
   const [drawerVersionId, setDrawerVersionId] = useState<string | null>(null);
   const [relationList, setRelationList] = useState<ListTarget | null>(null);
@@ -89,6 +91,14 @@ export default function App() {
   useEffect(() => {
     setDrawerVersionId(null);
     setRelationList(null);
+  }, [route.page]);
+
+  useEffect(() => {
+    if (previousPageRef.current === route.page) return;
+    previousPageRef.current = route.page;
+    // 弹层仍在前台时继续由焦点陷阱管理；其余页签切换后把焦点落到新页标题。
+    if (document.querySelector('[aria-modal="true"]')) return;
+    headingRef.current?.focus({ preventScroll: true });
   }, [route.page]);
 
   const tables = useRead(projectId ? `tables:${projectId}:${tick}` : null, () => fetchTables(projectId));
@@ -384,7 +394,9 @@ export default function App() {
             <div className="crumbs">
               <span className="project">{project?.name ?? "项目"}</span>
               <span className="sep">/</span>
-              <h1>{pages[page]}</h1>
+              <h1 ref={headingRef} tabIndex={-1}>
+                {pages[page]}
+              </h1>
             </div>
           </div>
           <div className="tabs" role="tablist" aria-label="页面">

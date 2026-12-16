@@ -71,6 +71,15 @@ export function TopologyGraphView({
     positions[node.id] = { x: point.x + offset.dx, y: point.y + offset.dy };
   }
 
+  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+  const nodeLabel = (node: TopologyNode) =>
+    [node.title, node.subtitle, node.meta, ...node.details].filter(Boolean).join("；");
+  const edgeLabel = (edge: TopologyEdge) => {
+    const from = nodeById.get(edge.from)?.title ?? edge.from;
+    const to = nodeById.get(edge.to)?.title ?? edge.to;
+    return `${from} 到 ${to}：${edge.label}；${edge.sublabel}`;
+  };
+
   const scale = () => {
     const rect = svgRef.current?.getBoundingClientRect();
     return rect && rect.width > 0 ? GRAPH_WIDTH / rect.width : 1;
@@ -145,6 +154,9 @@ export function TopologyGraphView({
               key={node.id}
               className={`topology-node topology-node-${node.kind} topology-tone-${node.tone}`}
               transform={`translate(${point.x}, ${point.y})`}
+              tabIndex={0}
+              role="img"
+              aria-label={nodeLabel(node)}
               onPointerDown={(event) => onPointerDown(event, node.id)}
             >
               <title>{node.details.join("\n")}</title>
@@ -164,6 +176,25 @@ export function TopologyGraphView({
           );
         })}
       </svg>
+      <div className="topology-a11y" aria-label={`${ariaLabel}文字列表`}>
+        <h4>文字列表（键盘 / 窄屏）</h4>
+        <ol aria-label={`${ariaLabel}节点`}>
+          {graph.nodes.map((node) => (
+            <li key={node.id} tabIndex={0}>
+              {nodeLabel(node)}
+            </li>
+          ))}
+        </ol>
+        {graph.edges.length > 0 ? (
+          <ol aria-label={`${ariaLabel}连线`}>
+            {graph.edges.map((edge) => (
+              <li key={edge.id} tabIndex={0}>
+                {edgeLabel(edge)}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
       <p className="topology-hint">拖动节点可临时排布（只改本地预览，不写业务）；重置布局恢复默认位置。</p>
     </div>
   );

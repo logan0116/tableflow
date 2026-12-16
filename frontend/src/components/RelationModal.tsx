@@ -4,6 +4,7 @@ import { fetchRow } from "../api";
 import { displayText } from "../field-utils";
 import type { Field, RowDetailResponse } from "../types";
 import { Cell } from "./Cell";
+import { useFocusTrap } from "../hooks/useFocusTrap";
 import { EmptyState } from "./EmptyState";
 import { TableSkeleton } from "./TableSkeleton";
 
@@ -20,6 +21,7 @@ type ModalState =
 
 export function RelationModal({ tableId, rowId, onClose }: RelationModalProps) {
   const [state, setState] = useState<ModalState>({ status: "loading" });
+  const dialogRef = useFocusTrap<HTMLDivElement>();
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +63,7 @@ export function RelationModal({ tableId, rowId, onClose }: RelationModalProps) {
         }
       }}
     >
-      <div className="modal modal-wide" role="dialog" aria-modal="true" aria-label={`关联明细 ${rowId}`}>
+      <div ref={dialogRef} tabIndex={-1} className="modal modal-wide" role="dialog" aria-modal="true" aria-label={`关联明细 ${rowId}`}>
         <header>
           <h2>关联明细 · {rowId}</h2>
           <button type="button" onClick={onClose}>

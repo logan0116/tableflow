@@ -10,6 +10,7 @@ import {
   type ApiKeyRecord,
 } from "../api";
 import type { ProjectAgent, ProjectDevice, ProjectInitView } from "../types";
+import { useFocusTrap } from "../hooks/useFocusTrap";
 import { agentRoleLabel } from "../topology";
 
 const TOKEN_KEY = "tableflow.admin.token";
@@ -59,10 +60,11 @@ function ModalShell({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const dialogRef = useFocusTrap<HTMLDivElement>();
   return (
     <div className="modal-wrap">
       <div className="backdrop" onClick={onClose} />
-      <div className="modal manage-modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={dialogRef} tabIndex={-1} className="modal manage-modal" role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <div>
             <div className="modal-title">

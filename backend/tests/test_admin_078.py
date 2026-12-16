@@ -225,3 +225,60 @@ def test_admin_management_audit_has_no_secret(client):
         assert plaintext not in " ".join((row["payload"] or "") for row in rows)
     finally:
         conn.close()
+
+
+def test_invalid_management_inputs_are_audited(client):
+    """非法 IP、空 Agent 名等校验失败也必须留下 failed 管理审计。"""
+    test_client, db = client
+    device = _create_device(test_client).json()["device"]
+    bad_ip = test_client.post(
+        "/api/admin/projects/p78/devices",
+        json={"name": "坏 IP 台", "ip": "not-an-ip"},
+        headers=_headers(),
+    )
+    assert bad_ip.status_code == 400
+    empty_name = test_client.post(
+        "/api/admin/projects/p78/agents",
+        json={"name": "  ", "role": "dev", "device_id": device["id"]},
+        headers=_headers(),
+    )
+    assert empty_name.status_code == 400
+    conn = connect_write(db)
+    try:
+        init_schema(conn)
+        device_failed = conn.execute(
+            "SELECT COUNT(*) FROM write_audit"
+            " WHERE action='device.create' AND result='failed'"
+            " AND origin='human-request' AND agent_id='admin'"
+        ).fetchone()[0]
+        agent_failed = conn.execute(
+            "SELECT COUNT(*) FROM write_audit"
+            " WHERE action='agent.create' AND result='failed'"
+            " AND origin='human-request' AND agent_id='admin'"
+        ).fetchone()[0]
+        assert device_failed >= 1
+        assert agent_failed >= 1
+    finally:
+        conn.close()
+
+
+def test_failed_key_revoke_is_audited(client):
+    test_client, db = client
+    response = test_client.post(
+        "/api/admin/keys/k-deadbeef/revoke",
+        headers=_headers(),
+    )
+    assert response.status_code == 400
+    conn = connect_write(db)
+    try:
+        init_schema(conn)
+        row = conn.execute(
+            "SELECT origin, result FROM write_audit"
+            " WHERE action='key.revoke' AND agent_id='admin' AND target='k-deadbeef'"
+            " ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert row is not None
+        assert row["origin"] == "human-request"
+        assert row["result"] == "failed"
+    finally:
+        conn.close()

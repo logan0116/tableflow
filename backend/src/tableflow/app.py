@@ -944,6 +944,7 @@ def admin_revoke_key(
             conn, key_id, by="admin", origin="human-request"
         )
     except write_service.WriteError as exc:
+        management_flow.record_key_revoke_failure(conn, key_id, str(exc))
         return JSONResponse(
             status_code=400, content={"result": "failed", "error": str(exc)}
         )

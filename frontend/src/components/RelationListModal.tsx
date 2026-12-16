@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchTable } from "../api";
 import { displayText, enumItems, optionObject } from "../field-utils";
 import type { Field, RelationOptions, Row } from "../types";
+import { useFocusTrap } from "../hooks/useFocusTrap";
 import { EnumTag } from "./EnumTag";
 
 interface RelationListModalProps {
@@ -33,6 +34,7 @@ function resolveColumns(field: Field, fields: Field[]) {
 /** 关联条目列表：编号 + 配置的名称列 + 配置的状态列，点一行看明细。 */
 export function RelationListModal({ field, tableId, rowIds, onPick, onClose }: RelationListModalProps) {
   const [state, setState] = useState<ListState>({ status: "loading" });
+  const dialogRef = useFocusTrap<HTMLDivElement>();
   /** 0 项不拉目标表：空清单没有行要展示，直接给空态，避免无谓请求与 loading。 */
   const empty = rowIds.length === 0;
 
@@ -81,7 +83,7 @@ export function RelationListModal({ field, tableId, rowIds, onPick, onClose }: R
         }
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-label="关联条目">
+      <div ref={dialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-label="关联条目">
         <header>
           <h2>关联条目 · {rowIds.length} 项</h2>
           <button type="button" onClick={onClose}>

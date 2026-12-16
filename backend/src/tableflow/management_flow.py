@@ -75,6 +75,22 @@ def _audit(
     )
 
 
+def record_key_revoke_failure(
+    conn: sqlite3.Connection, key_id: str, error: str
+) -> None:
+    """管理口令吊销失败也留 failed 审计，口径与设备/Agent 管理写一致。"""
+    conn.rollback()
+    _audit(
+        conn,
+        action="key.revoke",
+        target=key_id,
+        payload=None,
+        result="failed",
+        error=error,
+    )
+    conn.commit()
+
+
 def _new_id(conn: sqlite3.Connection, project_id: str, prefix: str) -> str:
     current = init_flow._load_state(conn, project_id)
     used = {item.get("id") for item in current["devices"] + current["agents"] + current["entries"]}
@@ -88,20 +104,21 @@ def create_device(
     conn: sqlite3.Connection, project_id: str, body: dict[str, Any]
 ) -> dict[str, Any]:
     """新建设备（名称 + 项目内唯一 IPv4），只改项目名册。"""
-    init_flow._project_exists(conn, project_id)
-    name = _text(body.get("name"), "设备名称")
-    ip = body.get("ip")
-    if not init_flow.is_ipv4(ip):
-        raise WriteError("设备 IP 必须是点分十进制 IPv4 地址")
-    current = init_flow._load_state(conn, project_id)
     target = f"project:{project_id}/devices"
+    raw_name = body.get("name") if isinstance(body.get("name"), str) else None
+    raw_ip = body.get("ip") if isinstance(body.get("ip"), str) else None
     try:
-        if any(device.get("ip") == ip for device in current["devices"]):
-            raise WriteError(f"设备 IP 重复：{ip}")
+        init_flow._project_exists(conn, project_id)
+        name = _text(raw_name, "设备名称")
+        if not init_flow.is_ipv4(raw_ip):
+            raise WriteError("设备 IP 必须是点分十进制 IPv4 地址")
+        current = init_flow._load_state(conn, project_id)
+        if any(device.get("ip") == raw_ip for device in current["devices"]):
+            raise WriteError(f"设备 IP 重复：{raw_ip}")
         device = {
             "id": _new_id(conn, project_id, "dev-"),
             "name": name,
-            "ip": ip,
+            "ip": raw_ip,
         }
         result = init_flow.save_project_init(
             conn,
@@ -116,7 +133,7 @@ def create_device(
             conn,
             action="device.create",
             target=f"{target}/{device['id']}",
-            payload={"name": name, "ip": ip, "revision": result["revision"]},
+            payload={"name": name, "ip": raw_ip, "revision": result["revision"]},
             result="success",
         )
         conn.commit()
@@ -127,7 +144,7 @@ def create_device(
             conn,
             action="device.create",
             target=target,
-            payload={"name": name if isinstance(body.get("name"), str) else None, "ip": ip},
+            payload={"name": raw_name, "ip": raw_ip},
             result="failed",
             error=str(exc),
         )
@@ -139,20 +156,21 @@ def create_agent(
     conn: sqlite3.Connection, project_id: str, body: dict[str, Any]
 ) -> dict[str, Any]:
     """创建 Agent、设备绑定与 API Key；名册和密钥在同一事务内成功或失败。"""
-    init_flow._project_exists(conn, project_id)
-    name = _text(body.get("name"), "Agent 名称")
-    role_raw = body.get("role")
-    if not isinstance(role_raw, str) or role_raw not in init_flow.AGENT_ROLE_ALIASES:
-        raise WriteError("Agent 角色只能是开发或测试")
-    role = init_flow.AGENT_ROLE_ALIASES[role_raw]
-    device_id = body.get("device_id")
-    if not isinstance(device_id, str) or not device_id.strip():
-        raise WriteError("创建 Agent 必须选择所属设备")
-    device_id = device_id.strip()
-    current = init_flow._load_state(conn, project_id)
-    device = next((item for item in current["devices"] if item.get("id") == device_id), None)
     target = f"project:{project_id}/agents"
+    raw_name = body.get("name") if isinstance(body.get("name"), str) else None
+    raw_role = body.get("role")
+    raw_device = body.get("device_id")
     try:
+        init_flow._project_exists(conn, project_id)
+        name = _text(raw_name, "Agent 名称")
+        if not isinstance(raw_role, str) or raw_role not in init_flow.AGENT_ROLE_ALIASES:
+            raise WriteError("Agent 角色只能是开发或测试")
+        role = init_flow.AGENT_ROLE_ALIASES[raw_role]
+        if not isinstance(raw_device, str) or not raw_device.strip():
+            raise WriteError("创建 Agent 必须选择所属设备")
+        device_id = raw_device.strip()
+        current = init_flow._load_state(conn, project_id)
+        device = next((item for item in current["devices"] if item.get("id") == device_id), None)
         if device is None:
             raise WriteError(f"所属设备不存在：{device_id}")
         agent_id = _new_id(conn, project_id, "agent-")
@@ -221,9 +239,9 @@ def create_agent(
             action="agent.create",
             target=target,
             payload={
-                "name": name if isinstance(body.get("name"), str) else None,
-                "role": role_raw,
-                "device_id": device_id,
+                "name": raw_name,
+                "role": raw_role if isinstance(raw_role, str) else None,
+                "device_id": raw_device if isinstance(raw_device, str) else None,
             },
             result="failed",
             error=str(exc),
