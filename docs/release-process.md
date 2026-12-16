@@ -14,12 +14,21 @@
 
 ## 发布动作
 
+`tf-release` 已把「只读判定 → tag → 本地镜像 → 看板置 released」收成一个入口，不执行部署：
+
+```bash
+python3 skills/tf-release/scripts/tf_release.py --version vX.Y.Z           # 只读核验
+python3 skills/tf-release/scripts/tf_release.py --version vX.Y.Z --apply   # 发布，不部署
+```
+
+下面的部署步骤仍需按发布责任单独执行。
+
 ```bash
 # 1. 确认工作树干净
 git status --porcelain --untracked-files=no
 
 # 2. 打标签
-git tag vX.Y.Z
+git tag vX.Y.Z  # 也可用 tf-release --apply 自动完成 tag、镜像与看板状态
 
 # 3. 部署（脚本会拒绝脏工作树，并把提交号注入镜像）
 bash deploy/deploy.sh --env test

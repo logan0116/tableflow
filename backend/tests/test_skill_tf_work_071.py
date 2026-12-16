@@ -157,3 +157,47 @@ def test_tf_work_next_claim_ask_reply_flow(tmp_path) -> None:
         code, report, raw = _run(base, key_b, "receipt", "--operation-id", "cp-tfwork-1")
         assert code == 0, raw
         assert report["readback"]["action"] == "work.checkpoint"
+
+
+def test_tf_work_create_preview_and_apply(tmp_path) -> None:
+    with running_board(skill_board(), tmp_path) as (base, db):
+        _insert_init_state(db)
+        key_a = _issue(db, "agent-a-dev", "agent-a", ["work", "init"])["key"]
+        conn = sqlite3.connect(db)
+        try:
+            now = "2026-12-16T00:00:00+08:00"
+            conn.execute(
+                "INSERT INTO version_delegations"
+                " (project_id, version_id, revision, dev_agent, dev_entry,"
+                "  test_agent, test_entry, project_revision, source, status,"
+                "  created_at, created_by)"
+                " VALUES (?, ?, 1, 'agent-a', 'e-a', 'agent-b', 'e-b', 1,"
+                "  'project_default', 'effective', ?, 'agent-a')",
+                (PROJECT, VERSION, now),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        code, report, raw = _run(
+            base, key_a, "create", "--version", VERSION, "--role", "test",
+            "--title", "验收 v1.0.0 交付", "--summary", "交接",
+            "--materials-json", '[{"kind":"file","ref":"release/pkg.tar"}]',
+            "--operation-id", "create-tfwork-cli-1", "--expected-revision", "1",
+        )
+        assert code == 0 and report["mode"] == "preview", raw
+        code, report, raw = _run(
+            base, key_a, "create", "--version", VERSION, "--role", "test",
+            "--title", "验收 v1.0.0 交付", "--summary", "交接",
+            "--materials-json", '[{"kind":"file","ref":"release/pkg.tar"}]',
+            "--operation-id", "create-tfwork-cli-2", "--apply",
+        )
+        assert code == 0, raw
+        work_id = report["readback"]["work_id"]
+        conn = sqlite3.connect(db)
+        try:
+            row = conn.execute(
+                "SELECT id, status, source FROM work_items WHERE id = ?", (work_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+        assert row == (work_id, "ready", "handoff")

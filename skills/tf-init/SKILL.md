@@ -12,12 +12,14 @@ description: "项目与版本初始化（070-AR / DEP-12-BR）：project 保存�
 ## 环境变量
 
 `TF_BASE`（协调端）、`TF_PROJECT`（默认 tableflow）、`TF_API_KEY`（只进 `X-API-Key` 头）、
-`TF_AGENT`、`TF_ORIGIN`（`agent`/`human-request`/`seed`）。
+`TF_AGENT`、`TF_ORIGIN`（`agent`/`human-request`/`seed`）。`onboard` 另外需要管理口令：
+`TF_ADMIN_TOKEN`（兼容 `TABLEFLOW_ADMIN_TOKEN`），只进 `X-Admin-Token` 头，不落日志。
 
 ## 动作
 
 | 动作 | 作用 | 写/读 |
 |---|---|---|
+| `onboard` | 空项目一键建设备、两个 Agent、Key、默认分工与隔离披露；只输出 A/B prompt，不执行联测 | 默认预览；`--apply` 写 |
 | `project` | 只读查看或保存项目名册/设备/入口/隔离披露/默认分工/试点开关 | `--show` 或 `--dry-run` 只读；`--apply` 写 |
 | `version` | 只读预览或保存某版本委派修订（默认分工或显式改派） | 默认预览；`--apply` 写 |
 | `drill` | 演示件收发：`send`/`claim`/`respond`/`ack`/`list` | 写动作需要 `--apply` |
@@ -27,6 +29,10 @@ description: "项目与版本初始化（070-AR / DEP-12-BR）：project 保存�
 ```bash
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow
 export TF_API_KEY=...  # 有效 API Key（受管初始化必需）
+
+# 0) 空项目一键初始化（只建拓扑/Key 并输出 A/B prompt；不执行联测）
+python3 scripts/tf_init.py onboard --device-ip 192.168.1.118 --dev-name "开发 A" --test-name "测试 B" --dry-run
+python3 scripts/tf_init.py onboard --device-ip 192.168.1.118 --dev-name "开发 A" --test-name "测试 B" --apply
 
 # 1) 项目名册/默认分工：先预览，再保存（保存时自动带上当前 config_revision）
 python3 scripts/tf_init.py project --payload project.json --dry-run
@@ -72,7 +78,10 @@ python3 scripts/tf_init.py version --version v1.7.1 \
 ## 规则与边界
 
 - **只读预览**：`project --show`、默认（无 `--apply`）的 `project`/`version` 预览、`drill --action list` 均不发写请求。
-- **不签发密钥**：凭据签发与吊销走管理渠道（`/api/admin/keys` 或 `backend/scripts/tf_keys.py`）。
+- **凭据签发**：`project`/`version`/`drill` 仍不签发密钥，凭据走管理渠道；`onboard` 例外，
+  它通过管理口令创建 Agent 并签发项目 Key，随后停在两份 prompt。
+- **onboard 边界**：只接受空拓扑项目；创建默认分工与隔离披露（shared/unverified/user_declared），
+  不执行联测、不启用受管试点、不写版本或业务行；prompt 的执行位置由用户决定。
 - **不改旧项目判定**：仅 `managed_pilot=true` 的项目在创建/推进版本灯时校验本版有效委派、执行主体与凭据。
 - **换绑**：先停用旧入口/换新入口并保存项目配置；受影响版本显示需接替；新入口完成收件演练后重跑 `version` 初始化，再续未结工作。
 - **不做**：不代填版本节点、不写业务表行、不派业务任务、不创建正式版本行。

@@ -1,9 +1,16 @@
 ---
 name: tf-work
-description: "工作收件与双向接续（071-AR / DEP-13-BR）：next 按认证身份发现可办工作与恢复项，show/claim/renew/unclaim/ask/reply/checkpoint/complete/late-evidence/receipt 持久化任务、领取代次、问答、检查点与操作回执。读取不占用任务；写动作显式 --apply；旧领取不能提交，不代签、不点灯、不改冻结范围。触发词：tf-work、待办、领取工作、答复问题、工作回执、接续。"
+description: "工作收件与双向接续（071-AR / DEP-13-BR）：create 提交 handed off 工作，next 按认证身份发现可办工作与恢复项，show/claim/renew/unclaim/ask/reply/checkpoint/complete/late-evidence/receipt 持久化任务、领取代次、问答、检查点与操作回执。读取不占用任务；写动作显式 --apply；旧领取不能提交，不代签、不点灯、不改冻结范围。触发词：tf-work、待办、领取工作、答复问题、工作回执、接续、handoff。"
 ---
 
 # tf-work：从空白会话找到工作并接续
+
+tf-work 是**当前版本委派双方的持久工作收件箱**，不是六灯、不是业务表任务板。它解决
+“A 留下一件待办并退出，B 在空白会话里还能接上”的收件、领取、问答、检查点与回执问题。
+
+**工作从哪里来**：初始开发工作由 `tf-init version` 在版本委派生效时写入；A/B 可以用本技能的
+`create`（或认证 HTTP）提交交接待办；问题也会生成子工作。技能从协调端工作/领取记录读取，
+按当前 API Key 主体与本版有效委派决定可办项；不依赖聊天历史，不读业务表来猜任务。
 
 协调端保存工作，不依赖聊天历史或对方在线。**只读查询不占任务、不发写请求；写动作必须
 显式 `--apply`（`--dry-run` 优先于 `--apply`）**。技能不签发凭据、不点灯、不发版，也不能
@@ -30,6 +37,17 @@ python3 scripts/tf_work.py receipt --operation-id op-xxxx
 
 `next` 返回 `next`（下一项与原因）、`items`、`waiting`、`others`、`configuration_gaps`、
 `hint`。有本人有效领取时优先展示续办；没有可办工作就说明原因或需启动谁。
+
+## 创建交接（create，默认预览）
+
+`create` 提交一份由当前版本另一侧责任主体领取的待办；`expected_revision` 是版本委派修订，
+不传时从项目初始化只读视图取当前修订。
+
+```bash
+python3 scripts/tf_work.py create --version v1.7.0 --role test --title '验收 v1.7.0 交付' \
+  --summary '按材料验收' --materials-json '[{"kind":"file","ref":"release/..."}]' \
+  --expected-revision 1 --apply
+```
 
 ## 写动作（默认预览；预览不写业务）
 

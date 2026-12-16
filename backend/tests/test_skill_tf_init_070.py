@@ -152,3 +152,28 @@ def test_tf_init_project_drill_version_flow(tmp_path) -> None:
         # 预览不写业务
         code, report, raw = _run(base, key_a, "version", "--version", version, "--use-defaults")
         assert code == 0 and report["mode"] == "preview", raw
+
+
+def test_tf_init_onboard_builds_topology_and_stops_at_prompts(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", "admin-onboard-token")
+    with running_board(skill_board(), tmp_path) as (base, db):
+        code, report, raw = _run(base, None, "onboard", "--device-ip", "192.168.1.118",
+                                 "--dev-name", "开发 A", "--test-name", "测试 B", "--apply")
+        assert code == 0, raw
+        assert report["result"] == "success"
+        assert len(report["prompts"]) == 2
+        assert report["prompts"][0]["role"] == "开发"
+        assert report["prompts"][1]["role"] == "测试"
+        assert report["readback"]["defaults"]["dev"]
+        assert report["readback"]["defaults"]["test"]
+        assert report["readback"]["managed_pilot"] is False
+        # onboard 只创建拓扑与 prompt，不执行联测、不启用试点
+        import urllib.request
+        init = json.loads(urllib.request.urlopen(f"{base}/api/projects/{PROJECT}/init").read())
+        assert sorted(a["role"] for a in init["agents"]) == ["dev", "test"]
+        assert init["defaults"]["dev"]["agent_id"] != init["defaults"]["test"]["agent_id"]
+        conn = __import__("sqlite3").connect(db)
+        try:
+            assert conn.execute("SELECT COUNT(*) FROM init_drills").fetchone()[0] == 0
+        finally:
+            conn.close()

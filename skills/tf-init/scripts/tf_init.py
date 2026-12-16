@@ -2,6 +2,7 @@
 """tf-init：项目与版本初始化（070-AR / DEP-12-BR）。
 
 子命令：
+  onboard  空项目创建拓扑、Key、默认分工与隔离披露，输出 A/B prompt（不执行联测）
   project  只读查看/预览，或 --apply 保存项目名册、拓扑、隔离披露与默认分工
   version  只读预览，或 --apply 保存某版本委派修订
   drill    演示件 A→B→A 收发演练（send/claim/respond/ack/list）
@@ -38,7 +39,17 @@ def _project_arg(value: str | None) -> str:
     return value or os.environ.get("TF_PROJECT", "tableflow")
 
 
-def _request(method: str, path: str, body: dict | None = None) -> dict[str, Any]:
+def _admin_token() -> str:
+    token = (os.environ.get("TF_ADMIN_TOKEN") or os.environ.get("TABLEFLOW_ADMIN_TOKEN") or "").strip()
+    if not token:
+        raise InitFailure("未设置 TF_ADMIN_TOKEN（或 TABLEFLOW_ADMIN_TOKEN），拒绝执行管理写")
+    return token
+
+
+def _request(
+    method: str, path: str, body: dict | None = None, *,
+    api_key: str | None = None, admin_token: str | None = None,
+) -> dict[str, Any]:
     headers = {
         "Accept": "application/json",
         "X-Agent-Id": os.environ.get("TF_AGENT", "agent-tf-role"),
@@ -48,9 +59,11 @@ def _request(method: str, path: str, body: dict | None = None) -> dict[str, Any]
     if body is not None:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json"
-    api_key = os.environ.get("TF_API_KEY") or ""
-    if api_key:
-        headers["X-API-Key"] = api_key
+    if admin_token:
+        headers["X-Admin-Token"] = admin_token
+    effective_key = api_key if api_key is not None else (os.environ.get("TF_API_KEY") or "")
+    if effective_key:
+        headers["X-API-Key"] = effective_key
     req = urllib.request.Request(_base() + path, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
@@ -149,6 +162,141 @@ def cmd_project(args) -> int:
         "name": "保存并回读", "ok": True,
         "detail": f"revision={after['config_revision']} managed_pilot={after['managed_pilot']}",
     })
+    return _finish(report, "success")
+
+
+def _onboard_prompt(base: str, project: str, agent: dict, role_label: str, plaintext: str) -> str:
+    return "\n".join([
+        f"你将在 TableFlow 项目 {project} 中作为{role_label} Agent「{agent['name']}」工作。",
+        "",
+        f"服务地址：{base}",
+        f"项目 ID：{project}",
+        f"Agent：{agent['name']}（{role_label}）",
+        f"API Key：{plaintext}",
+        "",
+        "请先把 API Key 配到环境变量 TF_API_KEY，不要把 Key 写进代码、日志或聊天记录。",
+        "如果本机尚未安装项目 skill，请先安装 tf-init 和 tf-work。",
+        "1. 用 tf-init 查看项目名册、入口与当前联测状态；",
+        "2. 按项目和版本当前安排，与另一侧 Agent 完成 A→B→A 收件演练（send → claim → respond → ack）；",
+        "3. 把联测回执发给项目维护人。联测确认前不要开始正式版本工作。",
+    ])
+
+
+def cmd_onboard(args) -> int:
+    project = _project_arg(args.project)
+    report: dict[str, Any] = {
+        "skill": "tf-init", "action": "onboard", "project": project,
+        "mode": "read", "checks": [], "writes": [], "readback": {},
+    }
+    view = _get_view(project)
+    report["checks"].append({
+        "name": "项目初始化只读视图", "ok": True,
+        "detail": f"initialized={view['initialized']} revision={view['config_revision']}",
+    })
+    if view["managed_pilot"] or view["agents"] or view["devices"] or view["entries"]:
+        raise InitFailure(
+            "项目已有拓扑或已启用受管试点，onboard 只用于空项目；"
+            "请使用 project/version/drill 动作，或先创建新项目",
+            state="failed",
+        )
+    if not args.apply or args.dry_run:
+        report["mode"] = "preview"
+        report["planned"] = {
+            "device": {"name": args.device_name, "ip": args.device_ip},
+            "agents": [
+                {"name": args.dev_name, "role": "开发"},
+                {"name": args.test_name, "role": "测试"},
+            ],
+            "after_apply": "创建拓扑、默认分工、隔离披露与两把 Key；只输出 A/B prompt，不执行联测",
+        }
+        report["checks"].append({
+            "name": "预览不写业务", "ok": True,
+            "detail": "加 --apply 才创建；联测不在本命令内执行",
+        })
+        return _finish(report, "success")
+
+    admin_token = _admin_token()
+    report["mode"] = "apply"
+    device = _request(
+        "POST", f"/api/admin/projects/{project}/devices",
+        {"name": args.device_name, "ip": args.device_ip}, admin_token=admin_token,
+    )
+    report["writes"].append({
+        "target": f"admin/{project}/devices", "state": device["state"], "http": device["http"],
+    })
+    if device["state"] != "success":
+        return _finish(report, device["state"], device.get("error"))
+    device_id = device["payload"]["device"]["id"]
+
+    agents: list[dict[str, Any]] = []
+    for name, role, label in ((args.dev_name, "dev", "开发"), (args.test_name, "test", "测试")):
+        created = _request(
+            "POST", f"/api/admin/projects/{project}/agents",
+            {"name": name, "role": role, "device_id": device_id}, admin_token=admin_token,
+        )
+        report["writes"].append({
+            "target": f"admin/{project}/agents/{role}", "state": created["state"], "http": created["http"],
+        })
+        if created["state"] != "success":
+            return _finish(report, created["state"], created.get("error"))
+        payload = created["payload"]
+        agents.append({"role": role, "label": label, **payload})
+
+    after_create = _get_view(project)
+    dev, test = agents
+    isolation = [
+        {
+            "entry_id": item["entry"]["id"],
+            "credential": "unverified",
+            "process": "shared",
+            "data": "user_declared",
+            "basis": "由 tf-init onboard 声明共享环境；可后续由用户更新",
+        }
+        for item in (dev, test)
+    ]
+    saved = _request(
+        "POST", f"/api/agent/projects/{project}/init/project",
+        {
+            "expected_revision": after_create["config_revision"],
+            "defaults": {
+                "dev": {"agent_id": dev["agent"]["id"], "entry_id": dev["entry"]["id"]},
+                "test": {"agent_id": test["agent"]["id"], "entry_id": test["entry"]["id"]},
+            },
+            "isolation": isolation,
+        },
+        api_key=dev["plaintext"],
+    )
+    report["writes"].append({
+        "target": f"init/{project}/project", "state": saved["state"], "http": saved["http"],
+    })
+    if saved["state"] != "success":
+        return _finish(report, saved["state"], saved.get("error"))
+
+    after = _get_view(project)
+    report["readback"] = {
+        "config_revision": after["config_revision"],
+        "agents": [{"id": item["agent"]["id"], "name": item["agent"]["name"], "role": item["agent"]["role"]} for item in agents],
+        "entries": [
+            {"id": item["entry"]["id"], "agent_id": item["entry"]["agent_id"]}
+            for item in agents
+        ],
+        "defaults": after.get("defaults"),
+        "isolation": after.get("isolation"),
+        "managed_pilot": after.get("managed_pilot"),
+    }
+    report["prompts"] = [
+        {
+            "role": item["label"],
+            "agent_id": item["agent"]["id"],
+            "prompt": _onboard_prompt(_base(), project, item["agent"], item["label"], item["plaintext"]),
+        }
+        for item in agents
+    ]
+    report["checks"].append({
+        "name": "联测未执行", "ok": True,
+        "detail": "onboard 停在 prompt；prompt 交给谁、在哪里执行由用户决定",
+    })
+    report["next_step"] = "将两份 prompt 交给对应 Agent；联测完成后再按项目流程启用试点"
     return _finish(report, "success")
 
 
@@ -286,6 +434,15 @@ def build_parser() -> argparse.ArgumentParser:
     version.add_argument("--apply", action="store_true", help="显式写入")
     version.add_argument("--dry-run", action="store_true", help="只读预览（与不加 --apply 等价）")
     version.set_defaults(func=cmd_version)
+
+    onboard = sub.add_parser("onboard", parents=[common], help="空项目一键创建拓扑与 Key，输出 A/B prompt（不执行联测）")
+    onboard.add_argument("--device-name", default="本机")
+    onboard.add_argument("--device-ip", default="127.0.0.1")
+    onboard.add_argument("--dev-name", default="开发 Agent")
+    onboard.add_argument("--test-name", default="测试 Agent")
+    onboard.add_argument("--apply", action="store_true", help="显式创建拓扑、Key 与 prompt")
+    onboard.add_argument("--dry-run", action="store_true", help="只读预览（优先于 --apply）")
+    onboard.set_defaults(func=cmd_onboard)
 
     drill = sub.add_parser("drill", parents=[common], help="收件演练：send/claim/respond/ack/list")
     drill.add_argument("--action", required=True, choices=["send", "claim", "respond", "ack", "list"])

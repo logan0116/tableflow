@@ -1,11 +1,11 @@
 ---
-name: tf-release-status
-description: "只读报告 tableflow board@5 某版本能不能发：按发布条件 = and(六节点全部 done, 本版发现数 == 0) 复算，区分可发布/不可发布/已终止，给出逐条判定、复算口径与数据来源。取代已废弃的 tf-status。触发词：tf-release-status、能不能发、发布就绪、发布条件、版本状态、差什么、gate。"
+name: tf-release
+description: "核验并发布 tableflow board@5 某版本：默认只读按发布条件 = and(六节点全部 done, 本版发现数 == 0) 复算；--apply 时核对版本号/干净工作树、打 git tag、构建本地镜像并更新看板发布状态，不部署。取代 tf-release-status。触发词：tf-release、发布、能不能发、发布就绪、发布条件、版本状态、差什么、gate。"
 ---
 
-# tf-release-status：这个版本能不能发？
+# tf-release：这个版本能不能发，以及怎么发布？
 
-只读。不发任何写请求。
+默认只读；显式 `--apply` 才执行发布动作。发布不部署任何主机。
 
 - 角色：系统工程
 - 判定字段：`ver.stage.*`（六节点）、`ver.本版发现数`、`ver.发布条件`
@@ -23,8 +23,17 @@ description: "只读报告 tableflow board@5 某版本能不能发：按发布�
 
 ```bash
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow TF_AGENT=agent-tf-role
-python3 scripts/tf_release_status.py --version v0.8.0
+# 只读核验
+python3 scripts/tf_release.py --version v1.16.0
+
+# 真正发布（不部署）
+python3 scripts/tf_release.py --version v1.16.0 --apply
 ```
+
+`--apply` 的前置与动作：发布条件成立、三处版本号一致、工作树干净；打 `vX.Y.Z`
+标签、构建本地 `tableflow:X.Y.Z` 镜像、把看板发布状态置为 `released` 并写发布日期。
+不调用 `deploy`，不修改任何主机或镜像仓库。版本号和三处常量未对齐时直接失败，需先
+提交版本号变更。
 
 `released` / `dropped` 也能报——`dropped` 会直接给「已终止」并说明红灯与证据保留。
 
@@ -48,5 +57,6 @@ python3 scripts/tf_release_status.py --version v0.8.0
 
 ## 不做
 
-- 不写任何字段，不推进节点，不改发布状态。
+- 默认不写任何字段；只有 `--apply` 写看板发布状态，不推进六灯、不改节点。
+- 不部署，不调用发布主机、不发生镜像仓库推送。
 - 不判断某条用例该不该失败——那是 `tf-test-check` 的事。

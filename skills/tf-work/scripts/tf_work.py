@@ -2,7 +2,7 @@
 """tf-work：工作收件与双向接续（071-AR / DEP-13-BR）。
 
 只读发现：next / show / receipt（不需要先知道任务号，不占用任务）
-写动作：claim / renew / unclaim / checkpoint / ask / reply / complete / late-evidence
+写动作：create / claim / renew / unclaim / checkpoint / ask / reply / complete / late-evidence
 - 写动作默认只预览，必须显式 --apply 才发写请求；
 - 所有写动作带稳定 operation_id 与 expected_revision；同键重试先对账，不重做；
 - 领取后用 claim_id 绑定代次；超时、改派或撤权后旧领取不能提交结论；
@@ -21,8 +21,8 @@ from typing import Any
 
 READ_ACTIONS = ("next", "show", "receipt")
 WRITE_ACTIONS = (
-    "claim", "renew", "unclaim", "checkpoint", "ask", "reply", "complete",
-    "late-evidence",
+    "create", "claim", "renew", "unclaim", "checkpoint", "ask", "reply",
+    "complete", "late-evidence",
 )
 EXIT = {"success": 0, "failed": 1, "unknown": 2}
 _BASE = ""
@@ -134,11 +134,51 @@ def _auto_expected_revision(project: str, work_id: str) -> int:
     return revision
 
 
+def _auto_create_revision(project: str, version_id: str) -> int:
+    """create 的 expected_revision 是版本委派修订；从只读项目初始化视图读取。"""
+    resp = _request("GET", f"/api/projects/{project}/init")
+    if resp["state"] != "success":
+        raise WorkFailure(
+            f"读取项目初始化失败，无法取得版本委派修订：{resp.get('error')}",
+            state=resp["state"],
+        )
+    payload = resp.get("payload") or {}
+    version = (payload.get("versions") or {}).get(version_id)
+    if not isinstance(version, dict):
+        raise WorkFailure(f"版本 {version_id} 尚未初始化委派；先运行 tf-init version")
+    revision = version.get("revision")
+    if isinstance(revision, bool) or not isinstance(revision, int):
+        raise WorkFailure("版本委派修订不可读，请显式传 --expected-revision")
+    return revision
+
+
 def _build_body(args, project: str) -> tuple[dict[str, Any], str | None]:
     action = args.action
     body: dict[str, Any] = {}
     body["operation_id"] = getattr(args, "operation_id", None) or ("op-" + uuid.uuid4().hex)
     expected = getattr(args, "expected_revision", None)
+    if action == "create":
+        if expected is None:
+            expected = _auto_create_revision(project, args.version_id)
+            args.expected_revision_source = "readback"
+        body.update({
+            "version_id": args.version_id,
+            "required_role": args.role,
+            "title": args.title,
+            "summary": getattr(args, "summary", "") or "",
+            "priority": args.priority,
+            "expected_revision": expected,
+        })
+        materials = _parse_json(getattr(args, "materials_json", None), "--materials-json", [])
+        if materials:
+            body["materials"] = materials
+        checkpoint = _parse_json(getattr(args, "checkpoint_json", None), "--checkpoint-json", {})
+        if checkpoint:
+            body["checkpoint"] = checkpoint
+        allowed = _parse_json(getattr(args, "allowed_actions_json", None), "--allowed-actions-json", None)
+        if allowed is not None:
+            body["allowed_actions"] = allowed
+        return body, "readback" if getattr(args, "expected_revision_source", None) else None
     if expected is None and action in WRITE_ACTIONS:
         expected = _auto_expected_revision(project, args.work)
         args.expected_revision_source = "readback"
@@ -203,6 +243,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_receipt = sub.add_parser("receipt", help="按操作号查询回执")
     p_receipt.add_argument("--operation-id", required=True)
+
+    p_create = sub.add_parser("create", help="向对侧责任主体提交一份待办（handoff）")
+    p_create.add_argument("--version", dest="version_id", required=True, help="版本号")
+    p_create.add_argument("--role", required=True, choices=["dev", "test"], help="责任角色")
+    p_create.add_argument("--title", required=True)
+    p_create.add_argument("--summary", default="")
+    p_create.add_argument("--materials-json", default=None)
+    p_create.add_argument("--checkpoint-json", default=None)
+    p_create.add_argument("--priority", type=int, default=100)
+    p_create.add_argument("--allowed-actions-json", default=None)
+    p_create.add_argument("--operation-id", default=None)
+    p_create.add_argument("--expected-revision", type=int, default=None)
+    p_create.add_argument("--apply", action="store_true", help="确认写入；缺省只预览")
+    p_create.add_argument("--dry-run", action="store_true", help="只读预览（优先于 --apply）")
 
     def write_parser(name: str, help_text: str):
         p = sub.add_parser(name, help=help_text)
@@ -298,28 +352,34 @@ def main(argv: list[str] | None = None) -> int:
         if expected_source:
             report["expected_revision_source"] = expected_source
         report["operation_id"] = body["operation_id"]
+        target = "work/create" if action == "create" else f"work/{args.work}/{action}"
         if report["mode"] == "preview":
             report["planned_body"] = body
             report["writes"] = [{
-                "target": f"work/{args.work}/{action}", "state": "skipped",
+                "target": target, "state": "skipped",
                 "error": "预览模式：加 --apply 才写入",
             }]
             return _finish(report, "success")
 
-        resp = _request("POST", _path(project, f"/{args.work}/{action}"), body)
+        endpoint = _path(project, "") if action == "create" else _path(project, f"/{args.work}/{action}")
+        resp = _request("POST", endpoint, body)
         if resp["state"] == "success":
             payload = resp["payload"] or {}
             report["http"] = resp["http"]
             report["writes"] = [{
-                "target": f"work/{args.work}/{action}", "state": "success",
+                "target": target, "state": "success",
                 "http": resp["http"], "value": payload,
             }]
             report["readback"] = payload
+            if action == "create" and payload.get("work_id"):
+                show = _request("GET", _path(project, f"/{payload['work_id']}"))
+                if show["state"] == "success":
+                    report["readback"] = show["payload"]
             return _finish(report, "success")
         if resp["state"] == "failed":
             report["http"] = resp["http"]
             report["writes"] = [{
-                "target": f"work/{args.work}/{action}", "state": "failed",
+                "target": target, "state": "failed",
                 "http": resp["http"], "error": resp.get("error"),
             }]
             return _finish(report, "failed", resp.get("error"))
@@ -329,11 +389,13 @@ def main(argv: list[str] | None = None) -> int:
         report["unknown_error"] = resp.get("error")
         if readback["state"] == "success":
             receipt = readback["payload"] or {}
-            if receipt.get("action") == f"work.{action}" and receipt.get("work_id") == args.work:
+            if receipt.get("action") == f"work.{action}" and (
+                action == "create" or receipt.get("work_id") == getattr(args, "work", None)
+            ):
                 report["reconciled"] = True
                 report["readback"] = receipt
                 report["writes"] = [{
-                    "target": f"work/{args.work}/{action}", "state": "success",
+                    "target": target, "state": "success",
                     "value": {"reconciled": True, "operation_id": body["operation_id"]},
                 }]
                 return _finish(report, "success")

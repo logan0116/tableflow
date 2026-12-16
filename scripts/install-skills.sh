@@ -29,7 +29,9 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_DIR="$ROOT/skills"
-ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release-status tf-lifecycle tf-init tf-work)
+ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release tf-lifecycle tf-init tf-work)
+# v1.17.0 起 tf-release-status 收口为 tf-release；安装时清掉旧目录，避免并存两套入口。
+RETIRED=(tf-release-status)
 
 if [ "$#" -gt 0 ]; then
   SELECTED=("$@")
@@ -45,6 +47,13 @@ for name in "${SELECTED[@]}"; do
 done
 
 mkdir -p "$TARGET"
+
+for name in "${RETIRED[@]}"; do
+  if [ -e "$TARGET/$name" ]; then
+    rm -rf "$TARGET/$name"
+    echo "清理已退役技能：$TARGET/$name"
+  fi
+done
 
 for name in "${SELECTED[@]}"; do
   src="$SKILLS_DIR/$name"

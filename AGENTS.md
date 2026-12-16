@@ -11,7 +11,7 @@
 
 ## 看板与技能
 
-- 需求登记、生命周期与六节点推进只走已安装技能：`tf-register`、`tf-lifecycle`；六节点依次是 `tf-dev-plan` → `tf-test-plan` → `tf-dev-implement` → `tf-dev-check` → `tf-test-implement` → `tf-test-check`；发布判定只读 `tf-release-status`。
+- 需求登记、生命周期与六节点推进只走已安装技能：`tf-register`、`tf-lifecycle`；六节点依次是 `tf-dev-plan` → `tf-test-plan` → `tf-dev-implement` → `tf-dev-check` → `tf-test-implement` → `tf-test-check`；发布判定与本地发布用 `tf-release`。
 - 技能没有覆盖的动作（如缺陷、用例登记）按现行写接口执行；不得绕过字段校验、不得直接写库、不得靠后台改状态制造通过。
 - 技能环境变量：`TF_BASE`、`TF_PROJECT`（默认 tableflow）、`TF_AGENT`、`TF_ORIGIN`（agent/human-request/seed）、`TF_API_KEY`（只进 `X-API-Key` 头，任何输出不打印）；`tf-test-implement` 必须设 `TF_ENV=test`。
 - 写接口：`POST /api/agent/tables/{table_id}/rows/{row_id}`；请求头 `X-API-Key`、`X-Agent-Id`、`X-Origin`；`values` 的键用字段 id，不是字段名。
@@ -23,7 +23,7 @@
 - 缺陷修复版：先复现并留证据。版本第 1 节点要求本版缺陷都有复现证据；第 3 节点要求本版缺陷全部脱离 open 且单测通过。测试命令失败、任务未勾选、阶段缺证据都不能推进节点。
 - 行为改动先补回归测试，先红后绿；单测用临时 SQLite 与临时服务，不连协调端或生产库。技能端到端测试照 [backend/tests/test_skill_e2e_083.py](backend/tests/test_skill_e2e_083.py) 的起 uvicorn + 子进程方式。
 - 契约、模板或语义变更走 spec / 变更单流程（宪法原则 VII）；宪法非目标清单内的能力不得实现。实现前核对 [board@5 契约](specs/019-test-contract/board@5.yaml)。
-- 发布条件口径见 board@5 与 `tf-release-status`：六节点全部 done 且本版发现数为 0。已发布版本只追加事实，不改历史；缺陷记入发现版本后该版本发布条件复算为否，是规则结果，不是数据错误。
+- 发布条件口径见 board@5 与 `tf-release`：六节点全部 done 且本版发现数为 0。已发布版本只追加事实，不改历史；缺陷记入发现版本后该版本发布条件复算为否，是规则结果，不是数据错误。
 - B 的测试现场独立：验收数据与证据由 B 生成；A 只准备环境与交付制品，不代填或改写 B 的实测结论。
 
 ## 交付、提交与安全

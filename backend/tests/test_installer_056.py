@@ -16,7 +16,7 @@ SKILLS = REPO_ROOT / "skills"
 EXPECTED = (
     "tf-dev-plan", "tf-dev-implement", "tf-dev-check",
     "tf-test-plan", "tf-test-implement", "tf-test-check",
-    "tf-register", "tf-release-status", "tf-lifecycle", "tf-init", "tf-work",
+    "tf-register", "tf-release", "tf-lifecycle", "tf-init", "tf-work",
 )
 
 
@@ -119,3 +119,14 @@ def test_install_unknown_skill_fails(tmp_path: Path) -> None:
     result = _run(str(tmp_path), "tf-not-exist")
     assert result.returncode != 0
     assert "缺少技能" in result.stderr
+
+
+def test_install_removes_retired_release_status(tmp_path: Path) -> None:
+    """v1.17.0：安装器清掉 tf-release-status，避免与 tf-release 并存。"""
+    retired = tmp_path / "tf-release-status"
+    retired.mkdir(parents=True)
+    (retired / "SKILL.md").write_text("old", encoding="utf-8")
+    result = _run(str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    assert not retired.exists()
+    assert (tmp_path / "tf-release" / "SKILL.md").is_file()

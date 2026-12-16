@@ -203,7 +203,7 @@ cd frontend && npm install && npm run dev        # 代理到 8000
 | `tf-lifecycle` | 规格的 drop / split / cleanup |
 | `tf-init` | 项目初始化（设备↔Agent 拓扑、默认分工、隔离披露、收件演练）与版本初始化（版本↔Agent 委派） |
 | `tf-work` | 工作收件：`next` 发现待办，`claim/renew/unclaim` 领取代次与时限，`ask/reply` 双向问答，`checkpoint` 保存进度，`receipt` 按操作号对账；不点灯、不代签 |
-| `tf-release-status` | 只读报告某版本能不能发，逐条给缺口 |
+| `tf-release` | 默认只读报告某版本能不能发；`--apply` 打标签、构建镜像、写看板发布状态，不部署 |
 
 ## 目录结构
 
