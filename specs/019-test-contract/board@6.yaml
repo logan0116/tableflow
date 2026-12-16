@@ -1,8 +1,8 @@
 meta:
   id: board@6
   supersedes: board@5
-  status: draft
-  revision: 0
+  status: approved
+  revision: 1
   revised: 2026-12-16
   scope:
     - 继承 board@5 六张通用表及其字段、状态、关系与既有规则

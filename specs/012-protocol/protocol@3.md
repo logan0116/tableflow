@@ -1,7 +1,7 @@
-# protocol@3 草案 0.1
+# protocol@3
 
-**状态**　产品草案，尚未转入 `specs/`，不是 `protocol@2` 的替代实现。
-**配套**　[board@6 草案](board@6.yaml)、[新约总草案](README.md)。v1.15.0 / `DEP-20-BR`。
+**状态**　方向已确认，正文已转入 `specs/`；实现与验收在 v1.15.0，尚未替代 `protocol@2`。
+**配套**　[board@6](../019-test-contract/board@6.yaml)、[新约设计记录](../../docs/product/next/new-contract/README.md)。v1.15.0 / `DEP-20-BR`。
 
 ## 1. 契约选择与认证
 
