@@ -3,7 +3,7 @@
 - 075 确认缺陷时，同事务把唯一派修任务绑定到同线首个可编辑后继；没有则自动建立
   一份六灯全 todo 的修复草案，并把继承范围、原最低清单与原反例写入链接。
 - 后继重新初始化责任主体后才能走六灯；旧版执行与批准不被复用。
-- 原版否决、原交付内容不变；后继 B 实际重验通过后链接记录 verified，发布后关闭缺陷。
+- 原版否决、原交付内容不变；后继 B 实际重验通过后链接记录 verified；发布不再代关bug（bug关闭由tf-dev-implement在开发收口写）。
 - 已发布版本的新故障只追加风险、后继责任与部署/回滚回执，不重写发布事实。
 """
 
@@ -576,46 +576,6 @@ def _bug_table(conn: sqlite3.Connection, project_id: str):
         if {"编号", "标题", "状态", "证据", "发现版本号"} <= names:
             return table["id"], fields
     return None, None
-
-
-def _close_defect(
-    conn: sqlite3.Connection, project_id: str, defect_id: str, successor: str,
-    *, caller, origin: str, subject: str,
-) -> None:
-    from . import write_service
-
-    table_id, fields = _bug_table(conn, project_id)
-    if table_id is None or fields is None:
-        return
-    if not conn.execute(
-        "SELECT 1 FROM row_records WHERE table_id = ? AND id = ?", (table_id, defect_id)
-    ).fetchone():
-        return
-    values: dict[str, Any] = {}
-    status_field = _field_by_name(fields, "状态")
-    if status_field is not None:
-        values[status_field["id"]] = "closed"
-    fixed = _field_by_name(fields, "解决版本号")
-    if fixed is not None:
-        values[fixed["id"]] = [successor]
-    evidence = _field_by_name(fields, "证据")
-    if evidence is not None:
-        row = conn.execute(
-            "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
-            (table_id, defect_id),
-        ).fetchone()
-        old = (_load(row["data"], {}) or {}).get(evidence["id"]) if row else ""
-        line = f"后继版本 {successor} 独立复验通过并实际发布，缺陷关闭。"
-        if line not in str(old or ""):
-            values[evidence["id"]] = (str(old or "") + "\n" + line).strip()
-    try:
-        write_service.update_row(
-            conn, table_id, defect_id, {"values": values}, actor=caller.actor,
-            origin=origin, key_id=caller.key_id, subject=subject,
-            caller_project_id=caller.project_id, internal=True,
-        )
-    except WriteError:
-        pass
 
 
 def get_successors(

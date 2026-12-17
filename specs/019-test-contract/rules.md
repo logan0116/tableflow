@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 35 条。
+共 36 条。
 
 ## 需求 033
 
@@ -318,4 +318,12 @@
 - **判定式**：`dev_plan(has_list/append)成功 ∧ --to=2 ⇒ 内部tf_test_plan；--to=4 ⇒ 再加tf_dev_implement+tf_dev_check；失败即停；no_stage+to>1 ⇒ 拒绝`
 - **实现位置**：`tf_dev_plan`
 - **反例**：--to 4跳过某灯；或用测试Agent身份/Key执行前四灯；或失败后继续后续灯位
+- **执行方**：skill
+
+### P22 开发验收业务失败退回开发且不回滚三类状态
+
+- **含义**：tf-dev-check业务校验不通过时写开发验收=failed，后端联动开发=doing；dry-run/no-stage/已done/非planned/封版预检失败不写failed；不回滚独立需求验收/依赖回归/已知bug状态；--to 4失败即停。
+- **判定式**：`dev_check业务失败 ∧ planned ∧ ¬done ∧ ¬dry_run ∧ ¬no_stage ∧ ¬seal_preflight失败 ⇒ dev_accept=failed ∧ dev=doing；三类状态不变`
+- **实现位置**：`tf_dev_check`
+- **反例**：dev-check失败只报错不写failed；或把验收/回归/bug状态一起回滚；或封版预检失败也写failed
 - **执行方**：skill

@@ -226,6 +226,11 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                             _field("b-cases", "关联用例", "relation", {"table_id": "t-case"}, 8),
                             _field("b-specs", "关联规格", "relation", {"table_id": "t-indep"}, 9),
                             _field("b-fixed-ver", "解决版本号", "relation", {"table_id": "t-ver"}, 10),
+                            _field("b-unit", "单测结果", "enum", [
+                                {"value": "pass", "label": "通过", "tone": "success"},
+                                {"value": "fail", "label": "未通过", "tone": "danger"},
+                                {"value": "na", "label": "不可测", "tone": "neutral"},
+                            ], 11),
                         ],
                         "rows": bugs or [],
                     },

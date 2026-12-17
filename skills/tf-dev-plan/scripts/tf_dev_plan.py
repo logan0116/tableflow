@@ -136,6 +136,17 @@ def build_parser():
     )
     parser.add_argument("--test-cmd", default=None,
                         help="配合 --to 4：传递给 tf-dev-implement 的单测命令；默认自动探测")
+    # --to 4 透传给 tf-dev-check（受管封版）
+    parser.add_argument("--seal", action="store_true", help="透传 tf-dev-check：显式走一次封版")
+    parser.add_argument("--build-receipt", default=None, help="透传 tf-dev-check 的构建回执")
+    parser.add_argument("--artifact-ref", default=None, help="透传 tf-dev-check 的制品引用")
+    parser.add_argument("--artifact-digest", default=None, help="透传 tf-dev-check 的制品摘要")
+    parser.add_argument("--source-commit", default=None, help="透传 tf-dev-check 的源码提交")
+    parser.add_argument("--default-line", default=None, help="透传 tf-dev-check 的默认线")
+    parser.add_argument("--base-line", default=None, help="透传 tf-dev-check 的实际基线")
+    parser.add_argument("--config-contract", default=None, help="透传 tf-dev-check 的配置契约")
+    parser.add_argument("--operation-id", default=None, help="透传 tf-dev-check 的封版操作号")
+    parser.add_argument("--expected-revision", type=int, default=None, help="透传 tf-dev-check 的封版期望修订")
     return parser
 
 
@@ -549,6 +560,16 @@ def _invoke_internal_skill(client, args, report, skill: str, filename: str, extr
     ]
     if skill == 'tf-dev-implement' and getattr(args, 'test_cmd', None):
         cmd += ['--test-cmd', str(args.test_cmd)]
+    if skill == 'tf-dev-check':
+        for opt in ("seal",):
+            if getattr(args, opt, False):
+                cmd.append(f'--{opt}')
+        for opt in ("build_receipt", "artifact_ref", "artifact_digest", "source_commit",
+                    "default_line", "base_line", "config_contract", "operation_id",
+                    "expected_revision"):
+            value = getattr(args, opt, None)
+            if value is not None:
+                cmd += [f'--{opt.replace("_", "-")}', str(value)]
     cmd += extra
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=900, check=False)
@@ -587,12 +608,33 @@ def main(args, report) -> None:  # P21：--to 2/4内部编排前四灯
         return
     client = make_client(args, ALLOWED)
     report.note("execute_to", target_to)
-    _invoke_internal_skill(client, args, report, 'tf-test-plan', 'tf_test_plan.py', [], '第2灯测试设计')
+    ver = client.table("ver")
+    ver.require(["版本号", "独立需求管理", "依赖需求管理", "关联的已知bug", "测试设计", "开发", "开发验收"])
+    if not (
+        ver.relation(args.version, "独立需求管理")
+        or ver.relation(args.version, "依赖需求管理")
+        or ver.relation(args.version, "关联的已知bug")
+    ):
+        raise SkillFailure(
+            f"版本 {args.version} 未关联任何需求/缺陷，不能执行到{target_to}灯；先挂版本范围"
+        )
+    if ver.value(args.version, "测试设计") == "done":
+        report.check("内部调用第2灯测试设计", True, "测试设计已是 done，跳过")
+    else:
+        _invoke_internal_skill(client, args, report, 'tf-test-plan', 'tf_test_plan.py', [], '第2灯测试设计')
+        ver = client.table("ver", refresh=True)
     if target_to == '2':
         report.finish("success")
         return
-    _invoke_internal_skill(client, args, report, 'tf-dev-implement', 'tf_dev_implement.py', [], '第3灯开发')
-    _invoke_internal_skill(client, args, report, 'tf-dev-check', 'tf_dev_check.py', [], '第4灯开发验收')
+    if ver.value(args.version, "开发") == "done":
+        report.check("内部调用第3灯开发", True, "开发已是 done，跳过")
+    else:
+        _invoke_internal_skill(client, args, report, 'tf-dev-implement', 'tf_dev_implement.py', [], '第3灯开发')
+        ver = client.table("ver", refresh=True)
+    if ver.value(args.version, "开发验收") == "done":
+        report.check("内部调用第4灯开发验收", True, "开发验收已是 done，跳过")
+    else:
+        _invoke_internal_skill(client, args, report, 'tf-dev-check', 'tf_dev_check.py', [], '第4灯开发验收')
     report.finish("success")
 
 

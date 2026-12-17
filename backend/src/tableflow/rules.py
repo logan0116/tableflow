@@ -395,6 +395,16 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="089",
     ),
+    Rule(
+        id="P22",
+        title="开发验收业务失败退回开发且不回滚三类状态",
+        meaning="tf-dev-check业务校验不通过时写开发验收=failed，后端联动开发=doing；dry-run/no-stage/已done/非planned/封版预检失败不写failed；不回滚独立需求验收/依赖回归/已知bug状态；--to 4失败即停。",
+        expr="dev_check业务失败 ∧ planned ∧ ¬done ∧ ¬dry_run ∧ ¬no_stage ∧ ¬seal_preflight失败 ⇒ dev_accept=failed ∧ dev=doing；三类状态不变",
+        impl="tf_dev_check",
+        counterexample="dev-check失败只报错不写failed；或把验收/回归/bug状态一起回滚；或封版预检失败也写failed",
+        enforced="skill",
+        since="089",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

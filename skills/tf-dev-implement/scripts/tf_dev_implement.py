@@ -296,16 +296,20 @@ def _write_development_statuses(  # P20：开发收口写三类状态
         bug.require(["编号", "状态"])
         fixed_fid = bug.fid("解决版本号", required=False)
         rest_fid = bug.fid("剩余事项", required=False)
+        unit_fid = bug.fid("单测结果", required=False)
         for bug_id in bug_ids:
             if hasattr(bug, "row_exists") and not bug.row_exists(bug_id):
                 raise SkillFailure(f"缺陷 {bug_id} 不存在，无法写状态")
             status = bug.value(bug_id, "状态")
             old_fixed = bug.value(bug_id, "解决版本号", default=[]) or []
             old_rest = bug.value(bug_id, "剩余事项", default="") or ""
+            old_unit = bug.value(bug_id, "单测结果", default="") or ""
             fixed_ok = fixed_fid is None or sorted(old_fixed if isinstance(old_fixed, list) else [old_fixed]) == [version]
             rest_ok = rest_fid is None or not str(old_rest).strip()
-            if status == "closed" and fixed_ok and rest_ok:
-                report.check(f"缺陷 {bug_id} 状态", True, "已是 closed 且解决版本号/剩余事项就绪，跳过写入")
+            unit_ok = unit_fid is None or old_unit == "pass"
+            if status == "closed" and fixed_ok and rest_ok and unit_ok:
+                report.check(f"缺陷 {bug_id} 状态", True,
+                             "已是 closed 且解决版本号/剩余事项/单测结果就绪，跳过写入")
                 continue
             values: dict = {bug.fid("状态"): "closed"}
             expected: dict = {"状态": "closed"}
@@ -315,6 +319,9 @@ def _write_development_statuses(  # P20：开发收口写三类状态
             if rest_fid is not None and not rest_ok:
                 values[rest_fid] = ""
                 expected["剩余事项"] = ""
+            if unit_fid is not None and not unit_ok:
+                values[unit_fid] = "pass"
+                expected["单测结果"] = "pass"
             if args.dry_run:
                 report.write(f"bug/{bug_id}", "状态", sorted(expected), "skipped", error="dry-run：未写")
                 continue

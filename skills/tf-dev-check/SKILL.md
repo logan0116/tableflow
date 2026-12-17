@@ -1,11 +1,11 @@
 ---
 name: tf-dev-check
-description: "推进 tableflow 版本第 4 节点「开发验收」（软件开发角色）：按客观判据——本版每份规格的 speckit 流程完备（八个阶段状态齐全、spec/plan/tasks 齐备且任务全勾选、结构满足 039 下限）——写 indep.验收状态=accepted；受管试点版本提交一次封版（校验构建回执/成品归档/测试侧取用权，冻结清单，同时完成第四灯与唯一主验收待办）。不需要人工判断，也不重跑单测。触发词：tf-dev-check、开发验收、第4节点、规格验收、accepted、验收清单、speckit完备、封版、交付凭证。"
+description: "推进 tableflow 版本第 4 节点「开发验收」（软件开发角色）：只校验不写三类状态——检查本版规格 speckit 流程完备、规格验收状态=accepted、依赖回归状态=passed、已知bug状态=closed；校验并闭合版本用例清单；发布测试版本（测试版本号）并推进第四灯；受管试点版本提交一次封版。不写验收/回归/bug状态，不重跑单测。触发词：tf-dev-check、开发验收、第4节点、规格验收、验收清单、speckit完备、用例清单闭合、封版、交付凭证。"
 ---
 
 # tf-dev-check：开发说的「做完了」成立吗？
 
-判据是客观的，**不含人的判断**：本版每份规格的 speckit 流程完备（八个阶段状态齐全、产物齐备、结构达标）。本技能据此把 `验收状态` 写成 `accepted`，再推进节点。
+判据是客观的，**不含人的判断**：本版每份规格的 speckit 流程完备（八个阶段状态齐全、产物齐备、结构达标），且规格验收状态、依赖回归状态、已知bug状态已由`tf-dev-implement`写成`accepted`/`passed`/`closed`。本技能只校验，不再代写这些状态；通过后发布测试版本、校验并闭合`版本.用例清单`，再推进节点。
 
 049 起判据从「认可 implement=done」改为「审查流程完备」：八个阶段除 `implement` 外允许 `na`，其余须为 `done`；`spec.md`/`plan.md`/`tasks.md` 须存在且非空；`tasks.md` 未勾选任务为 0；结构满足 039 下限（US≥2、场景≥5、FR≥6、边界≥3）。先前七个阶段字段写入后无人再查，空计划骨架也能通过。
 
@@ -14,7 +14,7 @@ description: "推进 tableflow 版本第 4 节点「开发验收」（软件开�
 | 节点 | 判据 | 谁写 |
 |---|---|---|
 | 开发 | 代码完成 + 单测通过 | `tf-dev-implement` 跑单测、校验 `plan.md`/`tasks.md` 回链，成立才写 `speckit-implement状态=done` |
-| 开发验收 | 本版规格的 speckit 流程完备 | **本技能**按判据写 `验收状态=accepted`，再推进节点 |
+| 开发验收 | 本版规格完备 + 三类状态就绪 + 用例清单闭合 | **本技能**只校验；通过后发布测试版本并闭合清单、推进节点 |
 
 开发节点是「实现+单测成立」的唯一证据点；验收节点把这个结论翻译成「验收通过」。
 
@@ -22,7 +22,7 @@ description: "推进 tableflow 版本第 4 节点「开发验收」（软件开�
 
 - 角色：软件开发
 - 节点：`ver.stage.dev_accept`（字段名「开发验收」）
-- 表作用域：读/写 `版本管理`/`独立规格需求`，读 `依赖需求`/`缺陷`
+- 表作用域：读/写`版本管理`，读`独立规格需求`/`依赖需求`/`缺陷`/`测试用例`
 - 口径来源：board@5 `rules.spec_done`、`rules.spec_done_precondition`、`rules.version_stage_completeness`、`rules.version_stage_gate_consistency`
 
 ## 判据清单
@@ -35,8 +35,10 @@ description: "推进 tableflow 版本第 4 节点「开发验收」（软件开�
 | 三份产物 | `spec.md`、`plan.md`、`tasks.md` 存在且非空 |
 | 任务勾选与证据 | `tasks.md` 未勾选为 0；每条已勾选任务必须写「｜证据：」，空证据算假完成（059） |
 | 结构下限 | US≥2、场景≥5、FR≥6、边界≥3（039） |
-| 本版依赖需求 | 关联的变更单回归状态全部 `passed`（空集为真） |
-| 本版缺陷 | 关联的缺陷状态全部 `closed`（空集为真） |
+| 规格验收状态 | 每份本版规格`验收状态=accepted`（由`tf-dev-implement`写，本技能不代写） |
+| 本版依赖需求 | 关联的变更单回归状态全部 `passed`（空集为真；由`tf-dev-implement`写） |
+| 本版缺陷 | 关联的缺陷状态全部 `closed`（空集为真；由`tf-dev-implement`写） |
+| 用例清单闭合 | 版本`用例清单`非空（无规格/无已知bug可空）、用例存在、规格有来源用例、已知bug全部关联用例入清单（087） |
 | 测试版本号 | 开发验收通过时写入版本行（050），已有值不覆盖 |
 
 ## 073 一次封版（受管项目 / `--seal`）
@@ -68,7 +70,7 @@ python3 scripts/tf_dev_check.py --version v1.9.0 --seal \
 ```bash
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow TF_AGENT=agent-tf-role
 
-# 只读预览：会写哪几份 accepted（受管封版只做预检）
+# 只读预览：只校验，不写状态/测试版本号（受管封版只做预检）
 python3 scripts/tf_dev_check.py --version v0.8.0 --dry-run
 
 # 写入并推进节点（旧项目/未启用受管试点）
@@ -79,22 +81,22 @@ python3 scripts/tf_dev_check.py --version v0.8.0
 
 ## 写与回读
 
-1. 逐份 PATCH `indep`：`验收状态=accepted`（已是 accepted 的跳过）
-2. 表级读回：确认本版全部规格 `accepted`
-3. 推进 `ver.开发验收=done`；GET 版本行比对六节点快照
+1. 校验本版规格`验收状态=accepted`、依赖`回归状态=passed`、已知bug`状态=closed`（不写三类状态）
+2. 校验并闭合`版本.用例清单`；发布测试版本（写`测试版本号=vXtest`）
+3. 推进 `ver.开发验收=done`；GET 版本行比对六节点快照；受管/显式封版走一次封版
 
 ## 常见坑
 
 | 坑 | 说明 |
 |---|---|
 | 有规格 implement 未 done | `failed` 并列出是哪份；先回去把开发节点做完 |
-| 手动填 accepted 再跑技能 | 不必——accepted 由本技能按判据写，人填等于绕过 |
+| 规格验收状态不是 accepted | `failed` 并列出未完成项；验收状态由`tf-dev-implement`在开发收口写，本技能只校验不代写 |
 | 想让技能重跑单测 | 不做：单测是开发节点的证据，重跑会造两套判据 |
 | 已验收但想推翻 | 把 `验收状态` 改回 `pending` 再跑开发节点返工，不改历史结论 |
 
 ## 不做
 
-- 不写 `speckit-implement状态`（开发节点的事）。
+- 不写 `speckit-implement状态`（开发节点的事）；不写独立需求验收状态/依赖回归状态/bug状态（`tf-dev-implement`的事）。
 - 不跑单测、不改代码。
 - 不推进第 5-6 节点；不重跑单测；封版提交一次，同号重建/二次签名是拒绝路径。
 

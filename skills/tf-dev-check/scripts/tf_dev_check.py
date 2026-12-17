@@ -183,7 +183,7 @@ def artifact_problems(repo_root: Path, indep, spec_id: str, report) -> list[str]
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "推进版本第 4 节点「开发验收」：按「实现完成+单测通过」写 indep.验收状态=accepted，"
+        "推进版本第 4 节点「开发验收」：只校验不写三类状态；发布测试版本并闭合用例清单，"
         "再写 ver.开发验收=done；受管项目走一次封版并生成唯一验收待办"
     )
     parser.add_argument(
@@ -458,6 +458,42 @@ def record_test_version(client, ver, args, report) -> None:
         )
     report.check("测试版本号已记录", True, expected)
 
+def _mark_dev_accept_failed(client, ver, args, report, reason: str) -> None:  # P22：业务失败写failed并退回开发
+    """场景14：业务校验不通过时写开发验收=failed，由后端联动退回开发。
+
+    不适用于 dry-run、--no-stage、已 done、已封版/已发布版本；封版预检失败在
+    调用本函数之外（不写 failed，保持 todo）。不回滚三类状态。
+    """
+    if args.dry_run or getattr(args, "no_stage", False):
+        report.check("开发验收失败回退", True, "dry-run/no-stage：不写 failed")
+        return
+    try:
+        current = ver.value(args.version, "开发验收")
+        status = ver.value(args.version, "发布状态")
+        if current == "done":
+            report.check("开发验收失败回退", True, "开发验收已 done，不回退")
+            return
+        if status != "planned":
+            report.check("开发验收失败回退", True, f"发布状态={status}，不回退")
+            return
+        detail = client.write_verified(
+            "update", "ver", args.version,
+            {ver.fid("开发验收"): "failed"}, {"开发验收": "failed"},
+        )
+        report.write(f"ver/{args.version}", "开发验收", "failed",
+                     detail["state"], detail.get("http"), detail.get("error"))
+        if detail["state"] != "success":
+            report.check("开发验收失败回退", False,
+                         detail.get("error") or "写 failed 失败")
+            return
+        fresh = client.table("ver", refresh=True)
+        dev_state = fresh.value(args.version, "开发")
+        report.check("开发验收失败回退", True,
+                     f"开发验收=failed；开发={dev_state}（业务失败原因：{reason[:80]}）")
+    except SkillFailure as exc:  # 回退写入失败不能掩盖原始验收错误
+        report.check("开发验收失败回退", False, str(exc))
+
+
 def main(args, report) -> None:
     report.note("role", "软件开发")
     report.note("node", NODE)
@@ -468,78 +504,83 @@ def main(args, report) -> None:
     require_version(ver, args.version, report)
     ensure_prior_nodes(ver, args.version, NODE, report)
 
-    indep = client.table("indep")
-    indep.require(["编号", ACCEPT_FIELD, "规格目录", *STAGE_FIELDS.values()])
-    specs = ver.relation(args.version, "独立需求管理")
-    report.check("版本已关联规格", True, f"{len(specs)} 份：{'、'.join(specs) or '无（空集语义）'}")
+    try:
+        indep = client.table("indep")
+        indep.require(["编号", ACCEPT_FIELD, "规格目录", *STAGE_FIELDS.values()])
+        specs = ver.relation(args.version, "独立需求管理")
+        report.check("版本已关联规格", True, f"{len(specs)} 份：{'、'.join(specs) or '无（空集语义）'}")
 
-    repo_root = resolve_repo_root(args.repo_root)
-    blockers: list[str] = []
-    statuses: dict[str, dict] = {}
-    for spec_id in specs:
-        if not indep.row_exists(spec_id):
-            blockers.append(f"{spec_id} 不在独立规格需求表中")
-            statuses[spec_id] = {"存在": False}
-            continue
-        implement = indep.value(spec_id, IMPLEMENT_FIELD)
-        acceptance = indep.value(spec_id, ACCEPT_FIELD)
-        statuses[spec_id] = {IMPLEMENT_FIELD: implement, ACCEPT_FIELD: acceptance}
-        # 049：先审 speckit 流程完备（八阶段），再审产物与结构；不跑单测。
-        stage_issues = stage_problems(indep, spec_id, report)
-        artifact_issues = artifact_problems(repo_root, indep, spec_id, report)
-        if stage_issues or artifact_issues:
-            blockers.extend(stage_issues)
-            blockers.extend(artifact_issues)
-            continue
-        if acceptance != "accepted":
-            blockers.append(
-                f"{spec_id} 验收状态不是 accepted（当前 {acceptance or '空'}）；"
-                "开发实施（tf-dev-implement）收口时写入"
-            )
+        repo_root = resolve_repo_root(args.repo_root)
+        blockers: list[str] = []
+        statuses: dict[str, dict] = {}
+        for spec_id in specs:
+            if not indep.row_exists(spec_id):
+                blockers.append(f"{spec_id} 不在独立规格需求表中")
+                statuses[spec_id] = {"存在": False}
+                continue
+            implement = indep.value(spec_id, IMPLEMENT_FIELD)
+            acceptance = indep.value(spec_id, ACCEPT_FIELD)
+            statuses[spec_id] = {IMPLEMENT_FIELD: implement, ACCEPT_FIELD: acceptance}
+            # 049：先审 speckit 流程完备（八阶段），再审产物与结构；不跑单测。
+            stage_issues = stage_problems(indep, spec_id, report)
+            artifact_issues = artifact_problems(repo_root, indep, spec_id, report)
+            if stage_issues or artifact_issues:
+                blockers.extend(stage_issues)
+                blockers.extend(artifact_issues)
+                continue
+            if acceptance != "accepted":
+                blockers.append(
+                    f"{spec_id} 验收状态不是 accepted（当前 {acceptance or '空'}）；"
+                    "开发实施（tf-dev-implement）收口时写入"
+                )
 
-    # 依赖需求与缺陷：开发验收同时要求本版变更单全部 passed、缺陷全部 closed
-    dep_table = client.table("dep")
-    dep_table.require(["编号", "回归状态"])
-    bug_table = client.table("bug")
-    bug_table.require(["编号", "状态"])
+        # 依赖需求与缺陷：开发验收同时要求本版变更单全部 passed、缺陷全部 closed
+        dep_table = client.table("dep")
+        dep_table.require(["编号", "回归状态"])
+        bug_table = client.table("bug")
+        bug_table.require(["编号", "状态"])
 
-    changes = (
-        ver.relation(args.version, "依赖需求管理")
-        if ver.fid("依赖需求管理", required=False)
-        else []
-    )
-    bugs = (
-        ver.relation(args.version, "关联的已知bug")
-        if ver.fid("关联的已知bug", required=False)
-        else []
-    )
-    report.check(
-        "本版依赖需求已回归",
-        not changes or all(dep_table.value(cid, "回归状态") == "passed" for cid in changes),
-        f"{len(changes)} 条：" + "、".join(
-            f"{cid}={dep_table.value(cid, '回归状态')}" for cid in changes
-        ) if changes else "0 条（空集）",
-    )
-    report.check(
-        "本版缺陷已清零",
-        not bugs or all(bug_table.value(bid, "状态") == "closed" for bid in bugs),
-        f"{len(bugs)} 条：" + "、".join(
-            f"{bid}={bug_table.value(bid, '状态')}" for bid in bugs
-        ) if bugs else "0 条（空集）",
-    )
-    for change_id in changes:
-        state = dep_table.value(change_id, "回归状态")
-        if state != "passed":
-            blockers.append(f"变更单 {change_id} 回归未通过（回归状态={state}）")
-    for bug_id in bugs:
-        state = bug_table.value(bug_id, "状态")
-        if state != "closed":
-            blockers.append(f"缺陷 {bug_id} 未关闭（状态={state}）")
+        changes = (
+            ver.relation(args.version, "依赖需求管理")
+            if ver.fid("依赖需求管理", required=False)
+            else []
+        )
+        bugs = (
+            ver.relation(args.version, "关联的已知bug")
+            if ver.fid("关联的已知bug", required=False)
+            else []
+        )
+        report.check(
+            "本版依赖需求已回归",
+            not changes or all(dep_table.value(cid, "回归状态") == "passed" for cid in changes),
+            f"{len(changes)} 条：" + "、".join(
+                f"{cid}={dep_table.value(cid, '回归状态')}" for cid in changes
+            ) if changes else "0 条（空集）",
+        )
+        report.check(
+            "本版缺陷已清零",
+            not bugs or all(bug_table.value(bid, "状态") == "closed" for bid in bugs),
+            f"{len(bugs)} 条：" + "、".join(
+                f"{bid}={bug_table.value(bid, '状态')}" for bid in bugs
+            ) if bugs else "0 条（空集）",
+        )
+        for change_id in changes:
+            state = dep_table.value(change_id, "回归状态")
+            if state != "passed":
+                blockers.append(f"变更单 {change_id} 回归未通过（回归状态={state}）")
+        for bug_id in bugs:
+            state = bug_table.value(bug_id, "状态")
+            if state != "closed":
+                blockers.append(f"缺陷 {bug_id} 未关闭（状态={state}）")
 
-    report.readback(f"indep#status/{args.version}", statuses)
-    if blockers:
-        raise SkillFailure("开发验收未满足：" + "；".join(blockers))
-    close_case_manifest(client, ver, args, report)
+        report.readback(f"indep#status/{args.version}", statuses)
+        if blockers:
+            raise SkillFailure("开发验收未满足：" + "；".join(blockers))
+        close_case_manifest(client, ver, args, report)
+    except SkillFailure as exc:
+        _mark_dev_accept_failed(client, ver, args, report, str(exc))
+        raise
+
     seal_mode = _seal_required(client, args)
     seal_body = None
     if seal_mode:

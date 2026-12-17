@@ -82,6 +82,7 @@ def test_dev_implement_writes_three_statuses(tmp_path) -> None:
         assert bug["b-status"] == "closed"
         assert bug["b-fixed-ver"] == [VERSION]
         assert bug.get("b-rest", "") == ""
+        assert bug.get("b-unit") == "pass"
         assert ver["v-node-2"] == "done"
 
 
@@ -116,7 +117,8 @@ def test_dev_check_rejects_pending_acceptance_without_writing(tmp_path) -> None:
         assert "验收状态不是 accepted" in raw
         assert _row(db, "t-indep", SPEC_ID)["i-accept"] == "pending"
         ver = _row(db, "t-ver", VERSION)
-        assert ver["v-node-3"] == "todo"
+        assert ver["v-node-3"] == "failed"  # 场景14：业务失败写 failed
+        assert ver["v-node-2"] == "doing"   # 后端联动退回开发
         assert not ver.get("v-test-version")
 
 
