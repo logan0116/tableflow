@@ -96,3 +96,18 @@ python3 scripts/tf_register.py --bug --existing-bug-id BUG-v1.20.1-01 \
 - 不清理或重写已有bug的历史来源；来源迁移由迁移脚本处理。
 - 不直接写`bug.关联用例`；不创建test来源bug的用例；不新增`new_cases`字段；确认单不展示用例。
 - 不检查/不新增bug的“目标版本”；bug登记只写`发现版本号`。
+
+
+## 094：bug默认发现版本与版本转红/废弃
+
+- 未显式给`--found-version`时：候选=前五灯`done`且最后一灯`done`或`failed`的版本（不按发布状态过滤），按版本号语义序取最大；没有候选时拒绝并要求显式给；显式值优先。
+- 确认单新增：
+  - `found_version_source`：`explicit`或`default_latest_completed`；
+  - `version_effect`：发现版本最后一灯`done`时为`{version,test_accept:"failed",release_status:"dropped"}`，否则`null`；确认号绑定该影响。
+- `--apply`确认后：
+  - 新bug写入并内部完成用例关联；
+  - 若`version_effect`存在，`tf-register`内部调用独立skill`tf-release --drop-for-bug --apply --reason ...`，由后端把发现版本`测试验收`置`failed`、`发布状态`置`dropped`、写`关闭理由`/`关闭时间`；
+  - 适用`planned`/封版`sealed`/`released`版本（已发布也改状态；`released→planned`仍禁止）；
+  - 最后一灯已`failed`或不是`done`：只登记bug，不改版本；
+  - 只改上述字段，保留其余节点、范围、用例清单、run、测试版本号、缺陷关联。
+- `tf-test-check`仍显式传当前版本且先写`测试验收=failed`，不会触发额外转红/废弃。

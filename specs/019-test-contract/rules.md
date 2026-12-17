@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 43 条。
+共 44 条。
 
 ## 需求 033
 
@@ -390,4 +390,14 @@
 - **判定式**：`split_apply ⇒ 确认单含承接需求+拆分记录 ∧ confirm匹配 ∧ 后端原子(split+rollback)；不匹配/缺confirm⇒零写入`
 - **实现位置**：`tf_lifecycle`
 - **反例**：split绕过tf-register/确认单直接写；两段写入非原子；确认号不匹配仍写；split自动改版本关联
+- **执行方**：skill
+
+## 需求 094
+
+### P30 bug默认发现版本、最后一灯绿转红并废弃版本
+
+- **含义**：tf-register新bug未指定发现版本时取最新已完成版本（前五灯done、最后一灯done/failed，不按发布状态过滤，版本号最大；无候选拒绝）；确认单展示found_version_source与version_effect；发现版本最后一灯done时，登记后测试验收=failed、发布状态=dropped并写关闭理由/时间（含封版/已发布），由tf-register内部调用tf-release --drop-for-bug执行；最后一灯failed只登记；released→planned仍禁止；只改上述字段保留其余数据。
+- **判定式**：`register_new_bug ∧ found_version缺省 ⇒ 最新已完成版本；last_light=done ⇒ 确认后 测试验收=failed ∧ 发布状态=dropped ∧ 关闭理由/时间（tf-release drop-for-bug）；released→planned禁止`
+- **实现位置**：`tf_register`
+- **反例**：默认发现版本取错/过滤released；最后一灯done登记bug后仍绿；封版或已发布版本不转红不废弃；直接PATCH版本绕过tf-release；released改回planned；回滚其他节点/范围/用例
 - **执行方**：skill

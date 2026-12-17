@@ -479,6 +479,17 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="093",
     ),
+    # ---------- bug默认发现版本与版本转红/废弃（094） ----------
+    Rule(
+        id="P30",
+        title="bug默认发现版本、最后一灯绿转红并废弃版本",
+        meaning="tf-register新bug未指定发现版本时取最新已完成版本（前五灯done、最后一灯done/failed，不按发布状态过滤，版本号最大；无候选拒绝）；确认单展示found_version_source与version_effect；发现版本最后一灯done时，登记后测试验收=failed、发布状态=dropped并写关闭理由/时间（含封版/已发布），由tf-register内部调用tf-release --drop-for-bug执行；最后一灯failed只登记；released→planned仍禁止；只改上述字段保留其余数据。",
+        expr="register_new_bug ∧ found_version缺省 ⇒ 最新已完成版本；last_light=done ⇒ 确认后 测试验收=failed ∧ 发布状态=dropped ∧ 关闭理由/时间（tf-release drop-for-bug）；released→planned禁止",
+        impl="tf_register",
+        counterexample="默认发现版本取错/过滤released；最后一灯done登记bug后仍绿；封版或已发布版本不转红不废弃；直接PATCH版本绕过tf-release；released改回planned；回滚其他节点/范围/用例",
+        enforced="skill",
+        since="094",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

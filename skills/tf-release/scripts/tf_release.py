@@ -302,6 +302,8 @@ def build_parser():
             action.help = "显式确认执行：发布（git tag+GitHub Release+看板）或关闭（dropped）"
     parser.add_argument("--close", action="store_true",
                         help="关闭指定版本（--version 必填）：发布状态=dropped，写关闭理由/时间；不删行")
+    parser.add_argument("--drop-for-bug", action="store_true",
+                        help="供tf-register登记新bug调用：发现版本最后一灯done→failed、发布状态→dropped并留关闭理由/时间（允许封版/已发布版本）")
     parser.add_argument("--close-drafts", action="store_true",
                         help="批量关闭过程稿：planned 且未封版版本置 dropped；可配 --before 限低于该版本")
     parser.add_argument("--before", default=None, help="配合 --close-drafts：只关闭版本号低于该版本的 planned 过程稿")
@@ -317,8 +319,53 @@ def main(args, report) -> None:  # P27：发布=tag+Release；关闭过程稿=dr
     ver = client.table("ver")
     ver.require(["版本号", "发布状态", "独立需求管理", "依赖需求管理", "关联的已知bug", "测试用例"])
 
-    if args.close and args.close_drafts:
-        raise SkillFailure("--close 与 --close-drafts 只能二选一")
+    actions = [
+        bool(getattr(args, "close", False)),
+        bool(getattr(args, "close_drafts", False)),
+        bool(getattr(args, "drop_for_bug", False)),
+    ]
+    if sum(actions) > 1:
+        raise SkillFailure("--close、--close-drafts、--drop-for-bug 只能三选一")
+    if getattr(args, "drop_for_bug", False):
+        if not args.version:
+            raise SkillFailure("--drop-for-bug 需要 --version")
+        if not args.reason:
+            raise SkillFailure("--drop-for-bug 需要 --reason")
+        if not ver.row_exists(args.version):
+            raise SkillFailure(f"版本 {args.version} 不存在")
+        last = ver.value(args.version, "测试验收", default=None)
+        status = ver.value(args.version, "发布状态", default=None)
+        if not args.apply or args.dry_run:
+            report.check(
+                "bug转红/废弃预览", True,
+                f"{args.version} 测试验收={last}，发布状态={status}；--apply 才执行",
+            )
+            report.data["mode"] = "dry-run"
+            report.finish("success")
+            return
+        resp = client._request(
+            "POST", f"/api/agent/projects/{client.project}/versions/{args.version}/bug-found",
+            {"reason": args.reason},
+        )
+        if resp.get("state") != "success":
+            raise SkillFailure(
+                f"bug转红/废弃版本 {args.version} 失败：{resp.get('error') or '回读不一致'}",
+                state=resp.get("state"),
+            )
+        payload = resp.get("payload") or {}
+        report.note("bug_found_effect", payload)
+        report.write(
+            f"ver/{args.version}", "测试验收/发布状态", "failed/dropped",
+            "success", resp.get("http"),
+        )
+        report.check(
+            "bug转红/废弃版本",
+            True,
+            f"{args.version} 测试验收→failed、发布状态→dropped（理由：{args.reason}）"
+            if payload.get("changed") else f"{args.version} 无需变更：{payload.get('reason')}",
+        )
+        report.finish("success")
+        return
     if args.close or args.close_drafts:
         if not args.reason:
             raise SkillFailure("关闭版本必须给 --reason：留下关闭理由")

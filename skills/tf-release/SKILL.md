@@ -46,6 +46,18 @@ python3 scripts/tf_release.py --version v1.20.13 --apply --notes "Release notes"
 - `--close`/`--close-drafts` 必填 `--reason`；`--close` 必须 `--version`；`--close-drafts` 用 `--before` 限定范围，不与 `--version` 同用；
 - 关闭不构建镜像/软件包、不打 tag、不创建 GitHub Release。
 
+## bug 发现版本处置（094，`--drop-for-bug`）
+
+供`tf-register`登记新bug时内部调用：
+```bash
+python3 scripts/tf_release.py --version v1.20.13 --drop-for-bug --reason "发现缺陷 BUG-..." --apply
+```
+- 仅当发现版本`测试验收=done`时：置`测试验收=failed`、`发布状态=dropped`、写`关闭理由`/`关闭时间`；
+- 允许`planned`、封版`sealed`、`released`版本执行（封版/已发布版本也改状态；`released→planned`仍禁止）；
+- 只改上述字段，保留其余六节点/范围/用例/run/测试版本号/缺陷关联；
+- 最后一灯非done时幂等无变化；默认只读预览，`--apply`才写；
+- 与`--close`/`--close-drafts`/发布动作互斥；手动`--close`仍只允许planned未封版版本。
+
 ## 输出
 
 报告给出 `verdict`/`reason`/`gate`、`drafts_closed`/`drafts_skipped`、`checks`、`writes` 与 git tag/GitHub Release 检查结果；每条判定带复算口径。

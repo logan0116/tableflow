@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""tf-register：需求与 bug 的统一登记入口（082）。
+"""tf-register：需求与 bug 的统一登记入口（082/094）。
 
 规则：
 
 - 需求登记不挂版本；版本归属留给开发过程。
 - bug 来源只有 ``test``（测试发现）和 ``manual``（手工登记）；标题、状态、
-  严重度、来源、发现版本、证据必须齐全。发现版本由登记方显式给出，本版不做
-  默认归属或版本状态副作用。
+  严重度、来源、发现版本、证据必须齐全。未指定发现版本时取最新已完成版本
+  （前五灯done、最后一灯done或failed，不按发布状态过滤，版本号最大）。
+- 新bug登记后若发现版本最后一灯为done：该灯转failed、发布状态dropped并写
+  关闭理由/时间（含封版/已发布版本）；由tf-register内部调用tf-release的
+  drop-for-bug动作执行；确认单展示版本影响。
 - 先出确认单，用户可修改输入后重新预览；确认后带 ``--apply`` 一次写入一批。
 - 已有 bug 编号只追加证据与可选关联，保留首次发现版本和其余字段。
 - 需求／bug 判定与写入只有一套实现：``build_plan`` / ``apply_plan`` 可被其他
@@ -19,6 +22,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -144,7 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--title", help="bug 标题")
     parser.add_argument("--severity", help="bug 严重度")
     parser.add_argument("--source", choices=("test", "manual"), help="bug 来源")
-    parser.add_argument("--found-version", help="bug 发现版本（必填）")
+    parser.add_argument("--found-version", help="bug 发现版本；缺省取最新已完成版本（前五灯done+最后一灯done/failed，版本号最大）")
     parser.add_argument("--evidence", help="证据/说明")
     parser.add_argument("--existing-bug-id", help="已有bug编号：只追加证据与关联")
     parser.add_argument("--bug-id", help="新bug编号；省略自动生成 BUG-<发现版本>-<序号>")
@@ -551,7 +555,93 @@ def _next_bug_id(bug, found_version: str, reserved: set[tuple[str, str]]) -> str
     return f"{prefix}{index:02d}"
 
 
-def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
+SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+COMPLETED_STAGES = ("版本需求设计", "测试设计", "开发", "开发验收", "测试")
+LAST_STAGE = "测试验收"
+
+
+def _semver_key(version: str) -> tuple[int, int, int] | None:
+    match = SEMVER_RE.match(str(version or "").strip())
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def _default_found_version(ver) -> str | None:
+    """最新已完成版本：前五灯done、最后一灯done/failed；不按发布状态过滤；版本号最大。"""
+    if any(ver.fid(name, required=False) is None for name in (*COMPLETED_STAGES, LAST_STAGE)):
+        return None
+    candidates: list[tuple[tuple[int, int, int], str]] = []
+    for version_id in list(ver.rows.keys()):
+        key = _semver_key(version_id)
+        if key is None:
+            continue
+        if not all(ver.value(version_id, name) == "done" for name in COMPLETED_STAGES):
+            continue
+        if ver.value(version_id, LAST_STAGE) not in ("done", "failed"):
+            continue
+        candidates.append((key, version_id))
+    if not candidates:
+        return None
+    return max(candidates)[1]
+
+
+def _version_bug_effect(ver, found_version: str) -> dict | None:
+    """发现版本最后一灯done时，登记新bug触发转红+废弃。"""
+    if ver.fid(LAST_STAGE, required=False) is None:
+        return None
+    if ver.value(found_version, LAST_STAGE, default=None) != "done":
+        return None
+    return {
+        "version": found_version,
+        "test_accept": "failed",
+        "release_status": "dropped",
+    }
+
+
+def _release_script() -> Path:
+    """定位独立skill tf-release 脚本；tf-register 内部调用它执行版本转红/废弃。"""
+    candidates: list[Path] = []
+    skills_dir = os.environ.get("TF_SKILLS_DIR")
+    if skills_dir:
+        candidates.append(Path(skills_dir) / "tf-release" / "scripts" / "tf_release.py")
+    candidates.append(Path(__file__).resolve().parents[2] / "tf-release" / "scripts" / "tf_release.py")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SkillFailure("tf-register需要内部调用 tf-release，但找不到其脚本；请先安装/放置该skill")
+
+
+def _invoke_release_drop_for_bug(client, version: str, reason: str) -> dict:
+    """内部调用 tf-release --drop-for-bug：最后一灯转红、发布状态dropped。"""
+    script = _release_script()
+    env = os.environ.copy()
+    env["TF_BASE"] = client.base
+    env["TF_PROJECT"] = client.project
+    env["TF_AGENT"] = client.agent
+    env["TF_ORIGIN"] = client.origin
+    env["TF_API_KEY"] = getattr(client, "_api_key", "") or ""
+    cmd = [
+        sys.executable, str(script),
+        "--base", client.base, "--project", client.project, "--agent", client.agent,
+        "--version", version, "--drop-for-bug", "--reason", reason, "--apply",
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120, check=False)
+    except OSError as exc:
+        raise SkillFailure(f"内部调用 tf-release 转红/废弃版本失败：{exc}") from exc
+    raw = (proc.stdout or "").strip()
+    try:
+        payload = json.loads(raw) if raw else {}
+    except ValueError:
+        payload = {}
+    if proc.returncode != 0 or payload.get("result") != "success":
+        detail = payload.get("errors") if isinstance(payload, dict) else None
+        if not detail:
+            detail = (proc.stderr or raw or "无输出")[-600:]
+        raise SkillFailure(f"内部调用 tf-release 转红/废弃版本失败：{detail}")
+    return payload
+
+
+def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:  # P30：默认发现版本+版本影响
     index = item["_index"]
     bug, ver = tables["bug"], tables["ver"]
     source_values = _enum_values(bug, "来源")
@@ -613,7 +703,7 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
     missing = []
     for label, key in (
         ("标题", "title"), ("严重度", "severity"), ("来源", "source"),
-        ("发现版本", "found_version"), ("证据", "evidence"),
+        ("证据", "evidence"),
     ):
         value = _text(item, key)
         if not value:
@@ -624,6 +714,15 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
     severity = _text(item, "severity")
     source = _text(item, "source")
     found_version = _text(item, "found_version")
+    found_source = "explicit"
+    if not found_version:
+        found_version = _default_found_version(ver)
+        found_source = "default_latest_completed"
+        if not found_version:
+            raise SkillFailure(
+                "P9：未指定发现版本，且没有已完成版本（前五灯done、最后一灯done/failed）；"
+                "请显式给 --found-version"
+            )
     assert title and severity and source and found_version and evidence
     if source not in ("test", "manual"):
         raise SkillFailure("P9：bug来源只能是 test（测试发现）或 manual（手工登记）")
@@ -633,6 +732,7 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
         raise SkillFailure(f"P9：严重度不在缺陷表枚举内：{severity}")
     if not ver.row_exists(found_version):
         raise SkillFailure(f"P9：发现版本「{found_version}」不存在；请先确认版本号")
+    effect = _version_bug_effect(ver, found_version)
     input_status = _text(item, "status")
     if input_status and input_status != "open":
         raise SkillFailure("P9：新登记bug的状态只能是 open")
@@ -691,11 +791,14 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
             "severity": severity,
             "source": source,
             "found_version": found_version,
+            "found_version_source": found_source,
+            "version_effect": effect,
             "evidence": evidence,
             "specs": specs,
             "owner": owner,
         },
         "case_link": cases,
+        "version_effect": effect,
         "write": {"op": "create", "table": "bug", "row_id": bug_id, "values": values, "expected": expected},
     }
 
@@ -792,6 +895,30 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
         })
     if internal_calls:
         report.note("internal_calls", internal_calls)
+    # 094：新bug登记后，发现版本最后一灯done→failed、版本dropped；调用tf-release执行。
+    version_effects: list[dict] = []
+    for entry_ in plan["items"]:
+        if entry_.get("type") != "bug" or entry_.get("action") != "create":
+            continue
+        effect = entry_.get("version_effect")
+        if not effect:
+            continue
+        bug_id = entry_.get("id") or "-"
+        title = (entry_.get("confirmation") or {}).get("title") or ""
+        reason = f"发现缺陷 {bug_id}：{title}；版本最后一灯转红并废弃"
+        payload = _invoke_release_drop_for_bug(client, effect["version"], reason)
+        effect_payload = payload.get("bug_found_effect") or {}
+        version_effects.append({
+            "bug": bug_id, "version": effect["version"],
+            "result": payload.get("result"), "changed": effect_payload.get("changed"),
+            "fields": effect_payload.get("fields"),
+        })
+        report.write(
+            f"ver/{effect['version']}", "测试验收/发布状态", "failed/dropped",
+            "success", 200, None,
+        )
+    if version_effects:
+        report.note("version_effects", version_effects)
     results: list[dict] = []
     for entry_ in plan["items"]:
         item_no = entry_["item"]
@@ -839,6 +966,9 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P17：bug登记�
     report.note("confirmation", [entry_["confirmation"] for entry_ in plan["items"]])
     report.note("confirmation_id", plan["confirmation_id"])
     report.note("classification", [entry_.get("classification") for entry_ in plan["items"] if entry_.get("classification")])
+    effects = [entry_.get("version_effect") for entry_ in plan["items"] if entry_.get("version_effect")]
+    if effects:
+        report.note("version_effects", effects)
     report.count(
         items=len(raw_items),
         requirements=sum(1 for item in plan["items"] if item["type"] == "requirement"),

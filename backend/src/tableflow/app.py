@@ -42,6 +42,7 @@ from . import (
     rules,
     spec_lifecycle,
     stage_evidence,
+    version_bug_flow,
     version_create,
     version_scope,
     version_test,
@@ -870,6 +871,25 @@ def agent_create_row(
                        key_id=caller.key_id, subject=caller.subject_id or caller.actor,
                        caller_project_id=caller.project_id,
                    ))
+
+
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/bug-found")
+def agent_bug_found_version_effect(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """094：登记新bug后版本最后一灯转红（failed）、发布状态dropped并留关闭理由/时间。"""
+    return _handle(
+        conn, identity, origin, "version.bug_found.effect", f"{project_id}/{version_id}", body,
+        lambda caller: version_bug_flow.bug_found_effect(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
 
 
 @app.post("/api/agent/projects/{project_id}/versions/{version_id}/unlink")
