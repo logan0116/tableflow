@@ -462,6 +462,7 @@ def split_spec(
     target: Any,
     clauses: Any,
     at: Any,
+    target_values: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """原子拆分：新建承接需求 + 原需求写拆分记录（034）。调用方负责事务与重算。"""
     fields = _table_fields(conn, table_id)
@@ -497,16 +498,23 @@ def split_spec(
     line = f"{at_text} 移交 {clauses_text} -> {target_text}"
     new_log = (str(old_log).rstrip("\n") + "\n" + line).strip() if old_log else line
 
-    target_values: dict[str, Any] = {acceptance["id"]: "pending"}
+    base_values: dict[str, Any] = {acceptance["id"]: "pending"}
     id_field = _by_name(fields, "编号")
     clause_field = _by_name(fields, "条款")
     if id_field is not None:
-        target_values[id_field["id"]] = target_text
+        base_values[id_field["id"]] = target_text
     if clause_field is not None:
-        target_values[clause_field["id"]] = f"承接 {row_id} 拆分移交：{clauses_text}"
+        base_values[clause_field["id"]] = f"承接 {row_id} 拆分移交：{clauses_text}"
+    if target_values:
+        for field_id in target_values:
+            if field_id not in fields:
+                raise WriteError(f"承接待需求含未知字段：{field_id}")
+        base_values.update(target_values)
+    if id_field is not None:
+        base_values[id_field["id"]] = target_text
     conn.execute(
         "INSERT INTO row_records (id, table_id, data) VALUES (?, ?, ?)",
-        (target_text, table_id, json.dumps(target_values, ensure_ascii=False)),
+        (target_text, table_id, json.dumps(base_values, ensure_ascii=False)),
     )
 
     if record_field is not None:
@@ -526,7 +534,7 @@ def split_spec(
             "old": None,
             "new": value,
         }
-        for field_id, value in target_values.items()
+        for field_id, value in base_values.items()
     ]
     if record_field is not None:
         changes.append(

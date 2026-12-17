@@ -1,28 +1,36 @@
 #!/usr/bin/env python3
-"""tf-lifecycle：拆分、放弃、历史清理（独立需求生命周期动作）
+"""tf-lifecycle：拆分、放弃、解除关联、历史清理（独立需求生命周期动作）
 
-对应需求 034（拆分/放弃）与 033（历史去重）。前置条件由引擎强制，
-本技能只按顺序执行动作并把过程说清楚。
+对应需求 034（拆分/放弃）、033（历史去重）与 093（解除关联/退回第2灯）。
+前置条件由引擎强制；退回第2灯保留用例/清单/run/测试版本号/缺陷关联，
+不回滚三类状态；cleanup 不退灯。
 
 | 动作 | 做什么 | 前置 |
 |---|---|---|
-| `drop` | 先把该需求从所有版本摘除，再置 dropped 并写理由与时间 | 摘除后引擎才允许（L3） |
-| `split` | 新建承接需求行，并在原需求写拆分记录 | 原需求未 accepted（L6） |
-| `cleanup` | 同一需求跨版本重复时只保留首次出现，其余摘除 | 036 已生效（执行记录表有放行标记字段） |
+| `unlink` | 从版本独立需求管理摘除需求并退第2灯 | planned、未封版、开发验收非done、测试/测试验收todo |
+| `drop` | 摘除版本关系、置 dropped 并留痕；活动未封版版本退第2灯 | 摘除后引擎才允许（L3） |
+| `split` | 经tf-register校验/预览确认后，原子新建承接需求+写拆分记录+活动版本退第2灯 | 原需求未 accepted（L6） |
+| `cleanup` | 同一需求跨版本重复只保留首次出现，其余摘除（不退灯） | 036 已生效 |
 
 用法：
 
-    python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --action drop --spec 043-AR --reason "能力取消"
-    python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --action split --spec 043-AR --to 044-AR --clauses "US3、US4"
-    python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --action cleanup --dry-run
+    python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --version v1.20.14 --action unlink --spec 093-AR --apply
+    python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --version v1.20.14 --action split --spec 093-AR --to 094-AR --clauses "US3、US4"
+    python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --version v1.20.14 --action split --spec 093-AR --to 094-AR --clauses "US3、US4" --apply --confirm <id>
+    python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --version v1.20.14 --action drop --spec 093-AR --reason "能力取消"
+    python3 skills/tf-lifecycle/scripts/tf_lifecycle.py --version v1.20.14 --action cleanup --dry-run
 
-默认 dry-run，加 `--apply` 才写。
+默认只读/预览，加 `--apply` 才写；split 写入前必须带预览生成的 `--confirm <id>`。
 """
 
 from __future__ import annotations
 
 import datetime
+import hashlib
+import json
 import re
+import sys
+from pathlib import Path
 
 from _tf_common import (
     SkillFailure,
@@ -32,7 +40,7 @@ from _tf_common import (
 )
 
 ALLOWED = ("ver", "indep", "run")
-ACTIONS = ("drop", "split", "cleanup")
+ACTIONS = ("drop", "split", "unlink", "cleanup")
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
 
@@ -43,7 +51,20 @@ def build_parser():
     parser.add_argument("--reason", help="drop 的放弃理由")
     parser.add_argument("--to", help="split 的承接方编号（新建的独立需求）")
     parser.add_argument("--clauses", help="split 移交的条款或场景号，逗号/顿号分隔")
+    parser.add_argument("--clause", help="split 承接需求的条款描述；缺省自动生成“承接 X 拆分移交：clauses”")
+    parser.add_argument("--dir", help="split 承接需求的规格目录（可选）")
+    parser.add_argument("--confirm", help="split 预览生成的确认号；--apply 时必须一致")
     return parser
+
+
+def _register_client(args):
+    """加载兄弟技能 tf-register 的 build_plan 子函数；写入仍由后端 split 原子完成。"""
+    sibling = Path(__file__).resolve().parents[2] / "tf-register" / "scripts"
+    if str(sibling) not in sys.path:
+        sys.path.insert(0, str(sibling))
+    import tf_register  # noqa: PLC0415 - 仅 split 预览校验时需要
+
+    return tf_register, tf_register.make_client(args, tf_register.ALLOWED)
 
 
 def semver(value: str) -> tuple[int, int, int]:
@@ -94,7 +115,7 @@ def will_write(args) -> bool:
     return bool(getattr(args, "apply", False)) and not bool(getattr(args, "dry_run", False))
 
 
-def do_drop(args, report, client, ver, indep) -> None:
+def do_drop(args, report, client, ver, indep) -> None:  # P28：drop活动版本退第2灯
     """放弃独立需求：走后端原子动作，一次请求完成摘关系与置 dropped。"""
     spec_id = args.spec
     if not spec_id or not indep.row_exists(spec_id):
@@ -124,16 +145,32 @@ def do_drop(args, report, client, ver, indep) -> None:
             f"放弃 {spec_id} 失败：{resp.get('error') or '回读不一致'}",
             state=resp.get("state"),
         )
-    detached = (resp.get("payload") or {}).get("versions") or []
+    payload = resp.get("payload") or {}
+    detached = payload.get("versions") or []
     report.write(
         f"indep/{spec_id}", "验收状态", "dropped", "success", resp.get("http"),
         error=None,
     )
     report.note("detached_versions", detached)
+    if payload.get("rolled_back_versions"):
+        report.note("rolled_back_versions", payload["rolled_back_versions"])
     report.finish("success")
 
 
-def do_split(args, report, client, ver, indep) -> None:
+def _split_confirmation_id(register_id: str, spec_id: str, target: str, clauses: str,
+                           version: str, clause: str, directory: str) -> str:
+    payload = {
+        "register": register_id,
+        "split": {
+            "spec": spec_id, "to": target, "clauses": clauses,
+            "version": version, "clause": clause, "dir": directory,
+        },
+    }
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
+def do_split(args, report, client, ver, indep) -> None:  # P29：确认单+原子拆分+退灯
     spec_id, target = args.spec, args.to
     if not spec_id or not indep.row_exists(spec_id):
         raise SkillFailure("split 需要一个存在的 --spec")
@@ -150,32 +187,103 @@ def do_split(args, report, client, ver, indep) -> None:
     clauses = (args.clauses or "").strip()
     if not clauses:
         raise SkillFailure("split 必须给 --clauses：移交哪些条款或场景要写清楚")
-
-    now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-    existing = indep.value(spec_id, "拆分记录", default="") or ""
-    merged_log = build_split_log(existing, now, clauses, target)
-    log_line = merged_log.splitlines()[-1]
-
-    report.note("plan", f"新建承接方 {target}，并在 {spec_id} 记录：{log_line}")
+    clause = (getattr(args, "clause", None) or "").strip() or f"承接 {spec_id} 拆分移交：{clauses}"
+    directory = (getattr(args, "dir", None) or "").strip()
+    raw_item: dict = {"clause": clause, "kind": "new_spec", "id": target}
+    if directory:
+        raw_item["dir"] = directory
+    register, register_client = _register_client(args)
+    plan = register.build_plan(register_client, [raw_item])
+    if plan.get("errors"):
+        raise SkillFailure("承接需求登记预检未通过：" + "；".join(plan["errors"]))
+    entry_ = plan["items"][0]
+    write_ = entry_.get("write") or {}
+    if entry_.get("type") != "requirement" or write_.get("op") != "create" or write_.get("table") != "indep":
+        raise SkillFailure("承接需求登记未生成独立需求新建计划")
+    target_values = write_.get("values") or {}
+    register_id = str(plan.get("confirmation_id") or "")
+    confirmation_id = _split_confirmation_id(
+        register_id, spec_id, target, clauses, args.version, clause, directory
+    )
+    report.note("confirmation_id", confirmation_id)
+    report.note("confirmation", {
+        "requirement": entry_.get("confirmation"),
+        "split": {
+            "spec": spec_id, "to": target, "clauses": clauses,
+            "version": args.version, "clause": clause, "dir": directory,
+        },
+    })
     if not will_write(args):
-        report.write(f"indep/{target}", "<create>", "承接需求", "skipped", error="dry-run：未写")
-        report.write(f"indep/{spec_id}", "拆分记录", log_line, "skipped", error="dry-run：未写")
+        report.write(f"indep/{target}", "<create>", "承接需求", "skipped", error="dry-run/未 --apply：未写")
+        report.write(f"indep/{spec_id}", "拆分记录", f"移交 {clauses} -> {target}", "skipped", error="dry-run/未 --apply：未写")
+        report.note(
+            "next_step",
+            f"把 confirmation 交给用户确认；确认后带 --apply --confirm {confirmation_id} 一次写入",
+        )
         report.finish("success")
         return
+    if not args.confirm:
+        raise SkillFailure(f"P8：split 写入前必须带 --confirm {confirmation_id}（先预览交给用户确认）")
+    if str(args.confirm) != confirmation_id:
+        raise SkillFailure(
+            f"确认号不一致：当前确认单为 {confirmation_id}，传入 {args.confirm}；请重新预览确认"
+        )
 
+    now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     resp = client._request(
         "POST",
         f"/api/agent/tables/{indep.table_id}/rows/{spec_id}/split",
-        {"to": target, "clauses": clauses, "at": now},
+        {
+            "to": target, "clauses": clauses, "at": now,
+            "version_id": args.version, "target_values": target_values,
+        },
     )
     if resp.get("state") != "success":
         raise SkillFailure(
             f"拆分 {spec_id} 失败：{resp.get('error') or '回读不一致'}",
             state=resp.get("state"),
         )
+    payload = resp.get("payload") or {}
     report.write(f"indep/{target}", "<create>", "承接需求", "success", resp.get("http"))
-    report.write(f"indep/{spec_id}", "拆分记录", log_line, "success", resp.get("http"))
+    report.write(f"indep/{spec_id}", "拆分记录", f"移交 {clauses} -> {target}", "success", resp.get("http"))
+    report.note("rolled_back_versions", payload.get("rolled_back_versions") or [])
     report.note("reminder", "记得从 specs/<dir>/spec.md 移除被移交的条款，并让承接方反向指回原需求")
+    report.finish("success")
+
+
+def do_unlink(args, report, client, ver, indep) -> None:  # P28：解除关联并退第2灯
+    spec_id = (args.spec or "").strip() if args.spec else ""
+    if not spec_id:
+        raise SkillFailure("unlink 需要一个存在的 --spec")
+    if not indep.row_exists(spec_id):
+        raise SkillFailure(f"独立需求 {spec_id} 不存在")
+    version = (getattr(args, "version", None) or "").strip()
+    if not version:
+        raise SkillFailure("unlink 需要 --version")
+    holding = holders(ver, spec_id)
+    report.note("holders", holding)
+    report.check("版本持有该需求", version in holding, f"{version}；当前持有版本={holding}")
+    if version not in holding:
+        raise SkillFailure(f"版本 {version} 未持有独立需求 {spec_id}")
+    if not will_write(args):
+        report.write(f"ver/{version}", "独立需求管理", f"移除 {spec_id}", "skipped", error="dry-run/未 --apply：未写")
+        report.write(f"ver/{version}", "测试设计..测试验收", "todo", "skipped", error="dry-run/未 --apply：未写")
+        report.finish("success")
+        return
+    resp = client._request(
+        "POST",
+        f"/api/agent/projects/{client.project}/versions/{version}/unlink",
+        {"spec": spec_id},
+    )
+    if resp.get("state") != "success":
+        raise SkillFailure(
+            f"解除 {spec_id} 与版本 {version} 关联失败：{resp.get('error') or '回读不一致'}",
+            state=resp.get("state"),
+        )
+    payload = resp.get("payload") or {}
+    report.write(f"ver/{version}", "独立需求管理", f"移除 {spec_id}", "success", resp.get("http"))
+    report.note("reset_stages", payload.get("reset_stages") or [])
+    report.note("independent_kept", True)
     report.finish("success")
 
 
@@ -235,6 +343,8 @@ def main(args, report) -> None:
         do_drop(args, report, client, ver, indep)
     elif args.action == "split":
         do_split(args, report, client, ver, indep)
+    elif args.action == "unlink":
+        do_unlink(args, report, client, ver, indep)
     else:
         do_cleanup(args, report, client, ver)
 

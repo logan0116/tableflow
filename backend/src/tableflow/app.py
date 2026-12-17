@@ -34,6 +34,7 @@ from . import (
     delivery_flow,
     init_flow,
     journey_flow,
+    lifecycle_flow,
     management_flow,
     successor_flow,
     overview,
@@ -871,6 +872,25 @@ def agent_create_row(
                    ))
 
 
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/unlink")
+def agent_unlink_version_requirement(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """093：从版本独立需求管理摘除需求并退回第2灯（原子）。"""
+    return _handle(
+        conn, identity, origin, "version.spec.unlink", f"{project_id}/{version_id}", body,
+        lambda caller: lifecycle_flow.unlink_requirement(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
 @app.post("/api/agent/tables/{table_id}/rows/{row_id}/drop")
 def agent_drop_spec_row(
     table_id: str,
@@ -882,7 +902,9 @@ def agent_drop_spec_row(
 ):
     return _handle(conn, identity, origin, "row.drop", f"{table_id}/{row_id}", body,
                    lambda caller: write_service.drop_spec_row(
-                       conn, table_id, row_id, body, actor=caller.actor, origin=origin
+                       conn, table_id, row_id, body, actor=caller.actor, origin=origin,
+                       key_id=caller.key_id, subject=caller.subject_id or caller.actor,
+                       caller_project_id=caller.project_id,
                    ))
 
 
@@ -897,7 +919,9 @@ def agent_split_spec_row(
 ):
     return _handle(conn, identity, origin, "row.split", f"{table_id}/{row_id}", body,
                    lambda caller: write_service.split_spec_row(
-                       conn, table_id, row_id, body, actor=caller.actor, origin=origin
+                       conn, table_id, row_id, body, actor=caller.actor, origin=origin,
+                       key_id=caller.key_id, subject=caller.subject_id or caller.actor,
+                       caller_project_id=caller.project_id,
                    ))
 
 

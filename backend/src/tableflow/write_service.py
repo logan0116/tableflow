@@ -1160,9 +1160,13 @@ def drop_spec_row(
     *,
     actor: str,
     origin: str,
+    key_id: str | None = None,
+    subject: str | None = None,
+    caller_project_id: str | None = None,
 ) -> dict[str, Any]:
-    """原子放弃独立需求：摘关系 + 置 dropped + 字段级留痕 + 重算（034 原子性，090-04）。"""
+    """原子放弃独立需求：摘关系 + 置 dropped + 活动版本退第2灯 + 留痕 + 重算。"""
     delivery_flow.reject_frozen_row(conn, table_id, row_id, "放弃")
+    project = conn.execute("SELECT project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
     result = spec_lifecycle.drop_spec(
         conn, table_id, row_id, reason=body.get("reason"), at=body.get("at")
     )
@@ -1182,6 +1186,14 @@ def drop_spec_row(
             change_kind="update",
             reason=reason,
         )
+    if project is not None and result.get("versions"):
+        from . import lifecycle_flow
+
+        result["rolled_back_versions"] = lifecycle_flow.rollback_after_drop(
+            conn, project["project_id"], list(result.get("versions") or []),
+            actor=actor, origin=origin, key_id=key_id, subject=subject,
+            caller_project_id=caller_project_id,
+        )
     for table in {table_id, *[change["table_id"] for change in changes]}:
         calculation.recompute_for_write(conn, table, actor=actor, origin=origin)
     return {"result": "success", "id": row_id, **result}
@@ -1195,9 +1207,21 @@ def split_spec_row(
     *,
     actor: str,
     origin: str,
+    key_id: str | None = None,
+    subject: str | None = None,
+    caller_project_id: str | None = None,
 ) -> dict[str, Any]:
-    """原子拆分：新建承接需求 + 原需求留痕，一次事务完成（090-07）。"""
+    """原子拆分：新建承接需求 + 原需求留痕 + 活动版本退第2灯，一次事务完成。"""
     delivery_flow.reject_frozen_row(conn, table_id, row_id, "拆分")
+    target_values = body.get("target_values")
+    if target_values is not None:
+        if not isinstance(target_values, dict):
+            raise WriteError("target_values 必须是对象")
+        fields = _fields_map(conn, table_id)
+        _validate_values(conn, table_id, fields, target_values)
+        id_field = _field_by_name(fields, "编号")
+        if id_field is not None and target_values.get(id_field["id"]) not in (None, body.get("to")):
+            raise WriteError("target_values 的编号与承接方 to 不一致")
     result = spec_lifecycle.split_spec(
         conn,
         table_id,
@@ -1205,6 +1229,7 @@ def split_spec_row(
         target=body.get("to"),
         clauses=body.get("clauses"),
         at=body.get("at"),
+        target_values=target_values,
     )
     changes = result.pop("changes", [])
     for change in changes:
@@ -1220,6 +1245,20 @@ def split_spec_row(
             new_value=change["new"],
             change_kind=change["kind"],
         )
+    project = conn.execute("SELECT project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+    if project is not None:
+        from . import lifecycle_flow
+
+        rolled = lifecycle_flow.rollback_after_split(
+            conn, project["project_id"], row_id,
+            indep_table_id=table_id,
+            version_id=body.get("version_id"),
+            actor=actor, origin=origin, key_id=key_id, subject=subject,
+            caller_project_id=caller_project_id,
+        )
+        result["rolled_back_versions"] = rolled.get("rolled_back", [])
+        if rolled.get("skipped"):
+            result["rollback_skipped"] = rolled["skipped"]
     calculation.recompute_for_write(conn, table_id, actor=actor, origin=origin)
     return {"result": "success", "id": row_id, **result}
 

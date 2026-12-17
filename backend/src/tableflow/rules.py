@@ -458,6 +458,27 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="092",
     ),
+    # ---------- 解除关联/拆分/退回第2灯（093） ----------
+    Rule(
+        id="P28",
+        title="范围调整退回第2灯且保留用例与状态",
+        meaning="tf-lifecycle unlink/split/drop只对活动未封版版本退第2灯：重置测试设计/开发/开发验收/测试/测试验收为todo，版本需求设计保持done；允许窗口planned、未封版、测试/测试验收todo、开发验收非done；保留用例/用例清单/run/测试版本号/缺陷关联；不回滚三类状态；cleanup不退灯；已发布/已封版/测试已开始/开发验收done拒绝。",
+        expr="unlink/split/drop(活动版本) ⇒ 灯2-6=todo ∧ 灯1=done ∧ 保留用例/清单/run/测试版本号/缺陷 ∧ 状态不回滚；cleanup ⇏ 退灯；ineligible ⇒ 拒绝零写入",
+        impl="tf_lifecycle",
+        counterexample="退回第1灯；退灯时删用例/run/测试版本号；回滚验收accepted/bug closed；已封版或测试已开始仍退灯；cleanup退灯",
+        enforced="skill",
+        since="093",
+    ),
+    Rule(
+        id="P29",
+        title="split承接需求经tf-register预览确认并原子写入",
+        meaning="tf-lifecycle split用tf-register.build_plan校验承接需求并生成确认单（含承接需求+拆分记录）；--apply必须带匹配--confirm；确认后由后端一次事务创建承接需求+写拆分记录+活动版本退第2灯，失败整批回滚；split不改版本关联。",
+        expr="split_apply ⇒ 确认单含承接需求+拆分记录 ∧ confirm匹配 ∧ 后端原子(split+rollback)；不匹配/缺confirm⇒零写入",
+        impl="tf_lifecycle",
+        counterexample="split绕过tf-register/确认单直接写；两段写入非原子；确认号不匹配仍写；split自动改版本关联",
+        enforced="skill",
+        since="093",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}
