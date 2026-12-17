@@ -17,6 +17,7 @@
 | v1.20.6 | 085-AR | 用例创建与bug用例关联：`tf-create-case`、`tf-bug-link-case`；用例三来源字段 | 规格/计划/任务、两个独立skill、用例三来源字段、bug.关联用例保留与归属/契约/模板同步完成，后端全量/前端测试与构建通过；`085-AR`已登记`tableflow2`；`v1.20.6`已建版、挂`085-AR`、第一灯`done`；用例资产与版本解耦（create-case不检查来源版本/第四灯）；未接`tf-register`/`tf-test-plan`、未做版本用例关联、未部署；`tableflow2`用例字段尚未迁移到三来源字段，第二灯前需迁移/部署 |
 | v1.20.7 | 086-AR | tf-register修bug登记：内部调用tf-create-case/tf-bug-link-case；确认单不展示用例 | 规格/计划/任务完成；`tf-register`不再直接写`bug.关联用例`，已有cases内部调用bug-link-case；manual bug按技能说明内部走create-case+bug-link-case；test bug只复用不创建；不新增new_cases/目标版本；后端全量/前端测试构建通过；`086-AR`已登记`tableflow2`（确认号`9dafe0b0e95f`），`v1.20.7`已建版、挂`086-AR`，前四灯`done`、`测试版本号=v1.20.7test`；未封版、未部署，`tableflow2`用例字段待迁移 |
 | v1.20.8 | 087-AR | 版本用例清单与第四灯闭合：`版本.用例清单`→case、`测试用例`→run；`tf-test-plan`内部调用create-case、不建run；第四灯done闭合 | 规格/计划/任务、字段/模板/契约、test-plan重写、dev-check闭合、P18规则与测试完成；后端全量`738 passed`；`087-AR`已登记`tableflow2`，`v1.20.8`前四灯`done`、`测试版本号=v1.20.8test`、`用例清单=16`、run=0；未部署；`tableflow2`三来源字段部分迁移（缺`来源bug`、保留旧`来源规格`桥接字段）；测试阶段run生成、正式迁移列后续 |
+| v1.20.9 | 088-AR | 字段迁移：旧来源规格→来源独立需求/桥接合并移除、补来源依赖需求/来源bug/版本用例清单、旧版本从run回填 | 迁移脚本+回归测试+P19规则完成；8090已备份并迁移tableflow2（来源bug补齐、桥接移除、16条case合并、4个旧版本清单回填、v1.20.8清单16保留、幂等通过）；`088-AR`已登记、`v1.20.9`建版第一灯done；未部署；旧后端写case需等新后端部署 |
 
 部署/迁移状态见[遗留问题O-016](open-issues.md)；8090协调端已切到`v1.20.4`（`tableflow:1.20.4`，commit `d11cdc6`），8091仍为`v1.20.3`；新项目`tableflow2`已建立并承载`v1.20.4`（第一灯`done`），之后版本在`tableflow2`开展；旧`tableflow`保留历史、迁移另行讨论。
 
