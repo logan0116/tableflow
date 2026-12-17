@@ -42,7 +42,7 @@
 | 编号 | 事项 | 当前状态 | 说明 |
 |---|---|---|---|
 | O-018 | 规则统一标准 | 标准已建立，待回接 | 已创建[`docs/RULES.md`](../RULES.md)作为所有规则的汇集和唯一标准（24条注册表、14条board@6、72条board@5、26条protocol@3、46条protocol@2、12条待生效）；`rules.py`/`rules.md`、契约、协议、`AGENTS.md`、`README.md`及旧规格仍需按该文件回接和清理。 |
-| O-019 | v1.20.2 B实测发现的2个缺陷 | 修复完成，待部署/B复验 | 修复：`new_spec`补齐全部speckit阶段默认`todo`并按字段required预检；新增批写接口`POST /api/agent/tables/batch`，单事务执行，任一项失败整批回滚。`BUG-v1.20.2-01`、`BUG-v1.20.2-02`的回归测试已加入（后端702 passed）；`v1.20.3`已挂两bug并完成第一灯；8091已部署新构建，待B复测。 |
+| O-019 | v1.20.2 B实测发现的2个缺陷 | 修复完成，待B复验 | 修复：`new_spec`补齐全部speckit阶段默认`todo`并按字段required预检；新增批写接口`POST /api/agent/tables/batch`，单事务执行，任一项失败整批回滚。`BUG-v1.20.2-01`、`BUG-v1.20.2-02`已`closed`；`v1.20.3`前四灯`done`、测试版本`v1.20.3test`、2条缺陷用例待B执行；8091已部署新构建。 |
 
 
 ## 五、已确认但容易遗忘的边界
