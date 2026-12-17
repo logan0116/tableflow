@@ -288,10 +288,14 @@ def _agent_has_connectivity_proof(
     project_id: str,
     state: dict[str, Any],
     agent_id: str,
+    *,
+    include_legacy_drills: bool = True,
 ) -> bool:
     """Agent是否已有当前联测证明：新连通性记录或旧已确认演练。"""
     _, connectivity_entries = _connectivity_view(conn, project_id, state)
-    legacy_entries = _verified_entries(_drills(conn, project_id))
+    legacy_entries = (
+        _verified_entries(_drills(conn, project_id)) if include_legacy_drills else set()
+    )
     active_entries = {
         entry["id"]
         for entry in state["entries"]
@@ -879,10 +883,20 @@ def _delegation_state(
     invalid = False
     unverified = False
     conflict = False
+    # 083：新版本由开发Agent创建，只写开发责任；测试责任由后续场景选择。
+    # source=creator 且测试责任尚未写入时，允许前四灯以开发责任推进。
+    test_optional = (
+        row.get("source") == "creator"
+        and not row.get("test_agent")
+        and not row.get("test_entry")
+    )
     for role in ("dev", "test"):
         agent_id = row.get(f"{role}_agent")
         entry_id = row.get(f"{role}_entry")
         if not agent_id or not entry_id:
+            if role == "test" and test_optional:
+                roles[role] = {"agent_id": None, "entry_id": None, "state": "待选择"}
+                continue
             missing = True
             problems.append(f"缺少{R0(role)}责任")
             roles[role] = {"agent_id": agent_id, "entry_id": entry_id, "state": "未编组"}
@@ -929,10 +943,12 @@ def _delegation_state(
         status = "conflict"
     elif unverified:
         status = "unverified"
+    elif test_optional:
+        status = "dev_ready"
     else:
         status = "effective"
     first_work = None
-    if status == "effective":
+    if status in ("effective", "dev_ready"):
         first_work = {
             "role": "dev",
             "agent_id": dev_agent,
@@ -1666,18 +1682,34 @@ def validate_version_write(
         return
 
     drills = _drills(conn, project_id)
-    verified = _verified_entries(drills)
+    _, connectivity_entries = _connectivity_view(conn, project_id, state)
+    verified = _verified_entries(drills) | connectivity_entries
     latest = _latest_delegation(conn, project_id, row_id)
     contributors = set(_contributions(conn, project_id, row_id))
     computed = _delegation_state(state, drills, verified, latest, contributors)
-    if computed["status"] != "effective":
+    roles_changed = {NODE_ROLES[key] for key, _field in changed}
+    if "test" in roles_changed:
+        allowed_statuses = {"effective"}
+        insufficient = (
+            "测试责任尚未确定；测试Agent选择版本不在本版，"
+            "第5、6灯暂不能推进"
+        )
+    else:
+        allowed_statuses = {"effective", "dev_ready"}
+        insufficient = "版本当前委派不可开工"
+    if computed["status"] not in allowed_statuses:
         detail = "；".join(computed["problems"]) or computed["status"]
         raise WriteError(
-            f"受管试点：版本 {row_id} 当前委派不可开工（{computed['status']}）：{detail}"
+            f"受管试点：版本 {row_id} {insufficient}"
+            f"（{computed['status']}）：{detail}"
         )
     for key, field in changed:
         role = NODE_ROLES[key]
-        expected_agent = latest[f"{role}_agent"]
+        expected_agent = latest.get(f"{role}_agent")
+        if expected_agent is None:
+            raise WriteError(
+                f"受管试点：版本 {row_id} 缺少「{R0(role)}」责任，不得推进「{field['name']}」"
+            )
         if executor != expected_agent:
             raise WriteError(
                 f"受管试点：当前执行主体 {executor} 与版本 {row_id} 的"

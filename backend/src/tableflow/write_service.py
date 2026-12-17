@@ -1434,6 +1434,7 @@ def create_row(
     subject: str | None = None,
     caller_project_id: str | None = None,
     internal: bool = False,
+    allow_version_create: bool = False,
 ) -> str:
     if conn.execute("SELECT 1 FROM tables WHERE id = ?", (table_id,)).fetchone() is None:
         raise WriteError("表格不存在")

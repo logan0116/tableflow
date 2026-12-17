@@ -153,6 +153,7 @@ def _create_draft(
         conn, table_id, version_id, {"values": values}, actor=caller.actor,
         origin=origin, key_id=caller.key_id, subject=subject,
         caller_project_id=caller.project_id,
+        allow_version_create=True,
     )
 
 

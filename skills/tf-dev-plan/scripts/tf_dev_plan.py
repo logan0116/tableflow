@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+import sys
 from pathlib import Path
 
 from _tf_common import (
@@ -22,6 +24,7 @@ from _tf_common import (
     scenario_count,
     spec_file,
     advance_node,
+    error_text,
     SkillFailure,
 )
 
@@ -110,19 +113,152 @@ def clarify_state(path: Path) -> str:
 
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
-    return base_parser(
+    parser = base_parser(
         "推进版本第 1 节点「版本需求设计」：校验版本范围与需求挂载，写 ver.版本需求设计=done"
     )
+    for action in parser._actions:
+        if action.dest == "version":
+            action.required = False
+            action.help = "目标版本号（版本表行 id）；创建新版本时必填"
+    parser.add_argument("--requirement", action="append", default=[], metavar="ID",
+                        help="挂接到新版本的已登记需求ID（独立/依赖均可），可重复")
+    parser.add_argument("--bug", action="append", default=[], metavar="BUG_ID",
+                        help="挂接到新版本的已登记历史bug ID，可重复")
+    parser.add_argument("--new-requirement", action="append", default=[], metavar="JSON",
+                        help="新需求项（与 tf-register 的 item 同结构，JSON），可重复；由 tf-register 登记")
+    parser.add_argument("--confirm", help="带新需求时，tf-register 预览生成的 confirmation_id")
+    return parser
+
+
+def _new_requirement_items(args) -> list[dict]:
+    items: list[dict] = []
+    for raw in getattr(args, "new_requirement", []) or []:
+        try:
+            loaded = json.loads(raw)
+        except ValueError as exc:
+            raise SkillFailure(f"--new-requirement 不是合法 JSON：{exc}") from exc
+        if isinstance(loaded, dict) and isinstance(loaded.get("items"), list):
+            loaded = loaded["items"]
+        if isinstance(loaded, list):
+            items.extend(loaded)
+        elif isinstance(loaded, dict):
+            items.append(loaded)
+        else:
+            raise SkillFailure("--new-requirement 必须是 JSON 对象或数组")
+    if any(not isinstance(item, dict) for item in items):
+        raise SkillFailure("--new-requirement 的每一项必须是对象")
+    return items
+
+
+def _register_client(args):
+    """加载兄弟技能 tf-register 的登记子函数；写入仍由 tf-register 负责。"""
+    sibling = Path(__file__).resolve().parents[2] / "tf-register" / "scripts"
+    if str(sibling) not in sys.path:
+        sys.path.insert(0, str(sibling))
+    import tf_register  # noqa: PLC0415 - 仅在新需求登记时需要
+
+    return tf_register, tf_register.make_client(args, tf_register.ALLOWED)
+
+
+def _create_version(client, version: str, requirements: list[str], bugs: list[str]) -> dict:
+    payload: dict = {"version": version, "requirements": requirements, "bugs": bugs}
+    resp = client._request(
+        "POST", f"/api/agent/projects/{client.project}/versions", payload
+    )
+    if resp["state"] != "success":
+        raise SkillFailure(
+            f"版本 {version} 创建失败：{error_text(resp)}",
+            state=resp["state"],
+        )
+    return resp
+
+
+def _register_new_requirements(args, report) -> tuple[list[str], bool]:
+    """返回(新需求ID列表, 是否需要等待用户确认)。
+
+    展示/确认/确认号/写入全部调用 tf-register 的 build_plan/apply_plan；
+    tf-dev-plan 不生成自己的确认单或确认号。
+    """
+    raw_items = _new_requirement_items(args)
+    if not raw_items:
+        return [], False
+    register, register_client = _register_client(args)
+    plan = register.build_plan(register_client, raw_items)
+    if plan.get("errors"):
+        raise SkillFailure("新需求登记预检未通过：" + "；".join(plan["errors"]))
+    if args.dry_run or not args.apply:
+        report.note("mode", "preview")
+        report.note("registration", {
+            "confirmation": plan.get("confirmation", []),
+            "confirmation_id": plan.get("confirmation_id"),
+        })
+        report.note("next_step", (
+            "把 tf-register 的确认单交给用户确认；确认后带 --apply "
+            f"--confirm {plan.get('confirmation_id')} 重新执行，版本此时尚未创建"
+        ))
+        report.finish("success")
+        return [], True
+    if not args.confirm:
+        raise SkillFailure(
+            "带新需求时必须先经 tf-register 预览确认，并带上 --confirm <tf-register确认号>"
+        )
+    results = register.apply_plan(register_client, plan, report, confirm=args.confirm)
+    created = [
+        result["row_id"]
+        for result in results
+        if result.get("table") in ("indep", "dep")
+        for item in plan.get("items", [])
+        if item.get("item") == result.get("item")
+        and item.get("write", {}).get("op") == "create"
+    ]
+    return created, False
 
 
 def main(args, report) -> None:
-    report.note("role", "系统工程")
+    report.note("role", "软件开发")
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
     repo_root = resolve_repo_root(args.repo_root)
 
     ver = client.table("ver")
     ver.require(["版本号", "发布状态", NODE, "独立需求管理", "依赖需求管理"])
+    if not getattr(args, "version", None):
+        raise SkillFailure(
+            "缺少版本号：请先向用户确认版本号，再执行 tf-dev-plan --version <版本号>；本技能不自动编号"
+        )
+    existing = ver.row_exists(args.version)
+    has_list = bool(
+        getattr(args, "requirement", [])
+        or getattr(args, "bug", [])
+        or getattr(args, "new_requirement", [])
+    )
+    if existing and has_list:
+        raise SkillFailure(
+            f"版本 {args.version} 已存在；向已有版本追加需求/bug属于场景4，本版不支持"
+        )
+    created_new = False
+    if not existing:
+        new_ids, waiting = _register_new_requirements(args, report)
+        if waiting:
+            return
+        requirements = list(dict.fromkeys(
+            list(getattr(args, "requirement", []) or []) + new_ids
+        ))
+        bugs = list(dict.fromkeys(getattr(args, "bug", []) or []))
+        if args.dry_run:
+            report.write(f"ver/{args.version}", "version", "create", "skipped", error="dry-run：未写")
+            report.check("将创建版本", True, f"版本 {args.version}；需求 {len(requirements)} 条；bug {len(bugs)} 条")
+            report.finish("success")
+            return
+        resp = _create_version(client, args.version, requirements, bugs)
+        report.write(f"ver/{args.version}", "version", "create", "success", resp.get("http"))
+        created_new = True
+        if not requirements and not bugs:
+            report.check("空版本已创建", True, f"版本 {args.version}；第一灯保持 todo")
+            report.finish("success")
+            return
+        ver = client.table("ver", refresh=True)
+    report.note("created_version", created_new or None)
     require_version(ver, args.version, report)
     ensure_prior_nodes(ver, args.version, NODE, report)
 

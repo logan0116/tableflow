@@ -41,6 +41,7 @@ from . import (
     rules,
     spec_lifecycle,
     stage_evidence,
+    version_create,
     work_flow,
     workspace,
     write_service,
@@ -439,13 +440,15 @@ def _handle(
     target: str,
     body: dict[str, Any] | None,
     operation,
+    *,
+    require_key: bool = False,
 ) -> Any:
     try:
         caller = auth.resolve_caller(
             conn,
             api_key=identity[1],
             agent_id=identity[0],
-            allow_legacy=auth.auth_mode() != "enforced",
+            allow_legacy=(not require_key) and auth.auth_mode() != "enforced",
         )
     except auth.AuthError as exc:
         return _reject(
@@ -493,6 +496,24 @@ def agent_create_project(
 ):
     return _handle(conn, identity, origin, "project.create", "-", body,
                    lambda caller: write_service.create_project(conn, body))
+
+
+@app.post("/api/agent/projects/{project_id}/versions")
+def agent_create_version(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """083：受管版本创建命令；版本只能经 tf-dev-plan 调用此命令创建。"""
+    return _handle(
+        conn, identity, origin, "version.create", project_id, body,
+        lambda caller: version_create.create_version(
+            conn, project_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
 
 
 @app.get("/api/agent/v3/projects/{project_id}/capabilities")
