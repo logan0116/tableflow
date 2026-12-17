@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from tableflow import auth
+from tableflow import auth, work_flow
 from tableflow.app import app
 from tableflow.db import connect_write
 from tableflow.seed import write_seed
@@ -254,3 +254,20 @@ def test_create_version_rejects_unknown_requirement_or_bug(env) -> None:
     assert resp.status_code == 400
     table = client.get("/api/tables/tf-ver/table").json()
     assert all(row["id"] != "v1.20.4" for row in table["rows"])
+
+
+def test_connectivity_proof_counts_for_work_delegation(env) -> None:
+    client = env.client
+    resp = client.post(
+        f"/api/agent/projects/{PROJECT}/versions",
+        json={"version": "v1.20.4"}, headers=_headers(env.keys["dev"]["key"]),
+    )
+    assert resp.status_code == 200, resp.text
+    conn = connect_write(env.db)
+    try:
+        info = work_flow._delegation_info(conn, PROJECT, "v1.20.4", {})
+    finally:
+        conn.close()
+    assert info["status"] == "dev_ready", info
+    assert info["dev_agent"] == "agent-dev"
+    assert info["test_agent"] is None

@@ -226,7 +226,14 @@ def _seal_required(client, args) -> bool:
     if getattr(args, "seal", False):
         return True
     view = _project_init_view(client)
-    return bool(view.get("initialized")) and bool(view.get("managed_pilot"))
+    if not (view.get("initialized") and view.get("managed_pilot")):
+        return False
+    # 083：本版不实现测试Agent选择；只有开发责任、没有测试责任的新建版本
+    # 先完成前四灯，不进入需要测试责任的一次封版。测试责任后续场景补齐后再封版。
+    version = (view.get("versions") or {}).get(args.version) or {}
+    if version.get("status") == "dev_ready" and not version.get("test_agent"):
+        return False
+    return True
 
 
 def _seal_payload(client, args) -> dict:

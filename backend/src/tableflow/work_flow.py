@@ -150,7 +150,8 @@ def _delegation_info(
         cache[key] = info
         return info
     drills = init_flow._drills(conn, project_id)
-    verified = init_flow._verified_entries(drills)
+    _, connectivity_entries = init_flow._connectivity_view(conn, project_id, state)
+    verified = init_flow._verified_entries(drills) | connectivity_entries
     row = init_flow._latest_delegation(conn, project_id, version_id)
     if row is None:
         info = {
