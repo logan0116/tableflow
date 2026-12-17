@@ -92,7 +92,8 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                 deps: list[dict] | None = None, runs: list[dict] | None = None,
                 cases: list[dict] | None = None, version_id: str = VERSION,
                 spec_dir: str = SPEC_DIR, bugs: list[dict] | None = None,
-                version_bugs: list[str] | None = None):
+                version_bugs: list[str] | None = None,
+                version_case_list: list[str] | None = None):
     """技能可用的最小看板：表名必须与 board 契约一致（技能按名称解析）。"""
     ver_values = {
         "v-version": version_id,
@@ -101,6 +102,7 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
         "v-indep": list(version_indep if version_indep is not None else [SPEC_ID]),
         "v-dep": list(version_dep or []),
         "v-runs": list(version_runs or []),
+        "v-case-list": list(version_case_list or []),
         "v-bug": list(version_bugs or []),
     }
     return {
@@ -122,6 +124,7 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                             _field("v-runs", "测试用例", "relation", {"table_id": "t-run"}, 11),
                             _field("v-bug", "关联的已知bug", "relation", {"table_id": "t-bug"}, 12),
                             _field("v-found", "本版发现", "relation", {"table_id": "t-bug"}, 13),
+                            _field("v-case-list", "用例清单", "relation", {"table_id": "t-case"}, 14),
                         ],
                         "rows": versions or [{"id": version_id, "values": ver_values}],
                     },
@@ -484,26 +487,35 @@ def test_s3_skeleton_plan_is_not_done(tmp_path) -> None:
 
 
 def test_s6_semver_version_derives_cases(tmp_path) -> None:
-    """042-US2-AS4：spec 已产出时，测试设计能按验收场景派生用例。"""
-    data = skill_board()
+    """087：测试设计把已有场景用例写入版本用例清单（不再派生case、不建run）。"""
+    case_id = "042-US1-AS1"
+    data = skill_board(
+        cases=[{"id": case_id, "values": {
+            "c-id": case_id, "c-name": "已有场景用例", "c-spec": [SPEC_ID],
+        }}],
+    )
     data["projects"][0]["tables"][0]["rows"][0]["values"]["v-node-0"] = "done"
-    with running_board(data, tmp_path) as (base, _db):
+    with running_board(data, tmp_path) as (base, db):
         code, report, raw = run_skill(
             "tf-test-plan",
             ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
             base=base,
         )
         assert code == 0, raw[-1500:]
-        assert report and report.get("counts", {}).get("created_cases", 0) > 0
+        row = _row(db, "t-ver", VERSION)
+        assert row["v-case-list"] == [case_id]
+        assert row["v-node-1"] == "done"
+        assert not row.get("v-runs")
+        assert report.get("counts", {}).get("new_cases") == 1
 
 
 def test_s6_non_semver_version_is_rejected(tmp_path) -> None:
-    """090-12：非 semver 版本号（如 4.0.0_001）在技能侧被明确拒绝，不再静默派生。"""
+    """087：版本用例清单不再受run的semver命名约束；无来源用例才被拒绝。"""
     version_id = "4.0.0_001"
     nodes = {f"v-node-{i}": ("done" if i < 1 else "todo") for i in range(6)}
     version = {"id": version_id, "values": {
         "v-version": version_id, "v-status": "planned", **nodes,
-        "v-indep": [SPEC_ID], "v-dep": [], "v-runs": [],
+        "v-indep": [SPEC_ID], "v-dep": [], "v-runs": [], "v-case-list": [],
     }}
     data = skill_board(versions=[version], version_id=version_id)
     with running_board(data, tmp_path) as (base, _db):
@@ -513,7 +525,7 @@ def test_s6_non_semver_version_is_rejected(tmp_path) -> None:
             base=base,
         )
         assert code != 0, raw[-1500:]
-        assert "v<主>.<次>.<修>" in raw
+        assert "tf-create-case" in raw
 
 
 def test_s2_implement_keeps_plan_task_evidence(tmp_path) -> None:
@@ -549,29 +561,17 @@ def test_s2_implement_keeps_plan_task_evidence(tmp_path) -> None:
 
 
 def test_s6_numbered_scenario_prefix_parsed(tmp_path) -> None:
-    """场景写作 `1. **S1.1** **Given** ...` 时也要能派生用例。"""
-    repo = tmp_path / "repo"
-    spec_dir = repo / "specs" / "098-numbered"
-    spec_dir.mkdir(parents=True)
-    import re
-
-    text = (REPO_ROOT / "specs/042-implement-full-flow/spec.md").read_text(encoding="utf-8")
-    text, replaced = re.subn(r"^(\d+)\. \*\*Given\*\*", lambda m: f"{m.group(1)}. **S{m.group(1)}** **Given**",
-                             text, flags=re.M)
-    assert replaced >= 10, f"没有改造成带编号的场景（只改了 {replaced} 条）"
-    (spec_dir / "spec.md").write_text(text, encoding="utf-8")
-    nodes = {f"v-node-{i}": ("done" if i < 1 else "todo") for i in range(6)}
-    version = {"id": VERSION, "values": {
-        "v-version": VERSION, "v-status": "planned", **nodes,
-        "v-indep": [SPEC_ID], "v-dep": [], "v-runs": [],
-    }}
-    data = skill_board(versions=[version], spec_dir="specs/098-numbered")
+    """087：旧spec派生入口已删除；没有来源用例时提示用tf-create-case，不再生成case。"""
+    data = skill_board()
+    data["projects"][0]["tables"][0]["rows"][0]["values"]["v-node-0"] = "done"
     with running_board(data, tmp_path) as (base, db):
         code, _rep, raw = run_skill(
             "tf-test-plan",
-            ["--version", VERSION, "--repo-root", str(repo), "--apply"],
+            ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
             base=base,
         )
+        assert code != 0, raw[-1500:]
+        assert "tf-create-case" in raw
         import sqlite3
 
         conn = sqlite3.connect(db)
@@ -581,8 +581,7 @@ def test_s6_numbered_scenario_prefix_parsed(tmp_path) -> None:
             ).fetchone()[0]
         finally:
             conn.close()
-        assert code == 0, f"带编号的场景没有被解析：\n{raw[-1500:]}"
-        assert count == 13, f"带编号的 13 条场景只派生出 {count} 条用例"
+        assert count == 0
 
 
 def _post_drop(base: str, table: str, row: str, body: dict):

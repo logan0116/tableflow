@@ -335,6 +335,99 @@ def submit_seal(client, args, payload: dict, report) -> dict:
 
 
 TEST_VERSION_FIELD = "测试版本号"
+CASE_MANIFEST_FIELD = "用例清单"
+SOURCE_INDEP_FIELDS = ("来源独立需求", "来源规格")
+
+
+def _case_source_values(case_table, values: dict, names: tuple[str, ...]) -> set[str]:
+    out: set[str] = set()
+    for name in names:
+        field = case_table.field(name)
+        if field is None:
+            continue
+        raw = values.get(field["id"])
+        if isinstance(raw, str) and raw:
+            out.add(raw)
+        elif isinstance(raw, list):
+            out.update(str(item) for item in raw if item)
+    return out
+
+
+def close_case_manifest(client, ver, args, report) -> None:  # P18：第四灯发布测试版本并闭合用例清单
+    """087：开发验收通过时校验并闭合版本用例清单（设计清单）。
+
+    第四灯闭合点是``开发验收=done``：此函数只做闭合前校验，拒绝空清单、缺用例、
+    规格无来源用例、已知bug有关联用例未纳入清单；闭合后由tf-test-plan门禁拒绝追加。
+    旧项目（版本表无`用例清单`字段）跳过，不阻断历史项目。
+    """
+    if ver.fid(CASE_MANIFEST_FIELD, required=False) is None:
+        report.check("版本用例清单闭合", True, "版本表无「用例清单」字段，跳过（旧项目）")
+        return
+    manifest = list(ver.relation(args.version, CASE_MANIFEST_FIELD))
+    specs = list(ver.relation(args.version, "独立需求管理"))
+    bugs = list(ver.relation(args.version, "关联的已知bug")) if ver.fid("关联的已知bug", required=False) else []
+    if not manifest and not specs and not bugs:
+        report.check("版本用例清单闭合", True, f"{args.version}：无规格/无已知bug，空清单闭合")
+        report.note("case_manifest", [])
+        return
+    if not manifest:
+        raise SkillFailure(
+            "版本用例清单为空，不能发布测试版本；请先用 tf-create-case/tf-test-plan 完成用例清单"
+        )
+    case_table = client.table("case")
+    case_table.require(["用例号"])
+    missing = [cid for cid in manifest if not case_table.row_exists(cid)]
+    if missing:
+        raise SkillFailure("版本用例清单引用的用例不存在：" + "、".join(missing))
+
+    uncovered: list[str] = []
+    for spec_id in specs:
+        covered = False
+        for case_id in manifest:
+            values = case_table.rows.get(case_id) or {}
+            if spec_id in _case_source_values(case_table, values, SOURCE_INDEP_FIELDS):
+                covered = True
+                break
+        if not covered:
+            uncovered.append(spec_id)
+    if uncovered:
+        raise SkillFailure(
+            "以下本版规格在用例清单中没有来源用例：" + "、".join(uncovered)
+            + "；请先通过 tf-create-case/tf-test-plan 补齐后再发布测试版本"
+        )
+
+    if bugs:
+        bug_table = client.table("bug")
+        bug_table.require(["编号"])
+        link_name = "关联用例" if bug_table.fid("关联用例", required=False) else "验证用例"
+        if bug_table.fid(link_name, required=False) is None:
+            raise SkillFailure("缺陷表缺少「关联用例」字段，无法校验已知bug用例闭合")
+        missing_bug_cases: list[str] = []
+        absent_in_manifest: list[str] = []
+        for bug_id in bugs:
+            raw = bug_table.value(bug_id, link_name) or []
+            ids = [str(item) for item in (raw if isinstance(raw, list) else [raw]) if item]
+            if not ids:
+                missing_bug_cases.append(bug_id)
+                continue
+            not_in = [cid for cid in ids if cid not in manifest]
+            if not_in:
+                absent_in_manifest.extend(f"{bug_id}:{cid}" for cid in not_in)
+        if missing_bug_cases:
+            raise SkillFailure(
+                "本版已知bug缺少关联用例，不能闭合：" + "、".join(missing_bug_cases)
+            )
+        if absent_in_manifest:
+            raise SkillFailure(
+                "本版已知bug的关联用例未全部纳入用例清单，不能闭合："
+                + "、".join(absent_in_manifest)
+            )
+    report.check(
+        "版本用例清单闭合",
+        True,
+        f"{args.version}：{len(manifest)} 条用例；规格 {len(specs)} 份；已知bug {len(bugs)} 条全部覆盖",
+    )
+    report.note("case_manifest", manifest)
 
 
 def record_test_version(client, ver, args, report) -> None:
@@ -444,6 +537,7 @@ def main(args, report) -> None:
     report.readback(f"indep#status/{args.version}", statuses)
     if blockers:
         raise SkillFailure("开发验收未满足：" + "；".join(blockers))
+    close_case_manifest(client, ver, args, report)
     seal_mode = _seal_required(client, args)
     seal_body = None
     if seal_mode:

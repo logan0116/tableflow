@@ -37,6 +37,7 @@ def _version(vid, *, status, nodes, indep, runs, bugs):
             "v-indep": list(indep),
             "v-dep": [],
             "v-runs": list(runs),
+            "v-case-list": [],
             "v-bug": list(bugs),
             "v-found": [],
         },
@@ -123,19 +124,20 @@ def test_bug96_reuse_union_first_pass_and_idempotent(tmp_path) -> None:
         code, report, raw = run_skill("tf-test-plan", args, base=base)
         assert code == 0, raw[-3000:]
         assert report and report["result"] == "success"
-        expected = sorted([f"{TARGET}--{CASE}", BUG_RUN])
+        expected = sorted([CASE, "BUG96-UNION"])
         first = _board_row(db, "t-ver", TARGET)
-        assert first["v-runs"] == expected
+        assert first["v-case-list"] == expected
+        assert not first.get("v-runs")
         assert first["v-node-1"] == "done"
 
         code, report, raw = run_skill("tf-test-plan", args, base=base)
         assert code == 0, raw[-3000:]
         second = _board_row(db, "t-ver", TARGET)
-        assert second["v-runs"] == expected
-        assert len(second["v-runs"]) == len(set(second["v-runs"]))
+        assert second["v-case-list"] == expected
+        assert len(second["v-case-list"]) == len(set(second["v-case-list"]))
         counts = report.get("counts", {})
-        assert counts.get("created_runs", 0) == 0
-        assert counts.get("bug_run_created", 0) == 0
+        assert counts.get("new_cases", 0) == 0
+        assert not second.get("v-runs")
 
 
 def test_bug98_read_only_skill_reports_dry_run(tmp_path) -> None:

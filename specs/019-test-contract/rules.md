@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 31 条。
+共 32 条。
 
 ## 需求 033
 
@@ -280,4 +280,14 @@
 - **判定式**：`register_bug ⇒ 不直接写bug.关联用例 ∧ 已有用例→bug_link_case ∧ manual→create_case(source=bug)+bug_link_case ∧ test→只bug_link_case ∧ 确认单无cases`
 - **实现位置**：`tf_register`
 - **反例**：tf-register直接拼写关联用例，或test bug创建新用例，或确认单展示用例/新增new_cases字段
+- **执行方**：skill
+
+## 需求 087
+
+### P18 版本用例清单显式承载，第四灯通过即闭合
+
+- **含义**：版本表以`用例清单`(→case)记录设计阶段用例、`测试用例`(→run)记录测试实施；tf-test-plan内部调用tf-create-case并只写`用例清单`，不建run；第四灯`开发验收=done`后拒绝追加，四灯前追加保持第二灯done、第三/四灯退回todo；tf-dev-check第四灯发布测试版本并闭合校验（规格有来源用例、已知bug全部关联用例入清单）。
+- **判定式**：`test_plan ⇒ 写ver.用例清单 ∧ 不写run/测试用例 ∧ (dev_accept=done ⇒ 不新增case) ∧ (dev_accept≠done ∧ 新增 ⇒ 测试设计保持done ∧ 开发/开发验收=todo)`
+- **实现位置**：`tf_test_plan`
+- **反例**：第四灯绿后继续向版本追加用例；或测试设计阶段直接创建run；或版本无显式用例清单
 - **执行方**：skill

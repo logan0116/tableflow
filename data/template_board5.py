@@ -6,6 +6,7 @@ board@4（019）：六张表（ver / indep / dep / case / run / bug），不设�
 
 board@4 相对 board@3：
 - 版本表 15 → 26 字段：六个四态节点、`六节点是否全部完成`、`测试用例`（→run）、
+  087：新增`用例清单`（→case，设计阶段清单，第四灯闭合）；
   用例总数/已完成用例数/用例是否完成；两个 Bug 字段改名；发布条件从第 3 位移到第 10 位。
 - 闸门从 4 个降到 2 个：只剩 `六节点是否全部完成`、`发布条件`；三个展示布尔不再打 gate。
 - 新增 case（8 字段，board，用例是规格场景的派生投影）与 run（9 字段，detail，
@@ -211,6 +212,7 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                     **YES_NO,
                 }),
                 (fid("v-runs"), "测试用例", "relation", rel("run", result=fid("r-result"))),
+                (fid("v-case-list"), "用例清单", "relation", rel("case")),
                 (fid("v-case-total"), "用例总数", "computed", {
                     "kind": "count",
                     "source": fid("v-runs"),

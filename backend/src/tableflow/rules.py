@@ -352,6 +352,17 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="086",
     ),
+    # ---------- 版本用例清单与第四灯闭合（087） ----------
+    Rule(
+        id="P18",
+        title="版本用例清单显式承载，第四灯通过即闭合",
+        meaning="版本表以`用例清单`(→case)记录设计阶段用例、`测试用例`(→run)记录测试实施；tf-test-plan内部调用tf-create-case并只写`用例清单`，不建run；第四灯`开发验收=done`后拒绝追加，四灯前追加保持第二灯done、第三/四灯退回todo；tf-dev-check第四灯发布测试版本并闭合校验（规格有来源用例、已知bug全部关联用例入清单）。",
+        expr="test_plan ⇒ 写ver.用例清单 ∧ 不写run/测试用例 ∧ (dev_accept=done ⇒ 不新增case) ∧ (dev_accept≠done ∧ 新增 ⇒ 测试设计保持done ∧ 开发/开发验收=todo)",
+        impl="tf_test_plan",
+        counterexample="第四灯绿后继续向版本追加用例；或测试设计阶段直接创建run；或版本无显式用例清单",
+        enforced="skill",
+        since="087",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

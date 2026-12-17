@@ -27,7 +27,8 @@ def _set_nodes(data, done: int) -> None:
         row["values"][f"v-node-{index}"] = "done"
 
 
-def _ver_row(version: str, *, indep=None, runs=None, status="planned", nodes=0) -> dict:
+def _ver_row(version: str, *, indep=None, runs=None, status="planned", nodes=0,
+             case_list=None, bugs=None) -> dict:
     return {
         "id": version,
         "values": {
@@ -40,7 +41,8 @@ def _ver_row(version: str, *, indep=None, runs=None, status="planned", nodes=0) 
             "v-indep": list(indep or []),
             "v-dep": [],
             "v-runs": list(runs or []),
-            "v-bug": [],
+            "v-case-list": list(case_list or []),
+            "v-bug": list(bugs or []),
         },
     }
 
@@ -74,43 +76,71 @@ def test_regression_only_version_rejected_at_dev_node(tmp_path) -> None:
         assert "未关联任何独立规格需求" in raw
 
 
-# ---------- BUG-090-19 有独立需求时拒绝 --reuse-from --case ----------
+# ---------- 087：有独立需求时 --reuse-from --case 与自动来源用例合并 ----------
 
-def test_reuse_from_with_indep_is_rejected(tmp_path) -> None:
-    data = skill_board()
-    _set_nodes(data, 1)
-    with running_board(data, tmp_path) as (base, _db):
+def test_reuse_from_with_indep_adds_manifest(tmp_path) -> None:
+    own = "042-US1-AS1"
+    reused = "042-US1-AS2"
+    data = skill_board(
+        cases=[
+            {"id": own, "values": {"c-id": own, "c-name": "本版用例", "c-spec": [SPEC_ID]}},
+            {"id": reused, "values": {"c-id": reused, "c-name": "复用用例", "c-spec": [SPEC_ID]}},
+        ],
+        versions=[
+            _ver_row(VERSION, indep=[SPEC_ID], runs=[], nodes=1, case_list=[]),
+            _ver_row("v0.8.0", indep=[SPEC_ID], runs=[], status="released", nodes=6,
+                     case_list=[reused]),
+        ],
+    )
+    with running_board(data, tmp_path) as (base, db):
         code, _report, raw = run_skill(
             "tf-test-plan",
-            ["--version", VERSION, "--reuse-from", "v0.8.0", "--case", "042-US1-AS1"],
+            ["--version", VERSION, "--reuse-from", "v0.8.0", "--case", reused, "--apply"],
             base=base,
         )
-        assert code != 0
-        assert "复用范围会被忽略" in raw
+        assert code == 0, raw
+        import sqlite3
+        conn = sqlite3.connect(db)
+        try:
+            row = json.loads(conn.execute(
+                "SELECT data FROM row_records WHERE table_id='t-ver' AND id=?", (VERSION,)
+            ).fetchone()[0])
+        finally:
+            conn.close()
+        assert sorted(row["v-case-list"]) == sorted([own, reused])
+        assert not row.get("v-runs")
 
 
-# ---------- BUG-090-20 复用用例必须属于源版本规格场景 ----------
+# ---------- 087：复用/显式关联不再按源规格场景校验；用例存在即可 ----------
 
-def test_reuse_case_outside_source_specs_is_rejected(tmp_path) -> None:
+def test_reuse_case_outside_source_specs_allowed(tmp_path) -> None:
     bogus = "042-US9-AS99"
-    source_run = f"v0.8.0--{bogus}"
     data = skill_board(
         version_indep=[],
         versions=[
             _ver_row(VERSION, indep=[], runs=[], nodes=1),
-            _ver_row("v0.8.0", indep=[SPEC_ID], runs=[source_run], status="released", nodes=6),
+            _ver_row("v0.8.0", indep=[SPEC_ID], runs=[], status="released", nodes=6,
+                     case_list=[bogus]),
         ],
-        runs=[{"id": source_run, "values": {"r-case-no": bogus, "r-state": "todo"}}],
-        cases=[{"id": bogus, "values": {"c-id": bogus, "c-name": "伪造用例"}}],
+        cases=[{"id": bogus, "values": {"c-id": bogus, "c-name": "历史用例"}}],
     )
-    with running_board(data, tmp_path) as (base, _db):
+    with running_board(data, tmp_path) as (base, db):
         code, _report, raw = run_skill(
             "tf-test-plan",
-            ["--version", VERSION, "--reuse-from", "v0.8.0", "--case", bogus],
+            ["--version", VERSION, "--reuse-from", "v0.8.0", "--case", bogus, "--apply"],
             base=base,
         )
-        assert code != 0
-        assert "不属于源版本" in raw
+        assert code == 0, raw
+        import sqlite3
+        conn = sqlite3.connect(db)
+        try:
+            row = json.loads(conn.execute(
+                "SELECT data FROM row_records WHERE table_id='t-ver' AND id=?", (VERSION,)
+            ).fetchone()[0])
+        finally:
+            conn.close()
+        assert row["v-case-list"] == [bogus]
+        assert not row.get("v-runs")
 
 
 # ---------- BUG-090-21 --no-stage 失败分支不写节点 ----------
