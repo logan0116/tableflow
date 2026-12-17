@@ -166,6 +166,7 @@ export function VersionManagement({
                   const condition = valueOf(row, "-v-cond") === true;
                   const specRatio = valueOf(row, "-v-spec-ratio");
                   const depRatio = valueOf(row, "-v-change-ratio");
+                  const bugRatio = valueOf(row, "-v-bug-ratio");
                   const caseDone = Number(valueOf(row, "-v-case-done-count") ?? 0);
                   const caseTotal = Number(valueOf(row, "-v-case-total") ?? 0);
                   const found = Number(valueOf(row, "-v-found-count") ?? 0);
@@ -202,6 +203,7 @@ export function VersionManagement({
                         <span className="cell-stack">
                           <span>独立 <b>{specRatio === undefined || specRatio === null ? "—" : String(specRatio)}</b></span>
                           <span>依赖 <b>{depRatio === undefined || depRatio === null ? "—" : String(depRatio)}</b></span>
+                          <span title="关联的已知bug：Bug已修复/总数">关联的bug <b>{bugRatio === undefined || bugRatio === null || bugRatio === "" ? "—" : String(bugRatio)}</b></span>
                         </span>
                       </td>
                       <td>
