@@ -22,6 +22,6 @@
 
 ## 验证
 
-- 后端全量：待开发收口记录。
+- 后端全量：`798 passed`（`tf-dev-implement`执行）。
 - 安装层：`bash scripts/install-skills.sh ~/.minimax/skills`后13目录+manifest核对。
 - 版本：`v1.20.18` / 096-AR 前四灯。
