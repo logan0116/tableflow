@@ -221,13 +221,17 @@ def _implement_main(args, report) -> None:
     version_runs = ver.relation(args.version, "测试用例")
     report.check("版本已纳入用例", bool(version_runs), f"{len(version_runs)} 条执行记录")
     if not version_runs:
-        fix_only = bool(
-            ver.relation(args.version, "关联的已知bug")
-            or ver.relation(args.version, "依赖需求管理")
-        )
-        if not fix_only:
+        specs = ver.relation(args.version, "独立需求管理") if ver.fid("独立需求管理", required=False) else []
+        bugs = ver.relation(args.version, "关联的已知bug") if ver.fid("关联的已知bug", required=False) else []
+        deps = ver.relation(args.version, "依赖需求管理") if ver.fid("依赖需求管理", required=False) else []
+        if specs or bugs:
+            raise SkillFailure(
+                f"版本 {args.version} 仍有独立规格或已知bug但未纳入任何用例执行记录："
+                "空清单仅允许无独立规格且无已知缺陷的版本"
+            )
+        if not deps:
             raise SkillFailure(f"版本 {args.version} 未纳入任何用例，测试节点无对象")
-        report.note("fix_only", "纯缺陷/回归版本：无执行用例，测试节点按空集收口")
+        report.note("fix_only", "纯变更/回归版本：无独立规格且无已知bug，空清单按空集收口")
         advance_node(
             client,
             ver,

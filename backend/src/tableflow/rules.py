@@ -451,8 +451,8 @@ RULES: tuple[Rule, ...] = (
     Rule(
         id="P27",
         title="发布产git tag+GitHub Release，关闭过程稿置dropped并留关闭理由/时间",
-        meaning="tf-release发布条件不变（六节点全done+本版发现数=0）；--apply打git tag、推送、创建GitHub Release、写released/发布时间，不构建软件包/镜像、不部署；发布成功自动关闭版本号更低、其它planned未封版过程稿。关闭=发布状态dropped+关闭理由+关闭时间，不删行不改六灯；released/已封版不可关闭；--close/--close-drafts需--apply和--reason。",
-        expr="release_apply ⇒ gate ∧ 版本号一致 ∧ 干净树 ∧ git tag+push ∧ GitHub Release ∧ released ∧ 自动关闭更低planned未封版过程稿；close ⇒ planned ∧ 未封版 ∧ dropped+关闭理由+关闭时间",
+        meaning="tf-release发布条件不变（六节点全done+本版发现数=0）；缺本版发现数字段直接拒绝发布（097起不退化只看六节点）；--apply打git tag、推送、创建GitHub Release、经发布领域命令写released/发布时间，不构建软件包/镜像、不部署；发布成功自动关闭版本号更低、其它planned未封版过程稿。关闭=发布状态dropped+关闭理由+关闭时间，不删行不改六灯；released/已封版不可关闭；--close/--close-drafts需--apply和--reason。",
+        expr="release_apply ⇒ gate ∧ 本版发现数可读 ∧ 版本号一致 ∧ 干净树 ∧ git tag+push ∧ GitHub Release ∧ released ∧ 自动关闭更低planned未封版过程稿；缺字段⇒拒绝；close ⇒ planned ∧ 未封版 ∧ dropped+关闭理由+关闭时间",
         impl="tf_release",
         counterexample="发布仍构建镜像/软件包；关闭已发布或已封版版本；关闭无理由/时间；不清理更低过程稿；发布旧版本过程稿",
         enforced="skill",
@@ -499,6 +499,16 @@ RULES: tuple[Rule, ...] = (
         counterexample="tf-release通用PATCH写released被拒/绕过发布命令；只读row_records导致发现数校验失效；把200裸交付当failed导致封版跳过/拒绝失效；released改回planned",
         enforced="engine",
         since="095",
+    ),
+    Rule(
+        id="P32",
+        title="③开发闸门closed/passed、⑤⑥空清单限制与发布缺字段fail-closed",
+        meaning="开发节点置done时本版缺陷必须全部closed、变更单必须全部passed（097收紧，不再接受fixing/verifying/doing）；测试/测试验收置done时，若本版独立需求管理或关联的已知bug非空且无run执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/回归）允许空清单；未封版版本⑥按run判据、已封版版本仍校验必测用户旅程；tf-release缺本版发现数字段直接拒绝发布，不退化只看六节点。",
+        expr="dev.done ⇒ bug全部closed ∧ dep全部passed；test/test_accept.done ∧ 空run ∧ (有规格∨有已知bug) ⇒ 拒绝；缺found_count ⇒ release拒绝；未封版⑥ ⇒ 不要求journey；封版⑥ ⇒ journey门禁",
+        impl="version_stage",
+        counterexample="fixing/verifying/doing时③点绿；有规格或已知bug但空清单把⑤⑥点绿；缺本版发现数字段仍发布；未封版版本被误要求journey或封版版本跳过journey",
+        enforced="engine",
+        since="097",
     ),
 )
 

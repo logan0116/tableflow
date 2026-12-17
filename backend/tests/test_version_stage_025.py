@@ -452,6 +452,20 @@ def test_dev_requires_bug_leave_open(env):
         "/api/agent/tables/t-bug/rows/BUG-01",
         json={"values": {"b-status": "fixing"}}, headers=HEADERS,
     ).status_code == 200
+    resp = _patch_ver(client, _stage(开发="done"))
+    assert resp.status_code == 400, "097 A8：fixing 不再允许开发点绿"
+    assert "BUG-01" in resp.json()["error"] and "closed" in resp.json()["error"]
+
+    assert client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-01",
+        json={"values": {"b-status": "verifying"}}, headers=HEADERS,
+    ).status_code == 200
+    assert _patch_ver(client, _stage(开发="done")).status_code == 400
+
+    assert client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-01",
+        json={"values": {"b-status": "closed"}}, headers=HEADERS,
+    ).status_code == 200
     assert _patch_ver(client, _stage(开发="done")).status_code == 200
 
 
@@ -482,6 +496,14 @@ def test_dev_requires_change_leave_todo(env):
         "/api/agent/tables/t-dep/rows/D01",
         json={"values": {"d-regress": "doing"}}, headers=HEADERS,
     ).status_code == 200
+    resp = _patch_ver(client, _stage(开发="done"))
+    assert resp.status_code == 400, "097 A8：doing 不再允许开发点绿"
+    assert "D01" in resp.json()["error"] and "passed" in resp.json()["error"]
+
+    assert client.patch(
+        "/api/agent/tables/t-dep/rows/D01",
+        json={"values": {"d-regress": "passed"}}, headers=HEADERS,
+    ).status_code == 200
     assert _patch_ver(client, _stage(开发="done")).status_code == 200
 
 
@@ -508,12 +530,12 @@ def test_dev_accept_requires_change_regressed(env):
     """DEP-08-BR：本版变更单未回归通过时，开发验收不得置 done。"""
     client, db = env
     _satisfy_evidence(client)
+    for key in ("版本需求设计", "测试设计", "开发"):
+        assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
     assert client.patch(
         "/api/agent/tables/t-dep/rows/D01",
         json={"values": {"d-regress": "doing"}}, headers=HEADERS,
     ).status_code == 200
-    for key in ("版本需求设计", "测试设计", "开发"):
-        assert _patch_ver(client, _stage(**{key: "done"})).status_code == 200
 
     resp = _patch_ver(client, _stage(开发验收="done"))
 
@@ -800,3 +822,65 @@ def test_done_accept_cannot_go_failed(env):
     values = _row(db, "t-ver", "v0.7.0")
     assert values[DEV_ACCEPT] == "done"
     assert values[DEV] == "done"
+
+
+# ---------- 097：⑤⑥空清单限制 ----------
+
+def _create_version(client, vid: str, *, specs, changes, bugs) -> None:
+    resp = client.post(
+        f"/api/agent/tables/t-ver/rows/{vid}",
+        json={"values": {
+            "tf-v-version": vid,
+            **{field_id: "todo" for field_id, _name in STAGE_NAMES},
+            "tf-v-specs": specs, "tf-v-changes": changes,
+            "tf-v-runs": [], "tf-v-bugs": bugs,
+        }},
+        headers=HEADERS,
+    )
+    assert resp.status_code == 200, resp.text
+
+
+def _advance_version(client, vid: str, *names: str):
+    for name in names:
+        resp = client.patch(
+            f"/api/agent/tables/t-ver/rows/{vid}",
+            json={"values": {NODE[name]: "done"}}, headers=HEADERS,
+        )
+        if resp.status_code != 200:
+            return resp
+    return resp
+
+
+def test_test_and_accept_reject_empty_runs_when_specs_or_bugs(env):
+    """097 A5：本版有独立规格或已知bug但无用例执行记录时，⑤/⑥不得点绿。"""
+    client, db = env
+    _satisfy_evidence(client)
+    assert client.post(
+        "/api/agent/tables/t-indep/rows/025-AR2",
+        json={"values": {"i-id": "025-AR2", "i-acceptance": "accepted"}}, headers=HEADERS,
+    ).status_code == 200
+    assert client.post(
+        "/api/agent/tables/t-bug/rows/BUG-02",
+        json={"values": {"b-id": "BUG-02", "b-status": "closed"}}, headers=HEADERS,
+    ).status_code == 200
+    _create_version(client, "v0.8.1", specs=["025-AR2"], changes=[], bugs=["BUG-02"])
+    resp = _advance_version(client, "v0.8.1", "版本需求设计", "测试设计", "开发", "开发验收", "测试")
+    assert resp is not None
+    assert resp.status_code == 400, "有规格/已知bug但空清单不得推进⑤"
+    assert "用例" in resp.json()["error"]
+    assert _row(db, "t-ver", "v0.8.1")[TEST] == "todo"
+
+
+def test_empty_runs_allowed_only_for_no_spec_no_bug(env):
+    """097 A5：仅无独立规格且无已知缺陷（纯变更/回归）允许空清单推进⑤⑥。"""
+    client, _db = env
+    _satisfy_evidence(client)
+    assert client.post(
+        "/api/agent/tables/t-dep/rows/D02",
+        json={"values": {"d-id": "D02", "d-regress": "passed"}}, headers=HEADERS,
+    ).status_code == 200
+    _create_version(client, "v0.8.2", specs=[], changes=["D02"], bugs=[])
+    resp = _advance_version(
+        client, "v0.8.2", "版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收"
+    )
+    assert resp.status_code == 200, resp.text

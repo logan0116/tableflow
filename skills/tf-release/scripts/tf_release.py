@@ -427,17 +427,17 @@ def main(args, report) -> None:  # P27：发布=tag+Release；关闭过程稿=dr
     board_gate = ver.value(args.version, "发布条件", default=None)
     found_raw = ver.value(args.version, "本版发现数", default=None)
     if found_raw is None:
-        found_count = 0
-        gate_ok = done
         report.check(
             "本版发现数可读",
             False,
-            "字段缺失：按未迁移处理，发布条件退化为仅六节点；请先给版本表补「本版发现数」",
+            "字段缺失：拒绝发布（P32，不退化只看六节点）；请先给版本表补「本版发现数」",
         )
-    else:
-        found_count = int(found_raw)
-        gate_ok = done and found_count == 0
-        report.check("本版发现数可读", True, f"本版发现数={found_count}")
+        raise SkillFailure(
+            "版本缺少「本版发现数」字段，拒绝发布；请先迁移补齐该字段后再发布"
+        )
+    found_count = int(found_raw)
+    gate_ok = done and found_count == 0
+    report.check("本版发现数可读", True, f"本版发现数={found_count}")
     report.check(
         "看板发布条件与复算一致",
         board_gate is None or bool(board_gate) == gate_ok,

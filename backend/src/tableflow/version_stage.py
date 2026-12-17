@@ -80,8 +80,8 @@ ACCEPTANCE_DOMAINS = frozenset({
 # 节点钥匙 → (来源角色, 判据字段取值, 人读说明)。
 NODE_REQUIREMENTS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "dev": (
-        ("bug", frozenset({"fixing", "verifying", "closed"}), "本版缺陷必须已进入修复（脱离 open）"),
-        ("dep", frozenset({"doing", "passed"}), "本版变更单必须已合入（脱离 todo，回归未失败）"),
+        ("bug", frozenset({"closed"}), "本版缺陷必须全部 closed（③收口写入）"),
+        ("dep", frozenset({"passed"}), "本版变更单必须全部 passed（③收口写入）"),
     ),
     "dev_accept": (
         ("indep", "accepted", "本版规格必须全部 accepted"),
@@ -658,6 +658,21 @@ def _check_serial(
             )
 
 
+def _has_spec_or_known_bug(merged: dict[str, Any], fields: dict[str, sqlite3.Row]) -> bool:
+    """P32：⑤⑥空清单仅允许无独立规格且无已知缺陷的版本（change 回归版例外）。"""
+    by_name = {field["name"]: field for field in fields.values()}
+    for name in ("独立需求管理", "关联的已知bug", "Bug管理"):
+        field = by_name.get(name)
+        if field is None:
+            continue
+        raw = merged.get(field["id"])
+        if isinstance(raw, list) and raw:
+            return True
+        if isinstance(raw, str) and raw:
+            return True
+    return False
+
+
 def _check_gate(
     conn: sqlite3.Connection,
     fields: dict[str, sqlite3.Row],
@@ -672,6 +687,17 @@ def _check_gate(
             continue
         if merged.get(field["id"]) != "done" or previous.get(field["id"]) == "done":
             continue  # 只在"到达 done"的那一刻校验；重放 done 不改条件
+        if key in ("test", "test_accept"):
+            run_source = sources.get("run")
+            if run_source is not None:
+                run_ids = _completion_ids(
+                    conn, run_source[1], run_source[0], merged, row_id
+                )
+                if not run_ids and _has_spec_or_known_bug(merged, fields):
+                    raise WriteError(
+                        f"「{field['name']}」置 done 前，本版有独立需求或已知bug时必须有用例执行记录；"
+                        "空清单仅允许无独立规格且无已知缺陷的版本"
+                    )
         for role, expected, description in NODE_REQUIREMENTS[key]:
             source = sources.get(role)
             if source is None:
