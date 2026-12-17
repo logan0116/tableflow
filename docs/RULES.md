@@ -46,7 +46,7 @@
 
 ## 2. 规则索引
 
-按来源完整收录：规则注册表40条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
+按来源完整收录：规则注册表41条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
 
 | 章节 | 内容 | 适用范围 |
 |---|---|---|
@@ -61,7 +61,7 @@
 
 ## 3. 规则注册表（C/L/S/D/P）
 
-来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前40条；以下逐条保留编号、判定式、执行方和反例。
+来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前41条；以下逐条保留编号、判定式、执行方和反例。
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
@@ -105,8 +105,9 @@
 | P24 | **测试实施从闭合用例清单生成run，不封版**：受管版本测试实施前由已选测试Agent调用test-runs从闭合版本.用例清单补齐run（<版本>--<用例>，todo）并追加版本.测试用例；幂等；不派生case、不改清单；测试实施不封版。未选测试Agent拒绝。 | `test_implement执行 ⇒ 已选测试Agent ∧ test_runs从ver.用例清单补齐run ∧ 幂等 ∧ 不封版；未选⇒拒绝` | skill | `tf_test_implement` | 未选测试Agent就生成run/执行；测试阶段从spec派生case；测试实施自动封版；重复生成重复run |
 | P25 | **测试验收只看测试；失败先写failed，失败run经确认后由tf-register登记**：tf-test-check只读ver/run/case，不读依赖需求/缺陷旁证，不自动登记变更回归bug；通过条件为run全done且每条pass或有效放行；不通过先写测试验收=failed，再按完成但未通过的run逐条生成bug候选经tf-register出确认单（不写）；用户确认后带--confirm由tf-register写入，来源test，一条失败run一条bug。 | `test_check ⇒ 只读ver/run/case ∧ (不通过⇒先failed∧未确认不写bug) ∧ (确认⇒tf_register按confirmation_id写)；不再读dep/bug旁证` | skill | `tf_test_check` | test-check自动写bug/登记变更回归bug/读缺陷或依赖阻断验收；未确认就写bug；把待执行run当bug候选 |
 | P26 | **tf-test-implement --to 2 两灯编排**：tf-test-implement默认--to 1只做测试实施；--to 2（--execute-until 2）在第5灯done后内部调用tf-test-check完成测试验收；测试验收失败时停止并返回失败用例bug确认信息（不写bug）；测试灯未done不调用测试验收；dry-run不调用；--select不与--to 2同用。 | `test_implement(--to=2) ∧ 测试灯done ⇒ 内部tf_test_check；失败⇒停并带bug_confirmation；测试未done⇒不调用；dry_run⇒不调用` | skill | `tf_test_implement` | 测试实施未done仍推进测试验收；两灯失败自动登记bug；dry-run调用测试验收；--select与--to 2同用 |
+| P27 | **发布产git tag+GitHub Release，关闭过程稿置dropped并留关闭理由/时间**：tf-release发布条件不变（六节点全done+本版发现数=0）；--apply打git tag、推送、创建GitHub Release、写released/发布时间，不构建软件包/镜像、不部署；发布成功自动关闭版本号更低、其它planned未封版过程稿。关闭=发布状态dropped+关闭理由+关闭时间，不删行不改六灯；released/已封版不可关闭；--close/--close-drafts需--apply和--reason。 | `release_apply ⇒ gate ∧ 版本号一致 ∧ 干净树 ∧ git tag+push ∧ GitHub Release ∧ released ∧ 自动关闭更低planned未封版过程稿；close ⇒ planned ∧ 未封版 ∧ dropped+关闭理由+关闭时间` | skill | `tf_release` | 发布仍构建镜像/软件包；关闭已发布或已封版版本；关闭无理由/时间；不清理更低过程稿；发布旧版本过程稿 |
 
-> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则。
+> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则。
 
 ## 4. 契约规则
 
@@ -392,7 +393,7 @@
 
 | 来源文件 | 本文件对应 | 当前状态 |
 |---|---|---|
-| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（40条） | 实现的子集；不是全部规则真源 |
+| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（41条） | 实现的子集；不是全部规则真源 |
 | `specs/019-test-contract/board@6.yaml` | §4.1（14条） | 新项目契约，`approved` |
 | `specs/019-test-contract/board@5.yaml` | §4.2（72条） | 旧项目与继承基础 |
 | `specs/012-protocol/protocol@3.md` | §5.1（26条整理） | 新项目协议 |
