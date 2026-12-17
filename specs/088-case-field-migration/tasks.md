@@ -12,4 +12,4 @@
 - [x] T004 在8090备份并迁移`tableflow2`；未动`old tableflow`（覆盖场景：088-US1-AS1、088-US1-AS2、088-US2-AS2）｜证据：`release/_ops-8090-v1209/`；迁移后字段/清单校验
 - [x] T005 新增迁移回归测试并跑后端全量（覆盖场景：088-US1-AS1、088-US1-AS2、088-US1-AS3、088-US1-AS4、088-US1-AS5、088-US2-AS1、088-US2-AS2、088-US2-AS3、088-US2-AS4、088-US2-AS5）｜证据：`test_migration_case_fields_088.py`3项通过；后端全量742 passed
 - [x] T006 新增规则P19并同步规则文档/台账（覆盖场景：088-US1-AS1、088-US1-AS5、088-US2-AS2）｜证据：`rules.py` P19、`rules.md`（33条）、`docs/RULES.md`
-- [x] T007 在8090登记`088-AR`与`v1.20.9`（第一灯）；不部署（覆盖场景：088-US1-AS1、088-US2-AS1）｜证据：`088-AR`已登记`tableflow2`（确认号`daed6ac34044`），`v1.20.9`已建版、挂`088-AR`、第一灯`done`；见`release/_ops-8090-v1209/report.md`
+- [x] T007 在8090登记`088-AR`与`v1.20.9`（第一灯）；不部署（覆盖场景：088-US1-AS1、088-US2-AS1）｜证据：`088-AR`已登记`tableflow2`（确认号`daed6ac34044`），`v1.20.9`前四灯`done`、`测试版本号=v1.20.9test`、`用例清单=10`、run=0；临时桥接已移除；未部署；见`release/_ops-8090-v1209/report.md`
