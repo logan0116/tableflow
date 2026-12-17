@@ -46,7 +46,7 @@
 
 ## 2. 规则索引
 
-按来源完整收录：规则注册表43条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
+按来源完整收录：规则注册表44条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
 
 | 章节 | 内容 | 适用范围 |
 |---|---|---|
@@ -61,7 +61,7 @@
 
 ## 3. 规则注册表（C/L/S/D/P）
 
-来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前43条；以下逐条保留编号、判定式、执行方和反例。
+来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前44条；以下逐条保留编号、判定式、执行方和反例。
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
@@ -108,8 +108,9 @@
 | P27 | **发布产git tag+GitHub Release，关闭过程稿置dropped并留关闭理由/时间**：tf-release发布条件不变（六节点全done+本版发现数=0）；--apply打git tag、推送、创建GitHub Release、写released/发布时间，不构建软件包/镜像、不部署；发布成功自动关闭版本号更低、其它planned未封版过程稿。关闭=发布状态dropped+关闭理由+关闭时间，不删行不改六灯；released/已封版不可关闭；--close/--close-drafts需--apply和--reason。 | `release_apply ⇒ gate ∧ 版本号一致 ∧ 干净树 ∧ git tag+push ∧ GitHub Release ∧ released ∧ 自动关闭更低planned未封版过程稿；close ⇒ planned ∧ 未封版 ∧ dropped+关闭理由+关闭时间` | skill | `tf_release` | 发布仍构建镜像/软件包；关闭已发布或已封版版本；关闭无理由/时间；不清理更低过程稿；发布旧版本过程稿 |
 | P28 | **范围调整退回第2灯且保留用例与状态**：tf-lifecycle unlink/split/drop只对活动未封版版本退第2灯：重置测试设计/开发/开发验收/测试/测试验收为todo，版本需求设计保持done；允许窗口planned、未封版、测试/测试验收todo、开发验收非done；保留用例/用例清单/run/测试版本号/缺陷关联；不回滚三类状态；cleanup不退灯；已发布/已封版/测试已开始/开发验收done拒绝。 | `unlink/split/drop(活动版本) ⇒ 灯2-6=todo ∧ 灯1=done ∧ 保留用例/清单/run/测试版本号/缺陷 ∧ 状态不回滚；cleanup ⇏ 退灯；ineligible ⇒ 拒绝零写入` | skill | `tf_lifecycle` | 退回第1灯；退灯时删用例/run/测试版本号；回滚验收accepted/bug closed；已封版或测试已开始仍退灯；cleanup退灯 |
 | P29 | **split承接需求经tf-register预览确认并原子写入**：tf-lifecycle split用tf-register.build_plan校验承接需求并生成确认单（含承接需求+拆分记录）；--apply必须带匹配--confirm；确认后由后端一次事务创建承接需求+写拆分记录+活动版本退第2灯，失败整批回滚；split不改版本关联。 | `split_apply ⇒ 确认单含承接需求+拆分记录 ∧ confirm匹配 ∧ 后端原子(split+rollback)；不匹配/缺confirm⇒零写入` | skill | `tf_lifecycle` | split绕过tf-register/确认单直接写；两段写入非原子；确认号不匹配仍写；split自动改版本关联 |
+| P30 | **bug默认发现版本、最后一灯绿转红并废弃版本**：tf-register新bug未指定发现版本时取最新已完成版本（前五灯done、最后一灯done/failed，不按发布状态过滤，版本号最大；无候选拒绝）；确认单展示found_version_source与version_effect；发现版本最后一灯done时，登记后测试验收=failed、发布状态=dropped并写关闭理由/时间（含封版/已发布），由tf-register内部调用tf-release --drop-for-bug执行；最后一灯failed只登记；released→planned仍禁止；只改上述字段保留其余数据。 | `register_new_bug ∧ found_version缺省 ⇒ 最新已完成版本；last_light=done ⇒ 确认后 测试验收=failed ∧ 发布状态=dropped ∧ 关闭理由/时间（tf-release drop-for-bug）；released→planned禁止` | skill | `tf_register` | 默认发现版本取错/过滤released；最后一灯done登记bug后仍绿；封版或已发布版本不转红不废弃；直接PATCH版本绕过tf-release；released改回planned；回滚其他节点/范围/用例 |
 
-> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则，`P28-P29`是v1.20.14规则。
+> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则，`P28-P29`是v1.20.14规则，`P30`是v1.20.15规则。
 
 ## 4. 契约规则
 
@@ -317,7 +318,7 @@
 | T-04 | 允许创建空版本；`tf-dev-plan（版本）`只创建版本并返回；空版本到`tf-test-plan`报错、不能向后推进；`tf-dev-plan（版本，需求/bug列表）`创建版本、挂接并推进第一灯。 |
 | T-05 | 创建版本后、`tf-dev-check`通过之前，可以增加需求/bug；加入后退回第一灯，并由同一次`tf-dev-plan`调用重推第一灯，第二灯起重新跑；已有用例保留（未到测试域，没有执行记录）。加bug只把**已登记的、发现版本为历史版本的bug**挂到当前版本的`关联的已知bug`，不新建bug、不改其发现版本/来源/状态；需求的新增也先经`tf-register`登记确认。 |
 | T-06 | 删除旧的非受管接口及兼容路径：旧的`tf-init project`/`version`/`drill`、旧`X-Agent-Id`回退、`managed_pilot=false`绕过、通用写接口直接创建版本、旧默认开发/验收对、旧演练证明；`tf-init connect`只允许受管项目；不保留旧项目旧数据兼容。v1.20.3开发完成后各项目重新跑`tf-init`，数据迁移另行讨论。 |
-| T-07 | bug未指定发现版本时，默认挂到最新已完成版本（前五灯`done`、最后一灯`done`或`failed`，按版本语义序取最大）；若最后一灯为绿色，登记bug后最后一灯转红、发布条件转否、该版本废弃；已发布版本可以废弃、可以登记bug；已发布版本仍不允许改回`planned`。 |
+| T-07 | bug未指定发现版本时，默认挂到最新已完成版本（前五灯`done`、最后一灯`done`或`failed`，按版本语义序取最大，不按发布状态过滤）；若最后一灯为绿色，登记bug后最后一灯转红、发布条件转否、该版本废弃（含封版/已发布版本）；已发布版本可以废弃、可以登记bug；已发布版本仍不允许改回`planned`。v1.20.15（094-AR）已实现。 |
 | T-08 | `tf-dev-implement`写独立需求验收状态、依赖需求回归状态、bug状态；`tf-dev-check`只检查未完成项并发布测试包，不写这些状态；`tf-test-check`只看测试工作与完成未通过用例。 |
 | T-09 | `tf-test-check`先写测试验收`failed`，再把完成但未通过的用例交用户确认后由`tf-register`登记（来源`test`）；不再读取变更/缺陷旁证，不再自动登记“变更回归未通过”bug。 |
 | T-10 | 所有登记走`tf-register`子函数；`tf-dev-plan`、`tf-test-check`、`tf-lifecycle split`共用；同一需求只审一次。`lifecycle`只有`split`新增承接需求；`split`保留原子性，承接需求登记与拆分记录作为一张确认单。 |
@@ -356,7 +357,7 @@
 | # | 原始场景 | 当前规范与状态 | 规则/台账 |
 |---|---|---|---|
 | 1 | 项目初始化：`tf-init`开发机、测试机都是xxx，默认两个Agent（开发/测试），通过一个skill完成创建拓扑和联测 | 已拆为两阶段实现：v1.20.0（080）`onboard`创建项目层团队，创建即`managed_pilot=true`，不设项目默认开发/验收对、不联测、不建版本；v1.20.1（081）每个Agent用自己的Key做Agent↔平台连通性校验，未联测Agent不得创建版本，项目不等待所有Agent。多设备/多Agent、单版本单开发单测试、旧接口清退见V-01～V-03、V-10、T-06。 | P1-P6、V-01～V-03、V-10、T-06；080/081 |
-| 2 | 需求/bug登记：`tf-register`；bug默认登记在上一版本（发现版本），或指定版本 | v1.20.2（082）A侧已实现核心：需求登记不挂版本；bug必填标题、状态open、严重度、来源、发现版本、证据，来源仅`test`/`manual`；发现版本当前必须显式给出；登记前确认单可改、一次确认一批、确认号校验；重复bug只追加证据；`build_plan`/`apply_plan`可子函数；所有登记走`tf-register`；不处理bug修复。默认发现版本/转红/废弃按T-07/V-11（延后）；调用方接入T-10；当前B实测发现2个bug见O-019。 | P7-P10、V-05、V-06、V-13、T-07、T-10、O-019；082 |
+| 2 | 需求/bug登记：`tf-register`；bug默认登记在上一版本（发现版本），或指定版本 | v1.20.2（082）核心+1.20.7（086）内部用例关联+1.20.15（094-AR）遗留项：需求登记不挂版本；bug必填标题/状态open/严重度/来源/证据，来源仅`test`/`manual`；未指定发现版本取最新已完成版本（前五灯done+最后一灯done/failed，不按发布状态过滤，版本号最大；无候选拒绝）；最后一灯done登记新bug后转failed、发布状态dropped并写关闭理由/时间（含封版/已发布），由tf-register内部调用tf-release --drop-for-bug执行；确认单展示发现版本来源与版本影响；登记前确认单可改、一次确认一批、确认号校验；重复bug只追加证据；所有登记走`tf-register`；不处理bug修复。 | P7-P10、P30、V-05、V-06、V-13、T-07、T-10；082/094 |
 | 3 | 创建版本：`tf-dev-plan`关联xxx需求，新增xxx需求（执行`tf-register`），挂载xxx bug | v1.20.3待实现（拟083-AR，待登记）。已定：版本只能由`tf-dev-plan`创建；`tf-init`无任何版本入口；允许空版本；`tf-dev-plan（版本）`只创建版本，空版本到`tf-test-plan`报错；`tf-dev-plan（版本，需求/bug列表）`创建版本、挂接并推进第一灯；新需求先经`tf-register`登记；创建者为唯一有效受管入口且已联测的开发Agent，即唯一开发责任；测试Agent后续选择版本；版本号由用户提供、未给要问。需求列表走已登记ID还是新需求原文仍待O-015确认。 | T-01～T-05、V-04、V-07、V-10；083-AR待登记 |
 | 4 | 用一个版本处理新发现的bug：`tf-dev-plan`发现xxx bug，处理一下（bug用`tf-register`登记在上一版本（发现版本）） | v1.20.3待实现。加bug只把**已登记的、发现版本为历史版本的bug**挂到当前版本的`关联的已知bug`，不新建bug、不改其发现版本/来源/状态；可在`tf-dev-check`通过前加入；加入后退回第一灯，同一次`tf-dev-plan`重推第一灯，第二灯起重跑（例：开发v1.12.0时挂载v1.11.0测试发现的小bug，重跑2/3/4灯）；已有用例保留，未到测试域、无执行记录。发现版本默认/转红/废弃见T-07/V-11。 | T-05、T-07、V-07、V-11、V-13 |
 | 5 | 新增用例：`tf-test-plan`新增xxx场景的用例、面向xxx的用例 | 未实现；当前用例只从`spec.md`的Acceptance Scenario派生。是否允许AI直接新增自定义用例/缺陷验证用例未定（O-003）；未决，不作为规则。 | O-003 |
@@ -386,7 +387,7 @@
 | V-08 | **状态写入与验收职责**：独立需求验收状态、依赖需求回归状态、bug状态由`tf-dev-implement`写；`tf-dev-check`只检查未完成项并发布测试包，不写三类状态；`tf-test-check`只看测试工作是否完成、是否存在未通过用例；依赖需求（变更回归）指本版依赖需求（变更单）的回归状态，不是测试用例；依赖需求回归状态和bug的回归状态在dev-check域处理，不由test-check处理；当前代码和旧规范中的旧分工按此迁移。 |
 | V-09 | **测试检查**：`tf-test-check`先写测试验收`failed`，再把完成但未通过的用例交用户确认后由`tf-register`登记（来源`test`）；不再读取变更/缺陷旁证，不再自动登记“变更回归未通过”bug；test-check始终在版本上下文中运行，不存在无版本登记场景；当前旧代码直接写bug的方式待清理。 |
 | V-10 | **受管入口与旧接口清退**：当前规范的入口和协议全部受管；规定之外的旧入口全部删除，不做保留。`tf-init`只保留项目创建`onboard`和Agent连通性`connect`（connect只允许受管项目）；删除旧`project`/`version`/`drill`及旧演练兼容；旧版本创建、旧`X-Agent-Id`回退、`managed_pilot=false`绕过、通用写接口直接创建版本、旧默认开发/验收对全部删除；新项目/新版本不得使用旧接口；旧项目按T-12迁移窗口处理，项目重新`tf-init`，数据迁移另行讨论。 |
-| V-11 | **bug默认归属与版本处置**：bug未指定发现版本时，挂最新已完成版本（前五灯`done`、最后一灯`done`或`failed`，按版本语义序取最大）；最后一灯为绿色时，登记bug后最后一灯转红、发布条件转否、该版本废弃；已发布版本可以废弃、可以登记bug；已发布版本不允许改回`planned`；不因缺少候选版本而阻塞。该规则延后到后续版本实现（T-07）。 |
+| V-11 | **bug默认归属与版本处置**：bug未指定发现版本时，挂最新已完成版本（前五灯`done`、最后一灯`done`或`failed`，按版本语义序取最大，不按发布状态过滤）；最后一灯为绿色时，登记bug后最后一灯转红、发布条件转否、该版本废弃（含封版/已发布版本）；已发布版本可以废弃、可以登记bug；已发布版本不允许改回`planned`；无候选时拒绝并要求显式给发现版本。v1.20.15（094-AR）已实现（P30）。 |
 | V-12 | **项目迁移**：v1.20.3开发完成后迁移到新版本规范；每个项目重新跑`tf-init`；不保留旧项目、旧数据的运行期兼容；旧数据迁移方案、窗口和保留范围后续单独讨论。 |
 | V-13 | **v1.20.2来源迁移映射**：历史bug来源迁移为`ms_case→test`；历史test-check产生的“执行结果未通过/变更回归未通过”`review→test`；其余`prod`/`review→manual`；`manual`不变；迁移脚本`backend/scripts/migrate_bug_fields_082.py`幂等、经HTTP执行；部署新契约后运行。执行状态见O-016。 |
 | V-14 | **A/B职责隔离**：开发域A不代填实测、不签测试验收、不生成B的证据；测试域B从成品真实入口独立验收；开发Agent与测试Agent只通过平台交互，不做A↔B配对；同一次交付的开发主体不得验收该版本。 |
@@ -395,7 +396,7 @@
 
 | 来源文件 | 本文件对应 | 当前状态 |
 |---|---|---|
-| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（43条） | 实现的子集；不是全部规则真源 |
+| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（44条） | 实现的子集；不是全部规则真源 |
 | `specs/019-test-contract/board@6.yaml` | §4.1（14条） | 新项目契约，`approved` |
 | `specs/019-test-contract/board@5.yaml` | §4.2（72条） | 旧项目与继承基础 |
 | `specs/012-protocol/protocol@3.md` | §5.1（26条整理） | 新项目协议 |

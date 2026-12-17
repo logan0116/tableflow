@@ -23,6 +23,7 @@
 | v1.20.12 | 091-AR | 场景10+11：`tf-test-check`只验测试、失败先failed、失败run确认后经tf-register登记bug；`tf-test-implement --to 2`执行两灯 | `tf-test-check`重写、两灯编排、P25/P26、规格/计划/任务、测试更新；`091-AR`已登记（确认号`3c32c5232744`），`v1.20.12`前四灯`done`、`测试版本号=v1.20.12test`、`用例清单=14`、run=0；新后端直接建用例无需桥接；后端全量`763 passed`；不部署 |
 | v1.20.13 | 092-AR | 场景12：`tf-release`发布=git tag+GitHub Release（不构建软件包/镜像、不部署）；关闭过程稿=dropped+关闭理由/时间；发布成功自动清空更低planned未封版过程稿；`--close`/`--close-drafts` | 关闭字段模板/契约/迁移092/后端校验、tf-release改造、P27、规格/计划/任务、测试；`092-AR`已登记（确认号`1351a6132bee`），`v1.20.13`前四灯`done`、`测试版本号=v1.20.13test`、`用例清单=11`、run=0；tableflow2关闭字段已迁移；后端全量`771 passed`；未部署 |
 | v1.20.14 | 093-AR | 场景13：`tf-lifecycle`新增`unlink`；`split`经tf-register校验/预览确认后原子写入（承接需求+拆分记录+退第2灯）；`drop`活动版本退灯、`cleanup`不退灯；保留用例/run等、不回滚三类状态 | 后端回退/unlink/split原子/drop退灯、tf-lifecycle技能、P28/P29、规格/计划/任务、测试；`093-AR`已登记（确认号`2e184741dd06`），`v1.20.14`前四灯`done`、`测试版本号=v1.20.14test`、`用例清单=13`、run=0；后端全量`780 passed`；`tf-coord`已部署`tableflow:1.20.14`（8090 healthy，commit `5ff7cb1`） |
+| v1.20.15 | 094-AR | 场景2遗留项：`tf-register`bug发现版本缺省取最新已完成版本；最后一灯done时转红+版本dropped（含封版/已发布），由`tf-register`调用`tf-release --drop-for-bug`执行；确认单展示版本影响 | 后端bug-found动作、tf-release drop-for-bug、tf-register默认发现版本与影响、P30、规格/计划/任务、测试；`094-AR`已登记（确认号`8becb968d279`），`v1.20.15`已建版、第一灯done；后端全量`787 passed`；未部署 |
 
 部署/迁移状态见[遗留问题O-016](open-issues.md)；8090协调端已切到`tableflow:1.20.11`（commit `2a8279f`，healthy），8091仍为`v1.20.3`；新项目`tableflow2`已建立并承载`v1.20.4`（第一灯`done`），之后版本在`tableflow2`开展；旧`tableflow`保留历史、迁移另行讨论。
 
