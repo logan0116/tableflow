@@ -39,4 +39,4 @@
 
 - 单测范围：新增087测试、契约/模板测试、旧test-plan测试更新、全量回归。
 - 验证命令：`cd backend && .venv/bin/python -m pytest -q`；`cd frontend && npm test && npm run build`。
-- 已通过：后端`738 passed`；前端测试/构建通过（本轮仅改skill/契约/模板，前端无改动）。
+- 已通过：后端`738 passed`（前四灯推进后仍需最终全量确认）；前端本轮无改动。

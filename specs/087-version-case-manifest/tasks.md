@@ -13,4 +13,4 @@
 - [x] T005 更新旧test-plan测试到087口径（skill_board加`用例清单`；090复用、v163 BUG96、旧派生测试改写）（覆盖场景：087-US2-AS2、087-US2-AS4、087-US3-AS2）｜证据：`test_skill_e2e_083.py`、`test_skill_e2e_090.py`、`test_v163_maintenance.py`更新；全量737 passed
 - [x] T006 更新规则P18并重生成`rules.md`、`docs/RULES.md`同步（覆盖场景：087-US1-AS1、087-US2-AS1、087-US3-AS1、087-US3-AS3、087-US3-AS4）｜证据：`rules.py` P18、`specs/019-test-contract/rules.md`（32条）
 - [x] T007 记录测试阶段run生成配套项与迁移边界；不实现run生成/摘除/迁移（覆盖场景：087-US1-AS3、087-US3-AS1）｜证据：087规格/计划/台账记录；`tf-test-plan`不写run/测试用例
-- [x] T008 在8090登记`087-AR`与`v1.20.8`（第一灯）；不部署（覆盖场景：087-US1-AS1、087-US3-AS4）｜证据：`087-AR`已登记`tableflow2`，`v1.20.8`已建版、挂`087-AR`、第一灯`done`；未部署；见`release/_ops-8090-v1208/report.md`
+- [x] T008 在8090登记`087-AR`与`v1.20.8`（第一灯）；不部署（覆盖场景：087-US1-AS1、087-US3-AS4）｜证据：`087-AR`已登记`tableflow2`，`v1.20.8`已建版，前四灯`done`、`测试版本号=v1.20.8test`、`用例清单=16`、run=0；未部署；tableflow2三来源字段部分迁移/旧后端桥接记录见`release/_ops-8090-v1208/report.md`
