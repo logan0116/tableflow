@@ -15,7 +15,7 @@
 | v1.20.4 | 083-AR | `tf-dev-plan`创建版本、开发责任、挂接需求/历史bug、旧接口清退 | 规格/计划/任务、代码与旧接口清退完成，后端/前端回归通过；8090已部署`tableflow:1.20.4`；新项目`tableflow2`承载`v1.20.4`，挂`083-AR`，前四灯`done`（`版本需求设计/测试设计/开发/开发验收`），`083-AR`验收`accepted`，`测试版本号=v1.20.4test`；第5、6灯`todo`，等测试Agent选择（不在本版）；未封版；旧`tableflow`保留未迁移 |
 | v1.20.5 | 084-AR | 向已有版本追加需求/历史bug、退回第一灯并同次重推 | 规格/计划/任务、受管追加命令、`tf-dev-plan`追加模式、退灯/用例保留/幂等/失败回归完成，后端全量/前端测试与构建通过；`084-AR`已登记到`tableflow2`；`v1.20.5`已建版并推进前四灯`done`（`084-AR`验收`accepted`，`测试版本号=v1.20.5test`）；尚未部署（8090仍为`tableflow:1.20.4`）、未封版；第5/6灯待测试能力；测试Agent选择、测试阶段后回退与旧数据迁移不在本版 |
 | v1.20.6 | 085-AR | 用例创建与bug用例关联：`tf-create-case`、`tf-bug-link-case`；用例三来源字段 | 规格/计划/任务、两个独立skill、用例三来源字段、bug.关联用例保留与归属/契约/模板同步完成，后端全量/前端测试与构建通过；`085-AR`已登记`tableflow2`；`v1.20.6`已建版、挂`085-AR`、第一灯`done`；用例资产与版本解耦（create-case不检查来源版本/第四灯）；未接`tf-register`/`tf-test-plan`、未做版本用例关联、未部署；`tableflow2`用例字段尚未迁移到三来源字段，第二灯前需迁移/部署 |
-| v1.20.7 | 086-AR | tf-register修bug登记：内部调用tf-create-case/tf-bug-link-case；确认单不展示用例 | 规格/计划/任务完成；`tf-register`不再直接写`bug.关联用例`，已有cases内部调用bug-link-case；manual bug按技能说明内部走create-case+bug-link-case；test bug只复用不创建；不新增new_cases/目标版本；后端全量/前端测试构建通过；`086-AR`已登记`tableflow2`（确认号`9dafe0b0e95f`），`v1.20.7`已建版、挂`086-AR`、第一灯`done`；未部署，`tableflow2`用例字段待迁移 |
+| v1.20.7 | 086-AR | tf-register修bug登记：内部调用tf-create-case/tf-bug-link-case；确认单不展示用例 | 规格/计划/任务完成；`tf-register`不再直接写`bug.关联用例`，已有cases内部调用bug-link-case；manual bug按技能说明内部走create-case+bug-link-case；test bug只复用不创建；不新增new_cases/目标版本；后端全量/前端测试构建通过；`086-AR`已登记`tableflow2`（确认号`9dafe0b0e95f`），`v1.20.7`已建版、挂`086-AR`，前四灯`done`、`测试版本号=v1.20.7test`；未封版、未部署，`tableflow2`用例字段待迁移 |
 
 部署/迁移状态见[遗留问题O-016](open-issues.md)；8090协调端已切到`v1.20.4`（`tableflow:1.20.4`，commit `d11cdc6`），8091仍为`v1.20.3`；新项目`tableflow2`已建立并承载`v1.20.4`（第一灯`done`），之后版本在`tableflow2`开展；旧`tableflow`保留历史、迁移另行讨论。
 
@@ -46,7 +46,7 @@
 | 场景 | 规格 | 版本 | 状态 |
 |---|---|---|---|
 | 1 项目初始化（创建+联测） | [`080-project-team-init`](../../specs/080-project-team-init/spec.md)、[`081-agent-connectivity`](../../specs/081-agent-connectivity/spec.md) | v1.20.0、v1.20.1 | 已实现并完成B测试 |
-| 2 需求/bug登记 | [`082-unified-registration`](../../specs/082-unified-registration/spec.md) / [`086-register-bug-case`](../../specs/086-register-bug-case/spec.md) | v1.20.2 / v1.20.7 | 082 A侧完成，默认发现版本/转红/废弃延后；086修bug登记内部调用create-case/bug-link-case，确认单不展示用例；已登记`086-AR`、建版`v1.20.7`并完成第一灯；未部署，用例字段待迁移 |
+| 2 需求/bug登记 | [`082-unified-registration`](../../specs/082-unified-registration/spec.md) / [`086-register-bug-case`](../../specs/086-register-bug-case/spec.md) | v1.20.2 / v1.20.7 | 082 A侧完成，默认发现版本/转红/废弃延后；086修bug登记内部调用create-case/bug-link-case，确认单不展示用例；已登记`086-AR`、建版`v1.20.7`并完成前四灯；未封版、未部署，用例字段待迁移 |
 | 3/4 创建版本、挂需求/bug | [`083-version-creation`](../../specs/083-version-creation/spec.md)、[`084-version-scope-append`](../../specs/084-version-scope-append/spec.md) | v1.20.4（083-AR）、v1.20.5（084-AR） | 场景3实现完成；场景4代码/测试完成，`v1.20.5`前四灯`done`，待部署/测试 |
 | 5 新增用例 | [`085-test-case-authoring`](../../specs/085-test-case-authoring/spec.md) | v1.20.6（085-AR） | 两个独立skill与用例三来源字段已实现；`v1.20.6`已建版、第一灯`done`，待字段迁移/部署与1.20.7/1.20.8接入 |
 | 6-14 其余场景 | 待逐场景确认 | 后续版本 | 见台账与遗留问题 |
