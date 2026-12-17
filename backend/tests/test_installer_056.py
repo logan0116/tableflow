@@ -1,6 +1,6 @@
 """056：技能一键安装脚本。
 
-十一个独立技能 + `scripts/install-skills.sh`：一条命令装齐、目标目录由调用者决定、
+十三个独立技能 + `scripts/install-skills.sh`：一条命令装齐、目标目录由调用者决定、
 重复安装即升级、不带缓存。
 """
 
@@ -17,6 +17,7 @@ EXPECTED = (
     "tf-dev-plan", "tf-dev-implement", "tf-dev-check",
     "tf-test-plan", "tf-test-implement", "tf-test-check",
     "tf-register", "tf-release", "tf-lifecycle", "tf-init", "tf-work",
+    "tf-create-case", "tf-bug-link-case",
 )
 
 
@@ -28,7 +29,7 @@ def _run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
 
 
 def test_nine_independent_skills_exist() -> None:
-    """056-FR-001：十一个技能目录各自带 SKILL.md 与脚本。"""
+    """056/096-FR-001：十三个技能目录各自带 SKILL.md 与脚本。"""
     for name in EXPECTED:
         assert (SKILLS / name / "SKILL.md").is_file(), name
         assert any((SKILLS / name / "scripts").glob("*.py")), name
@@ -40,7 +41,7 @@ def test_merged_package_removed() -> None:
 
 
 def test_install_all_into_target(tmp_path: Path) -> None:
-    """056-US1-AS1：一条命令装出十一个技能目录。"""
+    """056/096-US1-AS1：一条命令装出十三个技能目录。"""
     result = _run(str(tmp_path))
     assert result.returncode == 0, result.stderr
     installed = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
@@ -130,3 +131,33 @@ def test_install_removes_retired_release_status(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert not retired.exists()
     assert (tmp_path / "tf-release" / "SKILL.md").is_file()
+
+
+def test_install_includes_case_skills_and_register_locates_them(tmp_path: Path) -> None:
+    """096-A3：安装13个技能，tf-register 能在安装目标内找到两个用例技能脚本。"""
+    result = _run(str(tmp_path))
+    assert result.returncode == 0, result.stderr
+    for name in ("tf-create-case", "tf-bug-link-case"):
+        assert (tmp_path / name / "SKILL.md").is_file(), name
+    manifest = (tmp_path / "MANIFEST.sha256").read_text(encoding="utf-8")
+    assert "tf-create-case/scripts/tf_create_case.py" in manifest
+    assert "tf-bug-link-case/scripts/tf_bug_link_case.py" in manifest
+    import os
+    import subprocess
+    import sys
+    env = os.environ.copy()
+    env["TF_SKILLS_DIR"] = str(tmp_path)
+    code = (
+        "import sys; sys.path.insert(0, sys.argv[1]); import tf_register;"
+        "print(tf_register._bug_link_case_script()); print(tf_register._create_case_script())"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code, str(REPO_ROOT / "skills" / "tf-register" / "scripts")],
+        capture_output=True, text=True, env=env, timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.strip().splitlines()
+    assert lines[0].endswith("tf-bug-link-case/scripts/tf_bug_link_case.py")
+    assert lines[1].endswith("tf-create-case/scripts/tf_create_case.py")
+    from pathlib import Path as _Path
+    assert _Path(lines[0]).is_file() and _Path(lines[1]).is_file()

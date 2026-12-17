@@ -1180,14 +1180,11 @@ def release_delivery(
             "发布条件未满足：六节点未全部完成（" + "、".join(unfinished) + "）",
             status=409,
         )
-    found_field = _field_by_name(vfields, "本版发现")
-    if found_field is not None and _relation_ids(vdata, found_field):
-        raise WriteError("发布条件未满足：本版存在发现缺陷", status=409)
-    found_count_field = _field_by_name(vfields, "本版发现数")
-    if found_count_field is not None:
-        count = vdata.get(found_count_field["id"])
-        if isinstance(count, int) and count != 0:
-            raise WriteError("发布条件未满足：本版发现数不为 0", status=409)
+    found_problem = version_stage.found_bug_problem(
+        conn, table_id, version_id, vfields, vdata
+    )
+    if found_problem:
+        raise WriteError(f"发布条件未满足：{found_problem}", status=409)
     from . import successor_flow
 
     blockers = successor_flow.release_blockers(conn, project_id, delivery_id)

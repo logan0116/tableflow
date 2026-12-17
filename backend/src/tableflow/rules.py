@@ -493,10 +493,10 @@ RULES: tuple[Rule, ...] = (
     Rule(
         id="P31",
         title="发布写released必须经发布领域命令；封版查询认交付对象",
-        meaning="board@6项目的发布状态=released只能由后端发布领域命令POST /api/agent/projects/{p}/versions/{v}/release写入；tf-release --apply校验门禁/版本号/干净树并打tag/推送/创建GitHub Release后调用该命令；查询deliveries/by-version的HTTP200裸交付对象即视为已封版，404为未封版；通用行写仍不得置released，released→planned仍禁止。",
-        expr="tf_release_apply ⇒ git tag+push+GitHub Release ∧ POST version/release(领域命令) ⇒ released；sealed探查=HTTP200交付对象；generic write released ⇒ 拒绝",
+        meaning="board@6项目的发布状态=released只能由后端发布领域命令POST /api/agent/projects/{p}/versions/{v}/release写入；tf-release --apply校验门禁/版本号/干净树并打tag/推送/创建GitHub Release后调用该命令；发布命令/封版发布必须按computed_values有效值（override优先）并同时检查本版发现关系，本版发现数非0或关系非空则拒绝；查询deliveries/by-version的HTTP200裸交付对象即视为已封版，404为未封版；通用行写仍不得置released，released→planned仍禁止。",
+        expr="tf_release_apply ⇒ git tag+push+GitHub Release ∧ POST version/release(领域命令) ∧ 六灯done ∧ 有效发现数=0 ∧ 本版发现空 ⇒ released；sealed探查=HTTP200交付对象；generic write released ⇒ 拒绝",
         impl="version_release",
-        counterexample="tf-release通用PATCH写released被拒/绕过发布命令；把200裸交付当failed导致封版跳过/拒绝失效；released改回planned",
+        counterexample="tf-release通用PATCH写released被拒/绕过发布命令；只读row_records导致发现数校验失效；把200裸交付当failed导致封版跳过/拒绝失效；released改回planned",
         enforced="engine",
         since="095",
     ),

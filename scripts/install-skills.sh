@@ -29,7 +29,7 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_DIR="$ROOT/skills"
-ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release tf-lifecycle tf-init tf-work)
+ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release tf-lifecycle tf-init tf-work tf-create-case tf-bug-link-case)
 # v1.17.0 起 tf-release-status 收口为 tf-release；安装时清掉旧目录，避免并存两套入口。
 RETIRED=(tf-release-status)
 

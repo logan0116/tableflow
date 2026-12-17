@@ -85,14 +85,9 @@ def release_version(
         field = by_key.get(key)
         if field is None or data.get(field["id"]) != "done":
             raise WriteError(f"发布条件不成立：六节点未全部 done（{field['name'] if field else key}）")
-    found_field = _field(fields, "本版发现数")
-    if found_field is not None and found_field["id"] in data:
-        try:
-            found = int(data.get(found_field["id"]) or 0)
-        except (TypeError, ValueError):
-            found = 0
-        if found != 0:
-            raise WriteError(f"发布条件不成立：本版发现数为 {found}")
+    problem = version_stage.found_bug_problem(conn, table_id, version_id, fields, data)
+    if problem:
+        raise WriteError(f"发布条件不成立：{problem}")
     values: dict[str, Any] = {status_field["id"]: "released"}
     date_field = _field(fields, "发布时间")
     if date_field is not None:

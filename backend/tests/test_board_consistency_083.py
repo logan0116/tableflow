@@ -76,15 +76,33 @@ def _board(nodes: dict[str, str]) -> dict:
                             _field("tf-v-stage-done", "六节点是否全部完成", "computed",
                                    {"kind": "and", "gate": True, "true_label": "是", "false_label": "否",
                                     "conditions": [{"field_id": fid, "equals": "done"} for fid, _ in NODES]}, 13),
+                            _field("tf-v-found", "本版发现", "relation", {"table_id": "t-bug"}, 14),
+                            _field("tf-v-found-count", "本版发现数", "computed",
+                                   {"kind": "count", "source": "tf-v-found"}, 15),
                             _field("tf-v-cond", "发布条件", "computed",
                                    {"kind": "and", "gate": True, "true_label": "是", "false_label": "否",
-                                    "conditions": [{"field_id": "tf-v-stage-done", "equals": True}]}, 14),
+                                    "conditions": [
+                                        {"field_id": "tf-v-stage-done", "equals": True},
+                                        {"field_id": "tf-v-found-count", "equals": 0},
+                                    ]}, 16),
                         ],
                         "rows": [
                             {
                                 "id": VERSION,
-                                "values": {"tf-v-ver": VERSION, **nodes, "tf-v-runs": []},
+                                "values": {"tf-v-ver": VERSION, **nodes, "tf-v-runs": [], "tf-v-found": []},
                             }
+                        ],
+                    },
+                    {
+                        "id": "t-bug",
+                        "name": "缺陷",
+                        "order": 3,
+                        "fields": [
+                            _field("tf-b-id", "编号", "text", None, 1),
+                            _field("tf-b-found", "发现版本号", "relation", {"table_id": "t-ver"}, 2),
+                        ],
+                        "rows": [
+                            {"id": "BUG-1", "values": {"tf-b-id": "BUG-1", "tf-b-found": []}},
                         ],
                     },
                     {
@@ -173,3 +191,17 @@ def test_gate_stays_false_until_all_six_nodes_done(client) -> None:
         values = _values(raw)
         assert values["tf-v-stage-done"] is True
         assert values["tf-v-cond"] is True
+
+
+def test_gate_stays_false_when_version_has_found_bug(client) -> None:
+    """096 A1：发布条件夹具必须包含本版发现数==0；有本版发现缺陷时不得为真。"""
+    with client({fid: "done" for fid, _ in NODES}) as raw:
+        resp = raw.post(
+            "/api/agent/tables/t-bug/rows/BUG-2",
+            json={"values": {"tf-b-id": "BUG-2", "tf-b-found": [VERSION]}},
+            headers=HEADERS,
+        )
+        assert resp.status_code == 200, resp.text
+        values = _values(raw)
+        assert values["tf-v-found-count"] == 1
+        assert values["tf-v-cond"] is False, "有本版发现缺陷时发布条件必须为否"

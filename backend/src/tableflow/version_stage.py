@@ -96,6 +96,67 @@ NODE_REQUIREMENTS: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
 }
 
+def effective_computed_value(
+    conn: sqlite3.Connection, table_id: str, row_id: str, field_id: str
+) -> Any:
+    """096 A1：读取 calculated 字段的有效值（override 优先，JSON 解码，同读侧口径）。"""
+    try:
+        row = conn.execute(
+            "SELECT value, override_value FROM computed_values"
+            " WHERE table_id = ? AND row_id = ? AND field_id = ?",
+            (table_id, row_id, field_id),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return None
+    if row is None:
+        return None
+    raw = row["override_value"] if row["override_value"] is not None else row["value"]
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return raw
+    return raw
+
+
+def found_bug_problem(  # P31：发布/封版发布按有效计算值+本版发现关系判定
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    fields: dict[str, sqlite3.Row],
+    data: dict[str, Any],
+) -> str | None:
+    """096 A1：发布/封版发布前的「本版发现数为 0」阻塞判定。
+
+    同时检查「本版发现」关系与「本版发现数」计算字段有效值（override 优先），
+    不依赖 row_records.data（计算字段不落 row_records）。
+    """
+    by_name = {field["name"]: field for field in fields.values()}
+    found_field = by_name.get("本版发现")
+    ids: list[str] = []
+    if found_field is not None and isinstance(data, dict):
+        raw = data.get(found_field["id"])
+        if isinstance(raw, list):
+            ids = [str(item) for item in raw if item is not None]
+        elif isinstance(raw, str) and raw:
+            ids = [raw]
+    if ids:
+        return "本版存在发现缺陷：" + "、".join(ids)
+    count_field = by_name.get("本版发现数")
+    if count_field is not None:
+        value = effective_computed_value(conn, table_id, row_id, count_field["id"])
+        if value is not None:
+            try:
+                count = int(value)
+            except (TypeError, ValueError):
+                count = 0 if str(value).strip() in ("", "0") else 1
+            if count != 0:
+                return f"本版发现数不为 0（{count}）"
+    return None
+
+
 def _fields_table_project(
     conn: sqlite3.Connection, fields: dict[str, sqlite3.Row]
 ) -> tuple[str | None, str | None]:
