@@ -12,6 +12,8 @@ import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+from tableflow import write_service
+from tableflow.db import connect_write
 from test_delivery_073 import (  # noqa: F401
     CASE,
     PROJECT,
@@ -81,12 +83,19 @@ def _create_version(env, version_id, *, known_bugs=None, runs=None):
     ):
         if name in fields:
             values[fields[name]["id"]] = value
-    resp = env.client.post(
-        f"/api/agent/tables/tf-ver/rows/{version_id}",
-        headers=_H(env.keys["a"]["key"]), json={"values": values},
-    )
-    assert resp.status_code == 200, resp.text
-    return resp
+    # 通用行写已禁止创建版本；该旧后继测试直接使用受管版本创建领域服务准备版本行。
+    conn = connect_write(env.db)
+    try:
+        write_service.create_row(
+            conn, "tf-ver", version_id, {"values": values},
+            actor="agent-a", origin="agent", key_id=env.keys["a"]["id"],
+            subject="agent-a", caller_project_id=PROJECT,
+            allow_version_create=True,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return None
 
 
 def _insert_delegation(env, version_id):

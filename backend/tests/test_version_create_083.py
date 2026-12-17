@@ -174,7 +174,14 @@ def test_only_connected_dev_agent_with_single_entry_can_create(env) -> None:
     assert denied.status_code == 403
     no_key = client.post(f"/api/agent/projects/{PROJECT}/versions", json={"version": "v1.20.4"})
     assert no_key.status_code == 401
-    # 通用行写拦截属于旧接口清退阶段，见 T008；本阶段先验证受管创建入口。
+    # 通用行写不得创建受管版本。
+    generic = client.post(
+        "/api/agent/tables/tf-ver/rows/v1.20.4",
+        json={"values": {"tf-v-ver": "v1.20.4", "tf-v-status": "planned"}},
+        headers=_headers(env.keys["dev"]["key"]),
+    )
+    assert generic.status_code == 400
+    assert "tf-dev-plan" in generic.json()["error"]
 
 
 def _table_fields(client: TestClient, table_id: str) -> dict:

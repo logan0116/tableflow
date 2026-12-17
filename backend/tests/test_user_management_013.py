@@ -139,34 +139,23 @@ def _create_row(client, table_id, row_id, values, headers):
 
 # ---------- 情形 1：旧 X-Agent-Id 调用不被改变 ----------
 
-def test_legacy_x_agent_id_write_still_succeeds(env):
+def test_legacy_x_agent_id_write_rejected(env):
     client, db = env
     response = _create_row(client, "t-ver", "v2", {"v-name": "2.0"}, LEGACY_HEADERS)
-    assert response.status_code == 200
-    assert response.json() == {"result": "success", "id": "v2"}
-
-    # 旧调用不触发负责人填充：写入内容与改造前一致
-    values = _row_values(client, "t-ver", "v2")
-    assert values["v-name"] == "2.0"
-    assert values.get("v-owner") is None
-
+    assert response.status_code == 401
+    assert "X-API-Key" in response.json()["error"]
+    assert _query(db, "SELECT 1 FROM row_records WHERE table_id='t-ver' AND id='v2'") == []
     audit = _last_audit(db)
     assert audit["agent_id"] == "agent-legacy"
     assert audit["key_id"] is None
-    assert audit["result"] == "success"
-    changes = _query(
-        db,
-        "SELECT actor FROM business_changes WHERE table_id = 't-ver' AND row_id = 'v2'"
-        " AND field_id = 'v-name'",
-    )
-    assert [row["actor"] for row in changes] == ["agent-legacy"]
+    assert audit["result"] == "failed"
 
 
-def test_missing_identity_keeps_old_400_and_mentions_agent_header(env):
+def test_missing_identity_rejected_and_mentions_key_header(env):
     client, db = env
     response = client.post("/api/agent/tables/t-ver/rows/v9", json={"values": {"v-name": "9.0"}})
-    assert response.status_code == 400
-    assert "X-Agent-Id" in response.json()["error"]
+    assert response.status_code == 401
+    assert "X-API-Key" in response.json()["error"]
     assert _query(db, "SELECT 1 FROM row_records WHERE table_id='t-ver' AND id='v9'") == []
     audit = _last_audit(db)
     assert audit["result"] == "failed"
@@ -274,22 +263,22 @@ def test_owner_autofilled_for_key_caller(env):
     assert _row_values(client, "t-amb", "a1").get("amb-owner") is None
 
 
-def test_owner_not_autofilled_on_update_or_legacy(env):
+def test_owner_not_autofilled_on_update(env):
     client, db = env
     _, raw = _issue(db, "zhang.gong")
 
-    # 旧调用新建：不填
-    assert _create_row(client, "t-ver", "v8", {"v-name": "8.0"}, LEGACY_HEADERS).json()["result"] == "success"
-    assert _row_values(client, "t-ver", "v8").get("v-owner") is None
+    # key 调用新建：自动填负责人
+    assert _create_row(client, "t-ver", "v8", {"v-name": "8.0"}, {"X-API-Key": raw}).json()["result"] == "success"
+    assert _row_values(client, "t-ver", "v8").get("v-owner") == "zhang.gong"
 
-    # key 调用更新已有行：不填（显式写入才改）
+    # key 调用更新已有行：不重新填（显式写入才改）
     patched = client.patch(
         "/api/agent/tables/t-ver/rows/v8",
         json={"values": {"v-name": "8.1"}},
         headers={"X-API-Key": raw},
     )
     assert patched.json()["result"] == "success"
-    assert _row_values(client, "t-ver", "v8").get("v-owner") is None
+    assert _row_values(client, "t-ver", "v8").get("v-owner") == "zhang.gong"
 
     # 覆盖率字段的创建：row 级 business_changes 记 owner=label
     assert _create_row(client, "t-ver", "v10", {"v-name": "10.0"}, {"X-API-Key": raw}).json()["result"] == "success"
@@ -385,12 +374,16 @@ def test_old_database_upgraded_on_startup(tmp_path, monkeypatch):
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
 
     with TestClient(app) as client:
-        # 启动迁移后，旧调用照常可写
+        # 启动迁移后，旧调用被拒；使用有效 key 可正常写入
         created = client.post(
             "/api/agent/projects", json={"id": "p-old", "name": "旧库"}, headers=LEGACY_HEADERS
         )
-        assert created.json()["result"] == "success"
+        assert created.status_code == 401
         record, raw = _issue(db, "after.migrate")
+        created = client.post(
+            "/api/agent/projects", json={"id": "p-old", "name": "旧库"}, headers={"X-API-Key": raw}
+        )
+        assert created.json()["result"] == "success"
         keyed = client.post(
             "/api/agent/projects/p-old/tables", json={"id": "t-old", "name": "表"}, headers={"X-API-Key": raw}
         )

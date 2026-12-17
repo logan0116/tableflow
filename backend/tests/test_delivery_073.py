@@ -467,13 +467,13 @@ def test_us2_as1_sealed_changes_rollback_delete_and_rebuild_rejected(env):
     # 同号重建/新操作再次封版
     rebuild = _seal(env, operation_id="seal-rebuild")
     assert rebuild.status_code == 409, rebuild.text
-    # 封版后改分工/验收人
+    # 封版后旧版本初始化入口已清退：重新初始化不可达（404），版本与封版事实保持不变。
     resp = env.client.post(
         f"/api/agent/projects/{PROJECT}/init/version", headers=H,
         json={"version_id": VERSION, "use_defaults": True, "expected_revision": 1,
               "operation_id": "reinit-after-seal"},
     )
-    assert resp.status_code in (400, 409), resp.text
+    assert resp.status_code in (404, 405), resp.text
     # 通用发布入口（无原件核对）也被拒绝，必须走交付发布
     status_field = "tf-v-status"
     resp = env.client.patch(

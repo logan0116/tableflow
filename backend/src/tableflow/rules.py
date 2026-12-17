@@ -222,9 +222,9 @@ RULES: tuple[Rule, ...] = (
     Rule(
         id="P5",
         title="未联测Agent不得创建版本",
-        meaning="受管试点项目的版本创建者必须已有当前有效的Agent到平台连通性证明；旧项目已确认的收发演练按兼容口径视为联测证明。",
-        expr="managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent) ∨ legacy_acknowledged_drill(agent)",
-        impl="init_flow.validate_version_write",
+        meaning="受管项目的版本创建者必须已有当前有效的Agent到平台连通性证明；旧收发演练兼容已清退。",
+        expr="managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent)",
+        impl="version_create.create_version",
         counterexample="新项目Agent没有连通性记录，直接创建版本",
         enforced="engine",
         since="081",

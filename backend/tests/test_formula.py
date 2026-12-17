@@ -352,7 +352,7 @@ def test_recompute_is_idempotent(env):
 def test_recompute_requires_table_and_agent(env):
     client, _ = env
     assert client.post("/api/agent/tables/nope/recompute", headers=HEADERS).status_code == 400
-    assert client.post("/api/agent/tables/t-ver/recompute").status_code == 400
+    assert client.post("/api/agent/tables/t-ver/recompute").status_code == 401
 
 
 # ---------- 覆盖 ----------

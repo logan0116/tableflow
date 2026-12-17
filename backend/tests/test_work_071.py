@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from tableflow import auth
+from tableflow import auth, work_flow
 from tableflow.app import app
 from tableflow.db import connect_write
 from tableflow.seed import write_seed
@@ -116,18 +116,24 @@ def env(tmp_path, monkeypatch):
         "b": _issue(db, "agent-b-dev", "agent-b", ["work"]),
         "b2": _issue(db, "agent-b-session2", "agent-b", ["work"]),
     }
+    # 旧 /init/version 已清退：工作流测试直接准备生效委派与初始工作项。
+    conn = connect_write(db)
+    try:
+        now = datetime.now(TZ).isoformat(timespec="seconds")
+        conn.execute(
+            "INSERT INTO version_delegations"
+            " (project_id, version_id, revision, dev_agent, dev_entry, test_agent,"
+            "  test_entry, project_revision, source, status, created_at, created_by)"
+            " VALUES (?, ?, 1, 'agent-a', 'e-a', 'agent-b', 'e-b', 1,"
+            "  'project_default', 'effective', ?, 'agent-a')",
+            (PROJECT, VERSION, now),
+        )
+        work_flow.ensure_initial_work(conn, PROJECT, VERSION)
+        conn.commit()
+    finally:
+        conn.close()
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
     with TestClient(app) as client:
-        resp = client.post(
-            f"/api/agent/projects/{PROJECT}/init/version",
-            headers=_h(keys["a"]["key"]),
-            json={"version_id": VERSION, "use_defaults": True},
-        )
-        assert resp.status_code == 200, resp.text
-        data = resp.json()
-        assert data["result"] == "success"
-        assert data["delegation"]["dev_agent"] == "agent-a"
-        assert data["delegation"]["test_agent"] == "agent-b"
         yield SimpleNamespace(client=client, db=db, keys=keys, version=VERSION)
 
 
@@ -242,24 +248,13 @@ def test_us1_as1_as3_query_is_side_effect_free_and_blank_session_claims(env):
     assert "启动" in data["hint"] or "等待" in data["hint"]
     assert _work_claims(env.db, data["others"][0]["work_id"]) == []
 
-    # 版本初始化生成了唯一的开发首项；重复初始化不再生成。
+    # 初始工作项由测试夹具直接生成，保留其开发首项供本用例断言。
     conn = sqlite3.connect(env.db)
     count = conn.execute(
         "SELECT COUNT(*) FROM work_items WHERE source = 'version_init'"
     ).fetchone()[0]
     conn.close()
     assert count == 1
-    resp = env.client.post(
-        f"/api/agent/projects/{PROJECT}/init/version",
-        headers=_h(env.keys["a"]["key"]),
-        json={"version_id": env.version, "use_defaults": True, "expected_revision": 1},
-    )
-    assert resp.status_code == 200, resp.text
-    conn = sqlite3.connect(env.db)
-    assert conn.execute(
-        "SELECT COUNT(*) FROM work_items WHERE source = 'version_init'"
-    ).fetchone()[0] == 1
-    conn.close()
 
     # A 留下待办并退出（这里由 A 受理交接给 B），B 从空白会话自行发现。
     created = _create_work(env)
@@ -698,17 +693,20 @@ def test_us2_as3_delegation_reassignment_invalidates_old_claim(env):
         conn.commit()
     finally:
         conn.close()
-    resp = env.client.post(
-        f"/api/agent/projects/{PROJECT}/init/version",
-        headers=_h(env.keys["a"]["key"]),
-        json={
-            "version_id": env.version, "test_agent": "agent-c", "test_entry": "e-c",
-            "expected_revision": 1,
-        },
-    )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["delegation"]["test_agent"] == "agent-c"
-    assert resp.json()["revision"] == 2
+    conn = connect_write(env.db)
+    try:
+        now = datetime.now(TZ).isoformat(timespec="seconds")
+        conn.execute(
+            "INSERT INTO version_delegations"
+            " (project_id, version_id, revision, dev_agent, dev_entry, test_agent,"
+            "  test_entry, project_revision, source, status, created_at, created_by)"
+            " VALUES (?, ?, 2, 'agent-a', 'e-a', 'agent-c', 'e-c', 1,"
+            "  'explicit', 'effective', ?, 'agent-a')",
+            (PROJECT, VERSION, now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
     key_c = _issue(env.db, "agent-c-dev", "agent-c", ["work"])
     # 改派立即终止旧执行权：旧主体不能再提交。

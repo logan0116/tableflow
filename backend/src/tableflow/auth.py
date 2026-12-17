@@ -1,9 +1,7 @@
-"""调用者身份与 API key（013 兼容期 + 090-13 强制模式）。
+"""调用者身份与 API key（强制 API Key）。
 
-模式由环境变量 `TABLEFLOW_AUTH_MODE` 决定：
-- `legacy`（默认，兼容期）：带 `X-API-Key` 按 key 识别；不带 key 回退 `X-Agent-Id`。
-- `enforced`（生产）：写请求必须带有效 `X-API-Key`，`X-Agent-Id` 不再被信任；
-  缺 key → 401，无效/已吊销 key → 401。读接口不鉴权（现状设计不变）。
+所有 Agent 写请求必须带有效 `X-API-Key`；`X-Agent-Id` 回退已清退：
+缺 key → 401，无效/已吊销 key → 401。读接口不鉴权（现状设计不变）。
 
 安全约束：`api_keys` 的鉴权只使用 SHA-256 摘要；v1.16.0 起，管理页创建的项目
 Agent Key 额外保存由管理口令保护的可解密密文，供管理员在项目内重复复制明文；
@@ -30,17 +28,18 @@ KEY_ID_PREFIX = "k-"
 KEY_LABEL_MAX = 64
 NOTE_MAX = 200
 AUTH_MODE_ENV = "TABLEFLOW_AUTH_MODE"
-AUTH_MODES = ("legacy", "enforced")
+AUTH_MODES = ("enforced",)
 
 
 def auth_mode() -> str:
-    """鉴权模式：`legacy`（默认）或 `enforced`。
-
-    配置非法时直接抛错，避免"以为收紧了、实际还在兼容"。
-    """
+    """鉴权模式：统一强制 API Key；旧的 legacy 模式已清退。"""
     raw = (os.environ.get(AUTH_MODE_ENV) or "").strip().lower()
     if not raw:
-        return "legacy"
+        return "enforced"
+    if raw == "legacy":
+        raise RuntimeError(
+            f"{AUTH_MODE_ENV}=legacy 已清退；写请求必须使用 X-API-Key"
+        )
     if raw not in AUTH_MODES:
         raise RuntimeError(
             f"{AUTH_MODE_ENV} 只能是 {'/'.join(AUTH_MODES)}，当前 {raw!r}"
@@ -49,7 +48,7 @@ def auth_mode() -> str:
 
 
 def has_active_key(conn: sqlite3.Connection) -> bool:
-    """是否至少有一把未吊销的 key；enforced 模式下无 key 时写接口全拒。"""
+    """是否至少有一把未吊销的 key；无 key 时写接口全拒。"""
     row = conn.execute(
         "SELECT 1 FROM api_keys WHERE revoked_at IS NULL LIMIT 1"
     ).fetchone()
@@ -292,7 +291,7 @@ def resolve_caller(
     agent_id: str | None = None,
     allow_legacy: bool = True,
 ) -> Caller:
-    """解析调用者：key 优先；`allow_legacy=False` 时不再接受 `X-Agent-Id`。"""
+    """解析调用者：只接受有效 API Key；agent_id/allow_legacy 为调用兼容保留。"""
     raw = (api_key or "").strip()
     if raw:
         row = conn.execute(
@@ -320,11 +319,4 @@ def resolve_caller(
             project_id=row["project_id"],
             scope=scope,
         )
-    if not allow_legacy:
-        raise AuthError(
-            f"已启用强制鉴权（{AUTH_MODE_ENV}=enforced）：写请求必须带 X-API-Key"
-        )
-    legacy = (agent_id or "").strip()
-    if legacy:
-        return Caller(actor=legacy, key_id=None, auth_mode="agent-id")
-    raise WriteError("缺少调用者身份：X-API-Key 或 X-Agent-Id 至少给一个")
+    raise AuthError("写请求必须带有效 X-API-Key；X-Agent-Id 回退已清退")

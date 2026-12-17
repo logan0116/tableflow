@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 
 from tableflow.app import app
 from tableflow.seed import write_seed
-from test_skill_e2e_083 import REPO_ROOT, run_skill, running_board, skill_board  # noqa: F401
+from test_skill_e2e_083 import REPO_ROOT, board_key, run_skill, running_board, skill_board  # noqa: F401
 
 HEADERS = {"X-Agent-Id": "agent-test"}
 RUN_ID = "v1.6.5--C1"
@@ -220,6 +220,7 @@ def _api(base: str, method: str, path: str, body: dict | None = None) -> tuple[i
         method=method,
         headers={
             "Content-Type": "application/json",
+            "X-API-Key": board_key(base),
             "X-Agent-Id": "agent-test",
             "X-Origin": "human-request",
         },

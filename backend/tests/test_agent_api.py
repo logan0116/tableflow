@@ -105,8 +105,8 @@ def test_validation_failure_does_not_write(env):
 def test_missing_agent_header_rejected(env):
     client, _ = env
     response = client.post("/api/agent/projects/p/tables", json={"id": "t-x", "name": "X"})
-    assert response.status_code == 400
-    assert "X-Agent-Id" in response.json()["error"]
+    assert response.status_code == 401
+    assert "X-API-Key" in response.json()["error"]
 
 
 def test_audit_records_every_write(env):

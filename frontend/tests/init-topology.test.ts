@@ -164,7 +164,7 @@ test("项目拓扑：未初始化项目返回配置缺口引导而不是空图",
   );
   assert.equal(graph.nodes.length, 0);
   assert.match(graph.empty, /尚未初始化/);
-  assert.match(graph.empty, /tf-init project/);
+  assert.match(graph.empty, /tf-init onboard/);
 });
 
 test("版本拓扑：版本连线标出开发 1–4 与验收 5–6 及入口状态", () => {
@@ -184,10 +184,10 @@ test("版本拓扑：版本连线标出开发 1–4 与验收 5–6 及入口状
   assert.equal(testEdge.to, "agent:v1.7.0:test");
 });
 
-test("版本拓扑：未初始化版本时给出 tf-init version 指引", () => {
+test("版本拓扑：未初始化版本时给出 tf-dev-plan 创建指引", () => {
   const graph = buildVersionTopology(view({ versions: {} }));
   assert.equal(graph.nodes.length, 0);
-  assert.match(graph.empty, /tf-init version/);
+  assert.match(graph.empty, /tf-dev-plan --version/);
 });
 
 test("布局：左右两列、节点不重叠且在画布范围内", () => {

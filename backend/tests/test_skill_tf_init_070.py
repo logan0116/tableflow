@@ -38,6 +38,26 @@ def _run(base: str, key: str | None, *args: str):
     return proc.returncode, report, proc.stdout + proc.stderr
 
 
+def _post_json(base: str, path: str, payload: dict, key: str) -> tuple[int, dict]:
+    import urllib.error
+    import urllib.request
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(base + path, data=data, method="POST")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("X-API-Key", key)
+    req.add_header("X-Agent-Id", "agent-tf-init")
+    req.add_header("X-Origin", "agent")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status, json.loads(resp.read().decode() or "{}")
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode()
+        try:
+            return exc.code, json.loads(raw)
+        except ValueError:
+            return exc.code, {"error": raw[:300]}
+
+
 def _issue(db: Path, label: str, subject: str) -> str:
     conn = connect_write(db)
     try:
@@ -74,85 +94,8 @@ def _payload(key_ids: dict[str, str] | None = None) -> dict:
             "test": {"agent_id": "agent-b", "entry_id": "e-b"},
         },
         "settings": {"coordinator": "本机", "archive": "release/", "test_site": "本机测试卷"},
-        "managed_pilot": False,
+        "managed_pilot": True,
     }
-
-
-def test_tf_init_project_drill_version_flow(tmp_path) -> None:
-    with running_board(skill_board(), tmp_path) as (base, db):
-        key_a = _issue(db, "agent-a-dev", "agent-a")
-        key_b = _issue(db, "agent-b-dev", "agent-b")
-        version = "v0.8.3"
-        payload = _payload()
-        project_file = tmp_path / "project.json"
-        project_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-
-        # 只读预览不写业务，且不需要 key
-        code, report, raw = _run(base, None, "project", "--payload", str(project_file), "--dry-run")
-        assert code == 0 and report["mode"] == "preview", raw
-        code, report, raw = _run(base, None, "project", "--show")
-        assert code == 0 and report["project_state"]["config_revision"] == 0, raw
-
-        # 没有有效 API Key 的写入被拒
-        code, report, raw = _run(base, None, "project", "--payload", str(project_file), "--apply")
-        assert code == 1 and "API Key" in report["error"], raw
-
-        # 保存草稿
-        code, report, raw = _run(base, key_a, "project", "--payload", str(project_file), "--apply")
-        assert code == 0, raw
-        assert report["readback"]["config_revision"] == 1
-        assert report["readback"]["managed_pilot"] is False
-
-        # 收件演练 A→B→A
-        code, report, raw = _run(
-            base, key_a, "drill", "--action", "send", "--apply",
-            "--from-agent", "agent-a", "--to-agent", "agent-b",
-            "--from-entry", "e-a", "--to-entry", "e-b",
-            "--piece", '{"nonce":"n1"}',
-        )
-        assert code == 0, raw
-        drill_id = report["readback"]["drill_id"]
-        code, report, raw = _run(
-            base, key_b, "drill", "--action", "claim", "--apply",
-            "--drill-id", drill_id, "--entry", "e-b",
-        )
-        assert code == 0, raw
-        code, report, raw = _run(
-            base, key_b, "drill", "--action", "respond", "--apply",
-            "--drill-id", drill_id, "--entry", "e-b",
-            "--response", '{"verified":true}',
-        )
-        assert code == 0, raw
-        code, report, raw = _run(
-            base, key_a, "drill", "--action", "ack", "--apply",
-            "--drill-id", drill_id, "--entry", "e-a",
-        )
-        assert code == 0, raw
-        code, report, raw = _run(
-            base, None, "drill", "--action", "list", "--agent", "agent-a", "--status", "acknowledged"
-        )
-        assert code == 0 and len(report["readback"]["drills"]) == 1, raw
-
-        # 启用受管试点（已联测）
-        payload["managed_pilot"] = True
-        project_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-        code, report, raw = _run(base, key_a, "project", "--payload", str(project_file), "--apply")
-        assert code == 0, raw
-        assert report["readback"]["managed_pilot"] is True
-        assert report["readback"]["config_revision"] == 2
-
-        # 第一灯前版本委派：默认沿用；重复提交幂等
-        code, report, raw = _run(base, key_a, "version", "--version", version, "--use-defaults", "--apply")
-        assert code == 0, raw
-        assert report["readback"]["status"] == "effective"
-        assert report["readback"]["revision"] == 1
-        assert report["readback"]["first_work"]["agent_id"] == "agent-a"
-        code, report, raw = _run(base, key_a, "version", "--version", version, "--use-defaults", "--apply")
-        assert code == 0, raw
-        assert report["readback"]["revision"] == 1
-        # 预览不写业务
-        code, report, raw = _run(base, key_a, "version", "--version", version, "--use-defaults")
-        assert code == 0 and report["mode"] == "preview", raw
 
 
 def test_tf_init_onboard_builds_team_without_default_pair_or_drill(tmp_path, monkeypatch) -> None:
@@ -238,12 +181,11 @@ def test_tf_init_connect_records_agent_platform_check(tmp_path) -> None:
         payload = _payload({"a": rec_a["id"], "b": rec_b["id"]})
         payload["managed_pilot"] = True
         payload["defaults"] = {}
-        project_file = tmp_path / "connect-project.json"
-        project_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-        code, report, raw = _run(
-            base, raw_a, "project", "--payload", str(project_file), "--apply"
+        # 旧 project 命令已清退；测试直接经受管项目保存接口准备拓扑。
+        status, body = _post_json(
+            base, f"/api/agent/projects/{PROJECT}/init/project", payload, raw_a
         )
-        assert code == 0, raw
+        assert status == 200, body
 
         code, report, raw = _run(base, raw_a, "connect", "--dry-run")
         assert code == 0 and report["mode"] == "preview", raw

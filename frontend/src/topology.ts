@@ -120,7 +120,7 @@ export function buildProjectTopology(view: ProjectInitView): TopologyGraph {
       nodes: [],
       edges: [],
       empty:
-        "尚未初始化：当前没有设备与 Agent 名册。请由获授权 Agent 执行 tf-init project 保存名册、入口与默认分工。",
+        "尚未初始化：当前没有设备与 Agent 名册。请由获授权 Agent 执行 tf-init onboard 创建项目团队、入口与 API Key。",
       note: "设备 ↔ Agent：入口连线来自项目名册。",
       width: GRAPH_WIDTH,
       height: 240,
@@ -231,7 +231,7 @@ export function buildVersionTopology(view: ProjectInitView, versionIdFilter?: st
       nodes: [],
       edges: [],
       empty:
-        "尚无已初始化分工的版本。创建版本后，由获授权 Agent 执行 tf-init version 固定本版开发与验收责任。",
+        "尚无已创建版本的开发责任。版本由开发 Agent 执行 tf-dev-plan --version <版本号> 创建并写入开发责任；测试责任由后续场景选择。",
       note: "版本 ↔ Agent：每个版本一行，连线标出本版职责、入口与生效状态。",
       width: GRAPH_WIDTH,
       height: 240,

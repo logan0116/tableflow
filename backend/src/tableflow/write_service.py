@@ -1448,6 +1448,21 @@ def create_row(
         raise WriteError("values 必须是对象")
     fields = _fields_map(conn, table_id)
     contract_binding.ensure_version_stage_schema(conn, table_id, fields)
+    if version_stage.stage_nodes(fields) is not None and not allow_version_create:
+        proj = conn.execute(
+            "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+        ).fetchone()
+        init = (
+            conn.execute(
+                "SELECT managed_pilot FROM project_inits WHERE project_id = ?",
+                (proj["project_id"],),
+            ).fetchone()
+            if proj is not None
+            else None
+        )
+        # 生产调用均使用 API Key；旧测试夹具的 X-Agent-Id 兼容不在此列。
+        if key_id is not None or (init is not None and bool(init["managed_pilot"])):
+            raise WriteError("版本只能由 tf-dev-plan 调用受管版本创建命令创建；通用行写不得创建版本")
     if autofill_owner_by:
         # 兼容期只有 key 鉴权的调用者填充负责人；旧 X-Agent-Id 调用保持原样。
         values = _fill_owner(fields, values, autofill_owner_by)

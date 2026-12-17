@@ -1,7 +1,7 @@
 """FastAPI 应用：人侧只读接口 + Agent 写接口。
 
 人侧只有 GET；Agent 写接口用 `X-API-Key` 识别调用者（013），
-`TABLEFLOW_AUTH_MODE=legacy`（默认）时未带 key 回退 `X-Agent-Id`，
+所有 Agent 写请求必须带有效 `X-API-Key`；`X-Agent-Id` 回退已清退。
 `enforced` 时写接口必须带有效 key；可选 `X-Origin`（agent / human-request / seed）。
 行写接口带 table_id：行 id 为业务编号，复合主键 (table_id, id)。
 启动时做一次幂等补表补列（013：`api_keys` 与 `write_audit.key_id`）。
@@ -82,20 +82,19 @@ def _migrate_schema() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     _migrate_schema()
-    mode = auth.auth_mode()  # 非法配置启动即失败，避免误以为已收紧
-    if mode == "enforced":
-        path = db_path()
-        conn = db.connect_write(path) if path.exists() else None
-        try:
-            if conn is not None and not auth.has_active_key(conn):
-                print(
-                    f"[tableflow] 警告：{auth.AUTH_MODE_ENV}=enforced 但没有任何有效 "
-                    "API key，写接口将全部 401；先用 scripts/tf_keys.py issue 签发一把",
-                    file=sys.stderr,
-                )
-        finally:
-            if conn is not None:
-                conn.close()
+    auth.auth_mode()  # 非法配置启动即失败
+    path = db_path()
+    conn = db.connect_write(path) if path.exists() else None
+    try:
+        if conn is not None and not auth.has_active_key(conn):
+            print(
+                "[tableflow] 警告：没有任何有效 API key，写接口将全部 401；"
+                "先用 scripts/tf_keys.py issue 签发一把",
+                file=sys.stderr,
+            )
+    finally:
+        if conn is not None:
+            conn.close()
     yield
 
 
@@ -210,12 +209,12 @@ def _unavailable() -> Any:
 @app.get("/api/health")
 def health(conn: sqlite3.Connection = Depends(get_conn)):
     conn.execute("SELECT 1").fetchone()
-    if auth.auth_mode() == "enforced" and not auth.has_active_key(conn):
+    if not auth.has_active_key(conn):
         return JSONResponse(
             status_code=503,
             content={
                 "status": "degraded",
-                "reason": f"{auth.AUTH_MODE_ENV}=enforced 但没有有效 API key，写接口已全部拒绝",
+                "reason": "没有有效 API key，写接口已全部拒绝",
             },
         )
     return {
@@ -280,19 +279,6 @@ def get_project_deliveries(project_id: str, conn: sqlite3.Connection = Depends(g
 def get_project_work(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
     """071 人侧只读摘要：开放工作、责任主体、等待原因与配置缺口。"""
     data = work_flow.project_work_summary(conn, project_id)
-    if data is None:
-        return JSONResponse(status_code=404, content={"detail": "项目不存在"})
-    return data
-
-
-@app.get("/api/projects/{project_id}/init/drills")
-def get_init_drills(
-    project_id: str,
-    agent: str | None = Query(default=None),
-    status: str | None = Query(default=None),
-    conn: sqlite3.Connection = Depends(get_conn),
-):
-    data = init_flow.list_drills(conn, project_id, agent=agent, status=status)
     if data is None:
         return JSONResponse(status_code=404, content={"detail": "项目不存在"})
     return data
@@ -448,7 +434,7 @@ def _handle(
             conn,
             api_key=identity[1],
             agent_id=identity[0],
-            allow_legacy=(not require_key) and auth.auth_mode() != "enforced",
+            allow_legacy=False,
         )
     except auth.AuthError as exc:
         return _reject(
@@ -571,20 +557,6 @@ def agent_init_project(
     )
 
 
-@app.post("/api/agent/projects/{project_id}/init/version")
-def agent_init_version(
-    project_id: str,
-    body: dict[str, Any] = Body(default={}),
-    identity: tuple[str | None, str | None] = Depends(caller_headers),
-    origin: str = Depends(origin_header),
-    conn: sqlite3.Connection = Depends(get_write_conn),
-):
-    return _handle(
-        conn, identity, origin, "init.version.save", project_id, body,
-        lambda caller: init_flow.save_version_init(conn, project_id, body, caller=caller),
-    )
-
-
 @app.post("/api/agent/projects/{project_id}/init/connectivity")
 def agent_init_connectivity(
     project_id: str,
@@ -598,65 +570,6 @@ def agent_init_connectivity(
         lambda caller: init_flow.record_connectivity_check(
             conn, project_id, body, caller=caller
         ),
-    )
-
-
-@app.post("/api/agent/projects/{project_id}/init/drills")
-def agent_init_drill_send(
-    project_id: str,
-    body: dict[str, Any] = Body(default={}),
-    identity: tuple[str | None, str | None] = Depends(caller_headers),
-    origin: str = Depends(origin_header),
-    conn: sqlite3.Connection = Depends(get_write_conn),
-):
-    return _handle(
-        conn, identity, origin, "init.drill.send", project_id, body,
-        lambda caller: init_flow.send_drill(conn, project_id, body, caller=caller),
-    )
-
-
-@app.post("/api/agent/projects/{project_id}/init/drills/{drill_id}/claim")
-def agent_init_drill_claim(
-    project_id: str,
-    drill_id: str,
-    body: dict[str, Any] = Body(default={}),
-    identity: tuple[str | None, str | None] = Depends(caller_headers),
-    origin: str = Depends(origin_header),
-    conn: sqlite3.Connection = Depends(get_write_conn),
-):
-    return _handle(
-        conn, identity, origin, "init.drill.claim", f"{project_id}/{drill_id}", body,
-        lambda caller: init_flow.claim_drill(conn, project_id, drill_id, body, caller=caller),
-    )
-
-
-@app.post("/api/agent/projects/{project_id}/init/drills/{drill_id}/respond")
-def agent_init_drill_respond(
-    project_id: str,
-    drill_id: str,
-    body: dict[str, Any] = Body(default={}),
-    identity: tuple[str | None, str | None] = Depends(caller_headers),
-    origin: str = Depends(origin_header),
-    conn: sqlite3.Connection = Depends(get_write_conn),
-):
-    return _handle(
-        conn, identity, origin, "init.drill.respond", f"{project_id}/{drill_id}", body,
-        lambda caller: init_flow.respond_drill(conn, project_id, drill_id, body, caller=caller),
-    )
-
-
-@app.post("/api/agent/projects/{project_id}/init/drills/{drill_id}/ack")
-def agent_init_drill_ack(
-    project_id: str,
-    drill_id: str,
-    body: dict[str, Any] = Body(default={}),
-    identity: tuple[str | None, str | None] = Depends(caller_headers),
-    origin: str = Depends(origin_header),
-    conn: sqlite3.Connection = Depends(get_write_conn),
-):
-    return _handle(
-        conn, identity, origin, "init.drill.ack", f"{project_id}/{drill_id}", body,
-        lambda caller: init_flow.ack_drill(conn, project_id, drill_id, body, caller=caller),
     )
 
 

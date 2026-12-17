@@ -1,16 +1,17 @@
 ---
 name: tf-dev-plan
-description: "推进 tableflow board@5 版本第 1 节点「版本需求设计」（系统工程角色）：校验版本范围与需求挂载（规格目录/spec.md/验收场景/变更单条款）、按需求 039 校验规格结构下限，驱动 spec 侧五个阶段字段（constitution/specify/clarify/analyze/checklist），再写 ver.版本需求设计=done 并回读。支持 --dry-run 零写入预览。触发词：tf-dev-plan、版本需求设计、版本范围、需求挂载、推进第1节点、研发计划、规格结构、specify 状态。"
+description: "版本唯一创建入口 + 推进版本第 1 节点「版本需求设计」（开发 Agent）：创建空版本或带需求/历史bug的版本，写入创建者开发责任；携带新需求时调用 tf-register 完成登记（展示/确认/写入归 tf-register）；校验版本范围与需求挂载、规格结构下限，驱动 spec 侧阶段字段并写 ver.版本需求设计=done。支持 --dry-run 零写入预览。触发词：tf-dev-plan、创建版本、版本创建、版本需求设计、版本范围、需求挂载、推进第1节点、规格结构、specify 状态。"
 ---
 
 # tf-dev-plan：版本范围确定了吗？
 
 一个版本要开始动工，先回答两件事：**这一版到底包含什么**，以及**每份规格是否已经具备可开工的结构**。本技能推进第 1 节点「版本需求设计」，并为 spec 侧五个阶段状态写入取值；不写代码、不改验收、不撰写规格内容。
 
-- 角色：系统工程
+- 角色：开发 Agent（版本创建者同时成为该版本唯一开发责任）
 - 节点：`ver.stage.plan`（字段名「版本需求设计」，四态 `todo/doing/done/failed`）
-- 表作用域：读 `版本管理`/`独立规格需求`/`依赖需求`；写 `版本管理` 的节点，以及 `独立规格需求` 的 5 个 spec 侧阶段字段
-- 口径来源：`specs/019-test-contract/board@5.yaml`（`tables.ver.fields` 第 3 项、`rules.version_stage_serial`）
+- 版本唯一创建入口：`tf-init version` 已清退；通用行写接口不得创建版本；版本号必须由用户/调用方给出，缺失时只提示向用户确认，不自动编号
+- 表作用域：读 `版本管理`/`独立规格需求`/`依赖需求`/`缺陷`；写 `版本管理` 的节点，以及 `独立规格需求` 的 5 个 spec 侧阶段字段
+- 口径来源：`specs/019-test-contract/board@5.yaml`、`specs/083-version-creation/spec.md`（`tables.ver.fields` 第 3 项、`rules.version_stage_serial`）
 
 ## 何时用
 
@@ -46,17 +47,35 @@ export TF_BASE=http://localhost:8090
 export TF_PROJECT=tableflow
 export TF_AGENT=agent-tf-role
 export TF_ORIGIN=human-request        # 可选：agent/human-request/seed
-# export TF_API_KEY=...               # 可选；只发送，任何输出都不打印
+export TF_API_KEY=...                 # 受管版本创建/推进必需；只发送，任何输出都不打印
 
-# 只读预览（零写入，验证/排障默认用这个）
+# 1) 创建空版本（只建版本 + 写入开发责任；六灯 todo；第一灯不推进）
+python3 scripts/tf_dev_plan.py --version v1.20.4
+
+# 2) 创建版本 + 挂接已登记需求/历史bug + 推进第一灯
+python3 scripts/tf_dev_plan.py --version v1.20.4 \
+  --requirement 082-AR --bug BUG-v1.20.2-01 --apply
+
+# 3) 创建版本时携带新需求：由 tf-register 登记（先预览，再 --apply --confirm）
+python3 scripts/tf_dev_plan.py --version v1.20.4 \
+  --new-requirement '{"type":"requirement","clause":"...","id":"084-AR","dir":"specs/084-xxx/"}'
+# 把输出里的 registration.confirmation 交给用户确认；确认后同一命令加：
+#   --apply --confirm <tf-register confirmation_id>
+# tf-dev-plan 不生成第二张确认单或自己的确认号。
+
+# 4) 已有版本只推进第一灯（不带需求/bug列表）
 python3 scripts/tf_dev_plan.py --version v0.7.0 --dry-run
-
-# 真正推进节点（写后回读）
-python3 scripts/tf_dev_plan.py --version v0.7.0 --apply   # 显式确认写入（等价于上一行）
-
-# 只校验不推进
+python3 scripts/tf_dev_plan.py --version v0.7.0 --apply
 python3 scripts/tf_dev_plan.py --version v0.7.0 --no-stage
 ```
+
+**创建/挂接边界**（v1.20.4 场景3）：
+
+- 只有开发 Agent、受管项目、已完成联测、项目内唯一有效入口，才能创建版本；创建者写入该版本唯一开发责任。
+- 新建版本没有测试责任，只能推进第 1–4 灯；第 5、6 灯等后续测试 Agent 选择场景。
+- 已有版本带 `--requirement`/`--bug`/`--new-requirement` 列表一律拒绝（属于场景4）；已有版本不带列表保持原第一灯推进。
+- 版本/开发责任/需求与 bug 挂接由后端同一事务完成；第一灯校验失败时版本与挂接保留、灯保持 `todo` 并返回原因。
+- 新需求登记展示/确认/写入全部由 `tf-register` 负责；`tf-dev-plan` 仅调用并取回登记后的需求 ID。
 
 > `--apply` 是写模式的显式别名（不传也写）；`--dry-run` 优先于 `--apply`。
 

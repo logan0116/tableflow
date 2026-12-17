@@ -172,9 +172,9 @@
 
 ### P5 未联测Agent不得创建版本
 
-- **含义**：受管试点项目的版本创建者必须已有当前有效的Agent到平台连通性证明；旧项目已确认的收发演练按兼容口径视为联测证明。
-- **判定式**：`managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent) ∨ legacy_acknowledged_drill(agent)`
-- **实现位置**：`init_flow.validate_version_write`
+- **含义**：受管项目的版本创建者必须已有当前有效的Agent到平台连通性证明；旧收发演练兼容已清退。
+- **判定式**：`managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent)`
+- **实现位置**：`version_create.create_version`
 - **反例**：新项目Agent没有连通性记录，直接创建版本
 - **执行方**：engine
 

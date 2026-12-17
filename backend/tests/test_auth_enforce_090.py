@@ -1,7 +1,7 @@
 """090-13 强制鉴权：`TABLEFLOW_AUTH_MODE=enforced` 时写接口必须带有效 X-API-Key。
 
-覆盖：默认 legacy 仍接受 X-Agent-Id；enforced 下无 key/无效 key 均 401 且零写入；
-有效 key 正常写入并落 key_id；enforced 且无有效 key 时健康检查降级为 503。
+覆盖：X-Agent-Id 回退已清退，缺 key/无效 key 均 401 且零写入；
+有效 key 正常写入并落 key_id；无有效 key 时健康检查降级为 503。
 """
 
 from __future__ import annotations
@@ -74,11 +74,12 @@ def _create(client: TestClient, row_id: str = "v2", headers: dict | None = None)
     )
 
 
-def test_legacy_default_still_accepts_agent_id(env):
-    client, _ = env
+def test_default_rejects_agent_id_without_key(env):
+    client, db = env
     response = _create(client, headers={"X-Agent-Id": "agent-legacy"})
-    assert response.status_code == 200
-    assert response.json()["result"] == "success"
+    assert response.status_code == 401
+    assert "X-API-Key" in response.json()["error"]
+    assert _query(db, "SELECT 1 FROM row_records WHERE table_id='t-ver' AND id='v2'") == []
 
 
 def test_enforced_rejects_missing_key_and_writes_nothing(env, monkeypatch):

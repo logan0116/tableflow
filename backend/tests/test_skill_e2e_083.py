@@ -20,6 +20,8 @@ import urllib.request
 from pathlib import Path
 
 
+from tableflow import auth
+from tableflow.db import connect_write
 from tableflow.seed import write_seed
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -268,11 +270,29 @@ def _wait_ready(port: int, timeout: float = 30.0) -> None:
     raise RuntimeError(f"服务端 {url} 未在 {timeout}s 内就绪")
 
 
+_BOARD_KEYS: dict[str, str] = {}
+
+
+def board_key(base: str) -> str:
+    return _BOARD_KEYS[base]
+
+
 @contextlib.contextmanager
 def running_board(data: dict, tmp_path: Path):
     """起一个真的 uvicorn（临时库），yield base_url。"""
     db = tmp_path / "e2e.db"
     write_seed(db, data)
+    projects = data.get("projects") or []
+    project_id = projects[0]["id"] if projects else PROJECT
+    conn = connect_write(db)
+    try:
+        _record, raw = auth.issue_key(
+            conn, "agent-tf-role", subject_id="agent-tf-role",
+            project_id=project_id, scope=["init", "work", "delivery"],
+        )
+        conn.commit()
+    finally:
+        conn.close()
     port = _free_port()
     env = {
         **os.environ,
@@ -286,10 +306,13 @@ def running_board(data: dict, tmp_path: Path):
         cwd=str(BACKEND), env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
+    base = f"http://127.0.0.1:{port}"
+    _BOARD_KEYS[base] = raw
     try:
         _wait_ready(port)
-        yield f"http://127.0.0.1:{port}", db
+        yield base, db
     finally:
+        _BOARD_KEYS.pop(base, None)
         proc.terminate()
         try:
             proc.wait(timeout=10)
@@ -307,6 +330,8 @@ def run_skill(name: str, args: list[str], *, base: str, timeout: float = 120.0):
         "TF_ORIGIN": "agent",
         "TF_AGENT": "agent-tf-role",
     }
+    if not env.get("TF_API_KEY") and base in _BOARD_KEYS:
+        env["TF_API_KEY"] = _BOARD_KEYS[base]
     proc = subprocess.run(
         [sys.executable, str(script), *args],
         capture_output=True, text=True, env=env, timeout=timeout, cwd=str(REPO_ROOT),
@@ -569,6 +594,7 @@ def _post_drop(base: str, table: str, row: str, body: dict):
         data=json.dumps(body, ensure_ascii=False).encode(), method="POST",
     )
     req.add_header("Content-Type", "application/json")
+    req.add_header("X-API-Key", board_key(base))
     req.add_header("X-Agent-Id", "agent-test")
     req.add_header("X-Origin", "human-request")
     try:
