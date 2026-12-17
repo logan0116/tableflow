@@ -510,6 +510,16 @@ RULES: tuple[Rule, ...] = (
         enforced="engine",
         since="097",
     ),
+    Rule(
+        id="P33",
+        title="用户旅程失败只返回缺陷候选与确认信息，不自动登记/否决/继任",
+        meaning="旅程尝试outcome=fail时只记录失败尝试、run失败事实、attempt事件与revision递增，不自动创建缺陷、派修待办、继任版本/链接或delivery_vetoes；响应含defect_candidate（type=bug、标题/严重度/来源/发现版本/证据/用例/requires_confirmation/next_step）与requires_confirmation=true，defect_id/fix_work_id/successor为null、vetoed=false；登记须用户经tf-register确认单+确认号后续执行；同操作重放返回同一尝试/候选；重复失败只追加尝试；失败尝试继续阻断⑥；历史veto与后继只读接口兼容。",
+        expr="journey_fail ⇒ 记录attempt ∧ 返回defect_candidate ∧ requires_confirmation；不写bug/work/successor/veto；重放同回执；⑥遇failed attempt拒绝；用户确认后tf_register登记",
+        impl="journey_flow",
+        counterexample="旅程失败自动建bug/派修/继任/永久否决；无确认号自动登记；失败后pass改判⑥通过；重放重复写；删除历史veto兼容读取",
+        enforced="engine",
+        since="098",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

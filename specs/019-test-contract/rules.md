@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 46 条。
+共 47 条。
 
 ## 需求 033
 
@@ -420,4 +420,14 @@
 - **判定式**：`dev.done ⇒ bug全部closed ∧ dep全部passed；test/test_accept.done ∧ 空run ∧ (有规格∨有已知bug) ⇒ 拒绝；缺found_count ⇒ release拒绝；未封版⑥ ⇒ 不要求journey；封版⑥ ⇒ journey门禁`
 - **实现位置**：`version_stage`
 - **反例**：fixing/verifying/doing时③点绿；有规格或已知bug但空清单把⑤⑥点绿；缺本版发现数字段仍发布；未封版版本被误要求journey或封版版本跳过journey
+- **执行方**：engine
+
+## 需求 098
+
+### P33 用户旅程失败只返回缺陷候选与确认信息，不自动登记/否决/继任
+
+- **含义**：旅程尝试outcome=fail时只记录失败尝试、run失败事实、attempt事件与revision递增，不自动创建缺陷、派修待办、继任版本/链接或delivery_vetoes；响应含defect_candidate（type=bug、标题/严重度/来源/发现版本/证据/用例/requires_confirmation/next_step）与requires_confirmation=true，defect_id/fix_work_id/successor为null、vetoed=false；登记须用户经tf-register确认单+确认号后续执行；同操作重放返回同一尝试/候选；重复失败只追加尝试；失败尝试继续阻断⑥；历史veto与后继只读接口兼容。
+- **判定式**：`journey_fail ⇒ 记录attempt ∧ 返回defect_candidate ∧ requires_confirmation；不写bug/work/successor/veto；重放同回执；⑥遇failed attempt拒绝；用户确认后tf_register登记`
+- **实现位置**：`journey_flow`
+- **反例**：旅程失败自动建bug/派修/继任/永久否决；无确认号自动登记；失败后pass改判⑥通过；重放重复写；删除历史veto兼容读取
 - **执行方**：engine

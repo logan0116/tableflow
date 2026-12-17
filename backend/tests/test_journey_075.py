@@ -115,17 +115,26 @@ def test_us1_as1_internal_pass_cannot_light_user_journey(env):
     )
     assert failed.status_code == 200, failed.text
     data = failed.json()
-    assert data["vetoed"] is True and data["outcome"] == "fail"
-    assert data["defect_id"] and data["fix_work_id"]
+    assert data["outcome"] == "fail" and data["vetoed"] is False
+    assert data["defect_id"] is None and data["fix_work_id"] is None and data["successor"] is None
+    assert data["requires_confirmation"] is True
+    candidate = data["defect_candidate"]
+    assert candidate["type"] == "bug" and candidate["requires_confirmation"] is True
+    assert candidate["found_version"] == VERSION and candidate["case_id"] == CASE
+    assert candidate["title"] and candidate["evidence"] and candidate["attempt_id"] == data["attempt_id"]
+    assert _count(env.db, "SELECT COUNT(*) FROM row_records WHERE table_id='tf-bug'") == 0
+    assert _count(env.db, "SELECT COUNT(*) FROM work_items WHERE source='defect_fix'") == 0
+    assert _count(env.db, "SELECT COUNT(*) FROM delivery_vetoes") == 0
+    assert _count(env.db, "SELECT COUNT(*) FROM successor_links") == 0
     view = env.client.get(
         f"{RELEASE}/{delivery_id}/journey", headers=_H(env.keys["b"]["key"])
     )
     assert view.status_code == 200, view.text
-    assert view.json()["veto"]["defect_id"] == data["defect_id"]
+    assert view.json()["veto"] is None
     assert view.json()["case_status"][CASE]["failed"] is True
 
 
-def test_us1_as2_repeated_failures_one_defect_and_replay_no_duplicate(env):
+def test_us1_as2_repeated_failures_no_auto_write_and_replay(env):
     delivery_id = _seal_ok(env)
     first = _attempt(
         env, delivery_id, 1, operation_id="att-x",
@@ -133,47 +142,39 @@ def test_us1_as2_repeated_failures_one_defect_and_replay_no_duplicate(env):
         outcome="fail", evidence={"screenshot": "x.png", "count": 1},
     )
     assert first.status_code == 200, first.text
-    defect_id = first.json()["defect_id"]
-    fix_id = first.json()["fix_work_id"]
-    # 同操作重放：同一尝试、同一缺陷、同一派修待办，不重复。
+    first_data = first.json()
+    candidate = first_data["defect_candidate"]
+    assert first_data["vetoed"] is False and first_data["defect_id"] is None
+    assert candidate["requires_confirmation"] is True
+    # 同操作重放：同一尝试、同一候选信息，不重复写。
     replay = _attempt(
         env, delivery_id, 1, operation_id="att-x",
         expected="提交 X 后用户看到一条缺陷", actual="用户看到按钮不可用",
         outcome="fail", evidence={"screenshot": "x.png", "count": 1},
     )
     assert replay.status_code == 200, replay.text
-    assert replay.json()["attempt_id"] == first.json()["attempt_id"]
-    assert replay.json()["defect_id"] == defect_id
-    # X+Y 另一次确认同一用户可见错误：仍只保留一条缺陷与一个派修待办。
+    assert replay.json()["attempt_id"] == first_data["attempt_id"]
+    assert replay.json()["defect_candidate"] == candidate
+    # 第二次失败：追加新尝试，但仍不自动登记/派修/创建后继/写否决。
     second = _attempt(
         env, delivery_id, 2, operation_id="att-x-y",
         expected="提交 X+Y 后用户看到一条缺陷", actual="用户看到按钮不可用",
         outcome="fail", evidence={"screenshot": "xy.png", "count": 2},
     )
     assert second.status_code == 200, second.text
-    assert second.json()["defect_id"] == defect_id
-    assert second.json()["fix_work_id"] == fix_id
-    assert _count(env.db, "SELECT COUNT(*) FROM row_records WHERE table_id='tf-bug'") == 1
-    assert _count(env.db, "SELECT COUNT(*) FROM work_items WHERE source='defect_fix'") == 1
-    bug = _value(env.db, "tf-bug", defect_id)
-    assert bug["tf-b-status"] == "open"
-    assert CASE in (bug.get("tf-b-cases") or [])
-    assert bug.get("tf-b-found-ver") == [VERSION]
-    # 登记成功与业务拒绝可区分：非法跳过尝试返回业务失败，不产生新缺陷。
+    assert second.json()["attempt_id"] != first_data["attempt_id"]
+    assert second.json()["defect_candidate"]["requires_confirmation"] is True
+    assert _count(env.db, "SELECT COUNT(*) FROM journey_attempts WHERE outcome='fail'") == 2
+    assert _count(env.db, "SELECT COUNT(*) FROM row_records WHERE table_id='tf-bug'") == 0
+    assert _count(env.db, "SELECT COUNT(*) FROM work_items WHERE source='defect_fix'") == 0
+    assert _count(env.db, "SELECT COUNT(*) FROM delivery_vetoes") == 0
+    assert _count(env.db, "SELECT COUNT(*) FROM successor_links") == 0
+    # 非法跳过仍是业务失败，不产生候选/业务行。
     rejected = _attempt(
         env, delivery_id, 3, operation_id="att-skip", outcome="skip",
     )
     assert rejected.status_code == 400, rejected.text
-    assert _count(env.db, "SELECT COUNT(*) FROM row_records WHERE table_id='tf-bug'") == 1
-    # A 的重启后待办里能立即看到复现材料。
-    nxt = env.client.get(WORK + "/next", headers=_H(env.keys["a"]["key"]))
-    assert nxt.status_code == 200, nxt.text
-    item = nxt.json()["next"]
-    assert item["id"] == fix_id
-    material = item["materials"][0]
-    assert material["defect_id"] == defect_id
-    assert material["steps"] and material["expected"] and material["actual"]
-    assert material["evidence"] and material["environment"]
+    assert _count(env.db, "SELECT COUNT(*) FROM row_records WHERE table_id='tf-bug'") == 0
 
 
 def test_us1_as3_untrusted_current_evidence_or_swapped_package_blocks(env):
@@ -289,7 +290,7 @@ def test_us2_as2_environment_block_keeps_pending_no_defect_and_mock_blocked(env)
     assert _value(env.db, "tf-run", f"{VERSION}--{CASE}")["tf-r-result"] == "pass"
 
 
-def test_us2_as3_confirmed_defect_vetoes_and_dispatches_unique_fix_work(env):
+def test_us2_as3_failed_attempt_blocks_accept_without_veto(env):
     delivery_id = _seal_ok(env)
     H_b = _H(env.keys["b"]["key"])
     failed = _attempt(
@@ -299,42 +300,29 @@ def test_us2_as3_confirmed_defect_vetoes_and_dispatches_unique_fix_work(env):
     )
     assert failed.status_code == 200, failed.text
     data = failed.json()
-    assert data["vetoed"] is True
-    defect_id, fix_work_id = data["defect_id"], data["fix_work_id"]
-    assert defect_id and fix_work_id
-    assert _count(env.db, "SELECT COUNT(*) FROM delivery_vetoes") == 1
-    assert _count(env.db, "SELECT COUNT(*) FROM row_records WHERE table_id='tf-bug'") == 1
-    assert _count(env.db, "SELECT COUNT(*) FROM work_items WHERE source='defect_fix'") == 1
-    assert _value(env.db, "tf-bug", defect_id)["tf-b-status"] == "open"
-    # A 重启后即见修复待办和复现步骤/期望/实际/原始证据。
-    nxt = env.client.get(WORK + "/next", headers=_H(env.keys["a"]["key"]))
-    assert nxt.status_code == 200, nxt.text
-    item = nxt.json()["next"]
-    assert item["id"] == fix_work_id and item["required_role"] == "dev"
-    material = item["materials"][0]
-    assert material["defect_id"] == defect_id
-    assert material["steps"] and material["actual"] and material["evidence"]
-    # 后续成功不能改判：追加 pass 尝试，但否决、缺陷、原清单不变。
+    assert data["vetoed"] is False and data["defect_id"] is None and data["fix_work_id"] is None
+    assert data["defect_candidate"]["requires_confirmation"] is True
+    assert _count(env.db, "SELECT COUNT(*) FROM delivery_vetoes") == 0
+    assert _count(env.db, "SELECT COUNT(*) FROM row_records WHERE table_id='tf-bug'") == 0
+    assert _count(env.db, "SELECT COUNT(*) FROM work_items WHERE source='defect_fix'") == 0
     diff = _delivery_row(env.db, delivery_id)
     passed = _attempt(
         env, delivery_id, data["revision"], operation_id="att-late-pass",
         actual="后续重跑这一次用户看到正常",
     )
     assert passed.status_code == 200, passed.text
-    assert passed.json()["vetoed"] is True
+    assert passed.json()["vetoed"] is False
     after = _delivery_row(env.db, delivery_id)
     assert after["manifest_digest"] == diff["manifest_digest"]
     assert after["artifact_digest"] == diff["artifact_digest"]
-    journey = env.client.get(
-        f"{RELEASE}/{delivery_id}/journey", headers=H_b
-    ).json()
-    assert journey["veto"]["defect_id"] == defect_id
-    assert journey["veto"]["attempt_id"] == data["attempt_id"]
-    # 原版永久否决：第六灯与发布均不能通过。
+    journey = env.client.get(f"{RELEASE}/{delivery_id}/journey", headers=H_b).json()
+    assert journey["veto"] is None
+    assert journey["case_status"][CASE]["failed"] is True
     _set_test_done(env)
     rejected = env.client.patch(
         f"/api/agent/tables/tf-ver/rows/{VERSION}",
         headers=H_b, json={"values": {CASE_FIELD: "done"}},
     )
     assert rejected.status_code == 409, rejected.text
-    assert "永久否决" in rejected.json()["error"]
+    assert "失败尝试" in rejected.json()["error"]
+    assert "永久否决" not in rejected.json()["error"]

@@ -421,6 +421,54 @@ def _create_fix_work(
     return work_id
 
 
+def _defect_candidate(  # P33：旅程失败只返回缺陷候选/确认信息，不自动登记/否决/继任
+    conn: sqlite3.Connection, project_id: str, delivery_row: sqlite3.Row,
+    attempt_id: str, body: dict[str, Any], manifest: dict[str, Any],
+    case_id: str | None,
+) -> dict[str, Any]:
+    """098 A7-A：旅程失败只返回可交给tf-register预览确认的缺陷候选，不写业务行。"""
+    table_id, fields = _bug_table(conn, project_id)
+    severity_value = "major"
+    source_value = "test"
+    if fields is not None:
+        severity = _field_by_name(fields, "严重度")
+        if severity is not None:
+            severity_value = _enum_default(severity, ("critical", "major", "minor", "blocker")) or "major"
+        source = _field_by_name(fields, "来源")
+        if source is not None:
+            source_value = _enum_default(source, ("test", "manual")) or "test"
+    steps = body.get("steps")
+    if isinstance(steps, list):
+        steps = "；".join(str(s) for s in steps)
+    evidence = body.get("evidence")
+    env = body.get("environment") if isinstance(body.get("environment"), dict) else {}
+    case_snap = _case_snapshot(manifest, case_id)
+    specs = _relation_value(case_snap.get("来源独立需求") or case_snap.get("来源规格"))
+    evidence_text = (
+        f"用户实测失败；用例={case_id or '独立反例'}；入口={body.get('entry')}；"
+        f"步骤={steps}；期望={body.get('expected')}；实际={body.get('actual')}；"
+        f"证据={json.dumps(evidence, ensure_ascii=False)}；"
+        f"环境={json.dumps(env, ensure_ascii=False)}；尝试={attempt_id}"
+    )
+    delegation = manifest.get("delegation") or {}
+    dev_agent = (delegation.get("delegation") or {}).get("dev_agent")
+    return {
+        "type": "bug",
+        "title": f"[{delivery_row['version_id']}] 用户实测失败 · {case_id or '独立反例'}",
+        "severity": severity_value,
+        "source": source_value,
+        "found_version": delivery_row["version_id"],
+        "evidence": evidence_text,
+        "case_id": case_id,
+        "attempt_id": attempt_id,
+        "delivery_id": delivery_row["id"],
+        "specs": specs,
+        "owner": dev_agent or None,
+        "requires_confirmation": True,
+        "next_step": "请用 tf-register 预览确认单并带确认号 --confirm 登记；本接口不自动登记、不派修、不建继任版本、不写永久否决",
+    }
+
+
 def _sync_run_row(
     conn: sqlite3.Connection, project_id: str, delivery_row: sqlite3.Row,
     case_id: str | None, outcome: str, attempt_id: str, subject: str, origin: str,
@@ -560,55 +608,12 @@ def record_attempt(
     successor = None
     verified_links: list[dict[str, Any]] = []
     vetoed = False
+    defect_candidate: dict[str, Any] | None = None
     if outcome == "fail":
-        if kind == "mandatory":
-            finding_key = f"case:{case_id}"
-        elif case_id:
-            finding_key = f"case:{case_id}"
-        else:
-            finding_key = "assertion:" + hashlib.sha256(
-                _dumps(assertion).encode("utf-8")
-            ).hexdigest()[:16]
-        defect_id = _create_defect(
-            conn, project_id, row, attempt_id, body, finding_key, subject, caller,
-            origin, manifest,
+        # 098 A7-A：只返回缺陷候选/确认信息；不自动登记、不派修、不建继任、不写 veto。
+        defect_candidate = _defect_candidate(
+            conn, project_id, row, attempt_id, body, manifest, case_id
         )
-        fix_work_id = _create_fix_work(
-            conn, project_id, row, defect_id, attempt_id, body, manifest
-        )
-        from . import successor_flow
-
-        successor = successor_flow.ensure_successor(
-            conn, project_id, row, defect_id, fix_work_id, attempt_id,
-            caller=caller, origin=origin, subject=subject,
-        )
-        inserted = conn.execute(
-            "INSERT OR IGNORE INTO delivery_vetoes"
-            " (delivery_id, project_id, version_id, defect_id, attempt_id, reason,"
-            "  created_at, created_by)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                delivery_id, project_id, row["version_id"], defect_id, attempt_id,
-                f"用户实测确认缺陷：{case_id or '独立反例'}",
-                now, subject,
-            ),
-        )
-        vetoed = True
-        if inserted.rowcount:
-            conn.execute(
-                "INSERT INTO delivery_events"
-                " (delivery_id, kind, subject_id, actor, body, created_at)"
-                " VALUES (?, 'vetoed', ?, ?, ?, ?)",
-                (
-                    delivery_id, subject, caller.actor,
-                    _dumps({
-                        "defect_id": defect_id, "attempt_id": attempt_id,
-                        "fix_work_id": fix_work_id, "case_id": case_id,
-                        "reason": f"用户实测确认缺陷：{case_id or '独立反例'}",
-                    }),
-                    now,
-                ),
-            )
     else:
         existing_veto = _veto(conn, delivery_id)
         vetoed = existing_veto is not None
@@ -631,6 +636,8 @@ def record_attempt(
                 "attempt_id": attempt_id, "case_id": case_id, "kind": kind,
                 "outcome": outcome, "vetoed": vetoed,
                 "defect_id": defect_id, "fix_work_id": fix_work_id,
+                "requires_confirmation": bool(defect_candidate),
+                "defect_candidate": defect_candidate,
             }),
             now,
         ),
@@ -659,6 +666,8 @@ def record_attempt(
         "fix_work_id": fix_work_id,
         "successor": successor,
         "verified_successor_links": verified_links,
+        "requires_confirmation": bool(defect_candidate),
+        "defect_candidate": defect_candidate,
         "post_release": row["status"] == "released",
     }
     df._store_operation(

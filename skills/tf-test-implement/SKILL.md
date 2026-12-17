@@ -11,7 +11,7 @@ description: "推进 tableflow board@5 版本第 5 节点「测试」（软件�
 - `--select`：测试Agent选择版本、建立唯一测试责任；只写委派，不写节点、不封版、不改测试版本号。
 - 执行模式：受管版本先校验已选测试Agent，并从闭合`版本.用例清单`补齐`run`（`<版本>--<用例>`，state=todo，追加`版本.测试用例`），再写执行记录；整个过程不封版。
 
-- 075 起：封版（073）后的版本，必验用户旅程每项必须有**有效用户实测**通过；内部测试、模拟、跳过、空清单不能点亮第六灯。测试尝试只追加，失败即同事务永久否决原版、登记缺陷并生成 A 的修复待办；环境故障走阻塞入口，不记缺陷。
+- 075 起：封版（073）后的版本，必验用户旅程每项必须有**有效用户实测**通过；内部测试、模拟、跳过、空清单不能点亮第六灯。测试尝试只追加；失败只记录失败尝试并返回缺陷候选/确认信息，不自动登记缺陷、不自动否决、不建派修/继任版本（098 A7-A）；环境故障走阻塞入口，不记缺陷。
 
 - 角色：软件测试
 - 节点：`ver.stage.test`（字段名「测试」）
@@ -160,8 +160,7 @@ python3 scripts/tf_journey.py resolve --delivery-id <交付号> --block-id <id> 
 python3 scripts/tf_journey.py show --delivery-id <交付号> --what journey
 ```
 
-- `attempt` 的 `--outcome fail` 会确认产品缺陷：同一事务写原版永久否决、缺陷（`BUG-J-*`）、
-  指向开发主体的修复待办（`W-fix-*`）；同操作重放不重复，后续 pass 不能改判。
+- `attempt` 的 `--outcome fail` 只记录失败尝试并返回 `defect_candidate`（可交给`tf-register`预览确认）与`requires_confirmation=true`：不自动写缺陷、不写原版否决、不建派修/继任版本；同操作重放不重复；失败尝试保留并阻断本交付⑥，后续 pass 不能改判。用户经`tf-register`确认单+确认号后才登记缺陷（按094规则处理发现版本影响）。
 - `environment` 必填：`site`、`deployment_generation`、`launch_state`、`artifact_digest`
   （必须等于封版制品摘要）、`reset_before`、`cleaned_after`；缺一项或摘要不符实测不成立。
 - `--internal` 标记内部检查，必验旅程会拒绝；环境阻塞用 `block`，不要用 fail 冒充环境故障。
@@ -169,10 +168,7 @@ python3 scripts/tf_journey.py show --delivery-id <交付号> --what journey
 
 ## 076 后继复验、继承信息与部署回执
 
-075/076 确认缺陷时，唯一派修任务已经绑定同线首个可编辑后继；没有后继就自动建立
-六灯全 todo 的修复草案（原版保持否决、原交付不变）。A 从 `tf-work next` 取修复待办，
-按材料中的 `successor_version_id` 为后继重新执行版本初始化后再走六灯。后继交付封版后，
-它的唯一验收待办 materials 带 `inherited_successor`：原最低清单、适用回归与原反例。
+098 A7-A 起，旅程失败不再自动建立后继版本/派修/否决；后继版本由用户经`tf-dev-plan`建版并在需要时显式关联缺陷。既有后继数据/链接/部署回执的只读与记录接口保持兼容；后继交付封版后，如存在继承链接，materials 可带 `inherited_successor`（原最低清单/适用回归/原反例）。
 
 ```bash
 # 后继版本 B 复验原反例：用原版失败/独立尝试号标记本次通过尝试
@@ -192,8 +188,7 @@ python3 scripts/tf_journey.py deploy --delivery-id <交付号> --expected-revisi
 
 - `show` 的六个只读接口（target/checklist/journey/successors/inheritance/deployments）
   返回 HTTP 200 裸载荷即视为成功读取；非 200 或明确 failed/unknown 仍按三态报错。
-- 实际复验通过后链接记录 `verified`；后继真正发布时缺陷关闭、链接记录 `released`；
-  复验前发布会被拒绝。
+- 既有继承链接：实际复验通过后记录 `verified`；后继真正发布且存在链接时记录 `released`，原发布事件/交付不变；不再自动创建新链接。
 - 旧版执行/批准不能复用：新版本必须有自己的交付、新的 B 实测与新的审批。
 - 原版已发布后报告故障只允许追加 `deployed/risk/rolled_back/followup` 回执；原发布
   事件、清单摘要与发布状态不改。实际回滚用 `kind rolled_back` 留独立回执。
