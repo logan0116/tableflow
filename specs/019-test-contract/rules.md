@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 24 条。
+共 27 条。
 
 ## 需求 033
 
@@ -219,3 +219,29 @@
 - **实现位置**：`tf_register._bug_plan`
 - **反例**：用已有bug编号创建新行，或顺手改掉首次发现版本
 - **执行方**：skill
+
+## 需求 084
+
+### P11 版本范围追加只允许在测试阶段前
+
+- **含义**：已有版本只在发布状态planned、开发验收未通过、测试/测试验收均为todo且未封版时可以追加需求/历史bug；开发验收failed允许重置。
+- **判定式**：`append_scope(version) ⇒ planned ∧ dev_accept∈{todo,doing,failed} ∧ test=todo ∧ test_accept=todo ∧ 未封版`
+- **实现位置**：`version_scope.append_scope`
+- **反例**：版本已进入测试阶段，或开发验收done/已封版/已发布，仍尝试追加需求/bug
+- **执行方**：engine
+
+### P12 追加有新增时退回第一灯并保留用例
+
+- **含义**：追加产生实际新增需求/bug时，版本需求设计、测试设计、开发、开发验收重置为todo，测试用例与run记录保留；同一次tf-dev-plan调用重推第一灯。
+- **判定式**：`append_scope(added≠∅) ⇒ 前四灯=todo ∧ 测试用例/run不清空 ∧ 同次tf-dev-plan重推第一灯`
+- **实现位置**：`version_scope.append_scope`
+- **反例**：追加后不退回第一灯，或清空已有用例/run记录
+- **执行方**：engine
+
+### P13 追加bug只允许历史open/fixing缺陷
+
+- **含义**：追加到版本的bug必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，状态只允许open/fixing；不修改bug任何字段。
+- **判定式**：`append_bug ⇒ found_version存在 ∧ found_version<target ∧ bug.status∈{open,fixing} ∧ bug字段不变`
+- **实现位置**：`version_scope.append_scope`
+- **反例**：把发现版本为目标/未来版本或已关闭的bug挂到当前版本
+- **执行方**：engine

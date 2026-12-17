@@ -280,6 +280,37 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="082",
     ),
+    # ---------- 版本范围追加（084） ----------
+    Rule(
+        id="P11",
+        title="版本范围追加只允许在测试阶段前",
+        meaning="已有版本只在发布状态planned、开发验收未通过、测试/测试验收均为todo且未封版时可以追加需求/历史bug；开发验收failed允许重置。",
+        expr="append_scope(version) ⇒ planned ∧ dev_accept∈{todo,doing,failed} ∧ test=todo ∧ test_accept=todo ∧ 未封版",
+        impl="version_scope.append_scope",
+        counterexample="版本已进入测试阶段，或开发验收done/已封版/已发布，仍尝试追加需求/bug",
+        enforced="engine",
+        since="084",
+    ),
+    Rule(
+        id="P12",
+        title="追加有新增时退回第一灯并保留用例",
+        meaning="追加产生实际新增需求/bug时，版本需求设计、测试设计、开发、开发验收重置为todo，测试用例与run记录保留；同一次tf-dev-plan调用重推第一灯。",
+        expr="append_scope(added≠∅) ⇒ 前四灯=todo ∧ 测试用例/run不清空 ∧ 同次tf-dev-plan重推第一灯",
+        impl="version_scope.append_scope",
+        counterexample="追加后不退回第一灯，或清空已有用例/run记录",
+        enforced="engine",
+        since="084",
+    ),
+    Rule(
+        id="P13",
+        title="追加bug只允许历史open/fixing缺陷",
+        meaning="追加到版本的bug必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，状态只允许open/fixing；不修改bug任何字段。",
+        expr="append_bug ⇒ found_version存在 ∧ found_version<target ∧ bug.status∈{open,fixing} ∧ bug字段不变",
+        impl="version_scope.append_scope",
+        counterexample="把发现版本为目标/未来版本或已关闭的bug挂到当前版本",
+        enforced="engine",
+        since="084",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

@@ -1,6 +1,6 @@
 ---
 name: tf-dev-plan
-description: "版本唯一创建入口 + 推进版本第 1 节点「版本需求设计」（开发 Agent）：创建空版本或带需求/历史bug的版本，写入创建者开发责任；携带新需求时调用 tf-register 完成登记（展示/确认/写入归 tf-register）；校验版本范围与需求挂载、规格结构下限，驱动 spec 侧阶段字段并写 ver.版本需求设计=done。支持 --dry-run 零写入预览。触发词：tf-dev-plan、创建版本、版本创建、版本需求设计、版本范围、需求挂载、推进第1节点、规格结构、specify 状态。"
+description: "版本唯一创建入口 + 推进版本第 1 节点「版本需求设计」（开发 Agent）：创建空版本或带需求/历史bug的版本，写入创建者开发责任；对已有版本可在测试阶段前追加需求/历史bug，退回第一灯并由同一次调用重推第一灯；携带新需求时调用 tf-register 完成登记；校验版本范围、规格结构与缺陷复现证据。支持 --dry-run 零写入预览。触发词：tf-dev-plan、创建版本、版本创建、追加需求、追加bug、退回第一灯、版本需求设计、版本范围、需求挂载、推进第1节点、规格结构、specify 状态。"
 ---
 
 # tf-dev-plan：版本范围确定了吗？
@@ -67,13 +67,22 @@ python3 scripts/tf_dev_plan.py --version v1.20.4 \
 python3 scripts/tf_dev_plan.py --version v0.7.0 --dry-run
 python3 scripts/tf_dev_plan.py --version v0.7.0 --apply
 python3 scripts/tf_dev_plan.py --version v0.7.0 --no-stage
-```
 
-**创建/挂接边界**（v1.20.4 场景3）：
+# 5) 已有版本追加已登记需求/历史bug（进入测试阶段前）
+python3 scripts/tf_dev_plan.py --version v1.20.5 \
+  --requirement 084-REQ --bug BUG-084-1 --apply
+# 追加成功有新增时：退回第一灯并由本次调用重推第一灯；
+# 测试设计/开发/开发验收重置为 todo；已有用例与 run 记录保留。
+# 若测试/测试验收非 todo、开发验收 done、已封版或已发布/废弃，则拒绝。
+
+**创建/挂接边界**（v1.20.4 场景3；追加见下）：
 
 - 只有开发 Agent、受管项目、已完成联测、项目内唯一有效入口，才能创建版本；创建者写入该版本唯一开发责任。
 - 新建版本没有测试责任，只能推进第 1–4 灯；第 5、6 灯等后续测试 Agent 选择场景。
-- 已有版本带 `--requirement`/`--bug`/`--new-requirement` 列表一律拒绝（属于场景4）；已有版本不带列表保持原第一灯推进。
+- 已有版本带 `--requirement`/`--bug`/`--new-requirement` 列表时走追加（v1.20.5 场景4）；不带列表保持原第一灯推进。
+- 追加只允许在进入测试阶段前：`发布状态=planned`、`开发验收 != done`、`测试`/`测试验收`均 `todo`、未封版；`开发验收=failed`允许追加并重置。
+- 追加成功后：有实际新增时 `版本需求设计`/`测试设计`/`开发`/`开发验收` 重置为 `todo`，由同一次调用重推第一灯；`测试用例`/run 记录保留；已挂接项全部存在时不重复退灯。
+- bug只追加已登记历史bug：发现版本必须存在且严格早于目标版本、状态只允许 `open`/`fixing`；不改 bug 字段，不在 dev-plan 新建 bug。
 - 版本/开发责任/需求与 bug 挂接由后端同一事务完成；第一灯校验失败时版本与挂接保留、灯保持 `todo` 并返回原因。
 - 新需求登记展示/确认/写入全部由 `tf-register` 负责；`tf-dev-plan` 仅调用并取回登记后的需求 ID。
 

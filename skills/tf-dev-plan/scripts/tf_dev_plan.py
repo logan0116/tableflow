@@ -173,6 +173,20 @@ def _create_version(client, version: str, requirements: list[str], bugs: list[st
     return resp
 
 
+def _append_scope(client, version: str, requirements: list[str], bugs: list[str]) -> dict:
+    resp = client._request(
+        "POST",
+        f"/api/agent/projects/{client.project}/versions/{version}/scope",
+        {"requirements": requirements, "bugs": bugs},
+    )
+    if resp["state"] != "success":
+        raise SkillFailure(
+            f"版本 {version} 追加范围失败：{error_text(resp)}",
+            state=resp["state"],
+        )
+    return resp
+
+
 def _register_new_requirements(args, report) -> tuple[list[str], bool]:
     """返回(新需求ID列表, 是否需要等待用户确认)。
 
@@ -194,7 +208,7 @@ def _register_new_requirements(args, report) -> tuple[list[str], bool]:
         })
         report.note("next_step", (
             "把 tf-register 的确认单交给用户确认；确认后带 --apply "
-            f"--confirm {plan.get('confirmation_id')} 重新执行，版本此时尚未创建"
+            f"--confirm {plan.get('confirmation_id')} 重新执行，版本此时尚未创建或追加，灯位未变"
         ))
         report.finish("success")
         return [], True
@@ -233,9 +247,44 @@ def main(args, report) -> None:
         or getattr(args, "new_requirement", [])
     )
     if existing and has_list:
-        raise SkillFailure(
-            f"版本 {args.version} 已存在；向已有版本追加需求/bug属于场景4，本版不支持"
-        )
+        new_ids, waiting = _register_new_requirements(args, report)
+        if waiting:
+            return
+        requirements = list(dict.fromkeys(
+            list(getattr(args, "requirement", []) or []) + new_ids
+        ))
+        append_bugs = list(dict.fromkeys(getattr(args, "bug", []) or []))
+        if args.dry_run:
+            report.note("mode", "preview")
+            report.note("planned_scope_append", {
+                "version": args.version,
+                "requirements": requirements,
+                "bugs": append_bugs,
+                "rollback": "有新增时退回第一灯；同一次调用重推第一灯",
+            })
+            report.check(
+                "将追加版本范围",
+                True,
+                f"版本 {args.version}；需求 {len(requirements)} 条；bug {len(append_bugs)} 条",
+            )
+            report.finish("success")
+            return
+        resp = _append_scope(client, args.version, requirements, append_bugs)
+        payload = resp.get("payload") or {}
+        changed = bool(payload.get("changed"))
+        report.note("scope_append", {
+            "changed": changed,
+            "added": payload.get("added", {}),
+            "already": payload.get("already", {}),
+            "reset_stages": payload.get("reset_stages", []),
+        })
+        if changed:
+            report.write(
+                f"ver/{args.version}", "scope", "append+rollback", "success", resp.get("http")
+            )
+        else:
+            report.check("追加项已全部在版本内（幂等，不重复退灯）", True, args.version)
+        ver = client.table("ver", refresh=True)
     created_new = False
     if not existing:
         new_ids, waiting = _register_new_requirements(args, report)

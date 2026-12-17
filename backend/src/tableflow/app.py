@@ -42,6 +42,7 @@ from . import (
     spec_lifecycle,
     stage_evidence,
     version_create,
+    version_scope,
     work_flow,
     workspace,
     write_service,
@@ -497,6 +498,25 @@ def agent_create_version(
         conn, identity, origin, "version.create", project_id, body,
         lambda caller: version_create.create_version(
             conn, project_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/scope")
+def agent_append_version_scope(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """084：向已有版本追加需求/历史bug；有新增时同事务退回第一灯。"""
+    return _handle(
+        conn, identity, origin, "version.scope.append", f"{project_id}/{version_id}", body,
+        lambda caller: version_scope.append_scope(
+            conn, project_id, version_id, body, caller=caller, origin=origin
         ),
         require_key=True,
     )

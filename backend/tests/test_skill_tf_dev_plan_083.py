@@ -168,11 +168,11 @@ def test_dev_plan_new_requirement_uses_register_and_advances_light1(tmp_path) ->
         assert "083-REQ" in _rows(base, "tf-indep")
 
 
-def test_dev_plan_existing_version_rejects_list(tmp_path) -> None:
+def test_dev_plan_existing_version_unknown_bug_rejected(tmp_path) -> None:
     with running_board(_board_data(), tmp_path) as (base, db):
         key = _setup(base, db)
         code, report, raw = _run(base, key["key"], "--version", "v1.20.4")
         assert code == 0, raw
         code, report, raw = _run(base, key["key"], "--version", "v1.20.4", "--bug", "BUG-1")
         assert code != 0, raw
-        assert "场景4" in raw
+        assert "追加范围失败" in raw and "缺陷不存在" in raw

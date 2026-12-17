@@ -1548,6 +1548,7 @@ def update_row(
     subject: str | None = None,
     caller_project_id: str | None = None,
     internal: bool = False,
+    allow_version_scope_update: bool = False,
 ) -> str:
     if "id" in body:
         raise WriteError("行 id 不可变")
@@ -1566,6 +1567,35 @@ def update_row(
     if not internal:
         _reject_system_maintained(fields, values)
     old_values = _loads(row["data"]) or {}
+    if version_stage.stage_nodes(fields) is not None and not allow_version_scope_update:
+        scope_ids = {
+            field["id"] for field in fields.values()
+            if field["name"] in ("独立需求管理", "依赖需求管理", "关联的已知bug")
+        }
+        def _has_added_relation(fid: str) -> bool:
+            new_value = values.get(fid)
+            old_value = old_values.get(fid)
+            if isinstance(new_value, list):
+                old_list = old_value if isinstance(old_value, list) else []
+                return any(item not in old_list for item in new_value)
+            return new_value != old_value
+
+        changed_scope = [fid for fid in values if fid in scope_ids and _has_added_relation(fid)]
+        if changed_scope:
+            proj = conn.execute(
+                "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+            ).fetchone()
+            init = (
+                conn.execute(
+                    "SELECT managed_pilot FROM project_inits WHERE project_id = ?",
+                    (proj["project_id"],),
+                ).fetchone()
+                if proj is not None else None
+            )
+            if key_id is not None or (init is not None and bool(init["managed_pilot"])):
+                raise WriteError(
+                    "版本需求/bug范围只能由 tf-dev-plan 调用受管追加命令修改；通用行写不得直接追加"
+                )
     if not internal:
         contract_binding.reject_generic_release(
             conn, table_id, fields, values, old_values, internal=internal
