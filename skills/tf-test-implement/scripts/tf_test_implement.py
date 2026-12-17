@@ -9,7 +9,11 @@
 
 from __future__ import annotations
 
+import json
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 from _tf_common import (
     RUN_RESULT_VALUES,
@@ -68,6 +72,10 @@ def build_parser():
     parser.add_argument("--at", default=None, help="执行时间，默认当前时间（ISO 8601）")
     parser.add_argument("--select", action="store_true",
                         help="测试Agent选版模式：建立本版测试责任；不执行用例、不写节点、不封版")
+    parser.add_argument(
+        "--to", "--execute-until", dest="to", choices=("1", "2"), default="1",
+        help="测试域执行到：1=只测试实施（默认）；2=两灯，测试实施后内部调用tf-test-check完成测试验收",
+    )
     return parser
 
 
@@ -94,6 +102,8 @@ def _select_version(client, args, report) -> None:  # P23：测试Agent选版，
     )
     if any(forbidden):
         raise SkillFailure("--select 选版模式不能同时给 --case/--all-pending/--result/--evidence/--executor/--note/--at")
+    if str(getattr(args, "to", "1")) != "1":
+        raise SkillFailure("--select 选版模式不能与 --to 2 同用；先选版，再执行测试实施/两灯")
     ver = client.table("ver")
     ver.require(["版本号", "发布状态", "版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收"])
     if not ver.row_exists(args.version):
@@ -186,7 +196,7 @@ def _prepare_managed_test_runs(client, args, report, ver):  # P24：从闭合用
     return client.table("ver", refresh=True)
 
 
-def main(args, report) -> None:
+def _implement_main(args, report) -> None:
     report.note("role", "软件测试")
     report.note("node", NODE)
     require_test_env(report)
@@ -345,6 +355,91 @@ def main(args, report) -> None:
             no_stage=args.no_stage,
         )
     readback_nodes(client.table("ver", refresh=True), args.version, report)
+    report.finish("success")
+
+
+
+
+def _test_check_script() -> Path:
+    """定位独立skill tf-test-check 的脚本；以子进程调用，不import。"""
+    candidates: list[Path] = []
+    skills_dir = os.environ.get("TF_SKILLS_DIR")
+    if skills_dir:
+        candidates.append(Path(skills_dir) / "tf-test-check" / "scripts" / "tf_test_check.py")
+    candidates.append(Path(__file__).resolve().parents[2] / "tf-test-check" / "scripts" / "tf_test_check.py")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SkillFailure("tf-test-implement 需要内部调用 tf-test-check，但找不到其脚本")
+
+
+def _invoke_test_check(client, args, report) -> None:
+    """两灯编排：内部调用 tf-test-check；失败时保留其bug确认单信息并停止。"""
+    script = _test_check_script()
+    env = os.environ.copy()
+    env["TF_BASE"] = client.base
+    env["TF_PROJECT"] = client.project
+    env["TF_AGENT"] = client.agent
+    env["TF_ORIGIN"] = client.origin
+    env["TF_API_KEY"] = getattr(client, "_api_key", "") or ""
+    cmd = [
+        sys.executable, str(script),
+        "--version", args.version,
+        "--base", client.base, "--project", client.project, "--agent", client.agent,
+        "--apply",
+    ]
+    if getattr(args, "repo_root", None):
+        cmd += ["--repo-root", str(args.repo_root)]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300, check=False)
+    except OSError as exc:
+        raise SkillFailure(f"内部调用 tf-test-check 失败：{exc}") from exc
+    raw = (proc.stdout or "").strip()
+    try:
+        payload = json.loads(raw) if raw else {}
+    except ValueError:
+        payload = {}
+    report.note("test_check", {
+        "result": payload.get("result") if isinstance(payload, dict) else None,
+        "errors": payload.get("errors") if isinstance(payload, dict) else None,
+        "bug_confirmation_id": payload.get("bug_confirmation_id") if isinstance(payload, dict) else None,
+        "bug_confirmation": payload.get("bug_confirmation") if isinstance(payload, dict) else None,
+    })
+    if proc.returncode != 0 or not isinstance(payload, dict) or payload.get("result") != "success":
+        detail = payload.get("errors") if isinstance(payload, dict) else None
+        if not detail:
+            detail = (proc.stderr or raw or "无输出")[-600:]
+        cid = payload.get("bug_confirmation_id") if isinstance(payload, dict) else None
+        hint = ""
+        if cid:
+            hint = (
+                f"；失败用例bug确认号 {cid}，用户确认后运行 "
+                f"tf-test-check --version {args.version} --confirm {cid} 由tf-register登记"
+            )
+        report.check("内部调用第6灯测试验收", False, f"测试验收未通过：{detail}")
+        raise SkillFailure(f"内部编排第6灯测试验收失败：{detail}{hint}")
+    report.check("内部调用第6灯测试验收", True, "测试验收完成")
+
+
+def main(args, report) -> None:  # P26：--to 2两灯编排
+    target_to = str(getattr(args, "to", "1") or "1")
+    _implement_main(args, report)
+    if getattr(args, "select", False):
+        return
+    if report.data.get("result") != "success" or target_to == "1":
+        return
+    if args.dry_run:
+        report.check("内部调用第6灯测试验收", True, "dry-run：未调用测试验收")
+        report.finish("success")
+        return
+    client = make_client(args, ALLOWED)
+    fresh = client.table("ver", refresh=True)
+    if fresh.value(args.version, "测试") != "done":
+        raise SkillFailure(
+            "测试实施未完成（测试灯未 done，仍有待执行记录或未推进），不能继续执行测试验收"
+        )
+    report.note("execute_to", target_to)
+    _invoke_test_check(client, args, report)
     report.finish("success")
 
 

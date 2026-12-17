@@ -689,121 +689,104 @@ def _rejected_board(tmp_path: Path, *, run_result: str = "fail",
     return data
 
 
-def test_044_registers_defect_on_rejection(tmp_path) -> None:
-    """US1-AS1：验收不通过时自动登记一条缺陷并挂到版本。"""
+def test_044_rejection_writes_failed_and_returns_confirmation(tmp_path) -> None:
+    """092：验收不通过先写 failed，并返回失败用例bug确认单（未确认不写bug）。"""
     with running_board(_rejected_board(tmp_path), tmp_path) as (base, db):
-        code, _rep, raw = run_skill(
+        code, rep, raw = run_skill(
             "tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
             base=base,
         )
         assert code != 0, f"有失败执行记录却通过了验收：\n{raw[-1200:]}"
+        assert _row(db, "t-ver", VERSION)["v-node-5"] == "failed"
+        assert _rows(db, "t-bug") == {}, "未确认前不能写bug"
+        assert rep and rep.get("bug_confirmation_id"), raw[-1200:]
+        confirmation = rep.get("bug_confirmation") or []
+        assert len(confirmation) == 1
+        assert confirmation[0]["source"] == "test"
+        assert confirmation[0]["found_version"] == VERSION
+        assert "042-US1-AS1" in confirmation[0]["title"]
+
+
+def test_044_confirm_registers_one_bug_per_failed_run(tmp_path) -> None:
+    """092：用户确认后由tf-register登记；一条失败run对应一条bug。"""
+    with running_board(_rejected_board(tmp_path), tmp_path) as (base, db):
+        first = run_skill(
+            "tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
+            base=base,
+        )
+        assert first[0] != 0
+        cid = first[1]["bug_confirmation_id"]
+        second = run_skill(
+            "tf-test-check",
+            ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply", "--confirm", cid],
+            base=base,
+        )
+        assert second[0] != 0, "测试验收仍未通过（bug只是登记）"
+        assert second[1].get("bugs_registered")
         bugs = _rows(db, "t-bug")
-        assert len(bugs) == 1, f"应只建一条汇总缺陷，实际 {len(bugs)} 条"
+        assert len(bugs) == 1, bugs
         (bug_id, values), = bugs.items()
-        assert "执行结果未通过" in values["b-title"]
+        assert "042-US1-AS1" in values["b-title"] and "测试未通过" in values["b-title"]
+        assert values["b-severity"] == "major"
+        assert values["b-source"] == "test"
+        assert values["b-cases"] == ["042-US1-AS1"]
         assert values["b-found"] == [VERSION]
-        # 068：新建缺陷只登记不回挂，待清集合保持原样，本版发现的缺陷由 ver.found 聚合
-        assert _row(db, "t-ver", VERSION)["v-bug"] == []
-
-
-def test_044_rerun_does_not_duplicate(tmp_path) -> None:
-    """US2-AS2：连续两次判定不通过，缺陷总数不变。"""
-    data = _rejected_board(tmp_path)
-    with running_board(data, tmp_path) as (base, db):
-        for _ in range(2):
-            run_skill("tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
-                      base=base)
-        bugs = _rows(db, "t-bug")
-        assert len(bugs) == 1, f"重复登记了：{len(bugs)} 条"
-
-
-def test_044_closed_defect_creates_new_one(tmp_path) -> None:
-    """US2-AS3：已有缺陷 closed 后再次不通过，应新建而不是复用历史。"""
-    import sqlite3
-
-    data = _rejected_board(tmp_path)
-    with running_board(data, tmp_path) as (base, db):
-        run_skill("tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
-                  base=base)
-        bug_id = next(iter(_rows(db, "t-bug")))
-        conn = sqlite3.connect(db)
-        try:
-            values = _rows(db, "t-bug")[bug_id]
-            values["b-status"] = "closed"
-            conn.execute(
-                "UPDATE row_records SET data = ? WHERE table_id = 't-bug' AND id = ?",
-                (json.dumps(values, ensure_ascii=False), bug_id),
-            )
-            conn.commit()
-        finally:
-            conn.close()
-        run_skill("tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
-                  base=base)
-        assert len(_rows(db, "t-bug")) == 2, "已关闭的缺陷被复用了"
+        evidence = values["b-evidence"]
+        assert "执行结果=fail" in evidence
+        assert "备注=列表在关键字段为空时没有刷新" in evidence
+        assert "证据=.tmp-shots/083/run1.png" in evidence
+        assert _row(db, "t-ver", VERSION)["v-node-5"] == "failed"
 
 
 def test_044_passing_acceptance_registers_nothing(tmp_path) -> None:
-    """判定通过时不建缺陷。"""
+    """判定通过时不建缺陷，也不产生bug确认单。"""
     with running_board(_rejected_board(tmp_path, run_result="pass"), tmp_path) as (base, db):
-        code, _rep, raw = run_skill(
+        code, rep, raw = run_skill(
             "tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
             base=base,
         )
         assert code == 0, raw[-800:]
         assert _rows(db, "t-bug") == {}
-
-
-def test_044_defect_is_actionable(tmp_path) -> None:
-    """US3：登记的缺陷自带定级、来源、证据明细与用例/规格链路。"""
-    with running_board(_rejected_board(tmp_path), tmp_path) as (base, db):
-        code, _rep, raw = run_skill(
-            "tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
-            base=base,
-        )
-        assert code != 0, raw[-1200:]
-        (bug_id, values), = _rows(db, "t-bug").items()
-        assert "· 1 项" in values["b-title"], values["b-title"]
-        assert values["b-severity"] == "major"
-        assert values["b-source"] == "test"
-        assert values["b-cases"] == ["042-US1-AS1"]
-        assert values["b-specs"] == [SPEC_ID]
-        evidence = values["b-evidence"]
-        assert "执行结果=fail" in evidence
-        assert "备注=列表在关键字段为空时没有刷新" in evidence
-        assert "证据=.tmp-shots/083/run1.png" in evidence
+        assert not rep.get("bug_confirmation_id")
+        assert _row(db, "t-ver", VERSION)["v-node-5"] == "done"
 
 
 def test_044_severity_can_be_overridden(tmp_path) -> None:
-    """FR-010：严重度可由参数覆盖。"""
+    """bug候选严重度可由参数覆盖，确认后写入tf-register。"""
     with running_board(_rejected_board(tmp_path), tmp_path) as (base, db):
-        run_skill(
+        first = run_skill(
             "tf-test-check",
             ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply",
              "--severity", "critical"],
+            base=base,
+        )
+        assert first[0] != 0
+        cid = first[1]["bug_confirmation_id"]
+        run_skill(
+            "tf-test-check",
+            ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply",
+             "--severity", "critical", "--confirm", cid],
             base=base,
         )
         (bug_id, values), = _rows(db, "t-bug").items()
         assert values["b-severity"] == "critical"
 
 
-def test_044_change_regression_defect_links_specs(tmp_path) -> None:
-    """FR-009：变更回归类别的缺陷带变更单的规格与回归状态。"""
-    with running_board(_rejected_board(tmp_path, failed_dep=True), tmp_path) as (base, db):
-        run_skill(
+def test_044_change_regression_not_bug_and_not_blocking(tmp_path) -> None:
+    """092：不再读依赖需求/缺陷旁证，变更回归未通过不自动登记bug、不阻断验收。"""
+    with running_board(_rejected_board(tmp_path, run_result="pass", failed_dep=True), tmp_path) as (base, db):
+        code, rep, raw = run_skill(
             "tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
             base=base,
         )
-        bugs = _rows(db, "t-bug")
-        change_bugs = {bid: v for bid, v in bugs.items() if "变更回归未通过" in v["b-title"]}
-        assert len(change_bugs) == 1, bugs
-        (bid, values), = change_bugs.items()
-        assert values["b-specs"] == [SPEC_ID]
-        assert "回归状态=failed" in values["b-evidence"]
-        assert not values.get("b-cases")
+        assert code == 0, raw[-1200:]
+        assert _rows(db, "t-bug") == {}
+        assert not rep.get("bug_confirmation_id")
+        assert _row(db, "t-ver", VERSION)["v-node-5"] == "done"
 
 
-def test_044_three_failures_make_one_bug(tmp_path) -> None:
-    """US2-AS1：三条用例失败只建一条汇总缺陷，证据逐行列出。"""
+def test_044_three_failures_make_three_bugs(tmp_path) -> None:
+    """092：三条完成但未通过的用例各生成一条bug候选，确认后分别登记并复用各自用例。"""
     run_ids = [f"{VERSION}--042-US1-AS{i}" for i in range(1, 4)]
     version = {"id": VERSION, "values": {
         "v-version": VERSION, "v-status": "planned",
@@ -820,14 +803,30 @@ def test_044_three_failures_make_one_bug(tmp_path) -> None:
     ]
     cases = [
         {"id": run_id.split("--", 1)[1], "values": {
-            "c-id": run_id.split("--", 1)[1], "c-spec": [SPEC_ID],
+            "c-id": run_id.split("--", 1)[1], "c-name": f"用例{i}",
+            "c-spec": [SPEC_ID],
         }}
-        for run_id in run_ids
+        for i, run_id in enumerate(run_ids, 1)
     ]
     with running_board(skill_board(versions=[version], runs=runs, cases=cases), tmp_path) as (base, db):
-        run_skill("tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
-                  base=base)
-        (bug_id, values), = _rows(db, "t-bug").items()
-        assert values["b-title"].endswith("· 3 项"), values["b-title"]
-        assert len(values["b-evidence"].splitlines()) == 3
-        assert values["b-cases"] == [f"042-US1-AS{i}" for i in range(1, 4)]
+        first = run_skill(
+            "tf-test-check", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
+            base=base,
+        )
+        assert first[0] != 0
+        cid = first[1]["bug_confirmation_id"]
+        assert len(first[1]["bug_confirmation"]) == 3
+        second = run_skill(
+            "tf-test-check",
+            ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply", "--confirm", cid],
+            base=base,
+        )
+        assert second[0] != 0
+        bugs = _rows(db, "t-bug")
+        assert len(bugs) == 3, bugs
+        assert sorted(v["b-cases"][0] for v in bugs.values()) == [
+            "042-US1-AS1", "042-US1-AS2", "042-US1-AS3"
+        ]
+        for values in bugs.values():
+            assert values["b-source"] == "test"
+            assert values["b-evidence"].count("执行结果=fail") == 1

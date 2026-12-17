@@ -46,6 +46,7 @@ SKILL_VALIDATOR_SOURCES = (
     "skills/tf-dev-plan/scripts/tf_dev_plan.py",
     "skills/tf-dev-implement/scripts/tf_dev_implement.py",
     "skills/tf-test-implement/scripts/tf_test_implement.py",
+    "skills/tf-test-check/scripts/tf_test_check.py",
 )
 
 

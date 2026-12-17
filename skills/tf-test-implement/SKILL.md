@@ -1,6 +1,6 @@
 ---
 name: tf-test-implement
-description: "推进 tableflow board@5 版本第 5 节点「测试」（软件测试角色）：--select 由测试Agent选择版本建立测试责任；执行时从闭合版本.用例清单补齐run（<版本>--<用例>，todo）并写执行状态/结果/证据，全部done后写ver.测试=done。不封版；pass必须有证据。触发词：tf-test-implement、测试执行、测试Agent选版、第5节点、跑用例、执行结果、run.state、测试节点。"
+description: "推进 tableflow board@5 版本第 5 节点「测试」（软件测试角色）：--select 由测试Agent选择版本建立测试责任；执行时从闭合版本.用例清单补齐run（<版本>--<用例>，todo）并写执行状态/结果/证据，全部done后写ver.测试=done；--to 2 测试域执行两灯，连带内部调用tf-test-check完成测试验收。不封版；pass必须有证据。触发词：tf-test-implement、测试执行、测试Agent选版、第5节点、跑用例、执行两灯、测试验收、run.state、测试节点。"
 ---
 
 # tf-test-implement：用例跑完了吗？
@@ -197,3 +197,13 @@ python3 scripts/tf_journey.py deploy --delivery-id <交付号> --expected-revisi
 - 旧版执行/批准不能复用：新版本必须有自己的交付、新的 B 实测与新的审批。
 - 原版已发布后报告故障只允许追加 `deployed/risk/rolled_back/followup` 回执；原发布
   事件、清单摘要与发布状态不改。实际回滚用 `kind rolled_back` 留独立回执。
+
+
+## 091：`--to 2` 执行两灯（测试实施 + 测试验收）
+
+- 默认`--to 1`：只做测试实施，推进第5灯。
+- `--to 2`（别名`--execute-until 2`）：第5灯完成后内部调用`tf-test-check`完成第6灯测试验收；同一测试Agent身份/Key、`TF_ENV=test`。
+- 测试验收失败时：`tf-test-check`先写`测试验收=failed`，输出失败用例bug确认单（不写bug）；两灯编排返回失败并带`test_check.bug_confirmation_id`/`bug_confirmation`，不自动登记bug。
+- 测试实施仍有待执行记录/测试灯未done：不调用测试验收，两灯返回失败。
+- `--dry-run`：不写run/不调用测试验收；`--select`不能与`--to 2`同用。
+- 用户确认失败用例bug确认单后，运行`tf-test-check --version <v> --confirm <id>`，由`tf-register`登记（来源test）。

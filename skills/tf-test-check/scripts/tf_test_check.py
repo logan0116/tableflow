@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 """tf-test-check：推进版本第 6 节点「测试验收」（软件测试角色）。
 
-三条同时成立才允许把 ``ver.测试验收`` 置 done：本版用例全部执行（``run.state``）、
-本版 Bug 管理全部 ``closed``、本版变更单全部 ``passed``。判定值在客户端按 board@4
-规则重算；看板计算字段只作对照，不作为放行依据。
+只检查测试工作：本版 run 全部 done，且每条执行结果为 pass 或带有效放行标记。
+不读依赖需求/缺陷旁证，不自动登记“变更回归未通过”bug。
+不通过时先写 ``ver.测试验收=failed``；对已完成但未通过的 run 逐条生成 bug候选，
+经独立 skill ``tf-register`` 生成确认单（不写）；用户确认后带 ``--confirm <id>``
+再调用 ``tf-register`` 写入（来源 test）。确认号不一致/未确认不写bug。
 
-表作用域：读 ``ver``/``run``/``dep``/``bug``；写 ``ver``。
+表作用域：读 ``ver``/``run``/``case``；写 ``ver`` 节点；bug 由 tf-register 写。
 """
 
 from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 from _tf_common import (
     SkillFailure,
@@ -22,7 +30,7 @@ from _tf_common import (
     stage_done,
 )
 
-ALLOWED = ("ver", "run", "dep", "bug", "case")
+ALLOWED = ("ver", "run", "case")
 NODE = "测试验收"
 
 
@@ -52,306 +60,132 @@ def is_waived(flag, approver, reason) -> bool:
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "推进版本第 6 节点「测试验收」：复算用例完成/Bug清零/变更回归，写 ver.测试验收=done"
+        "推进版本第 6 节点「测试验收」：只校验测试工作；不通过先写failed，"
+        "失败用例经tf-register确认后登记bug，全部通过写 ver.测试验收=done"
     )
     parser.add_argument(
         "--severity",
         choices=["blocker", "critical", "major", "minor"],
         default=None,
-        help="登记缺陷时的严重度；缺省 major（技能无法判断缺陷实际影响面）",
+        help="失败用例bug候选的严重度；缺省 major（技能无法判断实际影响面）",
+    )
+    parser.add_argument(
+        "--confirm",
+        default=None,
+        metavar="CONFIRMATION_ID",
+        help="用户确认过的bug登记确认号；带此参数重跑时由tf-register登记失败用例bug（需先预览）",
     )
     return parser
 
 
-def _enum_values(field: dict | None) -> list[str]:
-    """枚举字段的可选值；options 支持 {"items": [...]} 与直接数组两种存法。"""
-    if not field:
-        return []
-    options = field.get("options")
-    items = options.get("items") if isinstance(options, dict) else options
-    if not isinstance(items, list):
-        return []
-    return [
-        item.get("value")
-        for item in items
-        if isinstance(item, dict) and isinstance(item.get("value"), str)
+def _register_script() -> Path:
+    """定位独立skill tf-register 的脚本；作为子进程调用，不import。"""
+    candidates: list[Path] = []
+    skills_dir = os.environ.get("TF_SKILLS_DIR")
+    if skills_dir:
+        candidates.append(Path(skills_dir) / "tf-register" / "scripts" / "tf_register.py")
+    candidates.append(Path(__file__).resolve().parents[2] / "tf-register" / "scripts" / "tf_register.py")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SkillFailure("tf-test-check 需要内部调用 tf-register，但找不到其脚本；请先安装/放置该skill")
+
+
+def _invoke_register(client, args, raw_items: list[dict], *, apply: bool, confirm: str | None) -> dict:
+    """内部调用独立skill tf-register：预览生成确认单；确认后一次写入。"""
+    script = _register_script()
+    env = os.environ.copy()
+    env["TF_BASE"] = client.base
+    env["TF_PROJECT"] = client.project
+    env["TF_AGENT"] = client.agent
+    env["TF_ORIGIN"] = client.origin
+    env["TF_API_KEY"] = getattr(client, "_api_key", "") or ""
+    cmd = [
+        sys.executable, str(script),
+        "--base", client.base, "--project", client.project, "--agent", client.agent,
+        "--json", json.dumps({"items": raw_items}, ensure_ascii=False),
     ]
-
-
-def _merge_evidence(existing: object, items: list[tuple[str, str]]) -> list[str]:
-    """按项编号合并证据行：同编号保留最新一行（重放替换），新编号追加，保持顺序。"""
-    merged: list[tuple[str, str]] = []
-    positions: dict[str, int] = {}
-    if isinstance(existing, str):
-        for raw in existing.splitlines():
-            line = raw.strip()
-            if not line:
-                continue
-            key = line.split("｜", 1)[0].strip()
-            if key in positions:
-                merged[positions[key]] = (key, line)
-            else:
-                positions[key] = len(merged)
-                merged.append((key, line))
-    for key, line in items:
-        if key in positions:
-            merged[positions[key]] = (key, line)
-        else:
-            positions[key] = len(merged)
-            merged.append((key, line))
-    return [line for _key, line in merged]
-
-
-def _merge_relation(existing: object, items: list[str]) -> list[str]:
-    """关联字段合并：保留已有，追加新项，去重。"""
-    merged: list[str] = []
-    if isinstance(existing, list):
-        merged = [str(item) for item in existing if isinstance(item, str)]
-    for item in items:
-        if item not in merged:
-            merged.append(item)
-    return merged
-
-
-def _format_item(item: dict) -> str:
-    """一条未通过项的明细行：编号 + 判据取值 + 备注；变更单另带剩余事项与规格。"""
-    parts = [str(item.get("id"))]
-    if "result" in item or "cases" in item:
-        parts.append(f"执行结果={item.get('result') or '—'}")
-        parts.append(f"备注={item.get('note') or '—'}")
-        if item.get("evidence"):
-            parts.append(f"证据={item['evidence']}")
-    else:
-        parts.append(f"回归状态={item.get('regress') or '—'}")
-        parts.append(f"剩余事项={item.get('rest') or '—'}")
-    return "｜".join(parts)
-
-
-def _link_fields(client, items: list[dict]) -> tuple[list[str], list[str]]:
-    """失败项回溯成用例与规格：run → 用例 → 用例的来源规格；变更单直接带规格。
-
-    用例表缺失或用例行已不在表里时只保留能解析的链路，不写悬空关联。
-    """
-    cases: list[str] = []
-    specs: list[str] = []
-    case_table = None
+    if apply:
+        cmd += ["--apply", "--confirm", str(confirm or "")]
     try:
-        case_table = client.table("case")
-    except SkillFailure:
-        case_table = None
-    for item in items:
-        for spec in item.get("specs") or []:
-            if spec not in specs:
-                specs.append(spec)
-        for case_id in item.get("cases") or []:
-            if case_table is None or not case_table.row_exists(case_id):
-                continue
-            if case_id not in cases:
-                cases.append(case_id)
-            for spec in case_table.relation(case_id, "来源独立需求"):
-                if spec not in specs:
-                    specs.append(spec)
-    return cases, specs
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120, check=False)
+    except OSError as exc:
+        raise SkillFailure(f"内部调用 tf-register 失败：{exc}") from exc
+    raw = (proc.stdout or "").strip()
+    try:
+        payload = json.loads(raw) if raw else {}
+    except ValueError:
+        payload = {}
+    if proc.returncode != 0 or payload.get("result") != "success":
+        detail = payload.get("errors") if isinstance(payload, dict) else None
+        if not detail:
+            detail = (proc.stderr or raw or "无输出")[-600:]
+        raise SkillFailure(f"内部调用 tf-register 失败：{detail}")
+    return payload
 
 
-def _register_defects(
-    client,
-    ver,
-    version: str,
-    categories: list[tuple[str, list[dict]]],
-    report,
-    dry_run: bool,
-    *,
-    severity: str = "major",
-) -> list[str]:
-    """按「版本 + 类别」汇总登记缺陷；返回本次新建的缺陷编号。
-
-    去重：同版本同类别已有未关闭缺陷时只并入证据与关联；已 closed 则新建。
-    登记内容对齐 044 FR-003/006/008/009/010/011：标题带条数、证据逐行带判据与备注、
-    严重度与来源按契约填写、关联用例与关联规格回填失败项。
-    """
-    if not categories:
-        return []
-    bug = client.table("bug")
-    bug.require(["编号", "标题", "状态", "证据"])
-    # 068：新建缺陷只登记、不回挂待清集合，查重基准要覆盖两个集合——
-    # 待清集合里的既有缺陷，以及本版发现集合里已登记过的本版缺陷。
-    existing = sorted(
-        set(ver.relation(version, "关联的已知bug")) | set(ver.relation(version, "本版发现"))
-    )
-    states = {bug_id: bug.value(bug_id, "状态") for bug_id in existing}
-    titles = {bug_id: str(bug.value(bug_id, "标题", default="") or "") for bug_id in existing}
-
-    title_field = bug.fid("标题")
-    evidence_field = bug.fid("证据")
-    rest_field = bug.fid("剩余事项", required=False)
-    severity_field = bug.fid("严重度", required=False)
-    source_field = bug.fid("来源", required=False)
-    cases_field = bug.fid("关联用例", required=False)
-    specs_field = bug.fid("关联规格", required=False)
-
-    # 044 FR-010：严重度取参数或默认值；来源优先测试验收，项目枚举不支持时回落评审。
-    severity_values = _enum_values(bug.field("严重度"))
-    chosen_severity = (
-        severity if severity in severity_values
-        else "major" if "major" in severity_values
-        else (severity_values[0] if severity_values else None)
-    )
-    source_values = _enum_values(bug.field("来源"))
-    chosen_source = (
-        "test" if "test" in source_values
-        else "manual" if "manual" in source_values
-        else None
-    )
-
-    created: list[str] = []
-    for label, items in categories:
-        prefix = f"[{version}] {label}"
-        keyed_lines = [(str(item.get("id")), _format_item(item)) for item in items]
-        lines = [line for _key, line in keyed_lines]
-        cases, specs = _link_fields(client, items)
-        target = next(
-            (
-                bug_id for bug_id in existing
-                if titles.get(bug_id, "").startswith(prefix)
-                and states.get(bug_id) != "closed"
-            ),
-            None,
-        )
-        if target is not None:
-            old_evidence = bug.value(target, "证据", default="") or ""
-            merged_lines = _merge_evidence(old_evidence, keyed_lines)
-            updates: dict[str, object] = {}
-            expected: dict[str, object] = {}
-            merged_evidence = "\n".join(merged_lines)
-            if merged_evidence != old_evidence:
-                updates[evidence_field] = merged_evidence
-                expected["证据"] = merged_evidence
-            count = len(merged_lines)
-            title = f"{prefix} · {count} 项"
-            if (bug.value(target, "标题", default="") or "") != title:
-                updates[title_field] = title
-                expected["标题"] = title
-            if rest_field:
-                rest = f"{label}：{count} 项待处理"
-                if (bug.value(target, "剩余事项", default="") or "") != rest:
-                    updates[rest_field] = rest
-                    expected["剩余事项"] = rest
-            if cases_field and cases:
-                old_cases = bug.value(target, "关联用例", default=[]) or []
-                merged_cases = _merge_relation(old_cases, cases)
-                if merged_cases != old_cases:
-                    updates[cases_field] = merged_cases
-                    expected["关联用例"] = merged_cases
-            if specs_field and specs:
-                old_specs = bug.value(target, "关联规格", default=[]) or []
-                merged_specs = _merge_relation(old_specs, specs)
-                if merged_specs != old_specs:
-                    updates[specs_field] = merged_specs
-                    expected["关联规格"] = merged_specs
-            if severity_field and chosen_severity and not bug.value(target, "严重度", default=None):
-                updates[severity_field] = chosen_severity
-                expected["严重度"] = chosen_severity
-            if source_field and chosen_source and not bug.value(target, "来源", default=None):
-                updates[source_field] = chosen_source
-                expected["来源"] = chosen_source
-            if not updates:
-                report.check(f"缺陷 {target}", True, "无新增项，跳过")
-                continue
-            report.check(f"缺陷 {target}", True, f"并入 {len(items)} 项")
-            if dry_run:
-                report.write(f"bug/{target}", "证据", f"{len(items)} 项", "skipped", error="dry-run：未写")
-                continue
-            detail = client.write_verified("update", "bug", target, updates, expected)
-            report.write(f"bug/{target}", "证据", f"{len(items)} 项",
-                         detail["state"], detail.get("http"), detail.get("error"))
-            if detail["state"] != "success":
-                raise SkillFailure(
-                    f"更新缺陷 {target} 证据失败：{detail.get('error') or '回读不一致'}",
-                    state=detail["state"],
-                )
-            continue
-
-        # 新建：编号按版本内序号生成，撞到已存在就往后顺延
-        index = 1
-        while (
-            f"BUG-{version}-{index:02d}" in existing
-            or f"BUG-{version}-{index:02d}" in created
-            or bug.row_exists(f"BUG-{version}-{index:02d}")
-        ):
-            index += 1
-        bug_id = f"BUG-{version}-{index:02d}"
-        title = f"{prefix} · {len(items)} 项"
-        values: dict[str, object] = {
-            bug.fid("编号"): bug_id,
-            title_field: title,
-            bug.fid("状态"): "open",
-            evidence_field: "\n".join(lines),
+def _failed_run_bug_items(
+    run_table, case_table, version: str, not_passed_runs: list[str],
+    run_results: dict, severity: str | None,
+) -> list[dict]:
+    """一条“已完成但未通过”的run对应一条bug候选（来源test，复用该run的用例）。"""
+    items: list[dict] = []
+    for run_id in not_passed_runs:
+        linked = run_table.relation(run_id, "用例") if run_table.fid("用例", required=False) else []
+        case_id = linked[0] if linked else str(run_table.value(run_id, "用例号", default="") or "").strip()
+        case_name = ""
+        if case_id and case_table.row_exists(case_id):
+            case_name = str(case_table.value(case_id, "用例名", default="") or "").strip()
+        label = f"{case_id} {case_name}".strip() or run_id
+        title = f"[{version}] {label} 测试未通过"
+        result = run_results.get(run_id)
+        note = run_table.value(run_id, "备注", default="") or ""
+        evidence = run_table.value(run_id, "证据", default="") or ""
+        item = {
+            "title": title,
+            "severity": severity or "major",
+            "source": "test",
+            "found_version": version,
+            "evidence": f"{run_id}｜执行结果={result or '—'}｜备注={note or '—'}｜证据={evidence or '—'}",
         }
-        found_id = bug.fid("发现版本号", required=False)
-        if found_id:
-            # 057 起该字段是关联，值必须是字符串数组；未迁移项目仍是文本
-            field_type = (bug.fields.get("发现版本号") or {}).get("type")
-            values[found_id] = [version] if field_type == "relation" else version
-        if rest_field:
-            values[rest_field] = f"{label}：{len(items)} 项待处理"
-        if severity_field and chosen_severity:
-            values[severity_field] = chosen_severity
-        if source_field and chosen_source:
-            values[source_field] = chosen_source
-        if cases_field and cases:
-            values[cases_field] = cases
-        if specs_field and specs:
-            values[specs_field] = specs
-        report.check(f"登记缺陷 {bug_id}", True, f"{label} {len(items)} 项")
-        if dry_run:
-            report.write(f"bug/{bug_id}", "<create>", label, "skipped", error="dry-run：未写")
-            created.append(bug_id)
-            continue
-        detail = client.write_verified(
-            "create", "bug", bug_id, values,
-            {"编号": bug_id, "标题": title, "状态": "open"},
+        if case_id:
+            item["cases"] = [case_id]
+        items.append(item)
+    return items
+
+
+def _write_failed(client, ver, version: str, report, *, dry_run: bool, no_stage: bool) -> None:
+    if dry_run or no_stage:
+        return
+    if ver.value(version, NODE) == "failed":
+        report.check("测试验收失败状态", True, "已是 failed，跳过写入")
+        return
+    field = ver.fid(NODE)
+    detail = client.write_verified("update", "ver", version, {field: "failed"}, {NODE: "failed"})
+    report.write(f"ver/{version}", NODE, "failed", detail["state"], detail.get("http"), detail.get("error"))
+    if detail["state"] != "success":
+        raise SkillFailure(
+            f"写「{NODE}=failed」失败：{detail.get('error') or '回读不一致'}",
+            state=detail["state"],
         )
-        report.write(f"bug/{bug_id}", "<create>", label,
-                     detail["state"], detail.get("http"), detail.get("error"))
-        if detail["state"] != "success":
-            raise SkillFailure(
-                f"登记缺陷 {bug_id} 失败：{detail.get('error') or '回读不一致'}",
-                state=detail["state"],
-            )
-        created.append(bug_id)
-
-    # 068：新建的缺陷只登记，不回挂版本表待清集合。本版发现的缺陷由 ver.found
-    # 按发现版本自动聚合，再挂一次会让已修复比与是否清空重复统计同一件事。
-    if created:
-        report.check("缺陷不回挂待清集合", True,
-                     f"新建 {len(created)} 条，待清集合仍是 {len(existing)} 条")
-    return created
+    report.check("测试验收失败状态", True, "已写 failed")
 
 
-def main(args, report) -> None:
+def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug经确认后由tf-register登记
     report.note("role", "软件测试")
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
 
     ver = client.table("ver")
-    ver.require(
-        ["版本号", "发布状态", NODE, "测试用例", "依赖需求管理", "关联的已知bug"]
-    )
+    ver.require(["版本号", "发布状态", NODE, "测试用例"])
     require_version(ver, args.version, report)
     ensure_prior_nodes(ver, args.version, NODE, report)
 
     run_table = client.table("run")
     run_table.require(["执行编号", "执行状态", "执行结果"])
-    dep_table = client.table("dep")
-    dep_table.require(["编号", "回归状态", "证据"])
-    bug_table = client.table("bug")
-    bug_table.require(["编号", "状态", "证据", "剩余事项"])
+    case_table = client.table("case")
 
     run_ids = ver.relation(args.version, "测试用例")
-    change_ids = ver.relation(args.version, "依赖需求管理")
-    bug_ids = ver.relation(args.version, "关联的已知bug")
-
     run_states = {run_id: run_table.value(run_id, "执行状态") for run_id in run_ids}
     # 036：执行结果为主判据；放行标记三字段在 board@5 才有，缺字段时视为不可放行
     has_waiver = run_table.fid("放行标记", required=False) is not None
@@ -371,13 +205,6 @@ def main(args, report) -> None:
         for run_id in run_ids
     }
 
-    def waiver_ok(run_id: str) -> bool:
-        return is_waived(
-            waiver_flag.get(run_id), waiver_by.get(run_id), waiver_reason.get(run_id)
-        )
-    change_states = {change_id: dep_table.value(change_id, "回归状态") for change_id in change_ids}
-    bug_states = {bug_id: bug_table.value(bug_id, "状态") for bug_id in bug_ids}
-
     pending_runs = [run_id for run_id, state in run_states.items() if state != "done"]
     kinds = {
         run_id: classify_run(
@@ -388,14 +215,9 @@ def main(args, report) -> None:
     }
     waived_runs = [run_id for run_id, kind in kinds.items() if kind == "waived"]
     not_passed_runs = [run_id for run_id, kind in kinds.items() if kind == "failed"]
-    failed_changes = [change_id for change_id, state in change_states.items() if state != "passed"]
-    open_bugs = [bug_id for bug_id, state in bug_states.items() if state != "closed"]
 
     case_done = not pending_runs
     result_ok = not not_passed_runs
-    change_done = not failed_changes
-    bug_clear = not open_bugs
-
     report.check(
         "执行结果全部通过",
         result_ok,
@@ -408,19 +230,6 @@ def main(args, report) -> None:
         case_done,
         f"{len(run_ids)} 条全部 done" if case_done else f"未执行 {pending_runs}",
     )
-    # 052：缺陷与变更单状态降为旁证——缺陷的验证已由用例承载，测试验收只看用例。
-    report.check(
-        "变更回归（旁证）",
-        True,
-        f"{len(change_ids)} 条，未通过 {failed_changes}" if failed_changes
-        else f"{len(change_ids)} 条全部 passed（空集为真）",
-    )
-    report.check(
-        "本版 Bug 状态（旁证）",
-        True,
-        f"未关闭 {open_bugs}" if open_bugs
-        else f"{len(bug_ids)} 条全部 closed（空集为真）",
-    )
     report.readback(
         f"run#state/{args.version}",
         {
@@ -432,63 +241,58 @@ def main(args, report) -> None:
             for run_id, state in run_states.items()
         },
     )
-    report.readback(f"dep#regress/{args.version}", change_states)
-    report.readback(f"bug#status/{args.version}", bug_states)
 
     blockers = []
     if not_passed_runs:
         blockers.append(f"执行结果未通过且未放行：{not_passed_runs}")
     if pending_runs:
         blockers.append(f"用例未全部执行：{pending_runs}")
-    # 052：变更单与缺陷只作旁证，不再阻断测试验收
     if blockers:
-        # 044：判定不通过时按「版本 + 类别」汇总登记缺陷（未关闭缺陷不重复登记）。
-        categories: list[tuple[str, list[dict]]] = []
+        # 先写 failed：todo 表示「还没验收」，failed 才是「验收没过」。
+        _write_failed(client, ver, args.version, report, dry_run=args.dry_run, no_stage=args.no_stage)
         if not_passed_runs:
-            categories.append(("执行结果未通过", [
-                {
-                    "id": run_id,
-                    "result": run_results.get(run_id),
-                    "note": run_table.value(run_id, "备注", default=None),
-                    "evidence": run_table.value(run_id, "证据", default=None),
-                    "cases": run_table.relation(run_id, "用例"),
-                }
-                for run_id in not_passed_runs
-            ]))
-        if failed_changes:
-            categories.append(("变更回归未通过", [
-                {
-                    "id": change_id,
-                    "regress": change_states.get(change_id),
-                    "rest": dep_table.value(change_id, "剩余事项", default=None),
-                    "specs": dep_table.relation(change_id, "关联的独立规格需求"),
-                }
-                for change_id in failed_changes
-            ]))
-        created = _register_defects(
-            client, ver, args.version, categories, report, args.dry_run,
-            severity=getattr(args, "severity", None) or "major",
-        )
-        if created:
-            report.note("defects_created", created)
-
-        # 判定不通过就落 failed：todo 表示「还没验收」，failed 才是「验收没过」。
-        # 停在 todo 会让看板分不清两者（BUG-083-20）；--no-stage 时只判定不写节点。
-        if not args.dry_run and not args.no_stage:
-            field = ver.fid(NODE)
-            detail = client.write_verified(
-                "update", "ver", args.version, {field: "failed"}, {NODE: "failed"}
+            raw_items = _failed_run_bug_items(
+                run_table, case_table, args.version, not_passed_runs,
+                run_results, getattr(args, "severity", None),
             )
-            report.write(
-                f"ver/{args.version}", NODE, "failed",
-                detail["state"], detail.get("http"), detail.get("error"),
+            preview = _invoke_register(client, args, raw_items, apply=False, confirm=None)
+            confirmation_id = preview.get("confirmation_id")
+            report.note("bug_confirmation_id", confirmation_id)
+            report.note("bug_confirmation", preview.get("confirmation") or [])
+            report.note("bug_candidates", [
+                {"run": run_id, "case": (item.get("cases") or [None])[0], "title": item.get("title")}
+                for run_id, item in zip(not_passed_runs, raw_items)
+            ])
+            report.check(
+                "失败用例bug确认单",
+                True,
+                f"{len(raw_items)} 项；确认号 {confirmation_id}；未确认前不写bug",
             )
-            if detail["state"] != "success":
-                raise SkillFailure(
-                    f"写「{NODE}=failed」失败：{detail.get('error') or '回读不一致'}",
-                    state=detail["state"],
+            if args.confirm:
+                if args.dry_run:
+                    raise SkillFailure("--dry-run 不能确认登记bug")
+                if str(args.confirm) != str(confirmation_id):
+                    raise SkillFailure(
+                        f"确认号不一致：当前确认单为 {confirmation_id}，传入 {args.confirm}；"
+                        "请重新运行预览并交给用户确认"
+                    )
+                applied = _invoke_register(
+                    client, args, raw_items, apply=True, confirm=str(args.confirm)
                 )
+                report.note("bugs_registered", applied.get("applied") or applied.get("writes") or [])
+                report.check("失败用例bug已登记", True, f"确认号 {args.confirm}；来源=test")
+            elif not args.dry_run and not args.no_stage:
+                report.note(
+                    "next_step",
+                    f"已写测试验收=failed；把 bug_confirmation 交给用户确认，"
+                    f"确认后重跑 tf-test-check --version {args.version} --confirm {confirmation_id} 由tf-register登记",
+                )
+        elif args.confirm:
+            raise SkillFailure("没有已完成但未通过的用例，无需确认登记bug")
         raise SkillFailure("测试验收未满足：" + "；".join(blockers))
+
+    if args.confirm:
+        raise SkillFailure("测试验收已满足，没有待确认登记的失败用例bug")
 
     # 对照看板计算字段（存在才比，不依赖）。
     board_case_done = ver.value(args.version, "用例是否完成", default=None)
@@ -497,20 +301,6 @@ def main(args, report) -> None:
             "看板「用例是否完成」与复算一致",
             bool(board_case_done) == case_done,
             f"看板={board_case_done}，复算={case_done}",
-        )
-    board_bug_clear = ver.value(args.version, "Bug是否清空", default=None)
-    if board_bug_clear is not None:
-        report.check(
-            "看板「Bug是否清空」与复算一致",
-            bool(board_bug_clear) == bug_clear,
-            f"看板={board_bug_clear}，复算={bug_clear}",
-        )
-    board_change_done = ver.value(args.version, "依赖需求是否完成", default=None)
-    if board_change_done is not None:
-        report.check(
-            "看板「依赖需求是否完成」与复算一致",
-            bool(board_change_done) == change_done,
-            f"看板={board_change_done}，复算={change_done}",
         )
 
     advance_node(

@@ -282,58 +282,34 @@ def _bugs(db) -> dict[str, dict]:
     return {row[0]: json.loads(row[1]) for row in rows}
 
 
-def test_merge_existing_defect_with_xy_replay(tmp_path) -> None:
+def test_failed_run_bug_requires_confirmation_and_old_confirm_rejected(tmp_path) -> None:
+    """092：失败用例bug必须先确认；run变化后旧确认号失效、不写bug。"""
     with running_board(_merge_board(), tmp_path) as (base, db):
         args = ["--version", "v1.6.5", "--repo-root", str(REPO_ROOT), "--apply"]
         first = run_skill("tf-test-check", args, base=base)
         assert first[0] != 0
-        after_first = _bugs(db)
-        assert len(after_first) == 1
-        bug_id = next(iter(after_first))
-        assert after_first[bug_id]["b-title"] == "[v1.6.5] 执行结果未通过 · 1 项"
+        assert _bugs(db) == {}, "预览确认前不能登记bug"
+        cid = first[1]["bug_confirmation_id"]
+        assert cid
+        second = run_skill("tf-test-check", [*args, "--confirm", cid], base=base)
+        assert second[0] != 0
+        bugs = _bugs(db)
+        assert len(bugs) == 1
+        bug_id, bug = next(iter(bugs.items()))
+        assert bug["b-title"] == "[v1.6.5] C1 用例一 测试未通过"
+        assert bug["b-cases"] == ["C1"]
+        assert bug["b-source"] == "test"
+        assert "第一次失败" in bug["b-evidence"]
 
-        # 同类失败 X 增至 X、Y，并让 X 重放（备注/证据更新）
+        # run 的备注/证据变化后确认单变化，旧确认号不能写入新bug
         assert _api(
             base, "PATCH", "/api/agent/tables/t-run/rows/v1.6.5--C1",
             {"values": {"r-note": "重放后失败", "r-evidence": "evidence-x-v2.log"}},
         )[0] == 200
-        assert _api(
-            base, "POST", "/api/agent/tables/t-run/rows/v1.6.5--C2",
-            {
-                "values": {
-                    "r-id": "v1.6.5--C2",
-                    "r-case-no": "C2",
-                    "r-case": ["C2"],
-                    "r-state": "done",
-                    "r-result": "fail",
-                    "r-note": "新增失败",
-                    "r-evidence": "evidence-y-v1.log",
-                }
-            },
-        )[0] == 200
-        assert _api(
-            base, "PATCH", "/api/agent/tables/t-ver/rows/v1.6.5",
-            {"values": {"v-runs": ["v1.6.5--C1", "v1.6.5--C2"]}},
-        )[0] == 200
-
-        second = run_skill("tf-test-check", args, base=base)
-        assert second[0] != 0  # 未放行的失败项仍使测试验收不通过
-        after_second = _bugs(db)
-        assert len(after_second) == 1, "同版本同类别应并入既有缺陷"
-        bug = after_second[bug_id]
-        assert bug["b-title"] == "[v1.6.5] 执行结果未通过 · 2 项"
-        assert bug["b-rest"] == "执行结果未通过：2 项待处理"
-        lines = [line for line in bug["b-evidence"].splitlines() if line.strip()]
-        assert len(lines) == 2, bug["b-evidence"]
-        assert lines[0].startswith("v1.6.5--C1｜") and "重放后失败" in lines[0]
-        assert "第一次失败" not in bug["b-evidence"]
-        assert lines[1].startswith("v1.6.5--C2｜")
-        assert bug["b-cases"] == ["C1", "C2"]
-        writes = (second[1] or {}).get("writes") or []
-        bug_writes = [w for w in writes if w.get("target") == f"bug/{bug_id}"]
-        assert bug_writes and all(w.get("state") == "success" for w in bug_writes), writes
-
-        # 原样重放：无新增项，缺陷行不变
-        third = run_skill("tf-test-check", args, base=base)
-        assert third[0] != 0
-        assert _bugs(db) == after_second, "重放不应改写既有缺陷"
+        preview = run_skill("tf-test-check", args, base=base)
+        assert preview[0] != 0
+        new_cid = preview[1]["bug_confirmation_id"]
+        assert new_cid and new_cid != cid
+        stale = run_skill("tf-test-check", [*args, "--confirm", cid], base=base)
+        assert stale[0] != 0
+        assert len(_bugs(db)) == 1, "旧确认号不得再登记bug"

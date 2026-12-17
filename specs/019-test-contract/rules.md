@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 38 条。
+共 40 条。
 
 ## 需求 033
 
@@ -344,4 +344,22 @@
 - **判定式**：`test_implement执行 ⇒ 已选测试Agent ∧ test_runs从ver.用例清单补齐run ∧ 幂等 ∧ 不封版；未选⇒拒绝`
 - **实现位置**：`tf_test_implement`
 - **反例**：未选测试Agent就生成run/执行；测试阶段从spec派生case；测试实施自动封版；重复生成重复run
+- **执行方**：skill
+
+## 需求 091
+
+### P25 测试验收只看测试；失败先写failed，失败run经确认后由tf-register登记
+
+- **含义**：tf-test-check只读ver/run/case，不读依赖需求/缺陷旁证，不自动登记变更回归bug；通过条件为run全done且每条pass或有效放行；不通过先写测试验收=failed，再按完成但未通过的run逐条生成bug候选经tf-register出确认单（不写）；用户确认后带--confirm由tf-register写入，来源test，一条失败run一条bug。
+- **判定式**：`test_check ⇒ 只读ver/run/case ∧ (不通过⇒先failed∧未确认不写bug) ∧ (确认⇒tf_register按confirmation_id写)；不再读dep/bug旁证`
+- **实现位置**：`tf_test_check`
+- **反例**：test-check自动写bug/登记变更回归bug/读缺陷或依赖阻断验收；未确认就写bug；把待执行run当bug候选
+- **执行方**：skill
+
+### P26 tf-test-implement --to 2 两灯编排
+
+- **含义**：tf-test-implement默认--to 1只做测试实施；--to 2（--execute-until 2）在第5灯done后内部调用tf-test-check完成测试验收；测试验收失败时停止并返回失败用例bug确认信息（不写bug）；测试灯未done不调用测试验收；dry-run不调用；--select不与--to 2同用。
+- **判定式**：`test_implement(--to=2) ∧ 测试灯done ⇒ 内部tf_test_check；失败⇒停并带bug_confirmation；测试未done⇒不调用；dry_run⇒不调用`
+- **实现位置**：`tf_test_implement`
+- **反例**：测试实施未done仍推进测试验收；两灯失败自动登记bug；dry-run调用测试验收；--select与--to 2同用
 - **执行方**：skill
