@@ -46,7 +46,7 @@
 
 ## 2. 规则索引
 
-按来源完整收录：规则注册表30条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
+按来源完整收录：规则注册表31条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
 
 | 章节 | 内容 | 适用范围 |
 |---|---|---|
@@ -61,7 +61,7 @@
 
 ## 3. 规则注册表（C/L/S/D/P）
 
-来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前30条；以下逐条保留编号、判定式、执行方和反例。
+来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前31条；以下逐条保留编号、判定式、执行方和反例。
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
@@ -92,11 +92,12 @@
 | P11 | **版本范围追加只允许在测试阶段前**：已有版本只在发布状态planned、开发验收未通过、测试/测试验收均为todo且未封版时可以追加需求/历史bug；开发验收failed允许重置。 | `append_scope(version) ⇒ planned ∧ dev_accept∈{todo,doing,failed} ∧ test=todo ∧ test_accept=todo ∧ 未封版` | engine | `version_scope.append_scope` | 版本已进入测试阶段，或开发验收done/已封版/已发布，仍尝试追加需求/bug |
 | P12 | **追加有新增时退回第一灯并保留用例**：追加产生实际新增需求/bug时，版本需求设计、测试设计、开发、开发验收重置为todo，测试用例与run记录保留；同一次tf-dev-plan调用重推第一灯。 | `append_scope(added≠∅) ⇒ 前四灯=todo ∧ 测试用例/run不清空 ∧ 同次tf-dev-plan重推第一灯` | engine | `version_scope.append_scope` | 追加后不退回第一灯，或清空已有用例/run记录 |
 | P13 | **追加bug只允许历史open/fixing缺陷**：追加到版本的bug必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，状态只允许open/fixing；不修改bug任何字段。 | `append_bug ⇒ found_version存在 ∧ found_version<target ∧ bug.status∈{open,fixing} ∧ bug字段不变` | engine | `version_scope.append_scope` | 把发现版本为目标/未来版本或已关闭的bug挂到当前版本 |
-| P14 | **用例必须有唯一来源且来源存在未第四灯绿的关联版本**：create-case创建的每条用例必须且只能带来源独立需求/来源依赖需求/来源bug之一；来源必须关联至少一个版本，且至少一个关联版本的开发验收不是done。 | `create_case ⇒ source∈{来源独立需求,来源依赖需求,来源bug} ∧ 来源存在 ∧ ∃版本: 来源∈版本关联 ∧ 开发验收≠done` | skill | `tf_create_case` | 来源没有关联版本，或来源关联的所有版本第四灯已绿，仍创建用例 |
+| P14 | **用例必须有唯一来源且来源存在（用例资产与版本解耦）**：create-case创建的每条用例必须且只能带来源独立需求/来源依赖需求/来源bug之一；来源目标行必须存在；不检查来源版本关联、发现版本或第四灯状态。 | `create_case ⇒ source∈{来源独立需求,来源依赖需求,来源bug} ∧ 来源存在` | skill | `tf_create_case` | 同一用例填多个来源/无来源，或来源行不存在仍创建用例 |
 | P15 | **bug用例关联只写bug.关联用例**：bug-link-case只把已存在的用例追加到bug.关联用例；支持多个用例、重复幂等、一个用例可挂多个bug；不创建用例、不改用例来源字段、不改bug其他字段。 | `bug_link_case ⇒ 追加 bug.关联用例 ∧ 不创建case ∧ 不改case来源字段 ∧ 不改bug其他字段` | skill | `tf_bug_link_case` | 通过bug关联流程创建用例，或顺手修改用例来源字段/bug状态 |
 | P16 | **用户自建bug验证用例双向写入，复用用例只写bug侧**：用户自建bug产生的验证用例：create-case写case.来源bug，bug-link-case写bug.关联用例；test-check发现bug复用已有用例时只写bug.关联用例，不改用例原来的来源独立需求/来源依赖需求。 | `user_bug_case ⇒ case.来源bug=bug ∧ bug.关联用例∋case；reuse_case ⇒ 只写bug.关联用例` | skill | `tf_create_case` | 复用规格用例时把它的来源改成来源bug，或用户自建bug用例只写单边 |
+| P17 | **bug登记内部调用用例能力，不直接写bug.关联用例**：tf-register的bug登记/追加不直接写bug.关联用例；已有cases由内部调用tf-bug-link-case写入；manual来源bug按tf-create-case创建来源bug验证用例后再经tf-bug-link-case关联；test来源bug只复用已有用例、不创建；确认单不展示用例、不新增new_cases输入；不写目标版本。 | `register_bug ⇒ 不直接写bug.关联用例 ∧ 已有用例→bug_link_case ∧ manual→create_case(source=bug)+bug_link_case ∧ test→只bug_link_case ∧ 确认单无cases` | skill | `tf_register` | tf-register直接拼写关联用例，或test bug创建新用例，或确认单展示用例/新增new_cases字段 |
 
-> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则。
+> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则。
 
 ## 4. 契约规则
 
@@ -382,7 +383,7 @@
 
 | 来源文件 | 本文件对应 | 当前状态 |
 |---|---|---|
-| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（30条） | 实现的子集；不是全部规则真源 |
+| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（31条） | 实现的子集；不是全部规则真源 |
 | `specs/019-test-contract/board@6.yaml` | §4.1（14条） | 新项目契约，`approved` |
 | `specs/019-test-contract/board@5.yaml` | §4.2（72条） | 旧项目与继承基础 |
 | `specs/012-protocol/protocol@3.md` | §5.1（26条整理） | 新项目协议 |

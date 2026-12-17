@@ -10,11 +10,11 @@
 
 ### US1 Agent按技能说明创建场景用例（P1）
 
-- 覆盖场景：085-US1-AS1、085-US1-AS2、085-US1-AS3、085-US1-AS4、085-US1-AS5、085-US1-AS6、085-US1-AS7、085-US1-AS8
+- 覆盖场景：085-US1-AS1、085-US1-AS2、085-US1-AS3、085-US1-AS4、085-US1-AS5、085-US1-AS6、085-US1-AS7、085-US1-AS8（085 US1场景已按用例与版本解耦更新）
 - 实现要点：
   - 新增独立skill `tf-create-case`（`SKILL.md` + 脚本）；说明要求Agent分析spec/用户故事/场景并设计用例；
   - 脚本校验唯一来源、来源存在、编号、批量原子、回读；不写spec/版本/run/bug关联；
-  - 来源版本门禁：按独立需求/依赖需求/bug查关联版本；无关联版本或全部第四灯绿拒绝；至少一个未绿允许；
+  - 用例资产与版本解耦：只校验来源唯一且存在；不检查来源关联版本/第四灯；
   - 自动编号`<来源号>-Cnn`、显式用例号幂等更新、同号异源拒绝。
 - 影响面：`skills/tf-create-case/SKILL.md`、`skills/tf-create-case/scripts/tf_create_case.py`、`backend/src/tableflow/write_service.py`（case归属校验）
 - 验证方式：独立skill端到端测试；来源/门禁/编号/字段/批量原子/不写spec验证。
@@ -34,7 +34,7 @@
 - 实现要点：
   - 新增独立skill `tf-bug-link-case`；输入bug与一个或多个已有case；
   - 只追加`bug.关联用例`，多case支持、重复幂等、一case多bug允许；不写case来源字段/不改其他bug字段；
-  - 测试阶段可用，不受第四灯门禁限制；不建run/版本关系。
+  - 测试阶段可用；不建run/版本关系；版本清单冻结留1.20.8。
 - 影响面：`skills/tf-bug-link-case/SKILL.md`、`skills/tf-bug-link-case/scripts/tf_bug_link_case.py`
 - 验证方式：独立skill端到端测试；多case/多bug/幂等/仅bug侧写入/测试阶段调用。
 
