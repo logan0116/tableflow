@@ -116,7 +116,7 @@ def _case_payload(items: list[dict]) -> list[str]:
     return ["--json", json.dumps({"items": items}, ensure_ascii=False), "--apply"]
 
 
-def test_create_case_sources_and_version_gate(tmp_path) -> None:
+def test_create_case_sources_decoupled_from_version(tmp_path) -> None:
     with running_board(_board_data(), tmp_path) as (base, db):
         code, report, raw = run_skill("tf-create-case", _case_payload([
             {"name": "独立需求场景用例", "source": "indep", "source_id": "085-REQ",
@@ -145,21 +145,27 @@ def test_create_case_sources_and_version_gate(tmp_path) -> None:
         finally:
             conn.close()
 
-        # 来源没有关联版本 / 关联版本第四灯已绿 / 多来源 / 缺来源：拒绝
+        # 来源没有关联版本 / 发现版本第四灯已绿：用例资产与版本解耦，仍允许创建
+        code, report, raw = run_skill("tf-create-case", _case_payload([
+            {"name": "未挂版本bug用例", "source": "bug", "source_id": "BUG-UNLINKED", "steps": "s", "expect": "e"},
+            {"name": "已第四灯绿需求用例", "source": "indep", "source_id": "085-DONE-REQ", "steps": "s", "expect": "e"},
+        ]), base=base)
+        assert code == 0, raw
+        assert _values(db, "tf-case", "BUG-UNLINKED-C01")["来源bug"] == ["BUG-UNLINKED"]
+        assert _values(db, "tf-case", "085-DONE-REQ-C01")["来源独立需求"] == ["085-DONE-REQ"]
+        # 多来源 / 缺来源：拒绝
         for item, keyword in (
-            ({"name": "x", "source": "bug", "source_id": "BUG-UNLINKED", "steps": "s", "expect": "e"}, "没有"),
-            ({"name": "x", "source": "indep", "source_id": "085-DONE-REQ", "steps": "s", "expect": "e"}, "第四灯"),
             ({"name": "x", "来源独立需求": "085-REQ", "来源依赖需求": "085-DEP", "steps": "s", "expect": "e"}, "来源"),
+            ({"name": "x", "steps": "s", "expect": "e"}, "来源"),
         ):
             code, report, raw = run_skill("tf-create-case", _case_payload([item]), base=base)
             assert code != 0, raw
-        # 多来源/缺来源用例不应写入（使用新编号时）
         conn = sqlite3.connect(db)
         try:
             count = conn.execute("SELECT COUNT(*) FROM row_records WHERE table_id='tf-case'").fetchone()[0]
         finally:
             conn.close()
-        assert count == 3
+        assert count == 5
 
 
 def test_bug_link_case_multiple_idempotent_and_reuse_source_preserved(tmp_path) -> None:
@@ -265,7 +271,7 @@ def test_create_case_auto_ids_idempotent_and_batch_atomic(tmp_path) -> None:
             conn.close()
         code, report, raw = run_skill("tf-create-case", _case_payload([
             {"name": "合法项", "source": "indep", "source_id": "085-REQ", "steps": "s", "expect": "e"},
-            {"name": "非法项", "source": "bug", "source_id": "BUG-UNLINKED", "steps": "s", "expect": "e"},
+            {"name": "非法项", "source": "bug", "source_id": "BUG-NOT-EXIST", "steps": "s", "expect": "e"},
         ]), base=base)
         assert code != 0, raw
         conn = sqlite3.connect(db)

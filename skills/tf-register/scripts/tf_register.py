@@ -19,6 +19,8 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 from _tf_common import (
@@ -30,6 +32,73 @@ from _tf_common import (
 )
 
 ALLOWED = ("ver", "indep", "dep", "bug", "case")
+
+
+def _bug_link_case_script() -> Path:
+    """定位独立skill tf-bug-link-case 的脚本；tf-register 内部调用它，不 import。"""
+    candidates: list[Path] = []
+    skills_dir = os.environ.get("TF_SKILLS_DIR")
+    if skills_dir:
+        candidates.append(Path(skills_dir) / "tf-bug-link-case" / "scripts" / "tf_bug_link_case.py")
+    candidates.append(
+        Path(__file__).resolve().parents[2] / "tf-bug-link-case" / "scripts" / "tf_bug_link_case.py"
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SkillFailure(
+        "tf-register需要内部调用 tf-bug-link-case 这个独立skill，但找不到其脚本；请先安装/放置该skill"
+    )
+
+
+def _validate_bug_cases(tables: dict, cases: list[str]) -> None:
+    """已有用例必须是真实存在的case行；关联由内部调用tf-bug-link-case完成。"""
+    if not cases:
+        return
+    bug = tables["bug"]
+    if bug.fid("关联用例", required=False) is None:
+        raise SkillFailure("缺陷表缺少字段「关联用例」，无法关联用例")
+    case_table = tables.get("case")
+    if case_table is None:
+        raise SkillFailure("当前项目没有用例表，不能关联用例")
+    missing = [case_id for case_id in cases if not case_table.row_exists(case_id)]
+    if missing:
+        raise SkillFailure("关联用例不存在：" + "、".join(missing))
+    _bug_link_case_script()
+
+
+def _invoke_bug_link_case(client, bug_id: str, cases: list[str]) -> dict:
+    """内部调用独立skill tf-bug-link-case；只把已有用例挂到bug.关联用例。"""
+    script = _bug_link_case_script()
+    env = os.environ.copy()
+    env["TF_BASE"] = client.base
+    env["TF_PROJECT"] = client.project
+    env["TF_AGENT"] = client.agent
+    env["TF_ORIGIN"] = client.origin
+    env["TF_API_KEY"] = getattr(client, "_api_key", "") or ""
+    cmd = [
+        sys.executable, str(script),
+        "--base", client.base, "--project", client.project, "--agent", client.agent,
+        "--bug", bug_id,
+    ]
+    for case_id in cases:
+        cmd += ["--case", case_id]
+    cmd.append("--apply")
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60, check=False)
+    except OSError as exc:
+        raise SkillFailure(f"内部调用 tf-bug-link-case 失败：{exc}") from exc
+    raw = (proc.stdout or "").strip()
+    try:
+        payload = json.loads(raw) if raw else {}
+    except ValueError:
+        payload = {}
+    if proc.returncode != 0 or payload.get("result") != "success":
+        detail = payload.get("errors") if isinstance(payload, dict) else None
+        if not detail:
+            detail = (proc.stderr or raw or "无输出")[-500:]
+        raise SkillFailure(f"内部调用 tf-bug-link-case 失败：{detail}")
+    return payload
 KINDS = ("in_place", "change", "cross", "new_spec", "out_of_board")
 REQUIREMENT_FIELDS = ("编号", "条款", "验收状态")
 BUG_REQUIRED = ("标题", "严重度", "来源", "发现版本号", "证据")
@@ -507,18 +576,17 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
             expected["证据"] = merged_evidence
         cases = list(dict.fromkeys(_as_list(item.get("cases"))))
         specs = list(dict.fromkeys(_as_list(item.get("specs"))))
-        for name, values in (("关联用例", cases), ("关联规格", specs)):
-            if not values:
-                continue
-            field_id = bug.fid(name, required=False)
+        _validate_bug_cases(tables, cases)
+        if specs:
+            field_id = bug.fid("关联规格", required=False)
             if field_id is None:
-                raise SkillFailure(f"缺陷表缺少字段「{name}」，无法写入关联")
-            old = bug.value(existing_id, name, default=[])
-            merged = _merge_relation(old, values)
+                raise SkillFailure("缺陷表缺少字段「关联规格」，无法写入关联")
+            old = bug.value(existing_id, "关联规格", default=[])
+            merged = _merge_relation(old, specs)
             if merged != _merge_relation(old, []):
                 updates[field_id] = merged
-                expected[name] = merged
-        if not updates:
+                expected["关联规格"] = merged
+        if not updates and not cases:
             raise SkillFailure("P10：追加内容与已有缺陷证据/关联完全一致，没有可写入的变化")
         found = bug.value(existing_id, "发现版本号", default=None)
         if isinstance(found, list):
@@ -535,11 +603,11 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
                 "target": f"缺陷/{existing_id}",
                 "evidence": evidence,
                 "found_version": found,
-                "cases": cases,
                 "specs": specs,
-                "note": "不新建行、不改首次发现版本与标题/来源/严重度/状态",
+                "note": "不新建行、不改首次发现版本与标题/来源/严重度/状态；用例不进入确认单",
             },
-            "write": {"op": "update", "table": "bug", "row_id": existing_id, "values": updates, "expected": expected},
+            "case_link": cases,
+            "write": {"op": "update", "table": "bug", "row_id": existing_id, "values": updates, "expected": expected} if updates else None,
         }
 
     missing = []
@@ -579,13 +647,7 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
         missing_specs = [s for s in specs if not tables["indep"].row_exists(s)]
         if missing_specs:
             raise SkillFailure("关联规格不存在：" + "、".join(missing_specs))
-    case_table = tables.get("case")
-    if cases:
-        if case_table is None:
-            raise SkillFailure("当前项目没有用例表，不能写入关联用例")
-        missing_cases = [c for c in cases if not case_table.row_exists(c)]
-        if missing_cases:
-            raise SkillFailure("关联用例不存在：" + "、".join(missing_cases))
+    _validate_bug_cases(tables, cases)
     values = {
         bug.fid("编号"): bug_id,
         bug.fid("标题"): title,
@@ -601,7 +663,7 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
         "发现版本号": _field_value(bug, "发现版本号", found_version),
         "证据": evidence,
     }
-    for name, values_list in (("关联用例", cases), ("关联规格", specs)):
+    for name, values_list in (("关联规格", specs),):
         if not values_list:
             continue
         field_id = bug.fid(name, required=False)
@@ -630,10 +692,10 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
             "source": source,
             "found_version": found_version,
             "evidence": evidence,
-            "cases": cases,
             "specs": specs,
             "owner": owner,
         },
+        "case_link": cases,
         "write": {"op": "create", "table": "bug", "row_id": bug_id, "values": values, "expected": expected},
     }
 
@@ -714,11 +776,36 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
                     f"第 {entry_['item']} 项写入后回读不一致：{checked.get('error') or '字段值不匹配'}",
                     state="unknown" if checked.get("unknown") else "failed",
                 )
+    # 086：bug.关联用例不在登记批写里直接写，统一内部调用独立skill tf-bug-link-case。
+    internal_calls: list[dict] = []
+    for entry_ in plan["items"]:
+        cases = entry_.get("case_link") or []
+        if not cases:
+            continue
+        bug_id = entry_.get("id")
+        if not bug_id:
+            raise SkillFailure("内部错误：bug登记项缺少缺陷编号")
+        payload = _invoke_bug_link_case(client, bug_id, cases)
+        internal_calls.append({
+            "skill": "tf-bug-link-case", "bug": bug_id, "cases": cases,
+            "result": payload.get("result"), "counts": payload.get("counts"),
+        })
+    if internal_calls:
+        report.note("internal_calls", internal_calls)
     results: list[dict] = []
     for entry_ in plan["items"]:
         item_no = entry_["item"]
         write = entry_.get("write")
+        cases = entry_.get("case_link") or []
         if not write:
+            if cases:
+                bug_id = entry_.get("id")
+                report.write(f"bug/{bug_id}", "link_cases", "、".join(cases), "success", 200, None)
+                results.append({
+                    "item": item_no, "target": f"bug/{bug_id}", "table": "bug",
+                    "row_id": bug_id, "action": "link_cases", "state": "success",
+                })
+                continue
             report.write(
                 f"requirement/{entry_.get('confirmation', {}).get('target', item_no)}",
                 "out_of_board", "no_write", "skipped",
@@ -730,6 +817,8 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
             target, entry_["action"], entry_["confirmation"].get("title") or entry_["confirmation"].get("clause") or "",
             "success", 200, None,
         )
+        if cases:
+            report.write(f"bug/{entry_.get('id')}", "link_cases", "、".join(cases), "success", 200, None)
         results.append({
             "item": item_no, "target": target, "table": write["table"],
             "row_id": write["row_id"], "action": entry_["action"], "state": "success",
@@ -741,7 +830,7 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
 # CLI
 # ---------------------------------------------------------------------------
 
-def main(args: argparse.Namespace, report: Report) -> None:
+def main(args: argparse.Namespace, report: Report) -> None:  # P17：bug登记内部调用用例能力，不直接写关联用例
     apply = bool(args.apply) and not bool(args.dry_run)
     report.data["mode"] = "apply" if apply else "preview"
     raw_items = _items_from_args(args)

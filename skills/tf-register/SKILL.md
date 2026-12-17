@@ -1,6 +1,6 @@
 ---
 name: tf-register
-description: "需求与bug的统一登记入口（082）：需求登记不挂版本，保留 in_place/change/cross/new_spec/out_of_board 分派；bug登记要求标题/状态/严重度/来源/发现版本/证据，来源只有 test（测试发现）/manual（手工登记），支持按已有bug编号追加证据；登记前先输出确认单供用户修改，确认后 --apply 一次写入一批；核心 build_plan/apply_plan 可作子函数被其他技能调用。触发词：tf-register、登记需求、登记bug、开变更单、classify、确认单、追加bug证据。"
+description: "需求与bug的统一登记入口（082/086）：需求登记不挂版本，保留 in_place/change/cross/new_spec/out_of_board 分派；bug登记要求标题/状态/严重度/来源/发现版本/证据，来源只有 test（测试发现）/manual（手工登记），支持按已有bug编号追加证据；登记前先输出确认单供用户修改，确认后 --apply 一次写入一批；bug用例内部调用 tf-create-case/tf-bug-link-case，确认单不展示用例。触发词：tf-register、登记需求、登记bug、开变更单、classify、确认单、追加bug证据。"
 ---
 
 # tf-register：需求与bug统一登记
@@ -13,8 +13,10 @@ description: "需求与bug的统一登记入口（082）：需求登记不挂版
 - **bug 必填**：标题、状态（新登记为`open`）、严重度、来源、发现版本、证据。来源只允许`test`（测试发现）/`manual`（手工登记）。
 - **发现版本显式给出**：本版不做默认归属到最新已完成版本，也不改版本的测试验收/发布状态；这些在后续版本实现。
 - **先确认后写**：默认只输出确认单和`confirmation_id`；用户可修改输入后重跑；带`--apply --confirm <confirmation_id>`才写入。一批只确认一次。
-- **重复bug**：用`existing_bug_id`追加证据（可选关联用例/规格），不新建行、不改首次发现版本和其余字段。
+- **重复bug**：用`existing_bug_id`追加证据（可选关联规格/用例），不新建行、不改首次发现版本和其余字段。
 - **不重复实现**：`build_plan(client, items)` / `apply_plan(client, plan, report)` 是登记子函数，其他技能后续直接导入调用。
+- **确认单不展示用例**：bug登记确认单只包含登记字段，不展示`cases`/新用例；`--apply`后由内部调用完成用例创建/关联，不走二次确认。
+- **不直接写`bug.关联用例`**：该字段统一由`tf-bug-link-case`写；`tf-register`内部调用它，不自己拼关联字段。
 
 ## 分派规则（仅需求）
 
@@ -27,6 +29,22 @@ description: "需求与bug的统一登记入口（082）：需求登记不挂版
 | `out_of_board` | 显式指定 | 不进看板，确认单里注明不写 |
 
 `--kind`/`kind` 可强制指定；变更单必须给`impact`、`affected`和`id`；新独立需求必须给`id`。
+
+## bug登记与用例（内部调用）
+
+`tf-register`把`tf-create-case`、`tf-bug-link-case`当作可内部调用的skill：
+
+- **用户自建bug（`source=manual`）**：
+  1. 按原流程登记bug（确认单只展示bug字段，不展示用例）；
+  2. 按`tf-create-case`说明为这个bug设计并记录验证用例（`来源bug`指向该bug）；
+  3. 用`tf-bug-link-case`把该用例挂到`bug.关联用例`。
+  - 不新增`new_cases`输入字段；新用例的具体内容由`tf-create-case`技能说明定义和记录，不进入登记确认单。
+- **test-check发现bug（`source=test`）**：
+  - 不创建用例；复用已有用例，内部调用`tf-bug-link-case`只写`bug.关联用例`；
+  - 用例原`来源独立需求`/`来源依赖需求`保持不变。
+- **已有bug追加**：`evidence`/`specs`按原方式写入；`cases`（已有用例编号）由`tf-register`内部调用`tf-bug-link-case`写入。
+- **`cases`/`--case`**：只接受已存在用例编号；它不是新用例输入，且不进入确认单摘要。脚本在bug批写并回读后自动内部调用`tf-bug-link-case`；重复关联幂等。
+- **失败语义**：`cases`存在性、`关联用例`字段和`tf-bug-link-case`技能可用性在预览阶段预检；bug写入后内部关联失败时，报告会注明bug已写入但关联失败，需按回执核对补链。
 
 ## 用法
 
@@ -60,10 +78,10 @@ python3 scripts/tf_register.py --bug --existing-bug-id BUG-v1.20.1-01 \
 {"type": "requirement", "clause": "…", "specs": ["082-AR"],
  "id": "DEP-01-BR", "impact": "…", "affected": "…"}
 {"type": "bug", "title": "…", "severity": "major", "source": "manual",
- "found_version": "v1.20.1", "evidence": "…", "cases": [], "specs": []}
+ "found_version": "v1.20.1", "evidence": "…", "cases": ["已有用例号"], "specs": []}
 ```
 
-`build_plan` 返回 `confirmation_id`；用户修改任何输入或看板状态变化后需重新预览，旧确认号失效。
+`build_plan` 返回 `confirmation_id`；确认单不展示用例；用户修改登记字段或看板状态变化后需重新预览，旧确认号失效。
 
 ## 规则预检
 
@@ -76,3 +94,5 @@ python3 scripts/tf_register.py --bug --existing-bug-id BUG-v1.20.1-01 \
 - 不做发现版本默认归属、转红、废弃、已发布版本可废弃（后续版本）。
 - 不推进任何版本节点，不改`跑测`/`验收`状态。
 - 不清理或重写已有bug的历史来源；来源迁移由迁移脚本处理。
+- 不直接写`bug.关联用例`；不创建test来源bug的用例；不新增`new_cases`字段；确认单不展示用例。
+- 不检查/不新增bug的“目标版本”；bug登记只写`发现版本号`。

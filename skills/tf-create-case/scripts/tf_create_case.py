@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """tf-create-case：Agent按技能说明分析spec设计场景用例并记录。
 
-不修改spec；只写case行；必须带来源独立需求/来源依赖需求/来源bug之一；
-来源没有关联版本或关联版本全部开发验收done时拒绝。
+不修改spec；只写case行；必须带来源独立需求/来源依赖需求/来源bug之一。
+用例资产与版本解耦：不检查来源关联版本/第四灯；版本用例关联与冻结由1.20.8的tf-test-plan负责。
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from _tf_common import Client, Report, SkillFailure, entry, error_text, make_client
 
-ALLOWED = ("ver", "indep", "dep", "bug", "case")
+ALLOWED = ("indep", "dep", "bug", "case")
 SOURCE_FIELDS = {
     "indep": "来源独立需求",
     "dep": "来源依赖需求",
@@ -106,16 +106,6 @@ def _existing_source(client: Client, row: dict, fields: dict) -> dict[str, str]:
     return out
 
 
-def _source_versions(ver, source_type: str, source_id: str) -> tuple[list[str], list[str]]:
-    relation_name = {"indep": "独立需求管理", "dep": "依赖需求管理", "bug": "关联的已知bug"}[source_type]
-    linked = [
-        vid for vid in ver.rows
-        if source_id in ver.relation(vid, relation_name)
-    ]
-    active = [vid for vid in linked if ver.value(vid, "开发验收") != "done"]
-    return linked, active
-
-
 def _next_case_id(source_id: str, used: set[str], reserved: set[str]) -> str:
     n = 1
     while True:
@@ -125,12 +115,11 @@ def _next_case_id(source_id: str, used: set[str], reserved: set[str]) -> str:
         n += 1
 
 
-def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源与第四灯门禁、自建bug来源
+def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源唯一存在、自建bug来源（用例资产与版本解耦）
     client = make_client(args, ALLOWED)
     items = _load_items(args)
     try:
         case = client.table("case")
-        ver = client.table("ver")
         indep = client.table("indep")
         dep = client.table("dep")
         bug = client.table("bug")
@@ -145,7 +134,6 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源�
         raise SkillFailure(
             "用例表缺少085来源字段/字段未升级：" + "、".join(missing) + "；请使用085三来源字段模型"
         )
-    ver.require(["版本号", "发布状态", "开发验收", "独立需求管理", "依赖需求管理", "关联的已知bug"])
     case_fields = {f["name"]: f for f in case.fields.values() if isinstance(f, dict)}
     case_rows = dict(case.rows)
     planned: list[dict] = []
@@ -157,15 +145,6 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源�
         table = {"indep": indep, "dep": dep, "bug": bug}[source_type]
         if not table.row_exists(source_id):
             raise SkillFailure(f"第 {index} 条来源不存在：{source_type}/{source_id}")
-        linked, active = _source_versions(ver, source_type, source_id)
-        if not linked:
-            raise SkillFailure(
-                f"第 {index} 条来源 {source_id} 没有任何关联版本；不能创建用例（先挂到版本）"
-            )
-        if not active:
-            raise SkillFailure(
-                f"第 {index} 条来源 {source_id} 的关联版本均已开发验收done（第四灯绿）：{linked}"
-            )
         name = _text(raw, "name", "用例名")
         steps = _text(raw, "steps", "操作步骤")
         expect = _text(raw, "expect", "预期结果")
@@ -213,8 +192,6 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源�
             "op": op,
             "source_type": source_type,
             "source_id": source_id,
-            "linked_versions": linked,
-            "active_versions": active,
             "values": values,
             "expected": {
                 "用例号": case_id, "用例名": name,
@@ -223,7 +200,7 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源�
             },
         })
         report.check(f"第 {index} 条用例 {case_id}", True,
-                     f"{source_type}/{source_id}；关联版本 {linked}；未绿版本 {active}")
+                     f"来源 {source_type}/{source_id}；用例资产不绑定版本")
 
     report.count(cases=len(planned), creates=sum(1 for p in planned if p["op"] == "create"),
                  updates=sum(1 for p in planned if p["op"] == "update"))
@@ -258,7 +235,7 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源�
                      "success", 200)
         report.readback(f"case/{item['case_id']}", {"id": item["case_id"], "source": f"{item['source_type']}/{item['source_id']}"})
     report.note("cases", [{"case_id": p["case_id"], "source": f"{p['source_type']}/{p['source_id']}",
-                           "op": p["op"], "linked_versions": p["linked_versions"]} for p in planned])
+                           "op": p["op"]} for p in planned])
     report.finish("success")
 
 

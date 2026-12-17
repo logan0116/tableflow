@@ -314,11 +314,11 @@ RULES: tuple[Rule, ...] = (
     # ---------- 用例创建与bug用例关联（085） ----------
     Rule(
         id="P14",
-        title="用例必须有唯一来源且来源存在未第四灯绿的关联版本",
-        meaning="create-case创建的每条用例必须且只能带来源独立需求/来源依赖需求/来源bug之一；来源必须关联至少一个版本，且至少一个关联版本的开发验收不是done。",
-        expr="create_case ⇒ source∈{来源独立需求,来源依赖需求,来源bug} ∧ 来源存在 ∧ ∃版本: 来源∈版本关联 ∧ 开发验收≠done",
+        title="用例必须有唯一来源且来源存在（用例资产与版本解耦）",
+        meaning="create-case创建的每条用例必须且只能带来源独立需求/来源依赖需求/来源bug之一；来源目标行必须存在；不检查来源版本关联、发现版本或第四灯状态。",
+        expr="create_case ⇒ source∈{来源独立需求,来源依赖需求,来源bug} ∧ 来源存在",
         impl="tf_create_case",
-        counterexample="来源没有关联版本，或来源关联的所有版本第四灯已绿，仍创建用例",
+        counterexample="同一用例填多个来源/无来源，或来源行不存在仍创建用例",
         enforced="skill",
         since="085",
     ),
@@ -341,6 +341,16 @@ RULES: tuple[Rule, ...] = (
         counterexample="复用规格用例时把它的来源改成来源bug，或用户自建bug用例只写单边",
         enforced="skill",
         since="085",
+    ),
+    Rule(
+        id="P17",
+        title="bug登记内部调用用例能力，不直接写bug.关联用例",
+        meaning="tf-register的bug登记/追加不直接写bug.关联用例；已有cases由内部调用tf-bug-link-case写入；manual来源bug按tf-create-case创建来源bug验证用例后再经tf-bug-link-case关联；test来源bug只复用已有用例、不创建；确认单不展示用例、不新增new_cases输入；不写目标版本。",
+        expr="register_bug ⇒ 不直接写bug.关联用例 ∧ 已有用例→bug_link_case ∧ manual→create_case(source=bug)+bug_link_case ∧ test→只bug_link_case ∧ 确认单无cases",
+        impl="tf_register",
+        counterexample="tf-register直接拼写关联用例，或test bug创建新用例，或确认单展示用例/新增new_cases字段",
+        enforced="skill",
+        since="086",
     ),
 )
 
