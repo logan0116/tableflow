@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 44 条。
+共 45 条。
 
 ## 需求 033
 
@@ -401,3 +401,13 @@
 - **实现位置**：`tf_register`
 - **反例**：默认发现版本取错/过滤released；最后一灯done登记bug后仍绿；封版或已发布版本不转红不废弃；直接PATCH版本绕过tf-release；released改回planned；回滚其他节点/范围/用例
 - **执行方**：skill
+
+## 需求 095
+
+### P31 发布写released必须经发布领域命令；封版查询认交付对象
+
+- **含义**：board@6项目的发布状态=released只能由后端发布领域命令POST /api/agent/projects/{p}/versions/{v}/release写入；tf-release --apply校验门禁/版本号/干净树并打tag/推送/创建GitHub Release后调用该命令；查询deliveries/by-version的HTTP200裸交付对象即视为已封版，404为未封版；通用行写仍不得置released，released→planned仍禁止。
+- **判定式**：`tf_release_apply ⇒ git tag+push+GitHub Release ∧ POST version/release(领域命令) ⇒ released；sealed探查=HTTP200交付对象；generic write released ⇒ 拒绝`
+- **实现位置**：`version_release`
+- **反例**：tf-release通用PATCH写released被拒/绕过发布命令；把200裸交付当failed导致封版跳过/拒绝失效；released改回planned
+- **执行方**：engine
