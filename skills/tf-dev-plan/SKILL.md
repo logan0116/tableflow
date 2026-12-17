@@ -149,3 +149,14 @@ python3 scripts/tf_dev_plan.py --version v1.20.5 \
 - 不建表/不建字段/不改契约；缺表缺字段直接报「项目未迁到 board@5」。
 - 不写 `indep.验收状态`，不写 `dep.回归状态`。
 - 不推进第 2-6 节点（各有对应技能）。
+
+
+## 089：执行2灯/4灯快捷编排
+
+- `--to 1`（默认）：只推进第1灯「版本需求设计」。
+- `--to 2`：第1灯成功后内部调用`tf-test-plan`，完成第2灯「测试设计」。
+- `--to 4`：内部依次调用`tf-test-plan`→`tf-dev-implement`→`tf-dev-check`，完成前四灯。
+- 内部调用使用同一个开发Agent/Key（受管映射前四灯归开发主体）；任一灯失败立即停止并报告。
+- `--dry-run`只预览第1灯、不调用后续技能；`--no-stage`不能与`--to 2/4`同用。
+- `--test-cmd`可透传给`tf-dev-implement`（测试用）。
+- 不跨包import：内部以独立skill脚本子进程调用。

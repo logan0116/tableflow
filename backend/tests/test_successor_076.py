@@ -367,7 +367,7 @@ def test_us2_as2_successor_delivery_inherits_verifies_then_release_closes(env):
     assert verified.status_code == 200, verified.text
     assert verified.json()["verified_successor_links"], verified.text
     assert verified.json()["verified_successor_links"][0]["status"] == "verified"
-    # 第六灯通过后发布；原缺陷在真正发布后关闭，原版否决和原交付不变。
+    # 第六灯通过后发布；发布不再代关bug（bug关闭由tf-dev-implement在开发收口写），原版否决和原交付不变。
     source_before = _delivery_row(env.db, source_id)
     source_manifest = source_before["manifest"]
     rev = _advance_test_accept(
@@ -386,8 +386,7 @@ def test_us2_as2_successor_delivery_inherits_verifies_then_release_closes(env):
     assert _delivery_row(env.db, source_id)["manifest"] == source_manifest
     assert _count(env.db, "SELECT COUNT(*) FROM delivery_vetoes WHERE delivery_id=?", (source_id,)) == 1
     bug = _value(env.db, "tf-bug", defect_id)
-    assert bug["tf-b-status"] == "closed"
-    assert bug["tf-b-fixed-ver"] == [SUCCESSOR]
+    assert bug["tf-b-status"] == "verifying"
     links = env.client.get(
         f"{RELEASE}/{source_id}/successors", headers=_H(env.keys["b"]["key"])
     ).json()["links"]

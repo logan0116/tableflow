@@ -476,7 +476,6 @@ def main(args, report) -> None:
     repo_root = resolve_repo_root(args.repo_root)
     blockers: list[str] = []
     statuses: dict[str, dict] = {}
-    to_accept: list[str] = []
     for spec_id in specs:
         if not indep.row_exists(spec_id):
             blockers.append(f"{spec_id} 不在独立规格需求表中")
@@ -493,7 +492,10 @@ def main(args, report) -> None:
             blockers.extend(artifact_issues)
             continue
         if acceptance != "accepted":
-            to_accept.append(spec_id)
+            blockers.append(
+                f"{spec_id} 验收状态不是 accepted（当前 {acceptance or '空'}）；"
+                "开发实施（tf-dev-implement）收口时写入"
+            )
 
     # 依赖需求与缺陷：开发验收同时要求本版变更单全部 passed、缺陷全部 closed
     dep_table = client.table("dep")
@@ -546,34 +548,12 @@ def main(args, report) -> None:
 
     report.note("accept_criteria", "实现完成 + 单测通过（由开发节点采集），无需人工判断")
 
-    # 按客观判据写验收状态；已是 accepted 的跳过
-    for spec_id in to_accept:
-        if args.dry_run:
-            report.write(f"indep/{spec_id}", ACCEPT_FIELD, "accepted", "skipped", error="dry-run：未写")
-            continue
-        detail = client.write_verified(
-            "update", "indep", spec_id,
-            {indep.fid(ACCEPT_FIELD): "accepted"}, {ACCEPT_FIELD: "accepted"},
-        )
-        report.write(f"indep/{spec_id}", ACCEPT_FIELD, "accepted",
-                     detail["state"], detail.get("http"), detail.get("error"))
-        if detail["state"] != "success":
-            raise SkillFailure(
-                f"写规格 {spec_id} 的验收状态失败：{detail.get('error') or '回读不一致'}",
-                state=detail["state"],
-            )
-
-    fresh = client.table("indep", refresh=True)
-    pending = [s for s in specs if fresh.value(s, ACCEPT_FIELD) != "accepted"]
     report.check(
         "全部规格已验收",
-        args.dry_run or not pending,
-        f"dry-run：{len(to_accept)} 份待写（未写）"
-        if args.dry_run
-        else (f"{len(specs)} 份全部 accepted" if not pending else f"未验收：{pending}"),
+        not blockers,
+        f"{len(specs)} 份全部 accepted（由开发实施写入）" if not blockers else "存在未完成项",
     )
-    if pending and not args.dry_run:
-        raise SkillFailure(f"读回后仍有规格未验收：{pending}")
+    report.note("spec_acceptance", statuses)
 
     if seal_mode:
         if args.dry_run:

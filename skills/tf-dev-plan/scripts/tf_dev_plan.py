@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -127,6 +129,13 @@ def build_parser():
     parser.add_argument("--new-requirement", action="append", default=[], metavar="JSON",
                         help="新需求项（与 tf-register 的 item 同结构，JSON），可重复；由 tf-register 登记")
     parser.add_argument("--confirm", help="带新需求时，tf-register 预览生成的 confirmation_id")
+    parser.add_argument(
+        "--to", "--execute-until", dest="to", choices=("1", "2", "4"), default="1",
+        help="执行到第几灯：1=只做版本需求设计（默认）；2=内部调用tf-test-plan完成测试设计；"
+             "4=内部依次调用tf-test-plan/tf-dev-implement/tf-dev-check完成前四灯",
+    )
+    parser.add_argument("--test-cmd", default=None,
+                        help="配合 --to 4：传递给 tf-dev-implement 的单测命令；默认自动探测")
     return parser
 
 
@@ -228,7 +237,7 @@ def _register_new_requirements(args, report) -> tuple[list[str], bool]:
     return created, False
 
 
-def main(args, report) -> None:
+def _plan_main(args, report) -> None:
     report.note("role", "软件开发")
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
@@ -510,6 +519,80 @@ def main(args, report) -> None:
         no_stage=args.no_stage,
     )
     readback_nodes(client.table("ver", refresh=True), args.version, report)
+    report.finish("success")
+
+
+
+
+def _skill_script(skill: str, filename: str) -> Path:
+    path = Path(__file__).resolve().parents[2] / skill / "scripts" / filename
+    if not path.is_file():
+        raise SkillFailure(f"内部编排找不到独立技能脚本：{skill}/{filename}")
+    return path
+
+
+def _invoke_internal_skill(client, args, report, skill: str, filename: str, extra: list[str], label: str) -> None:
+    script = _skill_script(skill, filename)
+    repo_root = resolve_repo_root(args.repo_root)
+    env = os.environ.copy()
+    env['TF_BASE'] = client.base
+    env['TF_PROJECT'] = client.project
+    env['TF_AGENT'] = client.agent
+    env['TF_ORIGIN'] = client.origin
+    env['TF_API_KEY'] = getattr(client, '_api_key', '') or ''
+    env['TF_REPO_ROOT'] = str(repo_root)
+    cmd = [
+        sys.executable, str(script),
+        '--version', args.version,
+        '--base', client.base, '--project', client.project, '--agent', client.agent,
+        '--repo-root', str(repo_root), '--apply',
+    ]
+    if skill == 'tf-dev-implement' and getattr(args, 'test_cmd', None):
+        cmd += ['--test-cmd', str(args.test_cmd)]
+    cmd += extra
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=900, check=False)
+    except OSError as exc:
+        raise SkillFailure(f"内部调用{label}失败：{exc}") from exc
+    raw = (proc.stdout or '').strip()
+    try:
+        payload = json.loads(raw) if raw else {}
+    except ValueError:
+        payload = {}
+    if proc.returncode != 0 or payload.get('result') != 'success':
+        detail = payload.get('errors') if isinstance(payload, dict) else None
+        if not detail:
+            detail = (proc.stderr or raw or '无输出')[-600:]
+        raise SkillFailure(f"内部编排{label}失败：{detail}")
+    calls = report.data.setdefault('internal_calls', [])
+    calls.append({
+        'skill': skill, 'label': label, 'result': payload.get('result'),
+        'counts': payload.get('counts'), 'errors': payload.get('errors'),
+    })
+    report.check(f"内部调用{label}", True, f"{skill} 完成")
+
+
+def main(args, report) -> None:  # P21：--to 2/4内部编排前四灯
+    target_to = str(getattr(args, 'to', '1') or '1')
+    if target_to != '1' and getattr(args, 'no_stage', False):
+        raise SkillFailure("--to 2/4 是执行后续灯位的编排，不能与 --no-stage 同用")
+    _plan_main(args, report)
+    if report.data.get('result') != 'success':
+        return
+    if target_to == '1':
+        return
+    if args.dry_run:
+        report.check("后续灯位编排", True, f"dry-run：未执行到{target_to}灯")
+        report.finish("success")
+        return
+    client = make_client(args, ALLOWED)
+    report.note("execute_to", target_to)
+    _invoke_internal_skill(client, args, report, 'tf-test-plan', 'tf_test_plan.py', [], '第2灯测试设计')
+    if target_to == '2':
+        report.finish("success")
+        return
+    _invoke_internal_skill(client, args, report, 'tf-dev-implement', 'tf_dev_implement.py', [], '第3灯开发')
+    _invoke_internal_skill(client, args, report, 'tf-dev-check', 'tf_dev_check.py', [], '第4灯开发验收')
     report.finish("success")
 
 

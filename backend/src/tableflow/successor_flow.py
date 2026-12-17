@@ -558,9 +558,6 @@ def on_release(
             " revision = revision + 1 WHERE id = ? AND status = 'verified'",
             (now, link["id"]),
         )
-        if link["defect_id"]:
-            _close_defect(conn, project_id, link["defect_id"], row["version_id"], caller=caller,
-                          origin=origin, subject=subject)
         out.append({
             "link_id": link["id"], "defect_id": link["defect_id"],
             "successor_version_id": row["version_id"], "status": "released",

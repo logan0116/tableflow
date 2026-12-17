@@ -160,3 +160,13 @@ python3 scripts/tf_dev_implement.py --version v0.8.0 \
 - 不写业务代码、不改 `spec.md`、不代勾任务。
 - 不写 `验收状态`（`tf-dev-check` 只读它）。
 - 不推进第 4-6 节点；不处理依赖需求（需求 037 另行承担）。
+
+
+## 089：开发收口写三类状态
+
+- `tf-dev-implement`在开发收口（单测通过）写：
+  - 本版独立需求`验收状态=accepted`（`--spec`子集只写已处理规格）；
+  - 全量收口时：本版依赖需求`回归状态=passed`；
+  - 全量收口时：本版`关联的已知bug` `状态=closed`、`解决版本号=[本版]`、清空剩余事项。
+- `--dry-run`/`--plan-only`不写三类状态。
+- `tf-dev-check`只校验这些状态，不再代写；发布链路不再代关bug。

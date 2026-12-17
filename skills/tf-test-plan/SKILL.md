@@ -1,9 +1,9 @@
 ---
 name: tf-test-plan
-description: "场景5（087）：推进版本第 2 节点「测试设计」。tf-test-plan内部调用/包含tf-create-case；把已有用例写入显式版本设计清单`版本.用例清单`（→case），不派生case、不创建run（run只属于测试阶段）。纳入版本规格来源case、显式--link-case、--reuse-from源版本清单、版本关联的已知bug的全部关联用例；第四灯开发验收done后拒绝追加；四灯前追加时第二灯保持done、第三/四灯退回todo。触发词：tf-test-plan、测试设计、版本用例清单、关联用例、第四灯门禁、第2节点。"
+description: "场景5（087/089）：推进版本第 2 节点「测试设计」（软件开发角色；前四灯归开发主体）。tf-test-plan内部调用/包含tf-create-case；把已有用例写入显式版本设计清单`版本.用例清单`（→case），不派生case、不创建run（run只属于测试阶段）。纳入版本规格来源case、显式--link-case、--reuse-from源版本清单、版本关联的已知bug的全部关联用例；第四灯开发验收done后拒绝追加；四灯前追加时第二灯保持done、第三/四灯退回todo。触发词：tf-test-plan、测试设计、版本用例清单、关联用例、第四灯门禁、第2节点。"
 ---
 
-# tf-test-plan：版本用例清单（测试设计）
+# tf-test-plan：版本用例清单（测试设计；软件开发角色）
 
 087 起，本技能负责**版本与用例的关联**，用例设计归 `tf-create-case`（本技能内部调用/包含）。run 只属于测试阶段，本技能不创建 run、不写`版本.测试用例`。
 

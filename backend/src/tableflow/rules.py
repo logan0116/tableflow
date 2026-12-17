@@ -374,6 +374,27 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="088",
     ),
+    # ---------- 状态写入职责与快捷编排（089） ----------
+    Rule(
+        id="P20",
+        title="三类状态由开发实施写，开发验收只校验并发布测试包",
+        meaning="tf-dev-implement开发收口写独立需求验收状态=accepted、依赖需求回归状态=passed、已知bug状态=closed+解决版本号=本版；tf-dev-check只校验不再代写，仍负责发布测试版本并校验/闭合版本用例清单；发布链路不再代关bug。",
+        expr="dev_implement收口 ⇒ 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version；dev_check ⇒ 只校验/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关bug",
+        impl="tf_dev_implement",
+        counterexample="dev-check代写验收状态；发布链路关闭bug；dev-implement不写三类状态",
+        enforced="skill",
+        since="089",
+    ),
+    Rule(
+        id="P21",
+        title="tf-dev-plan执行2/4灯内部编排前四灯",
+        meaning="tf-dev-plan --to 2在第1灯成功后内部调用tf-test-plan；--to 4依次内部调用tf-test-plan→tf-dev-implement→tf-dev-check；同一开发主体/Key；失败即停；--dry-run不调用；--no-stage拒绝；前四灯归开发主体。",
+        expr="dev_plan(has_list/append)成功 ∧ --to=2 ⇒ 内部tf_test_plan；--to=4 ⇒ 再加tf_dev_implement+tf_dev_check；失败即停；no_stage+to>1 ⇒ 拒绝",
+        impl="tf_dev_plan",
+        counterexample="--to 4跳过某灯；或用测试Agent身份/Key执行前四灯；或失败后继续后续灯位",
+        enforced="skill",
+        since="089",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

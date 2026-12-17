@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tf-test-plan：推进版本第 2 节点「测试设计」（软件测试角色）。
+"""tf-test-plan：推进版本第 2 节点「测试设计」（软件开发角色；前四灯归开发主体）。
 
 087 起：
 - 用例资产由 ``tf-create-case``（技能内部调用/包含）按 spec 场景设计并记录；
@@ -166,7 +166,7 @@ def _source_manifest_cases(args, report, client, ver, case_table) -> list[str]:
 
 
 def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭合
-    report.note("role", "软件测试")
+    report.note("role", "软件开发")
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
 

@@ -43,6 +43,8 @@ SKILL_VALIDATOR_SOURCES = (
     "skills/tf-test-plan/scripts/tf_test_plan.py",
     "skills/tf-dev-check/scripts/tf_dev_check.py",
     "backend/scripts/migrate_case_fields_088.py",
+    "skills/tf-dev-plan/scripts/tf_dev_plan.py",
+    "skills/tf-dev-implement/scripts/tf_dev_implement.py",
 )
 
 
