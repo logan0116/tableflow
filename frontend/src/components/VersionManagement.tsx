@@ -14,6 +14,7 @@ import {
   workEventLabels,
 } from "../workspace";
 import { VersionLights } from "./VersionProgress";
+import { versionRangeItems } from "../version-range";
 
 function stamp(value?: string | null): string {
   if (!value) return "时间未记录";
@@ -164,8 +165,6 @@ export function VersionManagement({
                 {rows.map((row) => {
                   const status = valueOf(row, "-v-status");
                   const condition = valueOf(row, "-v-cond") === true;
-                  const specRatio = valueOf(row, "-v-spec-ratio");
-                  const depRatio = valueOf(row, "-v-change-ratio");
                   const caseDone = Number(valueOf(row, "-v-case-done-count") ?? 0);
                   const caseTotal = Number(valueOf(row, "-v-case-total") ?? 0);
                   const found = Number(valueOf(row, "-v-found-count") ?? 0);
@@ -200,8 +199,11 @@ export function VersionManagement({
                       </td>
                       <td>
                         <span className="cell-stack">
-                          <span>独立 <b>{specRatio === undefined || specRatio === null ? "—" : String(specRatio)}</b></span>
-                          <span>依赖 <b>{depRatio === undefined || depRatio === null ? "—" : String(depRatio)}</b></span>
+                          {versionRangeItems(row).map((item) => (
+                            <span key={item.label} title={item.title}>
+                              {item.label} <b>{item.value}</b>
+                            </span>
+                          ))}
                         </span>
                       </td>
                       <td>
