@@ -12,4 +12,4 @@
 - [x] T004 `tf-test-implement --to 2`/`--execute-until 2`两灯编排：第5灯done后内部调用tf-test-check；失败带确认信息停止；未done不调用；dry-run跳过；select禁止同用（覆盖场景：091-US3-AS1、091-US3-AS2、091-US3-AS3、091-US3-AS4、091-US3-AS5）｜证据：`_invoke_test_check`；`backend/tests/test_skill_test_two_lights_091.py`5项
 - [x] T005 新增P25/P26规则、技能说明与规则文档；同步README/14-scenarios/open-issues/规格（覆盖场景：091-US1-AS1、091-US2-AS1、091-US3-AS1）｜证据：`rules.py`P25/P26（40条）；`rules.md`；`skills/tf-test-check/SKILL.md`、`skills/tf-test-implement/SKILL.md`
 - [x] T006 跑后端全量回归（覆盖全部场景）｜证据：后端全量763 passed；新增/更新测试通过
-- [x] T007 在8090登记`091-AR`与`v1.20.12`第一灯；不部署（覆盖场景：091-US1-AS1）｜证据：`091-AR`已登记`tableflow2`（确认号`3c32c5232744`），`v1.20.12`已建版、挂`091-AR`、第一灯`done`；未部署；见`release/_ops-8090-v1212/report.md`
+- [x] T007 在8090登记`091-AR`与`v1.20.12`第一灯；不部署（覆盖场景：091-US1-AS1）｜证据：`091-AR`已登记`tableflow2`（确认号`3c32c5232744`），`v1.20.12`前四灯`done`、`测试版本号=v1.20.12test`、`用例清单=14`、run=0；未部署；见`release/_ops-8090-v1212/report.md`
