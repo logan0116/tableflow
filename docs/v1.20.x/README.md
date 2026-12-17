@@ -25,6 +25,7 @@
 | v1.20.14 | 093-AR | 场景13：`tf-lifecycle`新增`unlink`；`split`经tf-register校验/预览确认后原子写入（承接需求+拆分记录+退第2灯）；`drop`活动版本退灯、`cleanup`不退灯；保留用例/run等、不回滚三类状态 | 后端回退/unlink/split原子/drop退灯、tf-lifecycle技能、P28/P29、规格/计划/任务、测试；`093-AR`已登记（确认号`2e184741dd06`），`v1.20.14`前四灯`done`、`测试版本号=v1.20.14test`、`用例清单=13`、run=0；后端全量`780 passed`；`tf-coord`已部署`tableflow:1.20.14`（8090 healthy，commit `5ff7cb1`） |
 | v1.20.15 | 094-AR | 场景2遗留项：`tf-register`bug发现版本缺省取最新已完成版本；最后一灯done时转红+版本dropped（含封版/已发布），由`tf-register`调用`tf-release --drop-for-bug`执行；确认单展示版本影响 | 后端bug-found动作、tf-release drop-for-bug、tf-register默认发现版本与影响、P30、规格/计划/任务、测试；`094-AR`已登记（确认号`8becb968d279`），`v1.20.15`前四灯`done`、`测试版本号=v1.20.15test`、`用例清单=12`、run=0；后端全量`787 passed`；`tf-coord`已部署`tableflow:1.20.15`（8090 healthy，commit `c923eb3`） |
 | v1.20.16 | 缺陷修复（无需求） | 修复9个open bug：发布领域命令、封版查询响应、dev-plan预览确认单、重复输入拒绝、manual bug内部建验证用例 | 纯缺陷修复版（不挂需求，挂9条bug）；9个bug closed+解决版本号v1.20.16+单测pass；2个旧口径bug（BUG-v1.20.6-01/02）已按不修/过时关闭，tableflow2 open bug=0；`v1.20.16`前四灯done、测试版本`v1.20.16test`、清单9、run0；规则P31；后端全量`791 passed`；8090尚未部署本次后端修复 |
+| v1.20.17 | 095-AR | 页面小需求：版本管理页“范围”列增加“关联的bug”项（Bug已修复/总数，参考155关联已知的bug） | 需求095-AR登记（确认号`68d9032298fb`）、规格/计划/任务、先红后绿前端回归（`version-range.ts`/`VersionManagement.tsx`）、5条用例、第二灯done；`npm test`36 passed、`npm run build`通过；提交`5c3a630` |
 
 部署/迁移状态见[遗留问题O-016](open-issues.md)；8090协调端已切到`tableflow:1.20.11`（commit `2a8279f`，healthy），8091仍为`v1.20.3`；新项目`tableflow2`已建立并承载`v1.20.4`（第一灯`done`），之后版本在`tableflow2`开展；旧`tableflow`保留历史、迁移另行讨论。
 
