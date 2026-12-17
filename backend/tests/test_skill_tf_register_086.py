@@ -109,14 +109,18 @@ def test_append_existing_bug_cases_via_internal_link(tmp_path) -> None:
             "--source", "manual", "--found-version", "v1.20.6", "--evidence", "初始证据",
         )
         bug_id = "BUG-v1.20.6-01"
-        assert not _bug_values(db, bug_id).get("关联用例")
+        auto_case = f"{bug_id}-C01"
+        bug = _bug_values(db, bug_id)
+        assert bug["关联用例"] == [auto_case], "manual bug无已有cases时应自动创建并关联验证用例"
+        assert _values(db, "tf-case", auto_case)["来源bug"] == [bug_id]
+        assert _case_count(db) == 2
         preview, applied = _preview_apply(
             base, "--bug", "--existing-bug-id", bug_id,
             "--evidence", "补充证据", "--case", case_id,
         )
         assert "cases" not in preview["confirmation"][0]
         bug = _bug_values(db, bug_id)
-        assert bug["关联用例"] == [case_id]
+        assert bug["关联用例"] == [auto_case, case_id]
         assert "补充证据" in bug["证据"]
         assert applied["internal_calls"][0]["bug"] == bug_id
 
@@ -172,3 +176,21 @@ def test_register_bug_does_not_write_version_and_test_stage_allowed(tmp_path) ->
         bug = _bug_values(db, "BUG-v1.20.7-01")
         assert bug["发现版本号"] == ["v1.20.7"]
         assert bug["关联用例"] == [case_id]
+
+
+def test_register_manual_bug_without_cases_creates_validation_case(tmp_path) -> None:
+    with running_board(_board_data(), tmp_path) as (base, db):
+        preview, applied = _preview_apply(
+            base, "--bug", "--title", "手工发现的问题", "--severity", "major",
+            "--source", "manual", "--found-version", "v1.20.6", "--evidence", "点击无响应",
+        )
+        assert "cases" not in preview["confirmation"][0]
+        bug_id = "BUG-v1.20.6-01"
+        case_id = f"{bug_id}-C01"
+        bug = _bug_values(db, bug_id)
+        assert bug["关联用例"] == [case_id]
+        case = _values(db, "tf-case", case_id)
+        assert case["来源bug"] == [bug_id]
+        assert case["优先级"] == "P1"
+        skills = [call["skill"] for call in applied["internal_calls"]]
+        assert skills == ["tf-create-case", "tf-bug-link-case"]

@@ -241,6 +241,8 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                         "fields": [
                             _field("c-id", "用例号", "text", None, 1),
                             _field("c-spec", "来源独立需求", "relation", {"table_id": "t-indep"}, 2),
+                            _field("c-dep", "来源依赖需求", "relation", {"table_id": "t-dep"}, 8),
+                            _field("c-bug", "来源bug", "relation", {"table_id": "t-bug"}, 9),
                             _field("c-name", "用例名", "text", None, 3),
                             _field("c-pre", "前置条件", "text", None, 4),
                             _field("c-steps", "操作步骤", "text", None, 5),

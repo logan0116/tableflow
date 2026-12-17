@@ -170,6 +170,26 @@ def _new_requirement_items(args) -> list[dict]:
     return items
 
 
+def _require_unique_inputs(values: list[str], label: str) -> list[str]:
+    """095修复：重复输入直接拒绝、版本/关系/灯零写入，不静默去重。"""
+    seen: set[str] = set()
+    dup: list[str] = []
+    out: list[str] = []
+    for raw in values or []:
+        value = str(raw or "").strip()
+        if not value:
+            continue
+        if value in seen:
+            if value not in dup:
+                dup.append(value)
+            continue
+        seen.add(value)
+        out.append(value)
+    if dup:
+        raise SkillFailure(f"重复的{label}输入：{'、'.join(dup)}；重复输入拒绝且不写入")
+    return out
+
+
 def _register_client(args):
     """加载兄弟技能 tf-register 的登记子函数；写入仍由 tf-register 负责。"""
     sibling = Path(__file__).resolve().parents[2] / "tf-register" / "scripts"
@@ -222,8 +242,13 @@ def _register_new_requirements(args, report) -> tuple[list[str], bool]:
         raise SkillFailure("新需求登记预检未通过：" + "；".join(plan["errors"]))
     if args.dry_run or not args.apply:
         report.note("mode", "preview")
+        confirmation = [
+            item.get("confirmation")
+            for item in plan.get("items", [])
+            if isinstance(item, dict) and item.get("confirmation")
+        ]
         report.note("registration", {
-            "confirmation": plan.get("confirmation", []),
+            "confirmation": confirmation,
             "confirmation_id": plan.get("confirmation_id"),
         })
         report.note("next_step", (
@@ -261,19 +286,23 @@ def _plan_main(args, report) -> None:
             "缺少版本号：请先向用户确认版本号，再执行 tf-dev-plan --version <版本号>；本技能不自动编号"
         )
     existing = ver.row_exists(args.version)
+    explicit_requirements = _require_unique_inputs(
+        list(getattr(args, "requirement", []) or []), "需求"
+    )
+    explicit_bugs = _require_unique_inputs(
+        list(getattr(args, "bug", []) or []), "bug"
+    )
     has_list = bool(
-        getattr(args, "requirement", [])
-        or getattr(args, "bug", [])
+        explicit_requirements
+        or explicit_bugs
         or getattr(args, "new_requirement", [])
     )
     if existing and has_list:
         new_ids, waiting = _register_new_requirements(args, report)
         if waiting:
             return
-        requirements = list(dict.fromkeys(
-            list(getattr(args, "requirement", []) or []) + new_ids
-        ))
-        append_bugs = list(dict.fromkeys(getattr(args, "bug", []) or []))
+        requirements = _require_unique_inputs(explicit_requirements + new_ids, "需求")
+        append_bugs = list(explicit_bugs)
         if args.dry_run:
             report.note("mode", "preview")
             report.note("planned_scope_append", {
@@ -310,10 +339,8 @@ def _plan_main(args, report) -> None:
         new_ids, waiting = _register_new_requirements(args, report)
         if waiting:
             return
-        requirements = list(dict.fromkeys(
-            list(getattr(args, "requirement", []) or []) + new_ids
-        ))
-        bugs = list(dict.fromkeys(getattr(args, "bug", []) or []))
+        requirements = _require_unique_inputs(explicit_requirements + new_ids, "需求")
+        bugs = list(explicit_bugs)
         if args.dry_run:
             report.write(f"ver/{args.version}", "version", "create", "skipped", error="dry-run：未写")
             report.check("将创建版本", True, f"版本 {args.version}；需求 {len(requirements)} 条；bug {len(bugs)} 条")

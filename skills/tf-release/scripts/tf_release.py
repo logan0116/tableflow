@@ -203,7 +203,8 @@ def _version_sealed(client, version: str) -> bool:
     http = resp.get("http")
     if http == 404:
         return False
-    if http == 200 and resp.get("state") == "success":
+    # 095修复：按版本查询交付返回裸交付对象（无 result 信封），HTTP 200 即已封版。
+    if http == 200 and isinstance(resp.get("payload"), dict):
         return True
     raise SkillFailure(
         f"读取版本 {version} 封版状态失败：{resp.get('error') or '未知错误'}",
@@ -503,21 +504,19 @@ def main(args, report) -> None:  # P27：发布=tag+Release；关闭过程稿=dr
     report.write("git/tag", "tag", args.version, "success")
     report.write("git/release", "release", f"github:{args.version}", "success")
 
-    status_fid = ver.fid("发布状态")
-    date_fid = ver.fid("发布时间", required=False)
-    values = {status_fid: "released"}
-    expected = {"发布状态": "released"}
-    if date_fid:
-        values[date_fid] = date.today().isoformat()
-        expected["发布时间"] = values[date_fid]
-    detail = client.write_verified("update", "ver", args.version, values, expected)
-    report.write(
-        f"ver/{args.version}", "发布状态", "released", detail["state"],
-        detail.get("http"), detail.get("error"),
+    # 095修复：board@6 的 released 只能由发布领域命令写入。
+    resp = client._request(
+        "POST", f"/api/agent/projects/{client.project}/versions/{args.version}/release", {}
     )
-    if detail["state"] != "success":
-        raise SkillFailure(f"更新看板发布状态失败：{detail.get('error') or '回读不一致'}", state=detail["state"])
-    report.readback(f"ver/{args.version}#release", detail.get("readback") or {})
+    if resp.get("state") != "success":
+        raise SkillFailure(
+            f"更新看板发布状态失败：{resp.get('error') or '回读不一致'}",
+            state=resp.get("state"),
+        )
+    payload = resp.get("payload") or {}
+    report.write(f"ver/{args.version}", "发布状态", "released", "success", resp.get("http"))
+    report.note("release_result", payload)
+    report.readback(f"ver/{args.version}#release", {"发布状态": "released", "发布时间": payload.get("release_date")})
     _close_drafts(
         client, ver, report,
         reason=f"过程稿收敛：{args.version} 发布时自动关闭",

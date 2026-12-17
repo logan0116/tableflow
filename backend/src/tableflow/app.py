@@ -44,6 +44,7 @@ from . import (
     stage_evidence,
     version_bug_flow,
     version_create,
+    version_release,
     version_scope,
     version_test,
     work_flow,
@@ -871,6 +872,25 @@ def agent_create_row(
                        key_id=caller.key_id, subject=caller.subject_id or caller.actor,
                        caller_project_id=caller.project_id,
                    ))
+
+
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/release")
+def agent_release_version(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """095：版本发布领域命令（写released/发布时间；board@6通用行写禁用released）。"""
+    return _handle(
+        conn, identity, origin, "version.release", f"{project_id}/{version_id}", body,
+        lambda caller: version_release.release_version(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
 
 
 @app.post("/api/agent/projects/{project_id}/versions/{version_id}/bug-found")

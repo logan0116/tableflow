@@ -103,6 +103,59 @@ def _invoke_bug_link_case(client, bug_id: str, cases: list[str]) -> dict:
             detail = (proc.stderr or raw or "无输出")[-500:]
         raise SkillFailure(f"内部调用 tf-bug-link-case 失败：{detail}")
     return payload
+def _create_case_script() -> Path:
+    """定位独立skill tf-create-case 的脚本；manual bug内部创建验证用例，不 import。"""
+    candidates: list[Path] = []
+    skills_dir = os.environ.get("TF_SKILLS_DIR")
+    if skills_dir:
+        candidates.append(Path(skills_dir) / "tf-create-case" / "scripts" / "tf_create_case.py")
+    candidates.append(Path(__file__).resolve().parents[2] / "tf-create-case" / "scripts" / "tf_create_case.py")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SkillFailure("tf-register需要内部调用 tf-create-case，但找不到其脚本；请先安装/放置该skill")
+
+
+def _invoke_create_case(client, bug_id: str, title: str, evidence: str) -> dict:
+    """manual bug内部调用 tf-create-case 创建来源bug验证用例。"""
+    script = _create_case_script()
+    item = {
+        "name": f"验证 {bug_id}：{title}"[:200],
+        "source": "bug",
+        "source_id": bug_id,
+        "precondition": "缺陷已登记并修复，准备复验",
+        "steps": evidence or "按缺陷证据复现",
+        "expect": "缺陷已修复，不再复现",
+        "priority": "P1",
+    }
+    env = os.environ.copy()
+    env["TF_BASE"] = client.base
+    env["TF_PROJECT"] = client.project
+    env["TF_AGENT"] = client.agent
+    env["TF_ORIGIN"] = client.origin
+    env["TF_API_KEY"] = getattr(client, "_api_key", "") or ""
+    cmd = [
+        sys.executable, str(script),
+        "--base", client.base, "--project", client.project, "--agent", client.agent,
+        "--json", json.dumps({"items": [item]}, ensure_ascii=False), "--apply",
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60, check=False)
+    except OSError as exc:
+        raise SkillFailure(f"内部调用 tf-create-case 失败：{exc}") from exc
+    raw = (proc.stdout or "").strip()
+    try:
+        payload = json.loads(raw) if raw else {}
+    except ValueError:
+        payload = {}
+    if proc.returncode != 0 or payload.get("result") != "success":
+        detail = payload.get("errors") if isinstance(payload, dict) else None
+        if not detail:
+            detail = (proc.stderr or raw or "无输出")[-600:]
+        raise SkillFailure(f"内部调用 tf-create-case 创建验证用例失败：{detail}")
+    return payload
+
+
 KINDS = ("in_place", "change", "cross", "new_spec", "out_of_board")
 REQUIREMENT_FIELDS = ("编号", "条款", "验收状态")
 BUG_REQUIRED = ("标题", "严重度", "来源", "发现版本号", "证据")
@@ -879,8 +932,32 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
                     f"第 {entry_['item']} 项写入后回读不一致：{checked.get('error') or '字段值不匹配'}",
                     state="unknown" if checked.get("unknown") else "failed",
                 )
-    # 086：bug.关联用例不在登记批写里直接写，统一内部调用独立skill tf-bug-link-case。
+    # 086/095：bug.关联用例不在登记批写里直接写，统一内部调用独立skill。
+    # manual来源新bug且未带已有cases时，先按tf-create-case创建来源bug验证用例，再关联。
     internal_calls: list[dict] = []
+    for entry_ in plan["items"]:
+        if entry_.get("type") != "bug" or entry_.get("action") != "create":
+            continue
+        conf = entry_.get("confirmation") or {}
+        if conf.get("source") != "manual" or (entry_.get("case_link") or []):
+            continue
+        bug_id = entry_.get("id")
+        if not bug_id:
+            raise SkillFailure("内部错误：bug登记项缺少缺陷编号")
+        created = _invoke_create_case(
+            client, bug_id, str(conf.get("title") or ""), str(conf.get("evidence") or "")
+        )
+        cases_payload = created.get("cases") or []
+        case_id = None
+        if cases_payload and isinstance(cases_payload[0], dict):
+            case_id = cases_payload[0].get("case_id")
+        if not case_id:
+            raise SkillFailure("内部调用 tf-create-case 未返回验证用例编号")
+        entry_["case_link"] = [str(case_id)]
+        internal_calls.append({
+            "skill": "tf-create-case", "bug": bug_id, "case": str(case_id),
+            "result": created.get("result"), "counts": created.get("counts"),
+        })
     for entry_ in plan["items"]:
         cases = entry_.get("case_link") or []
         if not cases:

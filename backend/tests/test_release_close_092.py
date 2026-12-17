@@ -106,9 +106,16 @@ class _StubClient:
 
     def _request(self, method, path, body=None):
         self.calls.append((method, path, body))
-        version = path.rsplit("/", 1)[-1]
+        parts = path.split("/")
+        version = parts[-2] if path.endswith("/release") else parts[-1]
+        if method == "POST" and path.endswith("/release"):
+            vals = self.ver.rows.get(version)
+            if vals is not None:
+                vals["发布状态"] = "released"
+                vals["发布时间"] = "2026-12-17"
+            return {"state": "success", "http": 200, "payload": {"version": version, "release_status": "released", "release_date": "2026-12-17"}}
         if version in self.sealed:
-            return {"state": "success", "http": 200, "payload": {"version": version}}
+            return {"state": "failed", "http": 200, "payload": {"version_id": version, "status": "sealed"}}
         return {"state": "failed", "http": 404, "error": "尚未封版"}
 
 
