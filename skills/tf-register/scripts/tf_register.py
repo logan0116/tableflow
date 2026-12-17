@@ -25,6 +25,7 @@ from _tf_common import (
     Report,
     SkillFailure,
     entry,
+    error_text,
     make_client,
 )
 
@@ -33,6 +34,16 @@ KINDS = ("in_place", "change", "cross", "new_spec", "out_of_board")
 REQUIREMENT_FIELDS = ("编号", "条款", "验收状态")
 BUG_REQUIRED = ("标题", "严重度", "来源", "发现版本号", "证据")
 TABLE_LABEL = {"indep": "独立需求", "dep": "依赖需求", "bug": "缺陷"}
+NEW_SPEC_STAGES = (
+    "speckit-constitution状态",
+    "speckit-specify状态",
+    "speckit-plan状态",
+    "speckit-task状态",
+    "speckit-implement状态",
+    "speckit-clarify状态",
+    "speckit-analyze状态",
+    "speckit-checklist状态",
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -203,6 +214,51 @@ def _enum_values(table, name: str) -> set[str]:
     }
 
 
+def _field_options(field: dict) -> dict:
+    options = field.get("options")
+    if isinstance(options, str):
+        try:
+            options = json.loads(options)
+        except ValueError:
+            options = None
+    return options if isinstance(options, dict) else {}
+
+
+def _required_missing(table, values: dict) -> list[str]:
+    """按字段 metadata 的 required 约束预检；真实模板的约束不能被漏掉。"""
+    missing: list[str] = []
+    for name, field in table.fields.items():
+        options = _field_options(field)
+        constraints = options.get("constraints")
+        if not isinstance(constraints, dict) or not constraints.get("required"):
+            continue
+        field_id = field.get("id")
+        if values.get(field_id) in (None, "", []):
+            if "default" in options:
+                continue
+            missing.append(name)
+    return missing
+
+
+def _preflight_required(tables: dict, entry_: dict) -> None:
+    write = entry_.get("write")
+    if not write:
+        return
+    table = tables.get(write["table"])
+    if table is None:
+        return
+    if write["op"] == "create":
+        values = dict(write["values"])
+    else:
+        values = {**table.rows.get(write["row_id"], {}), **write["values"]}
+    missing = _required_missing(table, values)
+    if missing:
+        raise SkillFailure(
+            "必填字段缺失（引擎会拒绝）：" + "、".join(missing)
+            + "；请在输入中补齐或先同步字段约束"
+        )
+
+
 def _text(item: dict, key: str) -> str | None:
     value = item.get(key)
     if value is None:
@@ -356,6 +412,13 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
             indep.fid("编号"): target_id,
             indep.fid("条款"): clause,
         }
+        # 真实 board@5 模板要求 speckit-implement状态 必填；新需求登记时
+        # 所有 speckit 阶段先置 todo，验收状态置 pending，后续再由 dev-plan
+        # / dev-implement 推进。必填约束和默认值都由字段 metadata 驱动。
+        for stage in NEW_SPEC_STAGES:
+            stage_id = indep.fid(stage, required=False)
+            if stage_id is not None:
+                values[stage_id] = "todo"
         dir_id = indep.fid("规格目录", required=False)
         if dir_id and _text(item, "dir"):
             values[dir_id] = _text(item, "dir")
@@ -599,9 +662,11 @@ def build_plan(client, raw_items: list[dict]) -> dict:
         try:
             item = _normalize_item(raw, position)
             if item["type"] == "bug":
-                planned.append(_bug_plan(item, tables, reserved))
+                entry_ = _bug_plan(item, tables, reserved)
             else:
-                planned.append(_requirement_plan(item, tables, reserved))
+                entry_ = _requirement_plan(item, tables, reserved)
+            _preflight_required(tables, entry_)
+            planned.append(entry_)
         except SkillFailure as exc:
             errors.append(f"第 {position} 项：{exc}")
     digest_source = json.dumps(
@@ -623,6 +688,32 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
         raise SkillFailure(
             "P8：确认号与当前登记清单不一致；输入或看板状态已变化，请重新预览并让用户确认"
         )
+    write_entries = [entry_ for entry_ in plan["items"] if entry_.get("write")]
+    if write_entries:
+        operations = []
+        for entry_ in write_entries:
+            write = entry_["write"]
+            operations.append({
+                "op": write["op"],
+                "table_id": client.table(write["table"]).table_id,
+                "row_id": write["row_id"],
+                "values": write["values"],
+            })
+        resp = client._request("POST", "/api/agent/tables/batch", {"operations": operations})
+        if resp["state"] != "success":
+            raise SkillFailure(
+                f"批写入失败，整批未写入：{error_text(resp)}",
+                state=resp["state"],
+            )
+        # 批写事务已提交；逐项回读核对，避免把服务端 success 当作事实。
+        for entry_ in write_entries:
+            write = entry_["write"]
+            checked = client.verify_row(write["table"], write["row_id"], write["expected"])
+            if not checked.get("ok"):
+                raise SkillFailure(
+                    f"第 {entry_['item']} 项写入后回读不一致：{checked.get('error') or '字段值不匹配'}",
+                    state="unknown" if checked.get("unknown") else "failed",
+                )
     results: list[dict] = []
     for entry_ in plan["items"]:
         item_no = entry_["item"]
@@ -634,19 +725,11 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
             )
             results.append({"item": item_no, "action": "none", "state": "success"})
             continue
-        detail = client.write_verified(
-            write["op"], write["table"], write["row_id"], write["values"], write["expected"]
-        )
         target = f"{write['table']}/{write['row_id']}"
         report.write(
             target, entry_["action"], entry_["confirmation"].get("title") or entry_["confirmation"].get("clause") or "",
-            detail["state"], detail.get("http"), detail.get("error"),
+            "success", 200, None,
         )
-        if detail["state"] != "success":
-            raise SkillFailure(
-                f"第 {item_no} 项登记写入失败：{detail.get('error') or '回读不一致'}",
-                state=detail["state"],
-            )
         results.append({
             "item": item_no, "target": target, "table": write["table"],
             "row_id": write["row_id"], "action": entry_["action"], "state": "success",

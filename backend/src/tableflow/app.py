@@ -925,6 +925,36 @@ def agent_update_row(
                    ))
 
 
+@app.post("/api/agent/tables/batch")
+def agent_batch_rows(
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """登记类批写：同一事务写多行，任一项失败整批零写入。"""
+    operations = body.get("operations") if isinstance(body, dict) else None
+    target = "batch"
+    if isinstance(operations, list) and operations and isinstance(operations[0], dict):
+        first_table = operations[0].get("table_id")
+        if isinstance(first_table, str) and first_table:
+            # 让契约绑定/项目归属检查按第一张业务表所属项目执行。
+            target = f"{first_table}/batch"
+    return _handle(
+        conn, identity, origin, "row.batch", target, body,
+        lambda caller: write_service.apply_row_batch(
+            conn,
+            body,
+            actor=caller.actor,
+            origin=origin,
+            key_id=caller.key_id,
+            subject=caller.subject_id or caller.actor,
+            caller_project_id=caller.project_id,
+            autofill_owner_by=(caller.actor if caller.auth_mode == "key" else None),
+        ),
+    )
+
+
 @app.delete("/api/agent/tables/{table_id}/rows/{row_id}")
 def agent_delete_row(
     table_id: str,

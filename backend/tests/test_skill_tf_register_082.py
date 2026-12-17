@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -188,6 +189,80 @@ def test_requirement_rejects_version_and_missing_source(tmp_path) -> None:
         assert report is not None and report["result"] != "success"
         assert "P7" in raw and "P9" in raw
 
+
+
+def _real_template_board() -> dict:
+    """用真实 board@5 模板（含 required 约束）构造最小项目。"""
+    spec = importlib.util.spec_from_file_location(
+        "template_board5_082", REPO_ROOT / "data" / "template_board5.py"
+    )
+    assert spec is not None and spec.loader is not None
+    template = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = template
+    spec.loader.exec_module(template)
+    tables = []
+    for table in template.build_tables("tf", "tf"):
+        fields = [
+            {"id": fid, "name": name, "type": ftype, "options": options,
+             "order": i + 1, "visible": 1}
+            for i, (fid, name, ftype, options) in enumerate(table["fields"])
+        ]
+        tables.append({
+            "id": table["id"], "name": table["name"], "order": table["order"],
+            "kind": table.get("kind", "board"), "fields": fields, "rows": [],
+        })
+    by_id = {table["id"]: table for table in tables}
+    ver_fields = {f["name"]: f["id"] for f in by_id["tf-ver"]["fields"]}
+    ver_values = {
+        ver_fields["版本号"]: "v1.20.2",
+        ver_fields["发布状态"]: "planned",
+        **{ver_fields[name]: "todo" for name in
+           ("版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收")},
+        ver_fields["独立需求管理"]: [],
+        ver_fields["依赖需求管理"]: [],
+        ver_fields["测试用例"]: [],
+        ver_fields["关联的已知bug"]: [],
+    }
+    by_id["tf-ver"]["rows"].append({"id": "v1.20.2", "values": ver_values})
+    return {"projects": [{"id": PROJECT, "name": "082 real template", "tables": tables}]}
+
+
+def test_new_spec_real_template_initializes_required_fields(tmp_path) -> None:
+    """BUG-v1.20.2-01：真实模板要求 speckit-implement状态 必填。"""
+    with running_board(_real_template_board(), tmp_path) as (base, db):
+        preview, _applied = _preview_apply(
+            base, "--clause", "新独立需求", "--id", "083-AR", "--dir", "specs/083-demo/"
+        )
+        assert preview["confirmation"][0]["classification"] == "new_spec"
+        indep = _rows(db, "tf-indep")
+        assert "083-AR" in indep
+        row = indep["083-AR"]
+        assert row["tf-i-acceptance"] == "pending"
+        assert row["tf-i-implement"] == "todo"
+        for fid in ("tf-i-constitution", "tf-i-specify", "tf-i-plan", "tf-i-task",
+                    "tf-i-clarify", "tf-i-analyze", "tf-i-checklist"):
+            assert row[fid] == "todo"
+
+
+def test_batch_engine_failure_is_atomic(tmp_path) -> None:
+    """BUG-v1.20.2-02：批内第二项被引擎拒绝时，先写的合法项也必须回滚。"""
+    with running_board(_real_template_board(), tmp_path) as (base, db):
+        payload = tmp_path / "atomic.json"
+        payload.write_text(json.dumps({"items": [
+            {"type": "bug", "title": "合法项", "severity": "major",
+             "source": "manual", "found_version": "v1.20.2", "evidence": "复现证据"},
+            {"type": "requirement", "clause": "非法行ID", "id": "bad id!"},
+        ]}, ensure_ascii=False), encoding="utf-8")
+        code, preview, raw = _run(base, "--payload", str(payload))
+        assert code == 0, raw
+        assert len(preview["confirmation"]) == 2
+        code, _applied, raw2 = _run(
+            base, "--payload", str(payload),
+            "--apply", "--confirm", preview["confirmation_id"],
+        )
+        assert code != 0, raw2
+        assert _rows(db, "tf-bug") == {}
+        assert _rows(db, "tf-indep") == {}
 
 def test_migration_source_mapping() -> None:
     assert tf_register._text({"x": "  a  "}, "x") == "a"

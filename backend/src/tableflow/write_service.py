@@ -1653,6 +1653,84 @@ def update_row(
     return row_id
 
 
+def apply_row_batch(
+    conn: sqlite3.Connection,
+    body: dict[str, Any],
+    *,
+    actor: str = "-",
+    origin: str = "agent",
+    key_id: str | None = None,
+    subject: str | None = None,
+    caller_project_id: str | None = None,
+    autofill_owner_by: str | None = None,
+) -> dict[str, Any]:
+    """在一个事务里执行一批行创建/更新；任一项失败整批回滚。
+
+    供登记类技能把“确认后的批提交”一次落库，满足 082 FR-008：有任一项
+    不通过不写任何项。原子性由 run_write 的最外层事务保证，各项仍复用
+    create_row / update_row 的既有校验、业务变更与计算逻辑。
+    """
+    if not isinstance(body, dict):
+        raise WriteError("批写请求体必须是对象")
+    unknown = sorted(set(body) - {"operations"})
+    if unknown:
+        raise WriteError(f"批写请求体含未知顶层键：{unknown}")
+    operations = body.get("operations")
+    if not isinstance(operations, list) or not operations:
+        raise WriteError("operations 必须是非空数组")
+    results: list[dict[str, Any]] = []
+    for position, operation in enumerate(operations, start=1):
+        if not isinstance(operation, dict):
+            raise WriteError(f"第 {position} 个批量操作必须是对象")
+        unknown = sorted(set(operation) - {"op", "table_id", "row_id", "values"})
+        if unknown:
+            raise WriteError(f"第 {position} 个批量操作含未知键：{unknown}")
+        op = operation.get("op")
+        table_id = operation.get("table_id")
+        row_id = operation.get("row_id")
+        values = operation.get("values")
+        if op not in ("create", "update"):
+            raise WriteError(f"第 {position} 个批量操作的 op 必须是 create 或 update")
+        if not isinstance(table_id, str) or not table_id:
+            raise WriteError(f"第 {position} 个批量操作缺少 table_id")
+        if not isinstance(row_id, str) or not row_id:
+            raise WriteError(f"第 {position} 个批量操作缺少 row_id")
+        if not isinstance(values, dict):
+            raise WriteError(f"第 {position} 个批量操作的 values 必须是对象")
+        if op == "create":
+            create_row(
+                conn,
+                table_id,
+                row_id,
+                {"values": values},
+                actor=actor,
+                origin=origin,
+                autofill_owner_by=autofill_owner_by,
+                key_id=key_id,
+                subject=subject,
+                caller_project_id=caller_project_id,
+            )
+        else:
+            update_row(
+                conn,
+                table_id,
+                row_id,
+                {"values": values},
+                actor=actor,
+                origin=origin,
+                key_id=key_id,
+                subject=subject,
+                caller_project_id=caller_project_id,
+            )
+        results.append({
+            "op": op,
+            "table_id": table_id,
+            "row_id": row_id,
+            "state": "success",
+        })
+    return {"operations": results}
+
+
 def _reject_delete_of_released_version(
     fields: dict[str, sqlite3.Row], row_id: str, values: dict[str, Any]
 ) -> None:
