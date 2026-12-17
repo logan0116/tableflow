@@ -46,7 +46,7 @@
 
 ## 2. 规则索引
 
-按来源完整收录：规则注册表41条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
+按来源完整收录：规则注册表43条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
 
 | 章节 | 内容 | 适用范围 |
 |---|---|---|
@@ -61,7 +61,7 @@
 
 ## 3. 规则注册表（C/L/S/D/P）
 
-来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前41条；以下逐条保留编号、判定式、执行方和反例。
+来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前43条；以下逐条保留编号、判定式、执行方和反例。
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
@@ -106,8 +106,10 @@
 | P25 | **测试验收只看测试；失败先写failed，失败run经确认后由tf-register登记**：tf-test-check只读ver/run/case，不读依赖需求/缺陷旁证，不自动登记变更回归bug；通过条件为run全done且每条pass或有效放行；不通过先写测试验收=failed，再按完成但未通过的run逐条生成bug候选经tf-register出确认单（不写）；用户确认后带--confirm由tf-register写入，来源test，一条失败run一条bug。 | `test_check ⇒ 只读ver/run/case ∧ (不通过⇒先failed∧未确认不写bug) ∧ (确认⇒tf_register按confirmation_id写)；不再读dep/bug旁证` | skill | `tf_test_check` | test-check自动写bug/登记变更回归bug/读缺陷或依赖阻断验收；未确认就写bug；把待执行run当bug候选 |
 | P26 | **tf-test-implement --to 2 两灯编排**：tf-test-implement默认--to 1只做测试实施；--to 2（--execute-until 2）在第5灯done后内部调用tf-test-check完成测试验收；测试验收失败时停止并返回失败用例bug确认信息（不写bug）；测试灯未done不调用测试验收；dry-run不调用；--select不与--to 2同用。 | `test_implement(--to=2) ∧ 测试灯done ⇒ 内部tf_test_check；失败⇒停并带bug_confirmation；测试未done⇒不调用；dry_run⇒不调用` | skill | `tf_test_implement` | 测试实施未done仍推进测试验收；两灯失败自动登记bug；dry-run调用测试验收；--select与--to 2同用 |
 | P27 | **发布产git tag+GitHub Release，关闭过程稿置dropped并留关闭理由/时间**：tf-release发布条件不变（六节点全done+本版发现数=0）；--apply打git tag、推送、创建GitHub Release、写released/发布时间，不构建软件包/镜像、不部署；发布成功自动关闭版本号更低、其它planned未封版过程稿。关闭=发布状态dropped+关闭理由+关闭时间，不删行不改六灯；released/已封版不可关闭；--close/--close-drafts需--apply和--reason。 | `release_apply ⇒ gate ∧ 版本号一致 ∧ 干净树 ∧ git tag+push ∧ GitHub Release ∧ released ∧ 自动关闭更低planned未封版过程稿；close ⇒ planned ∧ 未封版 ∧ dropped+关闭理由+关闭时间` | skill | `tf_release` | 发布仍构建镜像/软件包；关闭已发布或已封版版本；关闭无理由/时间；不清理更低过程稿；发布旧版本过程稿 |
+| P28 | **范围调整退回第2灯且保留用例与状态**：tf-lifecycle unlink/split/drop只对活动未封版版本退第2灯：重置测试设计/开发/开发验收/测试/测试验收为todo，版本需求设计保持done；允许窗口planned、未封版、测试/测试验收todo、开发验收非done；保留用例/用例清单/run/测试版本号/缺陷关联；不回滚三类状态；cleanup不退灯；已发布/已封版/测试已开始/开发验收done拒绝。 | `unlink/split/drop(活动版本) ⇒ 灯2-6=todo ∧ 灯1=done ∧ 保留用例/清单/run/测试版本号/缺陷 ∧ 状态不回滚；cleanup ⇏ 退灯；ineligible ⇒ 拒绝零写入` | skill | `tf_lifecycle` | 退回第1灯；退灯时删用例/run/测试版本号；回滚验收accepted/bug closed；已封版或测试已开始仍退灯；cleanup退灯 |
+| P29 | **split承接需求经tf-register预览确认并原子写入**：tf-lifecycle split用tf-register.build_plan校验承接需求并生成确认单（含承接需求+拆分记录）；--apply必须带匹配--confirm；确认后由后端一次事务创建承接需求+写拆分记录+活动版本退第2灯，失败整批回滚；split不改版本关联。 | `split_apply ⇒ 确认单含承接需求+拆分记录 ∧ confirm匹配 ∧ 后端原子(split+rollback)；不匹配/缺confirm⇒零写入` | skill | `tf_lifecycle` | split绕过tf-register/确认单直接写；两段写入非原子；确认号不匹配仍写；split自动改版本关联 |
 
-> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则。
+> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则，`P28-P29`是v1.20.14规则。
 
 ## 4. 契约规则
 
@@ -365,7 +367,7 @@
 | 10 | 测试验收：`tf-test-check`版本（存在完成但是未通过的用例则登记bug（`tf-register`）） | 已实现（v1.20.12，091-AR）：只读ver/run/case，不读依赖/缺陷旁证；不通过先写`测试验收=failed`，失败run逐条生成bug候选经tf-register确认单，`--confirm <id>`后由tf-register写入（来源test）；不再自动登记变更回归bug。 | 091；v1.20.12；P25、T-08/T-09/V-09 |
 | 11 | 简便用法：`tf-dev-plan`关联xxx执行2灯（连带完成测试验收） | 未实现；原句目标灯位、是否包含测试实施/测试验收及A/B身份边界未定（O-001）；未决。 | O-001 |
 | 12 | 发布：`tf-release`版本（发布条件为“是”才能发，否则反馈无法发布）；计划中的版本可集中用`tf-release`收敛；不想发布可直接关闭版本 | 发布条件/现有`tf-release`已实现（B5-69、B5-70、B6-05～B6-07等）；批量旧版本与源码/标签绑定、关闭版本是否等于`dropped`/理由时间/已封版能否关闭未定（O-007）。 | B5-69、B5-70、B6-05～B6-07、O-007 |
-| 13 | 需求过大/拆分：`tf-dev-implement`处理需求过大时通过`tf-lifecycle`拆分需求/解除需求关联，执行后自动退回第2灯重跑 | 部分实现：`drop`/`split`/`cleanup`已有；无“解除需求关联”；`split`不自动退灯；按T-05，经`tf-dev-plan`增加需求/bug退第一灯；原句“退回第2灯”和封版/无自动级联冲突未定（O-005）。`split`承接需求走`tf-register`子函数、只审一次、原子性见T-10。 | L1-L6、T-05、T-10、O-005 |
+| 13 | 需求过大/拆分：`tf-dev-implement`处理需求过大时通过`tf-lifecycle`拆分需求/解除需求关联，执行后自动退回第2灯重跑 | 已实现（v1.20.14，093-AR）：新增`unlink`；`split`经tf-register校验/预览确认后原子创建承接需求+拆分记录+退第2灯；`drop`活动未封版版本同步退第2灯；`cleanup`不退灯；退第2灯保留用例/清单/run/测试版本号/缺陷、不回滚三类状态；已封版/已发布/测试已开始/开发验收done拒绝。 | 093；v1.20.14；P28/P29 |
 | 14 | 开发验收不通过：`tf-dev-check`不通过则退回第3灯重新开始执行 | 已实现（v1.20.10，089-AR）：业务校验失败写`开发验收=failed`，后端联动`开发=doing`；dry-run/no-stage/已done/非planned/封版预检失败不写；不回滚三类状态（P22）。 | 089；v1.20.10；P22、B5-65 |
 
 ## 9. 已确认讨论细则（V）
@@ -393,7 +395,7 @@
 
 | 来源文件 | 本文件对应 | 当前状态 |
 |---|---|---|
-| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（41条） | 实现的子集；不是全部规则真源 |
+| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（43条） | 实现的子集；不是全部规则真源 |
 | `specs/019-test-contract/board@6.yaml` | §4.1（14条） | 新项目契约，`approved` |
 | `specs/019-test-contract/board@5.yaml` | §4.2（72条） | 旧项目与继承基础 |
 | `specs/012-protocol/protocol@3.md` | §5.1（26条整理） | 新项目协议 |
