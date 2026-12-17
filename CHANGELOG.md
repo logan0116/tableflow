@@ -2,6 +2,16 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.20.16] - 2026-12-17
+
+### 修复
+
+- **提示与确认单**：`tf-dev-plan` 预览新需求展示 `tf-register` 确认单与确认号；追加需求重复输入直接拒绝且版本/关系/灯零写入。
+- **manual bug 用例**：`tf-register` 对 manual 来源新 bug 内部调用 `tf-create-case` 创建 `来源bug` 验证用例并关联。
+- **发布与封版查询**：新增后端版本发布领域命令 `/versions/{v}/release`；`tf-release` 改走发布命令写 `released`/`发布时间`，修复已封版状态查询与批量清空过程稿中断问题。
+- **版本转红与生命周期**：完善 `bug-found` 转红废弃、`unlink`/`split`/`drop` 退回第2灯及保留规则。
+- `v1.20.16` 9 条缺陷复测全部通过；六节点 done，发布条件成立，执行正式发布。
+
 ## [1.11.1] - 2026-12-16
 
 ### 修复
