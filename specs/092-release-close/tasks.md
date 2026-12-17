@@ -13,4 +13,4 @@
 - [x] T005 新增P27规则、tf-release技能说明与规则文档；同步README/14-scenarios/open-issues/规格（覆盖场景：092-US1-AS1、092-US2-AS1、092-US3-AS1）｜证据：`rules.py`P27（41条）；`rules.md`；`skills/tf-release/SKILL.md`
 - [x] T006 对`tableflow2`执行092关闭字段迁移并备份（覆盖场景：092-US3-AS3）｜证据：`release/_ops-8090-v1213/migrate-close-apply.json`；字段`关闭理由`/`关闭时间`已存在
 - [x] T007 跑后端全量回归（覆盖全部场景）｜证据：后端全量771 passed；新增7项通过
-- [x] T008 在8090登记`092-AR`与`v1.20.13`第一灯；不部署、不实际发布/关闭（覆盖场景：092-US1-AS1）｜证据：`092-AR`已登记`tableflow2`（确认号`1351a6132bee`），`v1.20.13`已建版、挂`092-AR`、第一灯`done`；未部署/未实际发布关闭；见`release/_ops-8090-v1213/report.md`
+- [x] T008 在8090登记`092-AR`与`v1.20.13`第一灯；不部署、不实际发布/关闭（覆盖场景：092-US1-AS1）｜证据：`092-AR`已登记`tableflow2`（确认号`1351a6132bee`），`v1.20.13`前四灯`done`、`测试版本号=v1.20.13test`、`用例清单=11`、run=0；未部署/未实际发布关闭；见`release/_ops-8090-v1213/report.md`
