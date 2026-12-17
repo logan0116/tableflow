@@ -405,6 +405,27 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="089",
     ),
+    # ---------- 测试Agent选版与测试实施（090） ----------
+    Rule(
+        id="P23",
+        title="测试Agent选版建立唯一测试责任，不封版不写节点",
+        meaning="tf-test-implement --select由测试Agent选版：前四灯done、版本planned、尚未选测试Agent、测试Agent有效入口+联测通过、非开发主体/贡献者；只写测试责任委派，不写节点、不封版、不改测试版本号；同一Agent幂等，换人拒绝。",
+        expr="select_test_agent ⇒ caller.role=test ∧ connectivity ∧ version.planned ∧ 前四灯done ∧ 未封存 ∧ 无既有test_agent；只写委派",
+        impl="tf_test_implement",
+        counterexample="开发Agent选版；测试Agent参与开发后自测；选版时改节点/封版/改测试版本号；换人覆盖测试责任",
+        enforced="skill",
+        since="090",
+    ),
+    Rule(
+        id="P24",
+        title="测试实施从闭合用例清单生成run，不封版",
+        meaning="受管版本测试实施前由已选测试Agent调用test-runs从闭合版本.用例清单补齐run（<版本>--<用例>，todo）并追加版本.测试用例；幂等；不派生case、不改清单；测试实施不封版。未选测试Agent拒绝。",
+        expr="test_implement执行 ⇒ 已选测试Agent ∧ test_runs从ver.用例清单补齐run ∧ 幂等 ∧ 不封版；未选⇒拒绝",
+        impl="tf_test_implement",
+        counterexample="未选测试Agent就生成run/执行；测试阶段从spec派生case；测试实施自动封版；重复生成重复run",
+        enforced="skill",
+        since="090",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

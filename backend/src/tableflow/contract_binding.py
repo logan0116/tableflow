@@ -123,6 +123,8 @@ def _project_of_write(conn: sqlite3.Connection, action: str, target: str) -> str
         return target
     if action == "version.scope.append":
         return target.split("/", 1)[0]
+    if action in ("version.test_agent.select", "version.test_runs.materialize"):
+        return target.split("/", 1)[0]
     if action == "table.create":
         return target
     if action.startswith("table."):

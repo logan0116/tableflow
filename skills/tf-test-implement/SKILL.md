@@ -1,17 +1,21 @@
 ---
 name: tf-test-implement
-description: "推进 tableflow board@5 版本第 5 节点「测试」（软件测试角色）：把指定用例在目标版本的 run 行写成执行状态=done、执行结果 pass/fail/blocked/skip、证据/时间/执行人，全部执行后写 ver.测试=done 并回读。重跑就地更新，不新建；pass 必须带证据。触发词：tf-test-implement、测试执行、第5节点、跑用例、执行结果、run.state、测试节点。"
+description: "推进 tableflow board@5 版本第 5 节点「测试」（软件测试角色）：--select 由测试Agent选择版本建立测试责任；执行时从闭合版本.用例清单补齐run（<版本>--<用例>，todo）并写执行状态/结果/证据，全部done后写ver.测试=done。不封版；pass必须有证据。触发词：tf-test-implement、测试执行、测试Agent选版、第5节点、跑用例、执行结果、run.state、测试节点。"
 ---
 
 # tf-test-implement：用例跑完了吗？
 
 第 5 节点「测试」只关心**跑没跑**：`run.state` 全部 `done` 才推进；通过与否留在 `run.result`，不进入版本闸门。本技能写执行记录，不判断质量；075 封版版本还要求通过 `tf_journey.py` 追加真实用户实测尝试（见下文）。
 
+090 起两件事：
+- `--select`：测试Agent选择版本、建立唯一测试责任；只写委派，不写节点、不封版、不改测试版本号。
+- 执行模式：受管版本先校验已选测试Agent，并从闭合`版本.用例清单`补齐`run`（`<版本>--<用例>`，state=todo，追加`版本.测试用例`），再写执行记录；整个过程不封版。
+
 - 075 起：封版（073）后的版本，必验用户旅程每项必须有**有效用户实测**通过；内部测试、模拟、跳过、空清单不能点亮第六灯。测试尝试只追加，失败即同事务永久否决原版、登记缺陷并生成 A 的修复待办；环境故障走阻塞入口，不记缺陷。
 
 - 角色：软件测试
 - 节点：`ver.stage.test`（字段名「测试」）
-- 表作用域：读 `版本管理`/`用例执行情况`/`测试用例`；写 `用例执行情况`/`版本管理`
+- 表作用域：读 `版本管理`/`用例执行情况`/`测试用例`；写 `用例执行情况`/`版本管理`（`--select` 只写测试责任委派）
 - 口径来源：board@4 `rules.case_done`、`rules.run_state_result_consistency`、`rules.run_one_per_version_case`
 
 ## 何时用
@@ -42,6 +46,12 @@ description: "推进 tableflow board@5 版本第 5 节点「测试」（软件�
 export TF_BASE=http://localhost:8090
 export TF_PROJECT=tableflow
 export TF_AGENT=agent-tf-role
+
+# 0) 测试Agent选版（前四灯done+联测通过；不写节点/不封版）
+python3 scripts/tf_test_implement.py --version v1.20.10 --select --apply
+python3 scripts/tf_test_implement.py --version v1.20.10 --select --dry-run
+
+# 执行前自动从闭合用例清单补齐run（受管项目）；未选测试Agent会拒绝
 
 # 执行一条
 python3 scripts/tf_test_implement.py \
@@ -112,9 +122,10 @@ python3 scripts/tf_test_implement.py \
 
 ## 不做
 
-- 不派生用例、不建 `run` 行（`tf-test-plan` 的事）。
+- 不派生用例；`run` 只从闭合`版本.用例清单`生成，不在测试设计派生case。
 - 不写 `bug` 表、不写 `indep`/`dep`。
-- 不推进第 6 节点。
+- 不推进第 6 节点；不封版（封版/交付封存由既有073/测试前流程处理，测试实施不封版）。
+- `--select` 不改版本节点/范围/测试版本号，不改`版本.用例清单`。
 
 
 ## 075 用户实测尝试与阻塞（封版交付）

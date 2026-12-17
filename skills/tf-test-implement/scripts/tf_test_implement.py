@@ -23,6 +23,7 @@ from _tf_common import (
     readback_nodes,
     require_version,
     require_run_version,
+    error_text,
 )
 
 ALLOWED = ("ver", "run", "case")
@@ -65,6 +66,8 @@ def build_parser():
     parser.add_argument("--executor", default=None, help="执行人，默认 TF_AGENT")
     parser.add_argument("--note", default=None, help="备注（失败或阻塞原因）")
     parser.add_argument("--at", default=None, help="执行时间，默认当前时间（ISO 8601）")
+    parser.add_argument("--select", action="store_true",
+                        help="测试Agent选版模式：建立本版测试责任；不执行用例、不写节点、不封版")
     return parser
 
 
@@ -72,22 +75,139 @@ def _run_id(version: str, raw: str) -> str:
     return raw if raw.startswith(f"{version}--") else f"{version}--{raw}"
 
 
+def _managed_version_view(client, report) -> dict | None:
+    """受管项目返回本版委派视图；老/未初始化项目返回 None（保持旧行为）。"""
+    try:
+        view = client.get(f"/api/projects/{client.project}/init")
+    except SkillFailure:
+        return None
+    if not isinstance(view, dict) or not view.get("initialized") or not view.get("managed_pilot"):
+        return None
+    return view
+
+
+def _select_version(client, args, report) -> None:  # P23：测试Agent选版，不封版/不写节点
+    """--select：测试Agent选择版本；不写节点/不封版/不改测试版本号。"""
+    forbidden = (
+        args.case, args.all_pending, args.result, args.evidence,
+        args.executor, args.note, args.at,
+    )
+    if any(forbidden):
+        raise SkillFailure("--select 选版模式不能同时给 --case/--all-pending/--result/--evidence/--executor/--note/--at")
+    ver = client.table("ver")
+    ver.require(["版本号", "发布状态", "版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收"])
+    if not ver.row_exists(args.version):
+        raise SkillFailure(f"版本「{args.version}」不存在")
+    status = ver.value(args.version, "发布状态")
+    if status != "planned":
+        raise SkillFailure(f"版本 {args.version} 发布状态是 {status}，只有 planned 版本可以选择测试Agent")
+    nodes = {name: ver.value(args.version, name) for name in
+             ("版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收")}
+    if any(nodes[name] != "done" for name in ("版本需求设计", "测试设计", "开发", "开发验收")):
+        raise SkillFailure(
+            f"版本 {args.version} 前四灯尚未全部 done，不能选择测试Agent：{nodes}"
+        )
+    if nodes["测试"] != "todo" or nodes["测试验收"] != "todo":
+        raise SkillFailure(
+            f"版本 {args.version} 已进入/完成测试阶段（测试={nodes['测试']}，测试验收={nodes['测试验收']}），不能再选版"
+        )
+    if args.dry_run:
+        report.check("测试Agent选版预检", True, f"版本 {args.version} 前四灯done、测试待开始；dry-run：不写")
+        report.note("planned", {"version": args.version, "action": "select_test_agent"})
+        report.finish("success")
+        return
+    resp = client._request(
+        "POST", f"/api/agent/projects/{client.project}/versions/{args.version}/test-agent", {}
+    )
+    if resp["state"] != "success":
+        raise SkillFailure(f"测试Agent选择版本 {args.version} 失败：{error_text(resp)}", state=resp["state"])
+    payload = resp.get("payload") or {}
+    report.write(f"ver/{args.version}", "测试责任", f"{payload.get('test_agent')}", "success", resp.get("http"))
+    report.note("selection", payload)
+    report.check(
+        "测试Agent选版",
+        True,
+        f"版本 {args.version}；测试责任={payload.get('test_agent')}；"
+        + ("幂等已存在" if payload.get("already") else f"委派修订 {payload.get('revision')}"),
+    )
+    report.finish("success")
+
+
+def _prepare_managed_test_runs(client, args, report, ver):  # P24：从闭合用例清单补齐run，不封版
+    """受管版本：校验已选测试Agent，并从闭合用例清单生成run（不封版）。"""
+    view = _managed_version_view(client, report)
+    if view is None:
+        return ver
+    info = (view.get("versions") or {}).get(args.version) or {}
+    if not info.get("test_agent"):
+        raise SkillFailure(
+            f"版本 {args.version} 尚未选择测试Agent；先执行 "
+            f"tf-test-implement --version {args.version} --select --apply"
+        )
+    if info.get("status") != "effective":
+        raise SkillFailure(
+            f"版本 {args.version} 的测试责任委派未生效（status={info.get('status')}）；请检查入口/联测"
+        )
+    manifest = ver.relation(args.version, "用例清单") if ver.fid("用例清单", required=False) else []
+    if args.dry_run:
+        existing = ver.relation(args.version, "测试用例")
+        missing = [f"{args.version}--{cid}" for cid in manifest
+                   if f"{args.version}--{cid}" not in existing]
+        report.check(
+            "从闭合用例清单生成run",
+            True,
+            f"dry-run：清单 {len(manifest)} 条，将补齐 {len(missing)} 条（未写）",
+        )
+        if not existing:
+            report.note("planned_runs", [f"{args.version}--{cid}" for cid in manifest])
+            report.check("全部用例已执行", True, "dry-run：run尚未生成，未写")
+            return None
+        return ver
+    resp = client._request(
+        "POST", f"/api/agent/projects/{client.project}/versions/{args.version}/test-runs", {}
+    )
+    if resp["state"] != "success":
+        raise SkillFailure(f"从闭合用例清单生成run失败：{error_text(resp)}", state=resp["state"])
+    payload = resp.get("payload") or {}
+    report.note("test_runs", {
+        "manifest": len(payload.get("manifest") or []),
+        "runs": len(payload.get("runs") or []),
+        "created": payload.get("created_runs") or [],
+        "extra": payload.get("extra_runs") or [],
+    })
+    report.check(
+        "从闭合用例清单生成run",
+        True,
+        f"清单 {len(payload.get('manifest') or [])} 条；已有/新建 run {len(payload.get('runs') or [])} 条；"
+        f"本次新建 {len(payload.get('created_runs') or [])} 条",
+    )
+    if payload.get("extra_runs"):
+        report.note("extra_runs", payload["extra_runs"])
+    return client.table("ver", refresh=True)
+
+
 def main(args, report) -> None:
     report.note("role", "软件测试")
     report.note("node", NODE)
     require_test_env(report)
+    client = make_client(args, ALLOWED)
+    if args.select:
+        _select_version(client, args, report)
+        return
     if args.case and args.all_pending:
         raise SkillFailure("--case 与 --all-pending 只能二选一，避免执行范围歧义")
     if not args.case and not args.all_pending:
         raise SkillFailure("必须指定 --case <用例号> 或 --all-pending")
 
-    client = make_client(args, ALLOWED)
     require_run_version(args.version)
     ver = client.table("ver")
     ver.require(["版本号", "发布状态", NODE, "测试用例"])
     require_version(ver, args.version, report)
     ensure_prior_nodes(ver, args.version, NODE, report)
-
+    ver = _prepare_managed_test_runs(client, args, report, ver)
+    if ver is None:
+        report.finish("success")
+        return
     version_runs = ver.relation(args.version, "测试用例")
     report.check("版本已纳入用例", bool(version_runs), f"{len(version_runs)} 条执行记录")
     if not version_runs:

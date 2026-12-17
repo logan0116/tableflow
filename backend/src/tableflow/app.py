@@ -43,6 +43,7 @@ from . import (
     stage_evidence,
     version_create,
     version_scope,
+    version_test,
     work_flow,
     workspace,
     write_service,
@@ -516,6 +517,44 @@ def agent_append_version_scope(
     return _handle(
         conn, identity, origin, "version.scope.append", f"{project_id}/{version_id}", body,
         lambda caller: version_scope.append_scope(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/test-agent")
+def agent_select_test_agent(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """090：测试Agent选择版本，建立唯一测试责任；不写节点/不封版。"""
+    return _handle(
+        conn, identity, origin, "version.test_agent.select", f"{project_id}/{version_id}", body,
+        lambda caller: version_test.select_test_agent(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/test-runs")
+def agent_materialize_test_runs(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """090：测试阶段从闭合用例清单生成run行并追加版本.测试用例；幂等、不封版。"""
+    return _handle(
+        conn, identity, origin, "version.test_runs.materialize", f"{project_id}/{version_id}", body,
+        lambda caller: version_test.materialize_test_runs(
             conn, project_id, version_id, body, caller=caller, origin=origin
         ),
         require_key=True,
