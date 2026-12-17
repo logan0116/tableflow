@@ -141,7 +141,7 @@ def test_bug96_reuse_union_first_pass_and_idempotent(tmp_path) -> None:
 
 
 def test_bug98_read_only_skill_reports_dry_run(tmp_path) -> None:
-    with running_board(skill_board(), tmp_path) as (base, _db):
+    with running_board(skill_board(), tmp_path, recompute=True) as (base, _db):
         code, report, raw = run_skill(
             "tf-release", ["--version", VERSION], base=base
         )

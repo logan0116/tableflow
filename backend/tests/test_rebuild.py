@@ -67,7 +67,7 @@ def test_rebuild_row_counts(rebuilt):
         "fd-ver": 4, "fd-indep": 1, "fd-dep": 3, "fd-bug": 0, "fd-case": 0, "fd-run": 0,
     }
     assert counts["tableflow"] == {
-        "tf-ver": 3, "tf-indep": 4, "tf-dep": 1, "tf-bug": 0, "tf-case": 0, "tf-run": 0,
+        "tf-ver": 3, "tf-indep": 4, "tf-dep": 1, "tf-bug": 0, "tf-case": 1, "tf-run": 1,
     }
 
 

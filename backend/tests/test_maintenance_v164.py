@@ -196,12 +196,17 @@ def test_dev_accept_gate_blocks_unclosed_bug_with_two_bug_relations(env):
     client, db = env
     assert client.patch(
         "/api/agent/tables/t-bug/rows/BUG-96",
-        json={"values": {"t-b-status": "fixing"}},
+        json={"values": {"t-b-status": "closed"}},
         headers=HEADERS,
     ).status_code == 200
     assert client.patch(
         "/api/agent/tables/t-ver/rows/v1.6.3",
         json={"values": {"t-v-stage-dev": "done"}},
+        headers=HEADERS,
+    ).status_code == 200
+    assert client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-96",
+        json={"values": {"t-b-status": "fixing"}},
         headers=HEADERS,
     ).status_code == 200
     before = _changes(db, "t-ver")

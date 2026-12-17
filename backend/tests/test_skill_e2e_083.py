@@ -124,6 +124,7 @@ def skill_board(*, version_status: str = "planned", indep_accept: str = "pending
                             _field("v-runs", "测试用例", "relation", {"table_id": "t-run"}, 11),
                             _field("v-bug", "关联的已知bug", "relation", {"table_id": "t-bug"}, 12),
                             _field("v-found", "本版发现", "relation", {"table_id": "t-bug"}, 13),
+                            _field("v-found-count", "本版发现数", "computed", {"kind": "count", "source": "v-found"}, 16),
                             _field("v-case-list", "用例清单", "relation", {"table_id": "t-case"}, 14),
                             _field("v-test-version", "测试版本号", "text", None, 15),
                         ],
@@ -290,7 +291,7 @@ def board_key(base: str) -> str:
 
 
 @contextlib.contextmanager
-def running_board(data: dict, tmp_path: Path):
+def running_board(data: dict, tmp_path: Path, *, recompute: bool = False):
     """起一个真的 uvicorn（临时库），yield base_url。"""
     db = tmp_path / "e2e.db"
     write_seed(db, data)
@@ -322,6 +323,15 @@ def running_board(data: dict, tmp_path: Path):
     _BOARD_KEYS[base] = raw
     try:
         _wait_ready(port)
+        if recompute:
+            import urllib.request
+            for table_id in ("t-ver", "t-run"):
+                req = urllib.request.Request(
+                    f"{base}/api/agent/tables/{table_id}/recompute", data=b"{}",
+                    method="POST", headers={"X-API-Key": raw, "Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    assert resp.status == 200
         yield base, db
     finally:
         _BOARD_KEYS.pop(base, None)

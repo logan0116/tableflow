@@ -35,10 +35,6 @@ def _board(*, found: bool):
         },
     }]
     data = skill_board(versions=[version], bugs=bugs)
-    ver = next(t for t in data["projects"][0]["tables"] if t["id"] == "t-ver")
-    ver["fields"].append(_field(
-        "v-found-count", "本版发现数", "computed", {"kind": "count", "source": "v-found"}, 16,
-    ))
     return data
 
 

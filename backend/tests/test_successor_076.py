@@ -328,7 +328,7 @@ def test_us2_as2_successor_delivery_inherits_verifies_then_release_closes(env):
     assert set_scope.status_code == 200, set_scope.text
     bug_patch = env.client.patch(
         f"/api/agent/tables/tf-bug/rows/{defect_id}",
-        headers=_H(env.keys["a"]["key"]), json={"values": {"tf-b-status": "verifying"}},
+        headers=_H(env.keys["a"]["key"]), json={"values": {"tf-b-status": "closed"}},
     )
     assert bug_patch.status_code == 200, bug_patch.text
     fields = _version_table(env)
@@ -386,7 +386,7 @@ def test_us2_as2_successor_delivery_inherits_verifies_then_release_closes(env):
     assert _delivery_row(env.db, source_id)["manifest"] == source_manifest
     assert _count(env.db, "SELECT COUNT(*) FROM delivery_vetoes WHERE delivery_id=?", (source_id,)) == 1
     bug = _value(env.db, "tf-bug", defect_id)
-    assert bug["tf-b-status"] == "verifying"
+    assert bug["tf-b-status"] == "closed"
     links = env.client.get(
         f"{RELEASE}/{source_id}/successors", headers=_H(env.keys["b"]["key"])
     ).json()["links"]

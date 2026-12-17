@@ -103,6 +103,7 @@ VERSION = ("v0.3.0", {
     "tf-v-stage-test-accept": "done",
     "tf-v-indep": ["002-AR", "003-AR", "004-AR"],
     "tf-v-dep": ["DEP-01-BR"],
+    "tf-v-runs": ["v0.3.0--LEGACY-CASE-01"],
     "tf-v-note": "字段体系 + 计算字段 + 界面体验",
 })
 
@@ -157,6 +158,16 @@ def run(client: httpx.Client, *, strict: bool = False) -> None:
         call(client, "POST", f"/api/agent/tables/tf-indep/rows/{row_id}", {"values": values}, strict=strict)
     # 依赖需求先于版本写入：版本表的 v-dep 是唯一挂载点，relation_must_exist 要求目标行已存在。
     call(client, "POST", f"/api/agent/tables/tf-dep/rows/{DEP[0]}", {"values": DEP[1]}, strict=strict)
+    call(client, "POST", "/api/agent/tables/tf-case/rows/LEGACY-CASE-01", {"values": {
+        "tf-c-id": "LEGACY-CASE-01", "tf-c-name": "旧演示验收用例",
+        "tf-c-indep": ["002-AR"], "tf-c-steps": "旧演示流程", "tf-c-expect": "通过",
+    }}, strict=strict)
+    call(client, "POST", f"/api/agent/tables/tf-run/rows/v0.3.0--LEGACY-CASE-01", {"values": {
+        "tf-r-id": "v0.3.0--LEGACY-CASE-01", "tf-r-case_no": "LEGACY-CASE-01",
+        "tf-r-case": ["LEGACY-CASE-01"], "tf-r-state": "done", "tf-r-result": "pass",
+        "tf-r-evidence": "旧演示数据", "tf-r-executed_at": "2026-11-06T23:59:00+08:00",
+        "tf-r-executor": "legacy-demo", "tf-r-waived": "none",
+    }}, strict=strict)
     call(client, "POST", f"/api/agent/tables/tf-ver/rows/{VERSION[0]}", {"values": VERSION[1]}, strict=strict)
 
     print("完成：3 个 spec + 1 个版本 + 1 条依赖需求")
