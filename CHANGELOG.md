@@ -2,6 +2,19 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.20.18] - 2026-12-18
+
+### 新增
+
+- **095-AR（v1.20.17）版本管理范围列**：`范围`列在独立/依赖后新增 `关联的bug`（取 `Bug已修复/总数`，如 `9/9`；缺字段/空值显示 `—`，悬停说明 `关联的已知bug：Bug已修复/总数`），单元测试与构建通过。
+
+### 修复
+
+- **096-AR 审计 P0 第一批**：
+  - 发布领域命令与交付发布路径统一读取 `computed_values` 有效值（override 优先）并同时检查 `本版发现` 关系，本版发现数非 0 或关系非空时拒绝发布。
+  - `scripts/install-skills.sh` 补齐 `tf-create-case`、`tf-bug-link-case` 共 13 个技能；安装器与 `tf-register` 内部脚本定位测试同步。
+  - 已安装技能层重装为 13 个技能并生成 `MANIFEST.sha256` 校验。
+
 ## [1.20.16] - 2026-12-17
 
 ### 修复
