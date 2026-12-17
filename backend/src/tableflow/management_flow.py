@@ -20,6 +20,8 @@ TZ = timezone(timedelta(hours=8))
 NAME_MAX = 64
 ADMIN_ACTOR = "admin"
 ADMIN_ORIGIN = "human-request"
+# P34：新签发的Agent Key显式业务scope；项目配置写权限只走管理口令，不由该scope授予。
+AGENT_KEY_SCOPES = ["init", "work", "delivery"]
 
 
 def _now() -> str:
@@ -40,10 +42,10 @@ def _admin_caller(project_id: str) -> auth.Caller:
     return auth.Caller(
         actor=ADMIN_ACTOR,
         key_id="admin",
-        auth_mode="key",
+        auth_mode="admin",
         subject_id=ADMIN_ACTOR,
         project_id=project_id,
-        scope=["init"],
+        scope=None,
     )
 
 
@@ -184,6 +186,7 @@ def create_agent(
             note="由项目拓扑管理创建",
             subject_id=agent_id,
             project_id=project_id,
+            scope=list(AGENT_KEY_SCOPES),
             by=ADMIN_ACTOR,
             commit=False,
             origin=ADMIN_ORIGIN,

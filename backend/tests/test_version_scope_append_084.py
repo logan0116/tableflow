@@ -18,6 +18,7 @@ from tableflow.db import connect_write
 from tableflow.seed import write_seed
 
 ROOT = Path(__file__).resolve().parents[2]
+ADMIN_TOKEN = "admin-init-test-token"
 PROJECT = "p084"
 STAGES = ("版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收")
 
@@ -68,6 +69,7 @@ def env(tmp_path, monkeypatch):
         "test": _issue(db, "agent-test-084", "agent-test"),
     }
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN_TOKEN)
     with TestClient(app) as client:
         payload = {
             "agents": [
@@ -86,7 +88,7 @@ def env(tmp_path, monkeypatch):
         }
         resp = client.post(
             f"/api/agent/projects/{PROJECT}/init/project",
-            json=payload, headers=_headers(keys["dev"]["key"]),
+            json=payload, headers={"X-Admin-Token": ADMIN_TOKEN},
         )
         assert resp.status_code == 200, resp.text
         resp = client.post(

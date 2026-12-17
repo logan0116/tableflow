@@ -14,7 +14,7 @@ from tableflow import auth
 from tableflow.app import app
 from tableflow.db import connect_write
 from tableflow.seed import write_seed
-from test_version_create_083 import PROJECT, _seed_data, _issue, _headers, _version_row
+from test_version_create_083 import ADMIN_TOKEN, PROJECT, _seed_data, _issue, _headers, _version_row
 
 VERSION = "v1.20.4"
 STAGE_NAMES = ("版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收")
@@ -37,6 +37,7 @@ def env(tmp_path, monkeypatch):
         "test": _issue(db, "agent-test-090", "agent-test"),
     }
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN_TOKEN)
     with TestClient(app) as client:
         payload = {
             "agents": [
@@ -55,7 +56,7 @@ def env(tmp_path, monkeypatch):
         }
         resp = client.post(
             f"/api/agent/projects/{PROJECT}/init/project",
-            json=payload, headers=_headers(keys["dev"]["key"]),
+            json=payload, headers={"X-Admin-Token": ADMIN_TOKEN},
         )
         assert resp.status_code == 200, resp.text
         _connect(client, keys["dev"]["key"], "e-dev")

@@ -286,7 +286,7 @@ def cmd_onboard(args) -> int:
             "isolation": isolation,
             "managed_pilot": True,
         },
-        api_key=agents[0]["plaintext"],
+        admin_token=admin_token,
     )
     report["writes"].append({
         "target": f"init/{project}/project", "state": saved["state"], "http": saved["http"],

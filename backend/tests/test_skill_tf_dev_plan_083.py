@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -11,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+import pytest
+ADMIN_TOKEN = "admin-init-test-token"
 from test_skill_e2e_083 import PROJECT, REPO_ROOT, run_skill, running_board
 
 from tableflow import auth
@@ -46,12 +49,14 @@ def _board_data() -> dict:
     return {"projects": [{"id": PROJECT, "name": "083 技能", "tables": tables}]}
 
 
-def _request(base: str, method: str, path: str, body: dict | None = None, key: str | None = None):
+def _request(base: str, method: str, path: str, body: dict | None = None, key: str | None = None, admin: bool = False):
     data = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
     req = urllib.request.Request(base + path, data=data, method=method)
     req.add_header("Content-Type", "application/json")
     if key:
         req.add_header("X-API-Key", key)
+    if admin:
+        req.add_header("X-Admin-Token", os.environ.get("TABLEFLOW_ADMIN_TOKEN", ""))
     req.add_header("X-Agent-Id", "agent-dev")
     req.add_header("X-Origin", "agent")
     try:
@@ -90,7 +95,7 @@ def _setup(base: str, db: Path) -> dict:
         "isolation": [],
         "managed_pilot": True,
     }
-    code, resp = _request(base, "POST", f"/api/agent/projects/{PROJECT}/init/project", payload, key["key"])
+    code, resp = _request(base, "POST", f"/api/agent/projects/{PROJECT}/init/project", payload, admin=True)
     assert code == 200, resp
     code, resp = _request(base, "POST", f"/api/agent/projects/{PROJECT}/init/connectivity", {"entry_id": "e-dev"}, key["key"])
     assert code == 200, resp
@@ -176,3 +181,8 @@ def test_dev_plan_existing_version_unknown_bug_rejected(tmp_path) -> None:
         code, report, raw = _run(base, key["key"], "--version", "v1.20.4", "--bug", "BUG-1")
         assert code != 0, raw
         assert "追加范围失败" in raw and "缺陷不存在" in raw
+
+
+@pytest.fixture(autouse=True)
+def _admin_env(monkeypatch):
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN_TOKEN)

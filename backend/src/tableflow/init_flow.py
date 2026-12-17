@@ -81,17 +81,16 @@ def _dumps(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
-def _require_key(caller, project_id: str, purpose: str) -> str:
-    """受管初始化写入必须使用有效 API Key（首次管理授权来自项目外渠道）。"""
-    if caller is None or caller.key_id is None or caller.auth_mode != "key":
+def _require_key(caller, project_id: str, purpose: str) -> str:  # P34：项目配置仅管理口令/管理会话
+    """项目配置写入只接受管理口令/管理会话；Agent API Key（含scope=None）一律拒绝。"""
+    if caller is None or getattr(caller, "auth_mode", None) != "admin":
         raise WriteError(
-            f"{purpose}需要有效 API Key：受管初始化不接受旧 X-Agent-Id 标签"
-            "（管理授权来自项目外已有渠道）"
+            f"{purpose}仅接受管理口令/管理会话；Agent API Key 无权修改项目名册、拓扑或隔离配置",
+            status=403,
+            code="forbidden",
         )
     if caller.project_id and caller.project_id != project_id:
-        raise WriteError(f"该凭据属于项目 {caller.project_id}，不能用于项目 {project_id}")
-    if caller.scope is not None and "*" not in caller.scope and "init" not in caller.scope:
-        raise WriteError("该凭据的有效范围不含初始化写操作（需要 scope 含 init）")
+        raise WriteError(f"管理身份不能用于项目 {project_id}", status=403, code="forbidden")
     return caller.subject_id or caller.actor
 
 

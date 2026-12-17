@@ -38,13 +38,17 @@ def _run(base: str, key: str | None, *args: str):
     return proc.returncode, report, proc.stdout + proc.stderr
 
 
-def _post_json(base: str, path: str, payload: dict, key: str) -> tuple[int, dict]:
+def _post_json(base: str, path: str, payload: dict, key: str, admin_token: str | None = None) -> tuple[int, dict]:
     import urllib.error
     import urllib.request
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(base + path, data=data, method="POST")
     req.add_header("Content-Type", "application/json")
-    req.add_header("X-API-Key", key)
+    if key:
+        req.add_header("X-API-Key", key)
+    token = admin_token or os.environ.get("TABLEFLOW_ADMIN_TOKEN")
+    if path.endswith("/init/project") and token:
+        req.add_header("X-Admin-Token", token)
     req.add_header("X-Agent-Id", "agent-tf-init")
     req.add_header("X-Origin", "agent")
     try:
@@ -166,7 +170,8 @@ def test_tf_init_onboard_creates_many_devices_and_agents(tmp_path, monkeypatch) 
             conn.close()
 
 
-def test_tf_init_connect_records_agent_platform_check(tmp_path) -> None:
+def test_tf_init_connect_records_agent_platform_check(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", "admin-init-connect-token")
     with running_board(skill_board(), tmp_path) as (base, db):
         conn = connect_write(db)
         try:

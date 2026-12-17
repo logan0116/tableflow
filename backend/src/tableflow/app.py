@@ -606,17 +606,44 @@ def agent_capabilities(
 
 
 @app.post("/api/agent/projects/{project_id}/init/project")
-def agent_init_project(
+def agent_init_project(  # P34：项目配置写入仅管理口令/管理会话，Agent API Key一律拒绝
     project_id: str,
     body: dict[str, Any] = Body(default={}),
-    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     origin: str = Depends(origin_header),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
-    return _handle(
-        conn, identity, origin, "init.project.save", project_id, body,
-        lambda caller: init_flow.save_project_init(conn, project_id, body, caller=caller),
-    )
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return _admin_reject(exc)
+    except admin.AdminError as exc:
+        if x_api_key:
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "result": "failed",
+                    "error": "项目配置写入仅接受管理口令/管理会话；Agent API Key 无权修改项目名册",
+                    "error_code": "forbidden",
+                },
+            )
+        return _admin_reject(exc)
+    caller = management_flow._admin_caller(project_id)
+    try:
+        result = write_service.run_write(
+            conn,
+            agent_id=caller.actor,
+            key_id=None,
+            origin=origin,
+            action="init.project.save",
+            target=project_id,
+            payload=write_service._payload_text(body),
+            operation=lambda: init_flow.save_project_init(conn, project_id, body, caller=caller),
+        )
+    except write_service.WriteError as exc:
+        return _admin_write_failure(exc)
+    return {"result": "success", **result}
 
 
 @app.post("/api/agent/projects/{project_id}/init/connectivity")

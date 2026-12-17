@@ -24,6 +24,7 @@ from tableflow.seed import write_seed
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = "p070"
+ADMIN_TOKEN = "admin-init070-token"
 STAGES = {
     "版本需求设计": "tf-v-stage-plan",
     "测试设计": "tf-v-stage-test-design",
@@ -114,6 +115,7 @@ def env(tmp_path, monkeypatch):
     finally:
         conn.close()
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN_TOKEN)
     with TestClient(app) as client:
         yield SimpleNamespace(client=client, db=db, keys=keys)
 
@@ -155,6 +157,13 @@ def _payload(*, managed: bool = True, **overrides) -> dict:
 
 
 def _save_project(client, key: str, body: dict):
+    return client.post(
+        f"/api/agent/projects/{PROJECT}/init/project", json=body,
+        headers={"X-Admin-Token": ADMIN_TOKEN},
+    )
+
+
+def _save_project_agent(client, key: str, body: dict):
     return client.post(
         f"/api/agent/projects/{PROJECT}/init/project", json=body, headers=_H(key)
     )
@@ -261,11 +270,13 @@ def test_us1_as3_manual_isolation_disclosed_not_proven(env):
 def test_key_metadata_subject_project_scope(env, monkeypatch):
     """DEP-12/045：凭据签发/列表体现主体与有效范围；范围不含 init 或跨项目被拒。"""
     client = env.client
-    resp = _save_project(client, env.keys["other"]["key"], _payload(expected_revision=0))
-    assert resp.status_code == 400
-    assert "项目" in resp.json()["error"] or "凭据" in resp.json()["error"]
+    # 任意 Agent Key（含跨项目/仅init范围/scope=None）均不能写项目配置；必须管理口令
+    for key in (env.keys["a"]["key"], env.keys["other"]["key"]):
+        denied_agent = _save_project_agent(client, key, _payload(expected_revision=0))
+        assert denied_agent.status_code == 403, denied_agent.text
+        assert "管理" in denied_agent.json()["error"] or "Agent" in denied_agent.json()["error"]
+    assert _save_project(client, env.keys["a"]["key"], _payload(expected_revision=0)).status_code == 200
     # 管理口签发带主体/项目/范围的 key，列表回读可见且不回显明文
-    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", "test-admin-token")
     conn = connect_write(env.db)
     try:
         payload, plaintext = auth.issue_key(
@@ -274,7 +285,7 @@ def test_key_metadata_subject_project_scope(env, monkeypatch):
     finally:
         conn.close()
     listed = client.get(
-        "/api/admin/keys", headers={"X-Admin-Token": "test-admin-token"}
+        "/api/admin/keys", headers={"X-Admin-Token": ADMIN_TOKEN}
     ).json()["keys"]
     row = next(item for item in listed if item["id"] == payload["id"])
     assert row["subject_id"] == "agent-a"
@@ -288,9 +299,9 @@ def test_key_metadata_subject_project_scope(env, monkeypatch):
                                   project_id=PROJECT, scope=["read"])
     finally:
         conn.close()
-    denied = _save_project(client, raw, _payload(expected_revision=1))
-    assert denied.status_code == 400
-    assert "范围" in denied.json()["error"]
+    denied = _save_project_agent(client, raw, _payload(expected_revision=1))
+    assert denied.status_code == 403
+    assert "管理" in denied.json()["error"] or "Agent" in denied.json()["error"]
 
 
 def test_managed_pilot_starts_without_project_defaults_or_drill(env):
