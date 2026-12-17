@@ -35,6 +35,7 @@ VALIDATOR_SOURCES = (
     "tableflow/version_create.py",
     "tableflow/version_scope.py",
     "tableflow/version_release.py",
+    "tableflow/version_stage.py",
 )
 SKILL_VALIDATOR_SOURCES = (
     "skills/tf-init/scripts/tf_init.py",
