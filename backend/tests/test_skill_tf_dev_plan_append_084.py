@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from test_skill_e2e_083 import PROJECT
 from test_skill_tf_dev_plan_083 import (
+    ADMIN_TOKEN,
     _board_data,
     _request,
     _rows,
@@ -144,3 +146,8 @@ def test_append_keeps_scope_and_reset_when_light1_fails(tmp_path) -> None:
         assert code != 0, raw
         assert report["scope_append"]["changed"] is False
         assert _version(base, "v1.20.7")["版本需求设计"] == "todo"
+
+
+@pytest.fixture(autouse=True)
+def _admin_env(monkeypatch):
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN_TOKEN)
