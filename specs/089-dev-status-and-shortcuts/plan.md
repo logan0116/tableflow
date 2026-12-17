@@ -29,9 +29,22 @@
 - 影响面：`skills/tf-dev-plan/scripts/tf_dev_plan.py`、`SKILL.md`、`skills/tf-test-plan/scripts/tf_test_plan.py`、`SKILL.md`
 - 验证方式：`test_dev_plan_to_2_runs_test_plan_internally`、`test_dev_plan_to_4_runs_all_three_internal_skills`。
 
+### US4 开发验收失败退回开发（场景14，P1）
+
+- 覆盖场景：089-US4-AS1、089-US4-AS2、089-US4-AS3、089-US4-AS4
+- 实现要点：`tf-dev-check`业务校验异常时写`开发验收=failed`，后端联动`开发=doing`；dry-run/no-stage/已done/非planned/封版预检失败不写；不回滚三类状态；日志保留。
+- 验证方式：`test_dev_check_rejects_pending_acceptance_without_writing`（node3 failed/node2 doing）、`test_skill_dev_check_seal_073`（封版预检不写failed）。
+
+### 补充缺口（A类）
+
+- `--to 4`透传封版参数（`--seal`/`--build-receipt`/`--artifact-ref`/`--artifact-digest`/`--source-commit`/`--config-contract`/`--operation-id`/`--expected-revision`）。
+- 空版本拒绝`--to 2/4`；目标灯done跳过内部调用幂等。
+- bug关闭写`单测结果=pass`。
+- 清理`tf-dev-check/SKILL.md`、`successor_flow`、`docs/RULES`旧表述。
+
 ## 验证
 
-- 后端全量：`748 passed`。
-- 新增测试：`backend/tests/test_skill_dev_status_shortcuts_089.py`（4项）。
+- 后端全量：`749 passed`。
+- 新增测试：`backend/tests/test_skill_dev_status_shortcuts_089.py`（4项，含场景14断言）。
 - 前端无改动。
 - 规则：P20/P21，规则总数35；`rules.md`重生成。

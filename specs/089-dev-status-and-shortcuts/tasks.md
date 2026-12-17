@@ -12,5 +12,9 @@
 - [x] T004 `tf-dev-plan --to 2/4`内部编排；`--test-cmd`透传；dry-run/no-stage边界；`tf-test-plan`角色软件开发（覆盖场景：089-US3-AS1、089-US3-AS2、089-US3-AS3、089-US3-AS4、089-US3-AS5）｜证据：`test_dev_plan_to_2_runs_test_plan_internally`、`test_dev_plan_to_4_runs_all_three_internal_skills`
 - [x] T005 更新技能说明（dev-plan/dev-implement/dev-check/test-plan）与角色标注（覆盖场景：089-US2-AS3、089-US3-AS5）｜证据：四个`SKILL.md`更新
 - [x] T006 新增P20/P21规则并同步规则文档（覆盖场景：089-US1-AS1、089-US1-AS2、089-US1-AS3、089-US2-AS1、089-US2-AS4、089-US3-AS1、089-US3-AS2）｜证据：`rules.py` P20/P21；`rules.md`（35条）
-- [x] T007 跑后端全量回归（覆盖全部实现场景）｜证据：后端全量748 passed；新增测试4项通过
+- [x] T007 跑后端全量回归（覆盖全部实现场景）｜证据：后端全量749 passed；新增测试4项通过
 - [x] T008 在8090登记`089-AR`与`v1.20.10`（第一灯）；不部署（覆盖场景：089-US3-AS1）｜证据：`089-AR`已登记`tableflow2`（确认号`684af9f427ef`），`v1.20.10`已建版、挂`089-AR`、第一灯`done`；未部署；见`release/_ops-8090-v1210/report.md`
+- [x] T009 场景14：dev-check业务失败写`开发验收=failed`并由后端联动`开发=doing`；dry-run/no-stage/已done/非planned/封版预检失败不写；不回滚三类状态（覆盖场景：089-US4-AS1、089-US4-AS2、089-US4-AS3、089-US4-AS4）｜证据：`_mark_dev_accept_failed`；`test_dev_check_rejects_pending_acceptance_without_writing`、`test_skill_dev_check_seal_073`
+- [x] T010 `--to 4`封版参数透传；空版本/未挂范围拒绝；已完成灯跳过幂等（覆盖场景：089-US3-AS1、089-US3-AS2、089-US3-AS3、089-US3-AS4、089-US4-AS4）｜证据：`tf_dev_plan.py`参数与编排；`test_dev_plan_to_2/4`
+- [x] T011 bug关闭写`单测结果=pass`；清理dev-check/SKILL、successor_flow、docs/RULES旧表述（覆盖场景：089-US1-AS3、089-US2-AS1、089-US2-AS4）｜证据：`_write_development_statuses`；`test_dev_implement_writes_three_statuses`；SKILL/doc更新
+- [x] T012 更新089规格/计划/任务、P22规则、规则文档与台账；后端全量回归（覆盖全部场景）｜证据：`rules.py`P22（36条）；后端全量通过

@@ -27,7 +27,7 @@
 | O-011 | `tf-register`调用方接入与一次确认 | 已定待实现 | 所有登记走`tf-register`子函数；`dev-plan`、`test-check`、`lifecycle split`共用；同一需求只审一次。lifecycle只有`split`新增承接需求；`split`保留原子性，承接需求登记与拆分记录作为一张确认单。当前调用方未接入。 |
 | O-012 | 旧的非受管接口清退与“全部受管” | 已关闭（v1.20.4实现） | 已删除旧`tf-init project/version/drill`、`/init/version`、`/init/drills`、旧内部写入函数、旧`X-Agent-Id`/legacy认证回退、`managed_pilot=false`、旧默认开发/验收对、旧演练API；通用行写（带Key的生产调用）不得创建版本；`connect`只接受受管项目；版本只由`tf-dev-plan`创建。旧项目/旧数据迁移另行讨论。 |
 | O-014 | 测试Agent选择版本 | 后续场景 | 选择条件已定：版本前四灯完成 + 测试Agent已完成联测；归属`test implement`场景，未排期。 |
-| O-017 | 开发验收失败回退只实现一半 | 部分实现（v1.20.10未含） | 后端支持`开发验收=failed → 开发=doing`；`tf-dev-check`条件不满足时只报错、不写`failed`，场景14未闭合。需与O-009/O-005一起定。 |
+| O-017 | 开发验收失败回退只实现一半 | 已实现（v1.20.10，089-AR） | `tf-dev-check`业务校验失败写`开发验收=failed`，后端联动`开发=doing`；dry-run/no-stage/已done/非planned/封版预检失败不写；不回滚三类状态；P22。 |
 
 ## 三、待讨论/未定事项
 

@@ -46,6 +46,14 @@
 4. **Given** `--dry-run`或`--no-stage`，**When** 指定`--to 2/4`，**Then** dry-run只预览不调用；`--no-stage`与`--to`同时使用拒绝
 5. **Given** `tf-test-plan`运行，**When** 报告角色，**Then** 标注软件开发（前四灯归开发主体）
 
+
+### User Story 4 - 开发验收失败退回开发 (Priority: P1，场景14)
+
+1. **Given** 开发验收业务校验不通过（规格/依赖/bug/用例清单等），**When** `tf-dev-check`运行，**Then** 写`开发验收=failed`，后端联动把`开发`退回`doing`；不回滚三类状态
+2. **Given** `--dry-run`或`--no-stage`或版本已`开发验收=done`或非`planned`，**When** 校验失败，**Then** 不写`failed`、不回退
+3. **Given** 封版预检失败（缺构建回执/归档/摘要），**When** 开发验收阶段，**Then** 不写`failed`（保持原节点），只报失败
+4. **Given** `--to 4`快捷编排在第4灯失败，**When** 回退发生，**Then** 停止编排并报告失败，已完成的第1-3灯保留
+
 ## Functional Requirements
 
 - **FR-001**: `tf-dev-implement`开发收口MUST写本版规格`验收状态=accepted`（`--spec`子集写已处理规格）。
@@ -56,6 +64,9 @@
 - **FR-006**: 发布链路MUST不再代写bug关闭/解决版本；bug关闭由`tf-dev-implement`负责。
 - **FR-007**: `tf-dev-plan --to 2`MUST在成功完成第1灯后内部调用`tf-test-plan`；`--to 4`MUST依次调用`tf-test-plan`→`tf-dev-implement`→`tf-dev-check`；内部调用使用同一开发身份/Key，失败即停。
 - **FR-008**: `tf-dev-plan --to 2/4`与`--dry-run`同用只预览不调用；与`--no-stage`同用拒绝；`tf-test-plan`角色标注改为软件开发。
+- **FR-009**: `tf-dev-check`业务校验失败且版本`planned`、未`done`、非dry-run/no-stage时MUST写`开发验收=failed`，由后端联动`开发=doing`；MUST NOT回滚三类状态；封版预检失败MUST保持原节点。
+- **FR-010**: `tf-dev-plan --to 4`MUST透传封版参数（`--seal`/构建回执/制品/源码/配置契约/操作号/期望修订）；空版本或未挂范围MUST拒绝`--to 2/4`；目标灯已done时MUST跳过对应内部调用保持幂等。
+- **FR-011**: `tf-dev-implement`关闭已知bug时MUST同时写`单测结果=pass`（字段存在时）；`tf-dev-check`文档/规则与后继发布文档MUST清理旧“代写accepted/发布关bug”表述。
 
 ## Edge Cases
 
@@ -66,18 +77,24 @@
 - 受管项目需要封版的版本，`--to 4`由`tf-dev-check`走既有封版流程；缺构建回执时第4灯失败并停止。
 - 旧后端/缺`解决版本号`字段：写状态时跳过该字段（新契约项目字段齐全）。
 
+- 业务失败写`failed`后重跑`tf-dev-implement`成功，再跑`tf-dev-check`可重新通过（状态可重新写）；若重跑失败，`开发`停在`doing`、第4灯`failed`。
+- 已封版/已发布版本业务再校验失败：不写`failed`不回退，直接报错。
+
 ## Success Criteria
 
 - **SC-001**: 开发实施收口后独立需求accepted、依赖passed、已知bug closed+解决版本；dev-check只校验不写。
 - **SC-002**: dev-check通过仍发布测试版本并闭合`版本.用例清单`；发布链路不代关bug。
 - **SC-003**: `tf-dev-plan --to 2/4`同身份内部编排前四灯；失败即停；dry-run/no-stage边界正确。
-- **SC-004**: 规格/计划/任务、技能说明、测试、规则与文档同步；089-AR/v1.20.10登记到8090。
+- **SC-004**: 场景14业务失败写`failed`并退回开发，dry-run/seal预检/已封版不回退，三类状态不自动回滚；
+- **SC-005**: `--to 4`封版参数透传、空版本拒绝、已完成灯跳过；bug关闭带`单测结果=pass`；旧文档表述清理；
+- **SC-006**: 规格/计划/任务、技能说明、测试、规则与文档同步；089-AR/v1.20.10登记到8090。
 
 ## Deferred Rules
 
-- 场景11（执行2灯并连带测试验收）：跨B侧身份，另行设计。
-- 场景13/14（需求拆分/开发验收失败自动回退）：另行设计。
-- 测试阶段run生成（`tf-test-implement`）。
+- 场景13（需求拆分/放弃/解除关联+退回第二灯）：后续单独版本。
+- 场景2延后项（bug默认发现版本/最后一灯转红/版本废弃）：单独一版。
+- 测试实现两灯（test implement）：测试域，后续推进。
+- 测试阶段run生成、test-check清理、测试Agent选择：测试域后续推进。
 
 ## Key Entities
 
