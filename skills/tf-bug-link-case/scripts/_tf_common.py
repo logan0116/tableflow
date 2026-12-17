@@ -44,6 +44,7 @@ TABLE_NAMES = {
 FIELD_ALIASES = {
     "关联的已知bug": "Bug管理",
     "Bug管理": "关联的已知bug",
+    "来源规格": "来源独立需求",
 }
 
 # 版本表六节点，顺序即串行推进顺序（board@4 rules.version_stage_serial）。

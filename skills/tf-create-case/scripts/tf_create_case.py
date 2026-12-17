@@ -126,13 +126,17 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源�
     except SkillFailure:
         raise
     required_case_fields = (
-        "用例号", "用例名", "来源独立需求", "来源依赖需求", "来源bug",
-        "前置条件", "操作步骤", "预期结果", "优先级",
+        "用例号", "用例名", "前置条件", "操作步骤", "预期结果", "优先级",
     )
     missing = [name for name in required_case_fields if case.field(name) is None]
     if missing:
         raise SkillFailure(
-            "用例表缺少085来源字段/字段未升级：" + "、".join(missing) + "；请使用085三来源字段模型"
+            "用例表缺少085字段/字段未升级：" + "、".join(missing) + "；请使用085三来源字段模型"
+        )
+    present_sources = [name for name in SOURCE_FIELDS.values() if case.field(name) is not None]
+    if not present_sources:
+        raise SkillFailure(
+            "用例表缺少085来源字段（来源独立需求/来源依赖需求/来源bug）；旧项目请先迁移字段"
         )
     case_fields = {f["name"]: f for f in case.fields.values() if isinstance(f, dict)}
     case_rows = dict(case.rows)
@@ -142,6 +146,10 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源�
 
     for index, raw in enumerate(items, start=1):
         source_type, source_id = _source_of(raw)
+        if case.field(SOURCE_FIELDS[source_type]) is None:
+            raise SkillFailure(
+                f"用例表缺少字段「{SOURCE_FIELDS[source_type]}」，当前项目不能创建该来源用例；请先迁移/升级字段"
+            )
         table = {"indep": indep, "dep": dep, "bug": bug}[source_type]
         if not table.row_exists(source_id):
             raise SkillFailure(f"第 {index} 条来源不存在：{source_type}/{source_id}")
@@ -178,14 +186,18 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源�
         values = {
             case.fid("用例号"): case_id,
             case.fid("用例名"): name,
-            case.fid("来源独立需求"): [source_id] if source_type == "indep" else [],
-            case.fid("来源依赖需求"): [source_id] if source_type == "dep" else [],
-            case.fid("来源bug"): [source_id] if source_type == "bug" else [],
             case.fid("前置条件"): precondition,
             case.fid("操作步骤"): steps,
             case.fid("预期结果"): expect,
             case.fid("优先级"): priority,
         }
+        for stype, sname in SOURCE_FIELDS.items():
+            if case.field(sname) is not None:
+                values[case.fid(sname)] = [source_id] if source_type == stype else []
+        # 旧后端（未部署085契约）的归属校验仍认旧字段「来源规格」；存在桥接字段时同步写。
+        legacy_indep = case.field("来源规格")
+        if legacy_indep is not None and source_type == "indep":
+            values[case.fid("来源规格")] = [source_id]
         planned.append({
             "index": index,
             "case_id": case_id,

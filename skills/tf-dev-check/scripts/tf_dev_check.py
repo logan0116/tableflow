@@ -47,7 +47,7 @@ from _tf_common import (
     stage_done,
 )
 
-ALLOWED = ("ver", "indep", "dep", "bug")
+ALLOWED = ("ver", "indep", "dep", "bug", "case")
 NODE = "开发验收"
 IMPLEMENT_FIELD = "speckit-implement状态"
 ACCEPT_FIELD = "验收状态"
