@@ -22,6 +22,6 @@
 
 ## 验证
 
-- 后端全量：待开发收口记录。
+- 后端全量：`808 passed`（`tf-dev-implement`执行）。
 - 文档/规则：`docs/RULES.md` P34（规则数48）；`AGENTS.md`/`tf-init`说明同步；不改`docs/RULES_v2.md`。
 - 版本：`v1.20.21` / 099-AR 前四灯。
