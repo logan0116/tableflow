@@ -46,7 +46,7 @@
 
 ## 2. 规则索引
 
-按来源完整收录：规则注册表24条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
+按来源完整收录：规则注册表27条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
 
 | 章节 | 内容 | 适用范围 |
 |---|---|---|
@@ -61,7 +61,7 @@
 
 ## 3. 规则注册表（C/L/S/D/P）
 
-来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前24条；以下逐条保留编号、判定式、执行方和反例。
+来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前27条；以下逐条保留编号、判定式、执行方和反例。
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
@@ -89,8 +89,11 @@
 | P8 | **登记前先出确认单，确认后写入**：任何登记写入都必须基于用户确认过的确认单；用户修改输入或看板状态变化后必须重新预览。 | `registration_write ⇒ confirmation_id == build_plan(items).confirmation_id` | skill | `tf_register.apply_plan / main` | 不带预览确认号直接 --apply 写入 |
 | P9 | **bug登记字段完整且来源只有两值**：新登记bug必须填标题、状态open、严重度、来源、发现版本、证据；来源只能是测试发现(test)或手工登记(manual)。 | `bug.create ⇒ title≠'' ∧ status=open ∧ severity∈枚举 ∧ source∈{test,manual} ∧ found_version存在 ∧ evidence≠''` | skill | `tf_register._bug_plan` | bug缺证据，或来源写成 review |
 | P10 | **重复bug只追加证据**：指定已有bug编号时只追加证据和可选关联，不新建行，不改标题、来源、严重度、状态和首次发现版本。 | `append_bug(existing) ⇒ 不创建新行 ∧ found_version 保持不变` | skill | `tf_register._bug_plan` | 用已有bug编号创建新行，或顺手改掉首次发现版本 |
+| P11 | **版本范围追加只允许在测试阶段前**：已有版本只在发布状态planned、开发验收未通过、测试/测试验收均为todo且未封版时可以追加需求/历史bug；开发验收failed允许重置。 | `append_scope(version) ⇒ planned ∧ dev_accept∈{todo,doing,failed} ∧ test=todo ∧ test_accept=todo ∧ 未封版` | engine | `version_scope.append_scope` | 版本已进入测试阶段，或开发验收done/已封版/已发布，仍尝试追加需求/bug |
+| P12 | **追加有新增时退回第一灯并保留用例**：追加产生实际新增需求/bug时，版本需求设计、测试设计、开发、开发验收重置为todo，测试用例与run记录保留；同一次tf-dev-plan调用重推第一灯。 | `append_scope(added≠∅) ⇒ 前四灯=todo ∧ 测试用例/run不清空 ∧ 同次tf-dev-plan重推第一灯` | engine | `version_scope.append_scope` | 追加后不退回第一灯，或清空已有用例/run记录 |
+| P13 | **追加bug只允许历史open/fixing缺陷**：追加到版本的bug必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，状态只允许open/fixing；不修改bug任何字段。 | `append_bug ⇒ found_version存在 ∧ found_version<target ∧ bug.status∈{open,fixing} ∧ bug字段不变` | engine | `version_scope.append_scope` | 把发现版本为目标/未来版本或已关闭的bug挂到当前版本 |
 
-> 过渡说明：`P5`中的“旧项目已确认的收发演练按兼容口径视为联测证明”属于旧项目过渡；按`T-06`删除。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则。
+> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则。
 
 ## 4. 契约规则
 
@@ -376,7 +379,7 @@
 
 | 来源文件 | 本文件对应 | 当前状态 |
 |---|---|---|
-| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（24条） | 实现的子集；不是全部规则真源 |
+| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（27条） | 实现的子集；不是全部规则真源 |
 | `specs/019-test-contract/board@6.yaml` | §4.1（14条） | 新项目契约，`approved` |
 | `specs/019-test-contract/board@5.yaml` | §4.2（72条） | 旧项目与继承基础 |
 | `specs/012-protocol/protocol@3.md` | §5.1（26条整理） | 新项目协议 |

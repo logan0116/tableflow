@@ -13,6 +13,7 @@
 | v1.20.2 | 082-AR | `tf-register`统一登记需求与bug、确认单、重复追加 | A侧前四灯完成；B测试完成，测试验收`failed`；本版发现2个open bug（`BUG-v1.20.2-01`、`BUG-v1.20.2-02`）；待修复重验；测试版本`v1.20.2test` |
 | v1.20.3 | 无新需求（修复版） | 修复`v1.20.2`的`BUG-v1.20.2-01`、`BUG-v1.20.2-02` | 前四灯`done`；两bug已`closed`；测试版本`v1.20.3test`；2条缺陷用例执行记录`todo`，待B复验；8091已部署`tableflow:1.20.3`（提交`d3f3169`）；原“版本创建”场景延后另行排期 |
 | v1.20.4 | 083-AR | `tf-dev-plan`创建版本、开发责任、挂接需求/历史bug、旧接口清退 | 规格/计划/任务、代码与旧接口清退完成，后端/前端回归通过；8090已部署`tableflow:1.20.4`；新项目`tableflow2`承载`v1.20.4`，挂`083-AR`，前四灯`done`（`版本需求设计/测试设计/开发/开发验收`），`083-AR`验收`accepted`，`测试版本号=v1.20.4test`；第5、6灯`todo`，等测试Agent选择（不在本版）；未封版；旧`tableflow`保留未迁移 |
+| v1.20.5 | 084-AR | 向已有版本追加需求/历史bug、退回第一灯并同次重推 | 规格/计划/任务已落盘；受管追加命令、`tf-dev-plan`追加模式、退灯/用例保留/幂等/失败回归完成，后端全量通过；`084-AR`已登记到`tableflow2`；尚未部署、尚未创建`v1.20.5`版本（避免影响正在进行的v1.20.4测试）；测试Agent选择、测试阶段后回退与旧数据迁移不在本版 |
 
 部署/迁移状态见[遗留问题O-016](open-issues.md)；8090协调端已切到`v1.20.4`（`tableflow:1.20.4`，commit `d11cdc6`），8091仍为`v1.20.3`；新项目`tableflow2`已建立并承载`v1.20.4`（第一灯`done`），之后版本在`tableflow2`开展；旧`tableflow`保留历史、迁移另行讨论。
 
@@ -44,7 +45,7 @@
 |---|---|---|---|
 | 1 项目初始化（创建+联测） | [`080-project-team-init`](../../specs/080-project-team-init/spec.md)、[`081-agent-connectivity`](../../specs/081-agent-connectivity/spec.md) | v1.20.0、v1.20.1 | 已实现并完成B测试 |
 | 2 需求/bug登记 | [`082-unified-registration`](../../specs/082-unified-registration/spec.md) | v1.20.2 | A侧完成；B实测发现2个bug，测试验收failed；默认发现版本/转红/废弃和调用方接入延后 |
-| 3/4 创建版本、挂需求/bug | [`083-version-creation`](../../specs/083-version-creation/spec.md) | v1.20.4（083-AR） | 场景3实现完成，场景4延后；本版不纳入测试Agent选择 |
+| 3/4 创建版本、挂需求/bug | [`083-version-creation`](../../specs/083-version-creation/spec.md)、[`084-version-scope-append`](../../specs/084-version-scope-append/spec.md) | v1.20.4（083-AR）、v1.20.5（084-AR） | 场景3实现完成；场景4代码/测试完成，待部署与建版 |
 | 5-14 其余场景 | 待逐场景确认 | 后续版本 | 见台账与遗留问题 |
 
 ## 更新纪律
