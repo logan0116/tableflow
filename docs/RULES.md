@@ -46,7 +46,7 @@
 
 ## 2. 规则索引
 
-按来源完整收录：规则注册表45条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
+按来源完整收录：规则注册表46条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
 
 | 章节 | 内容 | 适用范围 |
 |---|---|---|
@@ -61,7 +61,7 @@
 
 ## 3. 规则注册表（C/L/S/D/P）
 
-来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前45条；以下逐条保留编号、判定式、执行方和反例。
+来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前46条；以下逐条保留编号、判定式、执行方和反例。
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
@@ -110,8 +110,9 @@
 | P29 | **split承接需求经tf-register预览确认并原子写入**：tf-lifecycle split用tf-register.build_plan校验承接需求并生成确认单（含承接需求+拆分记录）；--apply必须带匹配--confirm；确认后由后端一次事务创建承接需求+写拆分记录+活动版本退第2灯，失败整批回滚；split不改版本关联。 | `split_apply ⇒ 确认单含承接需求+拆分记录 ∧ confirm匹配 ∧ 后端原子(split+rollback)；不匹配/缺confirm⇒零写入` | skill | `tf_lifecycle` | split绕过tf-register/确认单直接写；两段写入非原子；确认号不匹配仍写；split自动改版本关联 |
 | P30 | **bug默认发现版本、最后一灯绿转红并废弃版本**：tf-register新bug未指定发现版本时取最新已完成版本（前五灯done、最后一灯done/failed，不按发布状态过滤，版本号最大；无候选拒绝）；确认单展示found_version_source与version_effect；发现版本最后一灯done时，登记后测试验收=failed、发布状态=dropped并写关闭理由/时间（含封版/已发布），由tf-register内部调用tf-release --drop-for-bug执行；最后一灯failed只登记；released→planned仍禁止；只改上述字段保留其余数据。 | `register_new_bug ∧ found_version缺省 ⇒ 最新已完成版本；last_light=done ⇒ 确认后 测试验收=failed ∧ 发布状态=dropped ∧ 关闭理由/时间（tf-release drop-for-bug）；released→planned禁止` | skill | `tf_register` | 默认发现版本取错/过滤released；最后一灯done登记bug后仍绿；封版或已发布版本不转红不废弃；直接PATCH版本绕过tf-release；released改回planned；回滚其他节点/范围/用例 |
 | P31 | **发布写released必须经发布领域命令；封版查询认交付对象；发现数按有效计算值校验**：board@6项目的发布状态=released只能由后端发布领域命令POST /api/agent/projects/{p}/versions/{v}/release写入；tf-release --apply校验门禁/版本号/干净树并打tag/推送/创建GitHub Release后调用该命令；发布命令/封版发布必须按computed_values有效值（override优先）并同时检查本版发现关系，本版发现数非0或关系非空则拒绝；查询deliveries/by-version的HTTP200裸交付对象即视为已封版，404为未封版；通用行写仍不得置released，released→planned仍禁止。 | `tf_release_apply ⇒ git tag+push+GitHub Release ∧ POST version/release(领域命令) ∧ 六灯done ∧ 有效发现数=0 ∧ 本版发现空 ⇒ released；sealed探查=HTTP200交付对象；generic write released ⇒ 拒绝` | engine | `version_release` | tf-release通用PATCH写released被拒/绕过发布命令；只读row_records导致发现数校验失效；把200裸交付当failed导致封版跳过/拒绝失效；released改回planned |
+| P32 | **③开发闸门closed/passed、⑤⑥空清单限制与发布缺字段fail-closed**：开发节点置done时本版缺陷必须全部closed、变更单必须全部passed（097收紧，不再接受fixing/verifying/doing）；测试/测试验收置done时，若本版独立需求管理或关联的已知bug非空且无run执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/回归）允许空清单；未封版版本⑥按run判据、已封版版本仍校验必测用户旅程；tf-release缺本版发现数字段直接拒绝发布，不退化只看六节点。 | `dev.done ⇒ bug全部closed ∧ dep全部passed；test/test_accept.done ∧ 空run ∧ (有规格∨有已知bug) ⇒ 拒绝；缺found_count ⇒ release拒绝；未封版⑥ ⇒ 不要求journey；封版⑥ ⇒ journey门禁` | engine | `version_stage` | fixing/verifying/doing时③点绿；有规格或已知bug但空清单把⑤⑥点绿；缺本版发现数字段仍发布；未封版版本被误要求journey或封版版本跳过journey |
 
-> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则，`P28-P29`是v1.20.14规则，`P30`是v1.20.15规则，`P31`是v1.20.16规则（v1.20.18/096补发现数有效值校验）。
+> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则，`P28-P29`是v1.20.14规则，`P30`是v1.20.15规则，`P31`是v1.20.16规则（v1.20.18/096补发现数有效值校验），`P32`是v1.20.19规则。
 
 ## 4. 契约规则
 
@@ -397,7 +398,7 @@
 
 | 来源文件 | 本文件对应 | 当前状态 |
 |---|---|---|
-| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（45条） | 实现的子集；不是全部规则真源 |
+| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（46条） | 实现的子集；不是全部规则真源 |
 | `specs/019-test-contract/board@6.yaml` | §4.1（14条） | 新项目契约，`approved` |
 | `specs/019-test-contract/board@5.yaml` | §4.2（72条） | 旧项目与继承基础 |
 | `specs/012-protocol/protocol@3.md` | §5.1（26条整理） | 新项目协议 |

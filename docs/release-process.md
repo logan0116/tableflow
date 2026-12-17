@@ -1,53 +1,37 @@
 # 发布规程
 
-一个版本只有在「代码提交、镜像、看板状态」三者指向同一件东西时才算发布。任何一环对不上，发布记录就失去意义。
+一个版本只有在「代码提交、Git 标签、GitHub Release、看板状态」指向同一件东西时才算发布。发布不构建软件包/镜像，也不执行部署。
 
 ## 发布前的必要条件
 
 1. 六节点全部完成（版本需求设计、测试设计、开发、开发验收、测试、测试验收）
-2. 本版发现数为 0
+2. 本版发现数为 0（读取计算字段有效值，同时检查「本版发现」关系）
 3. 看板「发布条件」计算字段为「是」
 4. 三处版本号一致：`backend/pyproject.toml`、`frontend/package.json`、`backend/src/tableflow/__init__.py`
 5. 全量测试通过，工作树干净
 
-第 1、2 条由计算字段复算，第 3 条是它的展示值。缺字段的老项目会退化为只看六节点，此时先补字段再发布。
+第 1、2 条由计算字段复算，第 3 条是它的展示值。缺「本版发现数」字段的版本/项目直接拒绝发布，不再退化只看六节点；请先迁移补齐该字段。
 
 ## 发布动作
 
-`tf-release` 已把「只读判定 → tag → 本地镜像 → 看板置 released」收成一个入口，不执行部署：
+`tf-release` 把「只读判定 → git tag → 推送 → GitHub Release → 发布领域命令写 released」收成一个入口，不构建软件包/镜像、不执行部署、不人工改写看板：
 
 ```bash
 python3 skills/tf-release/scripts/tf_release.py --version vX.Y.Z           # 只读核验
 python3 skills/tf-release/scripts/tf_release.py --version vX.Y.Z --apply   # 发布，不部署
 ```
 
-下面的部署步骤仍需按发布责任单独执行。
-
-```bash
-# 1. 确认工作树干净
-git status --porcelain --untracked-files=no
-
-# 2. 打标签
-git tag vX.Y.Z  # 也可用 tf-release --apply 自动完成 tag、镜像与看板状态
-
-# 3. 部署（脚本会拒绝脏工作树，并把提交号注入镜像）
-bash deploy/deploy.sh --env test
-
-# 4. 核对三者一致
-ssh root@192.168.1.155 'docker inspect tableflow --format "{{.Config.Image}}"; curl -s http://127.0.0.1:8090/api/health'
-git rev-parse HEAD
-git describe --tags --abbrev=0
-```
-
-健康接口返回的 `version` 与 `commit` 必须分别等于标签与标签指向的提交。镜像标签必须等于版本号。
-
-5. 在看板上把发布状态置为已发布，填发布时间
+- 默认只读复算发布条件并输出报告；
+- `--apply` 核对版本号/干净树后打 `git tag`、推送、创建 GitHub Release，再调用后端发布领域命令 `POST /api/agent/projects/{p}/versions/{v}/release` 写 `发布状态=released` 与`发布时间`；
+- board@6 项目不接受通用行写直接置 `released`；`released→planned` 仍禁止；
+- 发布成功自动关闭版本号更低、其它 `planned` 未封版过程稿；`--close`/`--close-drafts` 走关闭动作并写关闭理由/时间；
+- 发布不部署。部署/环境升级由独立运维流程执行，不属于 `tf-release` 的发布动作。
 
 ## 常见故障
 
-**镜像重建却报旧版本号**：三处版本号漏改，健康接口读的是代码里的常量。补改后重新提交，删掉旧标签重打，再部署一次。
+**缺少「本版发现数」字段**：发布被拒绝；先执行迁移补齐字段并重算，再发布。
 
-**健康接口的提交号与标签不一致**：部署用了工作树而非标签内容。脚本已能拦住脏工作树，但 `--allow-dirty` 会跳过检查，只用于本地调试。
+**看板发布状态写失败**：确认调用的是后端发布领域命令且已通过六节点/发现数/版本号/干净树校验；不要用通用行写绕过。
 
 **标签指向的源码跑不起来**：说明修复没有进主干。这种情况必须补提交并重新打标签，不能靠工作树绕过。
 

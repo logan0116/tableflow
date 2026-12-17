@@ -27,6 +27,7 @@
 | v1.20.16 | 缺陷修复（无需求） | 修复9个open bug：发布领域命令、封版查询响应、dev-plan预览确认单、重复输入拒绝、manual bug内部建验证用例 | 纯缺陷修复版（不挂需求，挂9条bug）；9个bug closed+解决版本号v1.20.16+单测pass；2个旧口径bug（BUG-v1.20.6-01/02）已按不修/过时关闭，tableflow2 open bug=0；`v1.20.16`前四灯done、测试版本`v1.20.16test`、清单9、run0；规则P31；后端全量`791 passed`；8090尚未部署本次后端修复 |
 | v1.20.17 | 095-AR | 页面小需求：版本管理页“范围”列增加“关联的bug”项（Bug已修复/总数，参考155关联已知的bug） | 需求095-AR登记（确认号`68d9032298fb`）、规格/计划/任务、先红后绿前端回归（`version-range.ts`/`VersionManagement.tsx`）、5条用例；`v1.20.17`前四灯`done`、`测试版本号=v1.20.17test`、`用例清单=5`、run=0；`npm test`36 passed、`npm run build`通过；后端全量`792 passed`；提交`5c3a630`/`55d0791`；8090已部署`tableflow:1.20.17`（commit `55d0791`，healthy，范围列改动已生效） |
 | v1.20.18 | 096-AR | RULES_v2审计P0第一批：修复发布命令/交付发布的本版发现数校验（读computed_values有效值+本版发现关系）；安装脚本补齐13技能、重装已安装技能层并核对manifest | 需求096-AR登记（确认号`84db51b01c4e`）、规格/计划/任务、7条用例；`version_stage.found_bug_problem`；先红后绿A1与installer回归；`~/.minimax/skills`13技能+manifest核对通过；`v1.20.18`前四灯`done`、`测试版本号=v1.20.18test`、`用例清单=7`、run=0；后端全量`798 passed`；`~/.minimax/skills`已重装13技能并核对manifest；8090已部署`tableflow:1.20.18`（commit `ffbe7f5`，healthy） |
+| v1.20.19 | 097-AR | 审计P0第二批：③开发闸门收紧到bug closed/变更单passed；⑤⑥空清单仅允许无规格无已知bug；未封版按run/封版才journey；tf-release缺本版发现数拒绝；release-process/AGENTS/RULES口径同步（B9-C，不改RULES_v2评审稿） | 需求097-AR登记（确认号`a040b52d8c11`）、规格/计划/任务、8条用例；先红后绿回归；P32规则；前四灯推进中 |
 
 部署/迁移状态见[遗留问题O-016](open-issues.md)；8090协调端已切到`tableflow:1.20.11`（commit `2a8279f`，healthy），8091仍为`v1.20.3`；新项目`tableflow2`已建立并承载`v1.20.4`（第一灯`done`），之后版本在`tableflow2`开展；旧`tableflow`保留历史、迁移另行讨论。
 

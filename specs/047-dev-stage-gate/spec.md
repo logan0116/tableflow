@@ -16,7 +16,7 @@ v1.0.1（DEP-08-BR）把「开发验收」的闸门从「只看规格」扩到�
 
 ### User Story 1 - 缺陷未进入修复时开发不得收口 (Priority: P1)
 
-本版挂着 `open` 状态的缺陷时，把「开发」置 `done` 会被拒绝，并指名是哪几条。
+本版挂着未 `closed` 的缺陷时，把「开发」置 `done` 会被拒绝，并指名是哪几条。
 
 **Why this priority**: 「开发完成」却连缺陷都没开始修，这个绿灯会误导人以为本版可以进测试。
 
@@ -24,13 +24,13 @@ v1.0.1（DEP-08-BR）把「开发验收」的闸门从「只看规格」扩到�
 
 **Acceptance Scenarios**:
 
-1. **Given** 本版缺陷状态为 `open`，**When** 把「开发」置 `done`，**Then** 返回 400 并指出该缺陷编号与当前状态
+1. **Given** 本版缺陷状态不是 `closed`（含 open/fixing/verifying），**When** 把「开发」置 `done`，**Then** 返回 400 并指出该缺陷编号与当前状态
 2. **Given** 该缺陷改为 `fixing`，**When** 重新置「开发」为 `done`，**Then** 推进成功
-3. **Given** 缺陷已是 `closed`，**When** 置「开发」为 `done`，**Then** 同样成功（已关闭也属于脱离 open）
+3. **Given** 缺陷已是 `closed`，**When** 置「开发」为 `done`，**Then** 成功
 
 ### User Story 2 - 变更单未合入时开发不得收口 (Priority: P1)
 
-本版挂着 `todo` 的变更单时，把「开发」置 `done` 会被拒绝。
+本版挂着未 `passed` 的变更单时，把「开发」置 `done` 会被拒绝。
 
 **Why this priority**: 变更单是「已验收规格被改动后的回归载体」，改动都没合入就宣布开发完成，等于把回归悬空。
 
@@ -38,14 +38,14 @@ v1.0.1（DEP-08-BR）把「开发验收」的闸门从「只看规格」扩到�
 
 **Acceptance Scenarios**:
 
-1. **Given** 本版变更单回归状态为 `todo`，**When** 把「开发」置 `done`，**Then** 返回 400 并指出该变更单
+1. **Given** 本版变更单回归状态不是 `passed`（含 todo/doing/failed），**When** 把「开发」置 `done`，**Then** 返回 400 并指出该变更单
 2. **Given** 变更单改为 `doing`（已合入待验），**When** 重新置「开发」为 `done`，**Then** 成功
 3. **Given** 本版没有挂变更单，**When** 置「开发」为 `done`，**Then** 放行（空集为真）
 
 ### Edge Cases
 
-- 变更单回归为 `failed` 不算合入：失败要返工，仍然拦。放行集合只有 `doing` 与 `passed`
-- 缺陷 `open` 之外的任何状态都放行：`fixing` / `verifying` / `closed` 都表示已进入处理
+- 变更单回归只有 `passed` 放行；`todo`/`doing`/`failed` 都拦（097 A8 收紧）
+- 缺陷只有 `closed` 放行；`fixing`/`verifying` 不再允许③点绿（097 A8 收紧）
 - 已 `released` 的版本不回改历史节点：校验只在「写入并到达 done」的那一刻生效
 - 没有独立需求的修复版沿用既有 `_close_fix_version` 判定，不被本需求改变
 
@@ -54,8 +54,8 @@ v1.0.1（DEP-08-BR）把「开发验收」的闸门从「只看规格」扩到�
 ### Functional Requirements
 
 - **FR-001**: 节点闸门引擎 MUST 支持「状态不落在给定集合内」这类判据（现有只支持「等于某值」）
-- **FR-002**: 「开发」置 `done` 时，本版缺陷状态 MUST 全部不在 `{open}` 内
-- **FR-003**: 「开发」置 `done` 时，本版变更单回归状态 MUST 全部不在 `{todo, failed}` 内
+- **FR-002**: 「开发」置 `done` 时，本版缺陷状态 MUST 全部为 `closed`
+- **FR-003**: 「开发」置 `done` 时，本版变更单回归状态 MUST 全部为 `passed`
 - **FR-004**: 本版没有缺陷或没有变更单时 MUST 放行（空集为真）
 - **FR-005**: `tf-dev-implement` MUST 在推进前预检并在报告里列出未清项，MUST NOT 只等服务端 400
 - **FR-006**: 契约 `board@4.yaml` 与 `board@5.yaml` MUST 同步更新 `version_stage_gate_consistency`
@@ -72,4 +72,4 @@ v1.0.1（DEP-08-BR）把「开发验收」的闸门从「只看规格」扩到�
 
 ## DEP-15-BR 增补（v1.9.0）
 
-- 第三灯继续要求缺陷脱离 open、变更单脱离 todo；开发自验与构建输入随封版清单冻结到底，之后只能由新正式版本改写承诺。
+- 第三灯要求缺陷全部 closed、变更单全部 passed；开发自验与构建输入随封版清单冻结到底，之后只能由新正式版本改写承诺。
