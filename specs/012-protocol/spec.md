@@ -172,7 +172,7 @@
 | P-016 | PATCH为合并语义：给出的字段覆盖、未给出的保留；约束在合并后整行校验；值未变化的字段不产生`business_changes` | 满足（`write_service.py`的`update_row`） | 同一行PATCH同值两次：两次`200`，`changes`条数不增 |
 | P-017 | 覆盖计算字段用`overrides: {field_id: {value, reason}}`；`reason`必填；`gate: true`的字段只能`value: null`清除，设值`400` | 满足（010，`calculation.py`的`apply_overrides`/`set_override`/`clear_override`） | 覆盖非计算字段→`400`；缺reason→`400`；gate字段设值→`400 闸门字段…禁止人工覆盖` |
 | P-018 | 删除为硬删除；表被relation引用时`400`并列出引用字段；删行不级联清理引用方，悬空由计算侧判未就绪 | 满足（`write_service.py`的`delete_table`/`delete_row`） | 删除被relation引用的表→`400`并列出引用字段；删行后读引用方行仍在且计算值按010规则变化 |
-| P-019 | 不提供批量写；一次请求只写一个资源；**请求体含多余顶层键即`400 failed`，整请求零写入**；跨资源一致性由客户端编排（见P-036） | 满足（protocol@2，`write_service.py`的`_reject_unknown_keys`） | 对行发`PATCH {"tf-b-source":"review"}`→`400 请求体含未知顶层键…`且读回该字段不变；正确形状`{"values":{…}}`→`200 success` |
+| P-019 | 通用行写不提供批量写，一次请求只写一个资源；唯一例外是`tf-register`确认后的登记批提交`POST /api/agent/tables/batch`，服务端在同一事务内写多行，任一项失败整批零写入；**请求体含多余顶层键即`400 failed`，整请求零写入**；跨资源一致性由客户端编排（见P-036） | 满足（protocol@2，`write_service.py`的`_reject_unknown_keys`） | 对行发`PATCH {"tf-b-source":"review"}`→`400 请求体含未知顶层键…`且读回该字段不变；正确形状`{"values":{…}}`→`200 success` |
 
 ### 5. 响应形态与三态判定
 
