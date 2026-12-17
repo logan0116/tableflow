@@ -32,7 +32,20 @@ from _tf_common import (
 
 ALLOWED = ("ver", "indep", "case", "run", "bug")
 NODE = "测试设计"
-CASE_FIELDS = ("用例号", "用例名", "来源独立需求", "前置条件", "操作步骤", "预期结果", "优先级")
+CASE_FIELDS = ("用例号", "用例名", "前置条件", "操作步骤", "预期结果", "优先级")
+SOURCE_INDEP_FIELDS = ("来源独立需求", "来源规格")  # 085新字段；未部署8090旧项目兼容旧字段
+
+
+def _source_indep_name(case_table) -> str:
+    for name in SOURCE_INDEP_FIELDS:
+        if case_table.field(name) is not None:
+            return name
+    raise SkillFailure("用例表缺少字段「来源独立需求」（旧项目为「来源规格」）；无法派生用例")
+
+
+def _require_case_fields(case_table) -> None:
+    case_table.require(list(CASE_FIELDS))
+    _source_indep_name(case_table)
 RUN_FIELDS = ("执行编号", "用例号", "用例", "执行状态", "执行结果")
 
 
@@ -64,10 +77,11 @@ def build_parser():
 
 
 def _case_values(case_table, case: dict, spec_id: str) -> dict:
+    source_name = _source_indep_name(case_table)
     return {
         case_table.fid("用例号"): case["id"],
         case_table.fid("用例名"): case["name"],
-        case_table.fid("来源独立需求"): [spec_id],
+        case_table.fid(source_name): [spec_id],
         case_table.fid("前置条件"): case["precondition"],
         case_table.fid("操作步骤"): case["steps"],
         case_table.fid("预期结果"): case["expect"],
@@ -75,11 +89,11 @@ def _case_values(case_table, case: dict, spec_id: str) -> dict:
     }
 
 
-def _case_expected(case: dict, spec_id: str) -> dict:
+def _case_expected(case: dict, spec_id: str, source_name: str = "来源独立需求") -> dict:
     return {
         "用例号": case["id"],
         "用例名": case["name"],
-        "来源独立需求": [spec_id],
+        source_name: [spec_id],
         "前置条件": case["precondition"],
         "操作步骤": case["steps"],
         "预期结果": case["expect"],
@@ -124,7 +138,7 @@ def _reuse_cases(args, report, client, ver, repo_root, indep) -> list[str]:
         raise SkillFailure(f"源版本 {source} 没有收录任何用例，无法复用")
 
     case_table = client.table("case")
-    case_table.require(list(CASE_FIELDS))
+    _require_case_fields(case_table)
     run_table = client.table("run")
     run_table.require(list(RUN_FIELDS))
 
@@ -260,7 +274,7 @@ def _include_bug_cases(args, report, client, ver) -> list[str]:
     run_table = client.table("run")
     run_table.require(list(RUN_FIELDS))
     case_table = client.table("case")
-    case_table.require(list(CASE_FIELDS))
+    _require_case_fields(case_table)
 
     new_runs: list[str] = []
     created = 0
@@ -416,7 +430,7 @@ def main(args, report) -> None:
     indep = client.table("indep")
     indep.require(["编号", "条款", "规格目录", "场景数", "验收状态"])
     case_table = client.table("case")
-    case_table.require(list(CASE_FIELDS))
+    _require_case_fields(case_table)
     run_table = client.table("run")
     run_table.require(list(RUN_FIELDS))
 
@@ -464,7 +478,7 @@ def main(args, report) -> None:
     for case in derived:
         case_id = case["id"]
         spec_id = case["spec"]
-        expected = _case_expected(case, spec_id)
+        expected = _case_expected(case, spec_id, _source_indep_name(case_table))
         values = _case_values(case_table, case, spec_id)
         if not case_table.row_exists(case_id):
             created_cases += 1
