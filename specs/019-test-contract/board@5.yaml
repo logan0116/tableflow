@@ -219,6 +219,14 @@ tables:
       name: 发布时间
       type: datetime
       note: 精确到日
+    - key: ver.close_reason
+      name: 关闭理由
+      type: text
+      note: 092：关闭版本（发布状态置 dropped）时必填；为什么关闭
+    - key: ver.closed_at
+      name: 关闭时间
+      type: datetime
+      note: 092：关闭版本（发布状态置 dropped）时必填；关闭的时点
     - key: ver.stage.plan
       name: 版本需求设计
       type: enum

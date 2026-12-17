@@ -168,6 +168,8 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
             "fields": [
                 (fid("v-ver"), "版本号", "text", {"constraints": {"required": True}}),
                 (fid("v-date"), "发布时间", "datetime", {"with_time": False}),
+                (fid("v-close-reason"), "关闭理由", "text", None),
+                (fid("v-closed-at"), "关闭时间", "datetime", None),
                 *[
                     (field_id, name, "enum", {"items": VERSION_STAGE, "constraints": {"required": True}})
                     for field_id, name in stage_fields

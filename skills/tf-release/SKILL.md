@@ -1,62 +1,58 @@
 ---
 name: tf-release
-description: "核验并发布 tableflow board@5 某版本：默认只读按发布条件 = and(六节点全部 done, 本版发现数 == 0) 复算；--apply 时核对版本号/干净工作树、打 git tag、构建本地镜像并更新看板发布状态，不部署。取代 tf-release-status。触发词：tf-release、发布、能不能发、发布就绪、发布条件、版本状态、差什么、gate。"
+description: "核验并发布 tableflow board@5 某版本：默认只读按发布条件 = and(六节点全部 done, 本版发现数 == 0) 复算；--apply 打 git tag、推送并创建 GitHub Release、更新看板发布状态，不构建软件包/镜像、不部署。支持 --close / --close-drafts 关闭 planned 未封版版本为 dropped（写关闭理由/时间），发布成功时自动关闭版本号更低的中间过程稿。触发词：tf-release、发布、关闭版本、清空过程稿、dropped、git tag、GitHub Release、发布条件、gate。"
 ---
 
-# tf-release：这个版本能不能发，以及怎么发布？
+# tf-release：这个版本能不能发，怎么发，过程稿怎么清？
 
-默认只读；显式 `--apply` 才执行发布动作。发布不部署任何主机。
+默认只读；显式 `--apply` 才执行写入。发布不构建软件包/镜像、不部署任何主机；发布产物是 **git tag + GitHub Release + 看板发布状态**。
 
 - 角色：系统工程
 - 判定字段：`ver.stage.*`（六节点）、`ver.本版发现数`、`ver.发布条件`
 - 口径来源：board@5 `rules.release_gate`
 
-## 口径
+## 发布
 
 `发布条件 = and(六节点全部 done, 本版发现数 == 0)`。
 
-057 起本版发现缺陷就不发布：缺陷移交后续版本处理，这是常规路径，不是异常。
+`--apply` 前置与动作：
+1. 发布条件成立、三处版本号一致（pyproject/package.json/`__init__.py`）、工作树干净；
+2. 确保本地 git tag `vX.Y.Z` 指向 HEAD、推送到 `origin`；
+3. 通过 `gh release create --verify-tag` 创建 GitHub Release（已存在则跳过）；
+4. 写`发布状态=released`、`发布时间`；
+5. 自动把**版本号低于本版、其它`planned`且未封版**的中间版本置为`dropped`（写关闭理由/时间），清空过程稿；版本号更高的未来计划不动。
 
-三个布尔（独立需求是否完成 / 依赖需求是否完成 / Bug 是否清空）自 board@4 起**降为展示字段**，只列出来对照，不参与判定——这是本技能取代 `tf-status` 的根本原因：旧技能按三布尔算，会给出错误结论。
-
-## 用法
+不构建 Docker 镜像/软件包、不调用部署脚本、不改六灯。
 
 ```bash
-export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow TF_AGENT=agent-tf-role
-# 只读核验
-python3 scripts/tf_release.py --version v1.16.0
-
-# 真正发布（不部署）
-python3 scripts/tf_release.py --version v1.16.0 --apply
+export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow2 TF_AGENT=agent-dev
+python3 scripts/tf_release.py --version v1.20.13                # 只读核验
+python3 scripts/tf_release.py --version v1.20.13 --apply        # 发布 + 自动清空更低过程稿
+python3 scripts/tf_release.py --version v1.20.13 --apply --notes "Release notes"
 ```
 
-`--apply` 的前置与动作：发布条件成立、三处版本号一致、工作树干净；打 `vX.Y.Z`
-标签、构建本地 `tableflow:X.Y.Z` 镜像、把看板发布状态置为 `released` 并写发布日期。
-不调用 `deploy`，不修改任何主机或镜像仓库。版本号和三处常量未对齐时直接失败，需先
-提交版本号变更。
+## 关闭版本（清空过程稿）
 
-`released` / `dropped` 也能报——`dropped` 会直接给「已终止」并说明红灯与证据保留。
+- 关闭 = `发布状态=dropped`，写`关闭理由`/`关闭时间`；不删除版本、不改六灯/范围/用例/run/证据；
+- 入口：
+  ```bash
+  # 关闭单个版本（默认预览，--apply 才写）
+  python3 scripts/tf_release.py --version v1.20.10 --close --reason "过程稿收敛" --apply
+
+  # 批量关闭过程稿（可加 --before v1.20.13 只关更低版本；不加则关全部 planned 未封版）
+  python3 scripts/tf_release.py --close-drafts --reason "过程稿收敛" --before v1.20.13 --apply
+  ```
+- 只允许`planned`且未封版（无 sealed 交付）版本；`released`不可关闭；已封版不可关闭；`dropped`重复关闭幂等；
+- `--close`/`--close-drafts` 必填 `--reason`；`--close` 必须 `--version`；`--close-drafts` 用 `--before` 限定范围，不与 `--version` 同用；
+- 关闭不构建镜像/软件包、不打 tag、不创建 GitHub Release。
 
 ## 输出
 
-```jsonc
-{
-  "result": "success",
-  "verdict": "不可发布",
-  "reason": "六节点未齐：开发=todo、开发验收=todo、测试=todo、测试验收=todo",
-  "facts": {"交付范围": "独立需求 10 条、依赖需求 0 条",
-            "测试范围": "用例 121 条，其中结果 pass 0 条"},
-  "checks": [{"name": "六节点全部完成", "ok": false, "detail": "..."},
-             {"name": "看板发布条件与复算一致", "ok": true,
-              "detail": "看板=False，复算=False（口径：发布条件 = and(六节点全部 done, 本版发现数 == 0)）"},
-             {"name": "本版发现数可读", "ok": true, "detail": "本版发现数=0"}]
-}
-```
-
-每条判定都带复算口径与数据来源。
+报告给出 `verdict`/`reason`/`gate`、`drafts_closed`/`drafts_skipped`、`checks`、`writes` 与 git tag/GitHub Release 检查结果；每条判定带复算口径。
 
 ## 不做
 
-- 默认不写任何字段；只有 `--apply` 写看板发布状态，不推进六灯、不改节点。
-- 不部署，不调用发布主机、不发生镜像仓库推送。
+- 不构建软件包/镜像、不部署、不推镜像仓库。
+- 不推进六灯、不改节点、不改范围/用例/run。
+- 不删除版本行；不关闭`released`或已封版版本。
 - 不判断某条用例该不该失败——那是 `tf-test-check` 的事。

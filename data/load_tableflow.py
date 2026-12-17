@@ -64,6 +64,8 @@ ROWS = {
         ("v0.1.0", {
             "tf-v-ver": "v0.1.0",
             "tf-v-status": "dropped",
+            "tf-v-close-reason": "被 v0.2.0 取代",
+            "tf-v-closed-at": "2026-11-29T00:00:00+08:00",
             "tf-v-stage-plan": "todo",
             "tf-v-stage-test-design": "todo",
             "tf-v-stage-dev": "todo",

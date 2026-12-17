@@ -447,6 +447,17 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="091",
     ),
+    # ---------- 发布/关闭过程稿（092） ----------
+    Rule(
+        id="P27",
+        title="发布产git tag+GitHub Release，关闭过程稿置dropped并留关闭理由/时间",
+        meaning="tf-release发布条件不变（六节点全done+本版发现数=0）；--apply打git tag、推送、创建GitHub Release、写released/发布时间，不构建软件包/镜像、不部署；发布成功自动关闭版本号更低、其它planned未封版过程稿。关闭=发布状态dropped+关闭理由+关闭时间，不删行不改六灯；released/已封版不可关闭；--close/--close-drafts需--apply和--reason。",
+        expr="release_apply ⇒ gate ∧ 版本号一致 ∧ 干净树 ∧ git tag+push ∧ GitHub Release ∧ released ∧ 自动关闭更低planned未封版过程稿；close ⇒ planned ∧ 未封版 ∧ dropped+关闭理由+关闭时间",
+        impl="tf_release",
+        counterexample="发布仍构建镜像/软件包；关闭已发布或已封版版本；关闭无理由/时间；不清理更低过程稿；发布旧版本过程稿",
+        enforced="skill",
+        since="092",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

@@ -688,6 +688,34 @@ def _check_released_frozen(
         )
 
 
+def _check_dropped_close(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    row_id: str,
+    merged: dict[str, Any],
+    previous: dict[str, Any],
+) -> None:
+    """092：版本置关闭（发布状态=dropped）必须留关闭理由/关闭时间，已封版不可关闭。"""
+    by_name = {field["name"]: field for field in fields.values()}
+    status = by_name.get("发布状态")
+    if status is None or merged.get(status["id"]) != "dropped":
+        return
+    if previous.get(status["id"]) == "dropped":
+        return
+    reason = by_name.get("关闭理由")
+    at = by_name.get("关闭时间")
+    if reason is not None and not str(merged.get(reason["id"]) or "").strip():
+        raise WriteError("版本关闭（发布状态=dropped）必须填写「关闭理由」")
+    if at is not None and not str(merged.get(at["id"]) or "").strip():
+        raise WriteError("版本关闭（发布状态=dropped）必须填写「关闭时间」")
+    _table_id, project_id = _fields_table_project(conn, fields)
+    if project_id is not None and conn.execute(
+        "SELECT 1 FROM deliveries WHERE project_id = ? AND version_id = ?",
+        (project_id, row_id),
+    ).fetchone() is not None:
+        raise WriteError(f"版本 {row_id} 已封版，不能关闭为 dropped")
+
+
 def validate_row_write(
     conn: sqlite3.Connection,
     fields: dict[str, sqlite3.Row],
@@ -706,6 +734,7 @@ def validate_row_write(
     if nodes is None:
         return
     _check_released_frozen(fields, row_id, merged, previous, nodes)
+    _check_dropped_close(conn, fields, row_id, merged, previous)
     _check_accept_frozen(nodes, merged, previous)
     _check_serial(nodes, merged, previous)
     _check_gate(conn, fields, nodes, merged, previous, _relation_sources(conn, fields), row_id)

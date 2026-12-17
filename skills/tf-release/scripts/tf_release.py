@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""tf-release：这个版本能不能发，以及发布到本机镜像与看板。
+"""tf-release：核验并发布版本（git tag + GitHub Release + 看板）。
 
-默认只读核验；只有显式 `--apply` 才执行发布动作。发布只做 git tag、构建
-镜像、更新看板发布状态，**不部署任何主机**。
-
-- 判定口径：`发布条件 = and(六节点全部 done, 本版发现数 == 0)`（board@5 `rules.release_gate`）；
-  057 起本版发现缺陷就不发布，缺陷移交后续版本处理。三布尔（独立需求是否完成 /
-  依赖需求是否完成 / Bug 是否清空）自 board@4 起降为展示字段，不参与发布条件。
-- 只读硬承诺：全程只发 GET，不写任何字段。
-- 每条判定都给出复算口径与数据来源（041 FR-006）。
+默认只读核验；显式 `--apply` 才执行写入：
+- 发布：发布条件成立、版本号三处一致、工作树干净；打 git tag、推送标签、
+  创建 GitHub Release、写看板 `发布状态=released`/`发布时间`；不构建软件包/镜像、不部署。
+- 关闭：`--close` 关闭指定版本；`--close-drafts`（可带 `--reason`/`--before`）
+  批量关闭 planned 未封版过程稿；关闭=发布状态 dropped + 关闭理由/关闭时间，不删行。
+- 发布成功后自动关闭版本号低于发布版本、其它 planned 且未封版的过程稿（方案A）。
+- 判定口径：`发布条件 = and(六节点全部 done, 本版发现数 == 0)`（board@5 `rules.release_gate`）。
 
 用法：
 
-    python3 skills/tf-release/scripts/tf_release.py --version v1.16.0
-    python3 skills/tf-release/scripts/tf_release.py --version v1.16.0 --apply
+    python3 skills/tf-release/scripts/tf_release.py --version v1.20.13
+    python3 skills/tf-release/scripts/tf_release.py --version v1.20.13 --apply
+    python3 skills/tf-release/scripts/tf_release.py --version v1.20.10 --close --reason "过程稿收敛" --apply
+    python3 skills/tf-release/scripts/tf_release.py --close-drafts --reason "过程稿收敛" --apply
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import json
 import re
 import subprocess
 import tomllib
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from _tf_common import (
@@ -37,6 +38,8 @@ from _tf_common import (
 
 ALLOWED = ("ver", "indep", "dep", "bug", "run", "case")
 NODE = "发布就绪"
+TZ = timezone(timedelta(hours=8))
+VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
 
 def verdict(status: str, nodes: dict[str, object], found_count: int) -> tuple[str, str]:
@@ -55,7 +58,7 @@ def verdict(status: str, nodes: dict[str, object], found_count: int) -> tuple[st
 
 
 def _run_release_command(command: list[str], cwd: Path) -> tuple[bool, str]:
-    """执行发布命令；只用于 git/docker，绝不调用部署脚本。"""
+    """执行发布命令（git/gh）；绝不调用部署脚本或构建软件包。"""
     try:
         proc = subprocess.run(
             command, cwd=str(cwd), capture_output=True, text=True, timeout=1800
@@ -116,31 +119,249 @@ def _git_commit(repo_root: Path, rev: str) -> str:
     return output.splitlines()[-1].strip()
 
 
-def _image_exists(repo_root: Path, image: str) -> bool:
-    ok, _ = _run_release_command(["docker", "image", "inspect", image], repo_root)
-    return ok
+def _version_key(version: str) -> tuple[int, int, int] | None:
+    match = VERSION_RE.match(str(version or "").strip())
+    if not match:
+        return None
+    return int(match.group(1)), int(match.group(2)), int(match.group(3))
+
+
+def _now_iso() -> str:
+    return datetime.now(TZ).isoformat(timespec="seconds")
+
+
+def _remote_tag_commit(repo_root: Path, version: str) -> str | None:
+    ok, output = _run_release_command(
+        ["git", "ls-remote", "--tags", "origin", f"refs/tags/{version}"], repo_root
+    )
+    if not ok:
+        raise SkillFailure(f"查询远端标签失败：{output}")
+    ref = f"refs/tags/{version}"
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == ref:
+            return parts[0]
+    return None
+
+
+def _gh_release_exists(repo_root: Path, version: str) -> bool:
+    ok, output = _run_release_command(
+        ["gh", "release", "view", version, "--json", "tagName"], repo_root
+    )
+    if ok:
+        return True
+    low = output.lower()
+    if "not found" in low or "404" in low or "release does not exist" in low:
+        return False
+    raise SkillFailure(f"查询 GitHub Release 失败：{output}")
+
+
+def _ensure_release_tag(repo_root: Path, version: str, report) -> None:
+    head = _git_commit(repo_root, "HEAD")
+    if _tag_exists(repo_root, version):
+        tag_commit = _git_commit(repo_root, f"refs/tags/{version}")
+        if tag_commit != head:
+            raise SkillFailure(f"标签 {version} 已存在但不在当前 HEAD")
+        report.check("git 标签", True, f"{version} 已指向 HEAD")
+    else:
+        ok, output = _run_release_command(["git", "tag", version], repo_root)
+        report.check("git 标签", ok, output or f"已创建 {version}")
+        if not ok:
+            raise SkillFailure(f"创建标签失败：{output}")
+    remote = _remote_tag_commit(repo_root, version)
+    if remote:
+        if remote != head:
+            raise SkillFailure(f"远端标签 {version} 已存在但指向 {remote}，与当前 HEAD 不一致")
+        report.check("远端标签", True, f"origin/{version} 已指向 HEAD")
+    else:
+        ok, output = _run_release_command(
+            ["git", "push", "origin", f"refs/tags/{version}"], repo_root
+        )
+        report.check("远端标签", ok, output or f"已推送 origin/{version}")
+        if not ok:
+            raise SkillFailure(f"推送标签失败：{output}")
+
+
+def _ensure_github_release(repo_root: Path, version: str, notes: str, report) -> None:
+    if _gh_release_exists(repo_root, version):
+        report.check("GitHub Release", True, f"{version} 已存在，跳过重复创建")
+        return
+    ok, output = _run_release_command(
+        ["gh", "release", "create", version, "--verify-tag", "--title", version, "--notes", notes],
+        repo_root,
+    )
+    report.check("GitHub Release", ok, output or f"已创建 {version}")
+    if not ok:
+        raise SkillFailure(f"创建 GitHub Release 失败：{output}")
+
+
+def _version_sealed(client, version: str) -> bool:
+    """查询版本是否已有封版交付；404 表示未封版。"""
+    resp = client._request(
+        "GET", f"/api/agent/v3/projects/{client.project}/deliveries/by-version/{version}"
+    )
+    http = resp.get("http")
+    if http == 404:
+        return False
+    if http == 200 and resp.get("state") == "success":
+        return True
+    raise SkillFailure(
+        f"读取版本 {version} 封版状态失败：{resp.get('error') or '未知错误'}",
+        state=resp.get("state") if resp.get("state") in ("failed", "unknown") else "failed",
+    )
+
+
+def _close_version(client, ver, version: str, reason: str, at: str, report,
+                   *, dry_run: bool = False) -> None:
+    reason_fid = ver.fid("关闭理由", required=False)
+    at_fid = ver.fid("关闭时间", required=False)
+    if dry_run:
+        report.write(f"ver/{version}", "发布状态", "dropped", "skipped", error="dry-run/未 --apply：未写")
+        return
+    values = {ver.fid("发布状态"): "dropped"}
+    expected = {"发布状态": "dropped"}
+    if reason_fid is not None:
+        values[reason_fid] = reason
+        expected["关闭理由"] = reason
+    if at_fid is not None:
+        values[at_fid] = at
+        expected["关闭时间"] = at
+    if reason_fid is None or at_fid is None:
+        report.note("close_fields_missing", "版本表缺「关闭理由/关闭时间」字段，仅写 dropped；请先迁移 092 字段")
+    detail = client.write_verified("update", "ver", version, values, expected)
+    report.write(
+        f"ver/{version}", "发布状态", "dropped",
+        detail["state"], detail.get("http"), detail.get("error"),
+    )
+    if detail["state"] != "success":
+        raise SkillFailure(
+            f"关闭版本 {version} 失败：{detail.get('error') or '回读不一致'}",
+            state=detail["state"],
+        )
+    report.check(f"版本 {version} 已关闭", True, f"发布状态=dropped；理由={reason}")
+
+
+def _close_candidates(ver, *, before: str | None = None, exclude: str | None = None) -> list[str]:
+    before_key = _version_key(before) if before else None
+    if before and before_key is None:
+        raise SkillFailure(f"--before 版本号无法解析：{before}")
+    out = []
+    for version in ver.rows:
+        if version == exclude:
+            continue
+        if ver.value(version, "发布状态") != "planned":
+            continue
+        key = _version_key(version)
+        if key is None:
+            continue
+        if before_key is not None and key >= before_key:
+            continue
+        out.append(version)
+    out.sort(key=lambda v: _version_key(v) or (0, 0, 0))
+    return out
+
+
+def _close_drafts(client, ver, report, *, reason: str, before: str | None = None,
+                  exclude: str | None = None, dry_run: bool = False) -> list[dict]:
+    candidates = _close_candidates(ver, before=before, exclude=exclude)
+    closed: list[dict] = []
+    skipped: list[dict] = []
+    at = _now_iso()
+    for version in candidates:
+        if _version_sealed(client, version):
+            skipped.append({"version": version, "reason": "已封版"})
+            continue
+        if dry_run:
+            report.write(f"ver/{version}", "发布状态", "dropped", "skipped", error="dry-run/未 --apply：未写")
+            closed.append({"version": version, "state": "planned", "reason": reason})
+            continue
+        _close_version(client, ver, version, reason, at, report)
+        closed.append({"version": version, "state": "dropped", "reason": reason})
+    report.note("drafts_closed", closed)
+    if skipped:
+        report.note("drafts_skipped", skipped)
+    report.check(
+        "过程稿关闭",
+        True,
+        f"关闭/预览 {len(closed)} 个"
+        + (f"；跳过已封版 {len(skipped)} 个" if skipped else ""),
+    )
+    return closed
 
 
 def build_parser():
-    parser = base_parser("核验并发布版本：默认只读；--apply 只打 git tag、构建镜像、更新看板，不部署")
+    parser = base_parser(
+        "核验并发布版本：默认只读；--apply 打 git tag、推送并创建 GitHub Release、写看板，不构建软件包/不部署；"
+        "支持 --close/--close-drafts 关闭过程稿"
+    )
     for action in parser._actions:
+        if action.dest == "version":
+            action.required = False
+            action.help = "目标版本号（发布/--close 必填；--close-drafts 用 --before）"
         if action.dest == "apply":
-            action.help = "显式确认执行发布：打标签、构建本地镜像、写看板；不部署"
+            action.help = "显式确认执行：发布（git tag+GitHub Release+看板）或关闭（dropped）"
+    parser.add_argument("--close", action="store_true",
+                        help="关闭指定版本（--version 必填）：发布状态=dropped，写关闭理由/时间；不删行")
+    parser.add_argument("--close-drafts", action="store_true",
+                        help="批量关闭过程稿：planned 且未封版版本置 dropped；可配 --before 限低于该版本")
+    parser.add_argument("--before", default=None, help="配合 --close-drafts：只关闭版本号低于该版本的 planned 过程稿")
+    parser.add_argument("--reason", default=None, help="关闭理由；--close/--close-drafts 必填")
+    parser.add_argument("--notes", default=None, help="GitHub Release 说明；默认 Release <版本号>")
     return parser
 
 
-def main(args, report) -> None:
+def main(args, report) -> None:  # P27：发布=tag+Release；关闭过程稿=dropped+理由/时间
     report.note("role", "系统工程")
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
     ver = client.table("ver")
     ver.require(["版本号", "发布状态", "独立需求管理", "依赖需求管理", "关联的已知bug", "测试用例"])
-    # 报告要覆盖 released/dropped，不能复用 require_version（那个只放行 planned）
+
+    if args.close and args.close_drafts:
+        raise SkillFailure("--close 与 --close-drafts 只能二选一")
+    if args.close or args.close_drafts:
+        if not args.reason:
+            raise SkillFailure("关闭版本必须给 --reason：留下关闭理由")
+        if args.close:
+            if not args.version:
+                raise SkillFailure("--close 需要 --version")
+            if not ver.row_exists(args.version):
+                raise SkillFailure(f"版本 {args.version} 不存在")
+            status = str(ver.value(args.version, "发布状态") or "")
+            if status == "released":
+                raise SkillFailure(f"版本 {args.version} 已发布，不能关闭")
+            if status == "dropped":
+                report.check("版本已关闭", True, f"{args.version} 已是 dropped，不重复写")
+                report.finish("success")
+                return
+            if status != "planned":
+                raise SkillFailure(f"版本 {args.version} 发布状态为 {status}，不能关闭")
+            if _version_sealed(client, args.version):
+                raise SkillFailure(f"版本 {args.version} 已封版，不能关闭")
+            dry_run = (not args.apply) or args.dry_run
+            report.check("关闭版本条件", True, f"{args.version} planned 且未封版")
+            _close_version(client, ver, args.version, args.reason, _now_iso(), report, dry_run=dry_run)
+            if dry_run:
+                report.data["mode"] = "dry-run"
+            report.finish("success")
+            return
+        # --close-drafts
+        if args.version:
+            raise SkillFailure("--close-drafts 不要同时给 --version；用 --before <版本号> 限定范围")
+        dry_run = (not args.apply) or args.dry_run
+        report.check("过程稿来源", True, "--before=" + (args.before or "全部 planned"))
+        _close_drafts(client, ver, report, reason=args.reason, before=args.before, dry_run=dry_run)
+        if dry_run:
+            report.data["mode"] = "dry-run"
+        report.finish("success")
+        return
+
+    if not args.version:
+        raise SkillFailure("发布需要 --version")
     if not ver.row_exists(args.version):
         report.check("版本存在", False, args.version)
         raise SkillFailure(f"版本 {args.version} 不存在")
     report.check("版本存在", True, args.version)
-
     status = ver.value(args.version, "发布状态")
     report.check("版本状态", status in ("planned", "released", "dropped"), f"发布状态={status}")
 
@@ -175,12 +396,10 @@ def main(args, report) -> None:
         f"看板={board_gate}，复算={gate_ok}（口径：发布条件 = and(六节点全部 done, 本版发现数 == 0)）",
     )
 
-    # 三布尔只作对照，不参与判定
     for name in ("独立需求是否完成", "依赖需求是否完成", "Bug是否清空"):
         value = ver.value(args.version, name, default=None)
         report.note("display_only", {**(report.data.get("display_only") or {}), name: value})
 
-    # 交付范围与测试范围的量化事实
     specs = ver.relation(args.version, "独立需求管理")
     changes = ver.relation(args.version, "依赖需求管理")
     runs = ver.relation(args.version, "测试用例")
@@ -208,7 +427,7 @@ def main(args, report) -> None:
     result, reason = verdict(str(status), nodes, found_count)
     report.note("verdict", result)
     report.note("reason", reason)
-    report.check("发布动作不部署", True, "只打 tag、构建镜像、更新看板；不连接部署主机")
+    report.check("发布动作不部署", True, "只打 tag、推送并创建 GitHub Release、更新看板；不构建软件包、不连接部署主机")
 
     if not args.apply or args.dry_run:
         report.data["mode"] = "dry-run"
@@ -216,7 +435,12 @@ def main(args, report) -> None:
         return
 
     if status == "released":
-        report.check("版本已发布", True, "发布状态已是 released；不重复构建、不重复写")
+        report.check("版本已发布", True, "发布状态已是 released；不重复打标签/创建Release")
+        _close_drafts(
+            client, ver, report,
+            reason=f"过程稿收敛：{args.version} 发布时自动关闭",
+            before=args.version, exclude=args.version,
+        )
         report.finish("success")
         return
     if status != "planned":
@@ -225,27 +449,12 @@ def main(args, report) -> None:
         raise SkillFailure(f"发布条件不成立：{reason}")
 
     repo_root = resolve_repo_root(args.repo_root)
-    target = release_repo_checks(repo_root, args.version, report)
-    image = f"tableflow:{target}"
-    if _tag_exists(repo_root, args.version):
-        tag_commit = _git_commit(repo_root, f"refs/tags/{args.version}")
-        if tag_commit != _git_commit(repo_root, "HEAD"):
-            raise SkillFailure(f"标签 {args.version} 已存在但不在当前 HEAD")
-        report.check("git 标签", True, f"{args.version} 已指向 HEAD")
-    else:
-        ok, output = _run_release_command(["git", "tag", args.version], repo_root)
-        report.check("git 标签", ok, output or f"已创建 {args.version}")
-        if not ok:
-            raise SkillFailure(f"创建标签失败：{output}")
-    if _image_exists(repo_root, image):
-        report.check("镜像构建", True, f"{image} 已存在，跳过重复构建")
-    else:
-        ok, output = _run_release_command(["docker", "build", "-t", image, "."], repo_root)
-        report.check("镜像构建", ok, output[-800:] if output else f"已构建 {image}")
-        if not ok:
-            raise SkillFailure(f"镜像构建失败：{output[-800:]}")
+    release_repo_checks(repo_root, args.version, report)
+    notes = args.notes or f"Release {args.version}"
+    _ensure_release_tag(repo_root, args.version, report)
+    _ensure_github_release(repo_root, args.version, notes, report)
     report.write("git/tag", "tag", args.version, "success")
-    report.write("docker/image", "image", image, "success")
+    report.write("git/release", "release", f"github:{args.version}", "success")
 
     status_fid = ver.fid("发布状态")
     date_fid = ver.fid("发布时间", required=False)
@@ -262,6 +471,11 @@ def main(args, report) -> None:
     if detail["state"] != "success":
         raise SkillFailure(f"更新看板发布状态失败：{detail.get('error') or '回读不一致'}", state=detail["state"])
     report.readback(f"ver/{args.version}#release", detail.get("readback") or {})
+    _close_drafts(
+        client, ver, report,
+        reason=f"过程稿收敛：{args.version} 发布时自动关闭",
+        before=args.version, exclude=args.version,
+    )
     report.finish("success")
 
 
