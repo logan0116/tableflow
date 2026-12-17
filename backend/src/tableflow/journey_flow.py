@@ -330,7 +330,7 @@ def _create_defect(
         put("来源", _enum_default(source, ("test", "manual")))
     put("发现版本号", [delivery_row["version_id"]])
     case_snap = _case_snapshot(manifest, case_id)
-    specs = _relation_value(case_snap.get("来源规格"))
+    specs = _relation_value(case_snap.get("来源独立需求") or case_snap.get("来源规格"))
     if specs:
         put("关联规格", specs)
     if case_id:

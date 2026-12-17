@@ -80,7 +80,7 @@ SAMPLE = {
                     "fields": [
                         {"id": "c-id", "name": "用例号", "type": "text", "options": None, "order": 1, "visible": 1},
                         {"id": "c-name", "name": "用例名", "type": "text", "options": None, "order": 2, "visible": 1},
-                        {"id": "c-spec", "name": "来源规格", "type": "relation", "order": 3, "visible": 1,
+                        {"id": "c-spec", "name": "来源独立需求", "type": "relation", "order": 3, "visible": 1,
                          "options": {"table_id": "t-indep", "display_field": "i-clause"}},
                     ],
                     "rows": [

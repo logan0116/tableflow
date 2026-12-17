@@ -140,7 +140,7 @@ def board(*, runs, version_values=None, deps=None, versions=None, project_id="p0
                         "order": 3,
                         "fields": [
                             _field("c-id", "用例编号", "text", None, 1),
-                            _field("c-spec", "来源规格", "relation", {"table_id": "t-indep"}, 2),
+                            _field("c-spec", "来源独立需求", "relation", {"table_id": "t-indep"}, 2),
                         ],
                         "rows": [],
                     },

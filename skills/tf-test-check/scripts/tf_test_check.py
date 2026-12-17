@@ -148,7 +148,7 @@ def _link_fields(client, items: list[dict]) -> tuple[list[str], list[str]]:
                 continue
             if case_id not in cases:
                 cases.append(case_id)
-            for spec in case_table.relation(case_id, "来源规格"):
+            for spec in case_table.relation(case_id, "来源独立需求"):
                 if spec not in specs:
                     specs.append(spec)
     return cases, specs

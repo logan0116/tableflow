@@ -38,6 +38,8 @@ VALIDATOR_SOURCES = (
 SKILL_VALIDATOR_SOURCES = (
     "skills/tf-init/scripts/tf_init.py",
     "skills/tf-register/scripts/tf_register.py",
+    "skills/tf-create-case/scripts/tf_create_case.py",
+    "skills/tf-bug-link-case/scripts/tf_bug_link_case.py",
 )
 
 

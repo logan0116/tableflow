@@ -522,6 +522,9 @@ def _reverse_relation_exists(
 BIDIRECTIONAL_ALLOWED: frozenset[tuple[str, str]] = frozenset({
     ("bug", "ver"),
     ("ver", "bug"),
+    # 085：用户自建bug路径双向——case.来源bug + bug.关联用例；语义不同。
+    ("bug", "case"),
+    ("case", "bug"),
 })
 
 
@@ -1257,12 +1260,16 @@ def _check_case_ownership(
     if _table_kind(table_id) != "case":
         return None
     declared = link_bug.strip() if isinstance(link_bug, str) else ""
-    indep_field = _field_by_name(fields, "来源规格")
-    has_spec = indep_field is not None and bool(values.get(indep_field["id"]))
+    # 085：用例来源拆为独立需求/依赖需求/bug 三选一；兼容旧项目的来源规格字段读取。
+    source_names = ("来源独立需求", "来源依赖需求", "来源bug", "来源规格")
+    has_source = any(
+        field is not None and bool(values.get(field["id"]))
+        for field in (_field_by_name(fields, name) for name in source_names)
+    )
     if not declared:
-        if has_spec:
+        if has_source:
             return None
-        raise WriteError("用例必须关联独立需求或声明所属缺陷（link_bug），当前缺少归属")
+        raise WriteError("用例必须关联来源独立需求、来源依赖需求、来源bug之一或声明所属缺陷（link_bug），当前缺少归属")
     bug_table = _sibling_table(conn, table_id, "bug")
     if bug_table is None:
         raise WriteError("声明的所属缺陷无法校验：项目下没有缺陷表")

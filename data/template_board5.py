@@ -323,7 +323,9 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
             "fields": [
                 (fid("c-id"), "用例号", "text", {"constraints": {"required": True}}),
                 (fid("c-name"), "用例名", "text", {"constraints": {"required": True}}),
-                (fid("c-indep"), "来源规格", "relation", rel("indep")),
+                (fid("c-indep"), "来源独立需求", "relation", rel("indep")),
+                (fid("c-dep"), "来源依赖需求", "relation", rel("dep")),
+                (fid("c-bug"), "来源bug", "relation", rel("bug")),
                 (fid("c-precondition"), "前置条件", "text", None),
                 (fid("c-steps"), "操作步骤", "text", None),
                 (fid("c-expect"), "预期结果", "text", None),

@@ -125,7 +125,7 @@ def base(version_specs):
                         "fields": [
                             {"id": "c-id", "name": "用例号", "type": "text",
                              "options": None, "order": 1, "visible": 1},
-                            {"id": "c-spec", "name": "来源规格", "type": "relation",
+                            {"id": "c-spec", "name": "来源独立需求", "type": "relation",
                              "options": {"table_id": "l-indep"}, "order": 2, "visible": 1},
                         ],
                         "rows": [],

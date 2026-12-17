@@ -72,7 +72,7 @@ def base(version_specs, runs=()):
         ]},
         {"id": "s-case", "name": "测试用例", "order": 3, "fields": [
             {"id": "c-id", "name": "用例号", "type": "text", "options": None, "order": 1, "visible": 1},
-            {"id": "c-indep", "name": "来源规格", "type": "relation",
+            {"id": "c-indep", "name": "来源独立需求", "type": "relation",
              "options": {"table_id": "s-indep"}, "order": 2, "visible": 1},
         ], "rows": [{"id": CASE_A, "values": {"c-id": CASE_A, "c-indep": ["019-AR"]}}]},
         {"id": "s-run", "name": "用例执行情况", "order": 4, "fields": [

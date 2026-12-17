@@ -311,6 +311,37 @@ RULES: tuple[Rule, ...] = (
         enforced="engine",
         since="084",
     ),
+    # ---------- 用例创建与bug用例关联（085） ----------
+    Rule(
+        id="P14",
+        title="用例必须有唯一来源且来源存在未第四灯绿的关联版本",
+        meaning="create-case创建的每条用例必须且只能带来源独立需求/来源依赖需求/来源bug之一；来源必须关联至少一个版本，且至少一个关联版本的开发验收不是done。",
+        expr="create_case ⇒ source∈{来源独立需求,来源依赖需求,来源bug} ∧ 来源存在 ∧ ∃版本: 来源∈版本关联 ∧ 开发验收≠done",
+        impl="tf_create_case",
+        counterexample="来源没有关联版本，或来源关联的所有版本第四灯已绿，仍创建用例",
+        enforced="skill",
+        since="085",
+    ),
+    Rule(
+        id="P15",
+        title="bug用例关联只写bug.关联用例",
+        meaning="bug-link-case只把已存在的用例追加到bug.关联用例；支持多个用例、重复幂等、一个用例可挂多个bug；不创建用例、不改用例来源字段、不改bug其他字段。",
+        expr="bug_link_case ⇒ 追加 bug.关联用例 ∧ 不创建case ∧ 不改case来源字段 ∧ 不改bug其他字段",
+        impl="tf_bug_link_case",
+        counterexample="通过bug关联流程创建用例，或顺手修改用例来源字段/bug状态",
+        enforced="skill",
+        since="085",
+    ),
+    Rule(
+        id="P16",
+        title="用户自建bug验证用例双向写入，复用用例只写bug侧",
+        meaning="用户自建bug产生的验证用例：create-case写case.来源bug，bug-link-case写bug.关联用例；test-check发现bug复用已有用例时只写bug.关联用例，不改用例原来的来源独立需求/来源依赖需求。",
+        expr="user_bug_case ⇒ case.来源bug=bug ∧ bug.关联用例∋case；reuse_case ⇒ 只写bug.关联用例",
+        impl="tf_create_case",
+        counterexample="复用规格用例时把它的来源改成来源bug，或用户自建bug用例只写单边",
+        enforced="skill",
+        since="085",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

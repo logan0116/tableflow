@@ -56,7 +56,7 @@ def _board_row(db, table_id: str, row_id: str) -> dict:
 
 def test_shared_runtime_copies_identical() -> None:
     paths = sorted((REPO_ROOT / "skills").glob("tf-*/scripts/_tf_common.py"))
-    assert len(paths) == 11
+    assert len(paths) == 13
     digests = {hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
     assert len(digests) == 1, digests
 

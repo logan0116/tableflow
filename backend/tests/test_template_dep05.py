@@ -2,7 +2,7 @@
 
 原来 data/template_board5.py 还是 board@2（开发进度/未清Bug数/需求关联（独立）），
 从它起新项目就会造出旧口径的表——一致性门禁把模板产物也纳入校验后，这里固化断言。
-board@4（019）起模板升级为六表：ver 26 字段、case 8、run 9（kind=detail），
+board@4（019）起模板升级为六表：ver 26 字段、case 8（085 起 10）、run 9（kind=detail），
 闸门只剩「六节点是否全部完成」「发布条件」，展示布尔不再打 gate。
 """
 
@@ -96,7 +96,7 @@ def test_template_seeds_a_working_board(template, tmp_path):
         assert len([f for f in fields if f.startswith("t-v-")]) == 29
         assert len([f for f in fields if f.startswith("t-i-")]) == 20
         assert len([f for f in fields if f.startswith("t-d-")]) == 15
-        assert len([f for f in fields if f.startswith("t-c-")]) == 8
+        assert len([f for f in fields if f.startswith("t-c-")]) == 10
         assert len([f for f in fields if f.startswith("t-r-")]) == 13
         assert len([f for f in fields if f.startswith("t-b-")]) == 13  # 057：删MS用例号，加关联用例与单测结果
         assert fields["t-v-cond"] == ("发布条件", "computed")

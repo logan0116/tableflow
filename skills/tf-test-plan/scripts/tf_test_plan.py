@@ -32,7 +32,7 @@ from _tf_common import (
 
 ALLOWED = ("ver", "indep", "case", "run", "bug")
 NODE = "测试设计"
-CASE_FIELDS = ("用例号", "用例名", "来源规格", "前置条件", "操作步骤", "预期结果", "优先级")
+CASE_FIELDS = ("用例号", "用例名", "来源独立需求", "前置条件", "操作步骤", "预期结果", "优先级")
 RUN_FIELDS = ("执行编号", "用例号", "用例", "执行状态", "执行结果")
 
 
@@ -67,7 +67,7 @@ def _case_values(case_table, case: dict, spec_id: str) -> dict:
     return {
         case_table.fid("用例号"): case["id"],
         case_table.fid("用例名"): case["name"],
-        case_table.fid("来源规格"): [spec_id],
+        case_table.fid("来源独立需求"): [spec_id],
         case_table.fid("前置条件"): case["precondition"],
         case_table.fid("操作步骤"): case["steps"],
         case_table.fid("预期结果"): case["expect"],
@@ -79,7 +79,7 @@ def _case_expected(case: dict, spec_id: str) -> dict:
     return {
         "用例号": case["id"],
         "用例名": case["name"],
-        "来源规格": [spec_id],
+        "来源独立需求": [spec_id],
         "前置条件": case["precondition"],
         "操作步骤": case["steps"],
         "预期结果": case["expect"],
