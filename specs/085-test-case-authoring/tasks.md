@@ -14,4 +14,4 @@
 - [x] T006 更新模板/契约/旧字段拒绝与测试夹具；确认`tf-test-plan`现有路径最小兼容且不改调用方（覆盖场景：085-US4-AS1、085-US4-AS2、085-US4-AS5）｜证据：模板/契约/归属校验/旧字段拒绝；`test_create_case_rejects_old_source_field_project`、`test_template_dep05`、`test_contract_drift_062`；`tf-test-plan`最小字段兼容
 - [x] T007 新增两个skill端到端与字段/门禁/幂等回归；跑后端全量、前端测试与构建（覆盖全部实现项）｜证据：新增两个skill端到端回归；后端全量通过；前端测试与构建通过
 - [x] T008 更新`rules.py`/规则文档、`docs/RULES.md`、`docs/v1.20.x`台账与任务状态（覆盖全部实现项）｜证据：`rules.py`新增P14-P16并重生成`rules.md`；`docs/RULES.md`、`docs/v1.20.x`台账同步
-- [x] T009 在`tableflow2`登记`085-AR`并记录未接入调用方/未部署边界（覆盖全部实现项）｜证据：`085-AR`已在`tableflow2`登记（确认号`f497c33d4b06`）；未接tf-register/tf-test-plan、未部署；1.20.7/1.20.8后续接入
+- [x] T009 在`tableflow2`登记`085-AR`并记录未接入调用方/未部署边界（覆盖全部实现项）｜证据：`085-AR`已在`tableflow2`登记（确认号`f497c33d4b06`）；`v1.20.6`已建版、挂`085-AR`、第一灯`done`；未接tf-register/tf-test-plan、未部署，`tableflow2`用例字段待迁移；1.20.7/1.20.8后续接入
