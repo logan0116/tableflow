@@ -23,5 +23,5 @@
 ## 验证
 
 - 前端：`npm test`、`npm run build`。
-- 后端全量：待开发收口记录。
+- 后端全量：`792 passed`（`tf-dev-implement`执行）。
 - 版本：`v1.20.17` / 095-AR 登记并推进前四灯。
