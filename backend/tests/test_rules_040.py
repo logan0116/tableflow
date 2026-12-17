@@ -42,6 +42,7 @@ SKILL_VALIDATOR_SOURCES = (
     "skills/tf-bug-link-case/scripts/tf_bug_link_case.py",
     "skills/tf-test-plan/scripts/tf_test_plan.py",
     "skills/tf-dev-check/scripts/tf_dev_check.py",
+    "backend/scripts/migrate_case_fields_088.py",
 )
 
 

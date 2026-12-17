@@ -363,6 +363,17 @@ RULES: tuple[Rule, ...] = (
         enforced="skill",
         since="087",
     ),
+    # ---------- 存量字段迁移（088） ----------
+    Rule(
+        id="P19",
+        title="存量用例字段迁移幂等且保留值",
+        meaning="存量项目迁移旧来源规格→来源独立需求（合并桥接后移除）、补来源依赖需求/来源bug/版本用例清单；旧清单从run回填且不覆盖已有清单；重复执行无新增动作；支持dry-run/apply/备份。",
+        expr="migrate ⇒ 幂等 ∧ 保留旧来源值 ∧ 补依赖/bug/用例清单字段 ∧ 移除来源规格桥接(默认) ∧ 已有用例清单不被覆盖",
+        impl="migrate_case_fields_088",
+        counterexample="重复迁移重复加字段/改桥接值；或run回填覆盖已有用例清单；或丢失旧来源值",
+        enforced="skill",
+        since="088",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}
