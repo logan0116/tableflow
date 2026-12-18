@@ -1372,8 +1372,13 @@ def validate_row_write(
     previous: dict[str, Any],
     *,
     internal: bool = False,
+    allow_sealed_test_runs: bool = False,
 ) -> None:
-    """封版版本与冻结范围的所有写入口共同校验；内部系统同步（发现缺陷聚合）豁免。"""
+    """封版版本与冻结范围的所有写入口共同校验；内部系统同步（发现缺陷聚合）豁免。
+
+    R06/103：授权测试执行命令（version.test_runs.materialize）可在封版后把
+    闭合设计清单的执行记录追加到版本.测试用例；通用写不得借该放行改其他字段。
+    """
     if internal:
         return
     roles = _frozen_roles(conn, table_id, row_id)
@@ -1384,7 +1389,10 @@ def validate_row_write(
         for field in fields.values():
             if merged.get(field["id"]) != previous.get(field["id"]):
                 changed.append(field)
-        bad = [field["name"] for field in changed if field["name"] not in FROZEN_TEST_FIELDS]
+        allowed_names = set(FROZEN_TEST_FIELDS)
+        if allow_sealed_test_runs:
+            allowed_names.add("测试用例")
+        bad = [field["name"] for field in changed if field["name"] not in allowed_names]
         if bad:
             raise WriteError(
                 f"版本 {row_id} 已封版：交付范围、配置契约、验收清单、分工与开发证据只读，"

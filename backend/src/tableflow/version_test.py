@@ -280,6 +280,7 @@ def materialize_test_runs(
             {"values": {runs_field["id"]: merged}},
             actor=caller.actor, origin=origin, key_id=caller.key_id,
             subject=subject, caller_project_id=caller.project_id,
+            allow_sealed_test_runs=True,
         )
     extra = [run_id for run_id in existing_runs if run_id not in {f"{version_id}--{c}" for c in manifest}]
     return {

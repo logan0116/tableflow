@@ -1600,6 +1600,7 @@ def update_row(
     caller_project_id: str | None = None,
     internal: bool = False,
     allow_version_scope_update: bool = False,
+    allow_sealed_test_runs: bool = False,
 ) -> str:
     if "id" in body:
         raise WriteError("行 id 不可变")
@@ -1712,7 +1713,8 @@ def update_row(
         journey_flow.validate_version_write(conn, table_id, row_id, fields, merged, old_values)
     version_stage.validate_row_write(conn, fields, row_id, merged=merged, previous=old_values)
     delivery_flow.validate_row_write(
-        conn, table_id, row_id, fields, merged, old_values, internal=internal
+        conn, table_id, row_id, fields, merged, old_values, internal=internal,
+        allow_sealed_test_runs=allow_sealed_test_runs,
     )
     board_rules.validate_row_write(
         conn, table_id, fields, row_id,
