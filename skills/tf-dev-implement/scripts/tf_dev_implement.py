@@ -232,16 +232,66 @@ def run_tests(repo_root: Path, cmd: str | None, timeout: int) -> tuple[bool, str
     return proc.returncode == 0, command, tail
 
 
-def _write_development_statuses(  # P20：开发收口写三类状态
+def _development_status_problems(client, *, dep_ids: list[str], bug_ids: list[str]) -> list[str]:  # P36：先收集全部缺项
+    """R07：先收集全部缺项，再决定是否写三类状态；项目级单测通过不能覆盖单项失败。"""
+    problems: list[str] = []
+    if dep_ids:
+        dep = client.table("dep")
+        dep.require(["编号", "回归状态"])
+        ev_fid = dep.fid("证据", required=False)
+        for dep_id in dep_ids:
+            if hasattr(dep, "row_exists") and not dep.row_exists(dep_id):
+                problems.append(f"变更单 {dep_id} 不存在")
+                continue
+            state = dep.value(dep_id, "回归状态")
+            if state == "passed":
+                continue
+            if state == "failed":
+                problems.append(f"变更单 {dep_id} 回归未通过（failed）")
+                continue
+            if ev_fid is not None and not str(dep.value(dep_id, "证据", default="") or "").strip():
+                problems.append(f"变更单 {dep_id} 缺少回归证据")
+    if bug_ids:
+        bug = client.table("bug")
+        bug.require(["编号", "状态"])
+        unit_fid = bug.fid("单测结果", required=False)
+        rest_fid = bug.fid("剩余事项", required=False)
+        for bug_id in bug_ids:
+            if hasattr(bug, "row_exists") and not bug.row_exists(bug_id):
+                problems.append(f"缺陷 {bug_id} 不存在")
+                continue
+            status = bug.value(bug_id, "状态")
+            unit = bug.value(bug_id, "单测结果", default="") if unit_fid is not None else ""
+            rest = str(bug.value(bug_id, "剩余事项", default="") or "").strip() if rest_fid is not None else ""
+            if status == "closed" and unit != "fail" and not rest:
+                continue
+            if unit_fid is not None:
+                if unit == "fail":
+                    problems.append(f"缺陷 {bug_id} 单测未通过（fail）")
+                elif unit == "na":
+                    if not rest:
+                        problems.append(f"缺陷 {bug_id} 单测不可测（na）但缺少剩余事项依据")
+                elif rest:
+                    problems.append(f"缺陷 {bug_id} 仍有剩余事项未清：{rest}")
+            elif rest:
+                problems.append(f"缺陷 {bug_id} 仍有剩余事项未清：{rest}")
+    return problems
+
+
+def _write_development_statuses(  # P20/P36：开发收口写三类状态
     client, args, report, version: str, *, spec_ids: list[str],
     dep_ids: list[str], bug_ids: list[str],
 ) -> None:
     """场景6/7：开发收口时由 tf-dev-implement 写三类状态。
 
     独立需求：验收状态=accepted；依赖需求：回归状态=passed；
-    版本关联的已知bug：状态=closed、解决版本号=[版本]（有剩余事项则清空）。
-    dev-check 之后只校验，不再代写。
+    版本关联的已知bug：状态=closed、解决版本号=[版本]（有剩余事项则清空；有依据的na保留理由）。
+    写前先统一逐项预检（R07），缺项先收集再失败、零写状态。dev-check 之后只校验，不再代写。
     """
+    problems = _development_status_problems(client, dep_ids=dep_ids, bug_ids=bug_ids)
+    if problems:
+        report.check("三类状态逐项预检", False, "；".join(problems))
+        raise SkillFailure("开发收口逐项证据未满足，不写三类状态：" + "；".join(problems))
     written = 0
     if spec_ids:
         indep = client.table("indep")
@@ -304,9 +354,10 @@ def _write_development_statuses(  # P20：开发收口写三类状态
             old_fixed = bug.value(bug_id, "解决版本号", default=[]) or []
             old_rest = bug.value(bug_id, "剩余事项", default="") or ""
             old_unit = bug.value(bug_id, "单测结果", default="") or ""
+            na_close = old_unit == "na"
             fixed_ok = fixed_fid is None or sorted(old_fixed if isinstance(old_fixed, list) else [old_fixed]) == [version]
-            rest_ok = rest_fid is None or not str(old_rest).strip()
-            unit_ok = unit_fid is None or old_unit == "pass"
+            rest_ok = rest_fid is None or (bool(str(old_rest).strip()) if na_close else not str(old_rest).strip())
+            unit_ok = unit_fid is None or old_unit in ("pass", "na")
             if status == "closed" and fixed_ok and rest_ok and unit_ok:
                 report.check(f"缺陷 {bug_id} 状态", True,
                              "已是 closed 且解决版本号/剩余事项/单测结果就绪，跳过写入")
@@ -316,7 +367,7 @@ def _write_development_statuses(  # P20：开发收口写三类状态
             if fixed_fid is not None and not fixed_ok:
                 values[fixed_fid] = [version]
                 expected["解决版本号"] = [version]
-            if rest_fid is not None and not rest_ok:
+            if rest_fid is not None and not rest_ok and not na_close:
                 values[rest_fid] = ""
                 expected["剩余事项"] = ""
             if unit_fid is not None and not unit_ok:

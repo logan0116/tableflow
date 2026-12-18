@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 49 条。
+共 50 条。
 
 ## 需求 033
 
@@ -451,3 +451,13 @@
 - **实现位置**：`journey_flow`
 - **反例**：独立反例失败仍⑥done；⑥后失败仍发布；两个发布入口分叉；缺发现数字段发布；设计清单2例只执行1例仍⑤done；④后改清单；封版按run而非设计清单
 - **执行方**：engine
+
+## 需求 101
+
+### P36 等待确认即停、确认单绑定行基线、同批同目标不重复、混合版逐项证据预检
+
+- **含义**：tf-dev-plan新需求预览等待用户确认时明确awaiting_confirmation并立即结束，--to 2/4不得执行内部技能或改灯位/清单；--new-requirement只接受需求类型，bug输入拒绝并提示--bug/tf-register。tf-register对in_place需求与追加bug把预览时目标行原值摘要写入确认单，目标行变化或确认号不匹配时旧确认失效、保留中间值；同一批多次更新同一目标在预览预检拒绝并零写入。tf-dev-plan对所有含缺陷的版本逐条查复现证据；tf-dev-implement在写三类状态前统一收集缺陷/变更缺项（单测fail、na无剩余事项依据、剩余事项未清、变更未passed/缺回归证据）并零写失败；有依据的na保留理由关闭；④旧约verifying例外仅限旧契约。
+- **判定式**：`dev_plan预览等待 ⇒ awaiting_confirmation ∧ 不执行--to内部技能；new_requirement.type=bug ⇒ 拒绝；register.update基线变化 ⇒ 拒绝 ∧ 中间值保留；同批同目标重复 ⇒ 预览拒绝零写入；混合版缺缺陷证据 ⇒ ①拒绝；dev_implement缺项 ⇒ 零写状态；旧约verifying例外 ⇏ board@6`
+- **实现位置**：`tf_dev_plan`
+- **反例**：预览后--to 2继续推进②；--new-requirement塞bug；旧确认覆盖已改条款；同批追加同bug丢A；混合版跳过缺陷证据；项目级测试成功覆盖bug fail清剩余事项
+- **执行方**：skill

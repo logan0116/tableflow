@@ -192,6 +192,13 @@ def _linked_verifying_bugs(
     _table_id, project_id = _fields_table_project(conn, fields)
     if project_id is None:
         return set()
+    from . import contract_binding
+
+    try:
+        if contract_binding.binding(conn, project_id)["board"] == contract_binding.NEW_BOARD:
+            return set()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         rows = conn.execute(
             "SELECT defect_id FROM successor_links"

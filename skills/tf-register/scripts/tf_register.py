@@ -395,6 +395,15 @@ def _text(item: dict, key: str) -> str | None:
     return value or None
 
 
+def _row_baseline(table, row_id: str) -> str | None:
+    """R05：目标行预览时原值摘要；用于确认单绑定与批写前再核对。"""
+    if table is None or not table.row_exists(row_id):
+        return None
+    raw = table.rows.get(row_id) or {}
+    encoded = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
 def _field_value(table, name: str, value: object) -> object:
     """按字段类型转换关系值：relation 写数组，其余按标量。"""
     field = table.field(name)
@@ -580,6 +589,7 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
         )
     values = {indep.fid("条款"): clause}
     expected = {"条款": clause}
+    baseline = _row_baseline(indep, spec_id)
     return {
         "item": index,
         "type": "requirement",
@@ -591,7 +601,9 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
             **confirmation,
             "action": "update",
             "target": f"独立需求/{spec_id}",
+            "baseline": baseline,
         },
+        "precondition": {"table": "indep", "row_id": spec_id, "baseline": baseline},
         "write": {"op": "update", "table": "indep", "row_id": spec_id, "values": values, "expected": expected},
     }
 
@@ -734,6 +746,7 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
         found = bug.value(existing_id, "发现版本号", default=None)
         if isinstance(found, list):
             found = found[0] if found else None
+        baseline = _row_baseline(bug, existing_id)
         return {
             "item": index,
             "type": "bug",
@@ -747,8 +760,10 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
                 "evidence": evidence,
                 "found_version": found,
                 "specs": specs,
+                "baseline": baseline,
                 "note": "不新建行、不改首次发现版本与标题/来源/严重度/状态；用例不进入确认单",
             },
+            "precondition": {"table": "bug", "row_id": existing_id, "baseline": baseline},
             "case_link": cases,
             "write": {"op": "update", "table": "bug", "row_id": existing_id, "values": updates, "expected": expected} if updates else None,
         }
@@ -856,7 +871,7 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
     }
 
 
-def build_plan(client, raw_items: list[dict]) -> dict:
+def build_plan(client, raw_items: list[dict]) -> dict:  # P36：确认单绑定行基线/同批同目标预检
     """校验一批登记项并生成确认单；不写看板。可被其他技能导入调用。"""
     tables = {
         "ver": client.table("ver"),
@@ -887,6 +902,19 @@ def build_plan(client, raw_items: list[dict]) -> dict:
             planned.append(entry_)
         except SkillFailure as exc:
             errors.append(f"第 {position} 项：{exc}")
+    seen_updates: dict[tuple[str, str], int] = {}
+    for entry_ in planned:
+        write = entry_.get("write")
+        if not write or write.get("op") != "update":
+            continue
+        key = (str(write.get("table")), str(write.get("row_id")))
+        if key in seen_updates:
+            errors.append(
+                f"第 {entry_['item']} 项与第 {seen_updates[key]} 项对同一目标 {key[0]}/{key[1]} 重复更新；"
+                "同一批同目标只允许一次（请合并证据或分两次确认），整批不写入"
+            )
+        else:
+            seen_updates[key] = entry_["item"]
     digest_source = json.dumps(
         [item["confirmation"] for item in planned],
         ensure_ascii=False, sort_keys=True, separators=(",", ":"),
@@ -908,6 +936,17 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
         )
     write_entries = [entry_ for entry_ in plan["items"] if entry_.get("write")]
     if write_entries:
+        for entry_ in write_entries:
+            precondition = entry_.get("precondition")
+            if not precondition or precondition.get("baseline") is None:
+                continue
+            fresh = client.table(precondition["table"], refresh=True)
+            current = _row_baseline(fresh, precondition["row_id"])
+            if current != precondition["baseline"]:
+                raise SkillFailure(
+                    f"确认单已过期：{precondition['table']}/{precondition['row_id']} 在预览后已变化；"
+                    "请重新预览并让用户确认，本次未写入任何行"
+                )
         operations = []
         for entry_ in write_entries:
             write = entry_["write"]

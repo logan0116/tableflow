@@ -167,6 +167,24 @@ def _new_requirement_items(args) -> list[dict]:
             raise SkillFailure("--new-requirement 必须是 JSON 对象或数组")
     if any(not isinstance(item, dict) for item in items):
         raise SkillFailure("--new-requirement 的每一项必须是对象")
+    for index, item in enumerate(items, start=1):
+        kind = item.get("type")
+        if kind is not None:
+            normalized = str(kind).strip().lower()
+            if normalized in ("bug", "缺陷"):
+                raise SkillFailure(
+                    f"第 {index} 项 --new-requirement 只接受需求；缺陷请改用 --bug 或 tf-register 登记"
+                )
+            if normalized not in ("requirement", "req", "需求"):
+                raise SkillFailure(
+                    f"第 {index} 项 --new-requirement 只接受 requirement 类型，收到 {kind!r}"
+                )
+        elif "clause" not in item and any(
+            key in item for key in ("title", "evidence", "found_version", "existing_bug_id")
+        ):
+            raise SkillFailure(
+                f"第 {index} 项 --new-requirement 只接受需求条款；缺陷请改用 --bug 或 tf-register 登记"
+            )
     return items
 
 
@@ -251,10 +269,12 @@ def _register_new_requirements(args, report) -> tuple[list[str], bool]:
             "confirmation": confirmation,
             "confirmation_id": plan.get("confirmation_id"),
         })
+        report.note("awaiting_confirmation", True)
         report.note("next_step", (
             "把 tf-register 的确认单交给用户确认；确认后带 --apply "
             f"--confirm {plan.get('confirmation_id')} 重新执行，版本此时尚未创建或追加，灯位未变"
         ))
+        report.data["awaiting_confirmation"] = True
         report.finish("success")
         return [], True
     if not args.confirm:
@@ -273,7 +293,7 @@ def _register_new_requirements(args, report) -> tuple[list[str], bool]:
     return created, False
 
 
-def _plan_main(args, report) -> None:
+def _plan_main(args, report) -> None:  # P36：等待确认即停/需求类型限定
     report.note("role", "软件开发")
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
@@ -376,28 +396,30 @@ def _plan_main(args, report) -> None:
             "只为复测而建的版本也要先建一条测试专用需求并挂到本版，执行记录本身不构成范围"
         )
 
+    # R07：混合/纯缺陷/纯变更/纯规格版本都必须逐条检查本版缺陷复现证据。
+    if bugs:
+        bug_table = client.table("bug")
+        bug_table.require(["编号", "状态", "证据"])
+        no_evidence = [
+            bug_id for bug_id in bugs
+            if not str(bug_table.value(bug_id, "证据", default="") or "").strip()
+        ]
+        report.check(
+            "本版缺陷有复现证据",
+            not no_evidence,
+            f"{len(bugs)} 条均有证据"
+            if not no_evidence
+            else f"缺证据：{'、'.join(no_evidence)}",
+        )
+        if no_evidence:
+            raise SkillFailure(
+                "缺陷没有复现证据，范围无法确认："
+                + "、".join(no_evidence)
+                + "；先补证据（复现测试或现象记录）"
+            )
+
     # 035/034：修复版与回归版没有新规格，范围由缺陷或已收录用例界定。
     if not (specs or changes):
-        if bugs:
-            bug_table = client.table("bug")
-            bug_table.require(["编号", "状态", "证据"])
-            no_evidence = [
-                bug_id for bug_id in bugs
-                if not str(bug_table.value(bug_id, "证据", default="") or "").strip()
-            ]
-            report.check(
-                "本版缺陷有复现证据",
-                not no_evidence,
-                f"{len(bugs)} 条均有证据"
-                if not no_evidence
-                else f"缺证据：{'、'.join(no_evidence)}",
-            )
-            if no_evidence:
-                raise SkillFailure(
-                    "缺陷没有复现证据，范围无法确认："
-                    + "、".join(no_evidence)
-                    + "；先补证据（复现测试或现象记录）"
-                )
         report.check(
             "修复/回归版范围",
             True,
@@ -625,7 +647,7 @@ def main(args, report) -> None:  # P21：--to 2/4内部编排前四灯
     if target_to != '1' and getattr(args, 'no_stage', False):
         raise SkillFailure("--to 2/4 是执行后续灯位的编排，不能与 --no-stage 同用")
     _plan_main(args, report)
-    if report.data.get('result') != 'success':
+    if report.data.get('result') != 'success' or report.data.get('awaiting_confirmation'):
         return
     if target_to == '1':
         return

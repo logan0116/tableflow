@@ -61,9 +61,12 @@ def test_dev_implement_writes_three_statuses(tmp_path) -> None:
     }
     data = skill_board(
         versions=[version], indep_accept="pending",
-        deps=[{"id": "DEP-1", "values": {"d-id": "DEP-1", "d-clause": "变更", "d-regress": "todo"}}],
+        deps=[{"id": "DEP-1", "values": {
+            "d-id": "DEP-1", "d-clause": "变更", "d-regress": "todo",
+            "d-evidence": "回归通过（R07夹具补齐逐项证据）",
+        }}],
         bugs=[{"id": "BUG-1", "values": {
-            "b-id": "BUG-1", "b-title": "待修缺陷", "b-status": "fixing", "b-rest": "等回归",
+            "b-id": "BUG-1", "b-title": "待修缺陷", "b-status": "fixing", "b-rest": "",
         }}],
     )
     with running_board(data, tmp_path) as (base, db):
