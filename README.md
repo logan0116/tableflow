@@ -3,244 +3,120 @@
 [![CI](https://github.com/logan0116/tableflow/actions/workflows/ci.yml/badge.svg)](https://github.com/logan0116/tableflow/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**面向AI Agent的研发看板：人只读，Agent写，发布闸门由计算字段算出来。**
+**TableFlow 是一款面向 AI Agent 协作的自托管研发看板。** 打开一个版本，就能查看这次交付包含哪些需求、谁负责开发和验收、测试留下了什么证据，以及还有什么问题会阻止发布。
 
-看板承载版本、规格、变更单、用例、执行与缺陷六张表；六节点串行闸门决定版本能否发布；每次写入都带调用方身份并落审计。FastAPI + SQLite + React，单容器自托管。
+团队成员在浏览器里查看业务数据。开发 Agent 负责前四个节点，独立测试 Agent 负责最后两个节点。管理员可以维护设备、Agent 和凭据。业务变更通过带身份的写接口提交，SQLite 保存业务事实和审计记录。
 
-**A self-hosted R&D governance board where humans read and AI agents write.**
-
-TableFlow runs the delivery process as data instead of documents: one board holds
-versions, specs, change orders, test cases, runs and defects; six serial gates
-decide whether a version may ship; every write goes through a typed HTTP API,
-carries a caller identity, and lands in an audit trail. FastAPI + SQLite (WAL) +
-React. 639 backend tests, no external services, single container.
-
-[架构](#架构) · [快速开始](#快速开始) · [看板契约](#看板契约board5) · [API](#agent-接口) · [技能](#agent-技能) · [贡献](CONTRIBUTING.md)
-
----
-
-## 为什么做这个
-
-Agent 已经能写代码、跑测试、改文档，但「谁在什么时候因为什么把版本推进了一格」通常散落在聊天记录、CI 日志和人的记忆里。TableFlow 把这条链路做成一块可核验的看板：
-
-- **人只读**：界面没有编辑入口，人看到的就是库里的真相，不存在「界面显示完成、实际没做」。
-- **Agent 写**：所有变更走 `/api/agent/*`，按 `X-API-Key` 识别调用者，字段级变化另记 `business_changes`。
-- **闸门是算出来的**：版本能不能发由计算字段给出——六节点全部完成、且本版发现缺陷数为 0 才为真。本版发现了缺陷就不发布，缺陷移交下一版，这是常规路径。
-
-## 特性
-
-| | |
-|---|---|
-| 六表看板 | 版本 / 独立规格需求 / 依赖变更需求 / 测试用例 / 用例执行情况 / 缺陷 |
-| 六节点闸门 | 版本需求设计 → 测试设计 → 开发 → 开发验收 → 测试 → 测试验收，串行推进、不可跳过 |
-| 计算字段 | ratio / rollup / sum / and / percent，写侧求值、读侧只读；闸门字段禁止人工覆盖 |
-| 可核验的写 | 每次写入落 `write_audit`（含 key 标识、来源、结果），字段值真实变化才记 `business_changes` |
-| 一次性凭据 | API key 只存 SHA-256，明文仅签发时显示一次；吊销即时生效 |
-| 设置页 | 口令进入，页内签发/吊销 key，不需 SSH 上机 |
-| 系统工程统计条 | 系统工程角色顶部两排八项指标：最新可用版本与进行中版本、处理的与未处理的独立需求与依赖需求、用例总计、未解决bug数；读接口一次聚合，口径与看板判据字段一致 |
-| 本版发现 | 缺陷按发现版本自动聚合到版本行，界面分「新增bug」与「关联的已知bug」两列；本版发现的缺陷不计入后者，发现缺陷即本版不发布 |
-| 证据与不可变 | 执行结果为通过时必须带证据；发现版本创建后锁定；语义字段不能改名或删除 |
-| 静态检查 | 持续集成跑 pyflakes 类正确性规则与字段引用校验，拦住引用不存在的名字、契约改名后仍按旧名调用 |
-| 工作收件 | 持久待办、领取代次与时限、问答、检查点与操作回执；`next` 按认证身份发现下一项；旧领取超时/改派/撤权后失效，提问与答复不点灯 |
-| 一次封版 | 第四灯一次封存交付清单与唯一主验收待办；封版后改范围/配置/清单/退灯/重建全部拒绝；发布只提升同一摘要成品 |
-| 用户实测 | 封版版本按真实入口逐次追加实测尝试；有效用户实测、无环境阻塞且无原版否决才能点亮测试验收；确认缺陷同事务永久否决、登记缺陷并派修 |
-| 后继承接 | 确认缺陷即绑定同线首个可编辑后继或自动建立修复草案；继承未发范围、原清单与原反例；后继独立复验，发布后关闭缺陷；发布后故障只追加风险与回滚回执 |
-| Agent 技能 | 11 个 `tf-*` 技能把「登记需求 / 开变更单 / 推进节点 / 派生用例 / 回写结果 / 判发布 / 领取待办」封装成可调用动作 |
-
-## 截图
-
-版本看板：六节点合并为灯组，发布条件是算出来的。
-
-![版本管理](docs/assets/screenshot-main.png)
-
-设置页：口令解锁后签发 / 吊销 API key，明文只显示一次。
-
-![设置页](docs/assets/screenshot-settings.png)
-
-## 架构
-
-```mermaid
-flowchart TB
-  subgraph U["使用面"]
-    U1["人 · 浏览器只读看板 + 设置页"]
-    U2["Agent 技能 tf-* · 走 HTTP 写"]
-  end
-  subgraph FE["前端 React + Vite"]
-    F1["App.tsx · 导航/版本筛选/弹窗编排"]
-    F2["components/* · DataTable/Cell/Modal/Settings"]
-    F4["api.ts · GET 读 + admin 写"]
-  end
-  subgraph API["HTTP 层 FastAPI · app.py"]
-    A1["读接口 /api/*"]
-    A2["写接口 /api/agent/*"]
-    A3["管理接口 /api/admin/*"]
-  end
-  subgraph SVC["领域写服务"]
-    S1["write_service · 校验·落库·审计·重算"]
-    S2["board_rules / contracts · 表契约"]
-    S3["calculation · 计算字段求值"]
-    S4["version_stage / run_protocol · 六节点与 run 协议"]
-    S5["stage_evidence / spec_lifecycle / change_flow"]
-  end
-  subgraph DATA["数据与身份"]
-    D1["repository · 读查询"]
-    D2["db · SQLite WAL + 索引"]
-    D3["auth · api_keys / write_audit"]
-    D4["admin · 管理口令"]
-  end
-  U1 --> F1
-  U2 --> A2
-  F1 --> F2
-  F1 --> F4
-  F4 --> A1
-  F4 --> A3
-  A1 --> D1
-  A3 --> D4
-  D4 --> D3
-  A2 --> S1
-  S1 --> S2
-  S1 --> S3
-  S1 --> S4
-  S1 --> S5
-  S1 --> D2
-  D1 --> D2
-  D3 --> D2
-```
-
-写入只有一个入口：`/api/agent/*` 全部进 `write_service`，由它统一做鉴权、校验、写库、审计与下游计算重算，没有第二条写路径。依赖单向无环。
+[快速开始](#快速开始) · [读懂一个版本](#读懂一个版本) · [接入团队](#接入团队) · [本地开发](#本地开发) · [Agent 操作约定](AGENTS.md)
 
 ## 快速开始
 
-Docker（推荐，单端口 8090）：
+准备 Git 和 Docker，在仓库根目录运行以下命令。容器只监听本机，使用独立的数据卷。首次使用空卷时，容器会复制仓库自带的 `demo` 示例库，已有数据库会保留。
 
 ```bash
-git clone https://github.com/logan0116/tableflow.git
-cd tableflow
-cp deploy/.env.example deploy/.env   # 填 DEV_HOST / TEST_HOST 与管理口令
-bash deploy/deploy.sh --env test     # rsync 到目标主机，compose 构建并起容器
-curl -s http://<host>:8090/api/health  # 返回 version 与 commit，可核对线上产物对应哪次提交
+docker build --build-arg GIT_SHA="$(git rev-parse HEAD)" -t tableflow:local .
+docker run --detach --name tableflow-demo \
+  --publish 127.0.0.1:8090:8090 \
+  --volume tableflow-demo-data:/data \
+  tableflow:local
 ```
 
-不想用脚本就直接起来：
+容器就绪后打开 [版本管理](http://127.0.0.1:8090/)，选择 `demo` 项目，点开一行版本查看详情。示例库用来熟悉页面，包含历史格式的数据。浏览示例无需配置管理口令。
 
-```bash
-docker build -t tableflow:1.20.25 .
-docker run -d --name tableflow -p 8090:8090 \
-  -v "$PWD/data:/data" \
-  -e TABLEFLOW_DB=/data/tableflow.db \
-  -e TABLEFLOW_STATIC_DIR=/app/frontend/dist \
-  -e TABLEFLOW_AUTH_MODE=enforced \
-  -e TABLEFLOW_ADMIN_TOKEN=change-me-at-least-8-chars \
-  tableflow:1.20.25
-```
-
-首次启动后签发一把 Agent key（界面右上角「设置」藏着这条命令的替代品）：
-
-```bash
-docker exec -i tableflow python -c "
-from pathlib import Path
-from tableflow import auth
-from tableflow.db import connect_write, init_schema
-conn = connect_write(Path('/data/tableflow.db')); init_schema(conn)
-record, raw = auth.issue_key(conn, 'my-agent', note='示例')
-print(raw)
-"
-```
-
-本地开发：
-
-```bash
-cd backend && uv sync && uv run uvicorn tableflow.app:app --reload --port 8000
-cd frontend && npm install && npm run dev        # 代理到 8000
-```
-
-容器默认 `TABLEFLOW_AUTH_MODE=enforced`（写请求必须带 key）；本地默认 `legacy`（未带 key 时回退 `X-Agent-Id`），方便调试。
-
-## 看板契约（board@5）
-
-口径的唯一来源是 [`specs/019-test-contract/board@5.yaml`](specs/019-test-contract/board@5.yaml)：
-
-| 表 | 一行代表什么 |
+| 想确认什么 | 本机入口 |
 |---|---|
-| `*-ver` | 一个发布版本；持有独立需求、变更单、缺陷与执行清单，六个节点串行推进 |
-| `*-indep` | 一份规格；八类 speckit 阶段状态 + 验收状态 |
-| `*-dep` | 一张变更单；已验收规格被改动时记录影响面与回归 |
-| `*-case` | 一条测试用例；由 `spec.md` 的 Acceptance Scenario 派生 |
-| `*-run` | 某个版本执行某条用例的结果（`<版本号>--<用例号>`，一次一条） |
-| `*-bug` | 一个缺陷；`closed` 是唯一终态 |
+| 服务是否就绪、正在运行哪个提交 | [健康检查](http://127.0.0.1:8090/api/health) |
+| 有哪些项目 | [项目列表](http://127.0.0.1:8090/api/projects) |
+| 示例项目的版本表如何返回 | [版本表数据](http://127.0.0.1:8090/api/tables/fd-ver/table) |
+| 接口接受哪些参数 | [交互式接口文档](http://127.0.0.1:8090/docs) |
 
-发布条件 = `and(六节点全部 done, 本版发现数 == 0)`。本版发现数由缺陷的发现版本自动聚合，人工不能直接改；
-本版发现了缺陷，本版就不发布，缺陷移交后续版本。`发布状态` 的 `released` 会冻结该版本的范围、节点与状态。
+用 `docker stop tableflow-demo` 停止示例，之后用 `docker start tableflow-demo` 重新启动。首次启动失败时用 `docker logs tableflow-demo` 检查日志。
 
-## Agent 接口
+> 人侧业务读接口默认无需认证。部署到团队环境前，请先读[安全策略](SECURITY.md)，限制访问范围，并为正式数据使用独立的持久卷。管理口令和 Agent 凭据通过受控渠道注入，切勿写进镜像、命令示例或仓库。
 
-| 方法 | 路径 | 说明 |
+## 读懂一个版本
+
+在「版本管理」中，先看六个节点，再看「发布」列里的发布条件和当前状态。进入「项目拓扑」可以核对设备、Agent 和分工。独立规格需求、依赖变更需求、缺陷、测试用例四个表页支持按版本查看。
+
+### 六个节点如何交接
+
+| 节点 | 负责方 | 完成时应有的结果 | 技能 |
+|---|---|---|---|
+| ① 版本需求设计 | 开发 A | 明确交付范围，规格可核验，已知缺陷有复现证据 | [tf-dev-plan](skills/tf-dev-plan/SKILL.md) |
+| ② 测试设计 | 开发 A | 选定本版要测的用例，写入设计清单 | [tf-test-plan](skills/tf-test-plan/SKILL.md) |
+| ③ 开发 | 开发 A | 完成实现与单测，逐项记录需求验收、变更回归和缺陷处理结果 | [tf-dev-implement](skills/tf-dev-implement/SKILL.md) |
+| ④ 开发验收 | 开发 A | 核对证据和用例覆盖，闭合设计清单，记录测试版本号 | [tf-dev-check](skills/tf-dev-check/SKILL.md) |
+| ⑤ 测试 | 测试 B | 确认被测版本，从成品入口实测，逐例留下结果和证据 | [tf-test-implement](skills/tf-test-implement/SKILL.md) |
+| ⑥ 测试验收 | 测试 B | 核对执行结果、有效放行和适用的必测旅程，记录验收结论 | [tf-test-check](skills/tf-test-check/SKILL.md) |
+
+**④完成后，为什么有测试用例却没有执行记录？** 版本表的「用例清单」记录计划测试的场景，「测试用例」关联本版的执行记录。受管版本到⑤开始执行时才补齐记录。即使「用例是否完成」显示为真，也要对照两份清单。计划测 6 条、实际只跑了 5 条，即使全部通过，仍有 1 条待测。
+
+### 六张表如何关联
+
+| 表 | 一行记录什么 | 如何追溯 |
 |---|---|---|
-| GET | `/api/projects`、`/api/tables/{id}/table`、`/api/tables/{id}/rows/{row}` | 只读，无需鉴权 |
-| GET | `/api/projects/{project}/work` | 071 人侧只读摘要：开放工作、责任主体、等待原因与配置缺口 |
-| GET/POST | `/api/agent/v3/projects/{project}/work/*` | 071 工作收件：`next`/`show`/`operations/{op}` 认证读；`claim/renew/unclaim/checkpoint/ask/reply/complete/late-evidence` 认证写，需 `operation_id` 与 `expected_revision` |
-| GET/POST | `/api/agent/v3/projects/{project}/deliveries/*` | 073 一次封版：`prepare`/`preflight`/封版、`by-version`/`artifact` 取件、`events` 追加、`release` 同包发布；需 `operation_id` 与 `expected_revision` |
-| GET/POST | `/api/agent/v3/projects/{project}/deliveries/{id}/attempts|blocks|target|checklist|journey` | 075 用户实测：只追加尝试与环境阻塞/解除；失败确认同事务永久否决、登记缺陷并生成修复待办；读取目标、清单或实测记录 |
-| GET/POST | `/api/agent/v3/projects/{project}/deliveries/{id}/successors|inheritance|deployments` | 076 后继承接：读取后继链、继承范围与部署/风险/回滚回执；发布后仅追加回执，不改原发布事实 |
-| POST/PATCH/DELETE | `/api/agent/projects`、`/tables`、`/fields`、`/rows`、`/recompute` | 写，需 `X-API-Key` |
-| POST/PATCH | `/api/admin/unlock`、`/api/admin/keys`、`/api/admin/keys/{id}/revoke` | 设置页，需 `X-Admin-Token` |
+| 版本管理 `ver` | 一次计划交付 | 从版本号找到交付范围、六个节点、两份清单和发布状态 |
+| 独立规格需求 `indep` | 一项独立能力 | 从需求编号找到规格、阶段证据和验收状态 |
+| 依赖变更需求 `dep` | 对已验收规格的一次变更 | 查看受影响的规格、条款和回归结果 |
+| 缺陷 `bug` | 一项已登记的问题 | 分开查看发现版本、解决版本和验证用例 |
+| 测试用例 `case` | 一个可复用的验证场景 | 追溯到独立需求、依赖需求或缺陷中的一个来源 |
+| 用例执行情况 `run` | 某个版本执行某条用例的结果 | 用 `版本号--用例号` 定位该版的执行结论和证据 |
 
-写响应统一三态：`{"result":"success"}` / `{"result":"failed"}`（400，不重试）/ `{"result":"unknown"}`（503，**不得当成功**，须回读确认）。071 工作路径的越权、修订过期与 `operation_id` 异体冲突返回 403/409，均为确定性失败、不自动重试。
+### 怎样判断能否发布
 
-## Agent 技能
+**看板发布条件 = 六个节点全部 `done`，且本版发现数为 0。** 发布条件回答当前是否满足公式，发布状态记录版本处于计划中、已发布还是已废弃。
 
-`skills/` 下 11 个技能把流程封装成可调用的动作（Claude Code / DSH 等 Agent 可直接加载）：
+例如，在 `v1.2.0` 发现缺陷，由 `v1.2.1` 修复。缺陷关闭后，`v1.2.0` 的发现数仍为 1。`v1.2.1` 将它列入关联的已知缺陷，并用自己的执行记录证明修复有效。两版可以复用同一条用例。
 
-| 技能 | 干什么 |
-|---|---|
-| `tf-register` | 按契约把一条需求分派到正确的表（新规格 / 变更单 / 就地改） |
-| `tf-dev-plan` | 推进第 1 节点：校验版本范围与规格结构 |
-| `tf-test-plan` | 推进第 2 节点：场景派生用例并纳入版本 |
-| `tf-dev-implement` | 推进第 3 节点：plan → tasks → implement，跑单测 |
-| `tf-dev-check` | 推进第 4 节点：审查 speckit 流程完备；受管试点或 `--seal` 走一次封版（构建回执、制品归档与摘要、唯一验收待办） |
-| `tf-test-implement` | 推进第 5 节点：回写执行结果与证据 |
-| `tf-test-check` | 推进第 6 节点：复算用例执行与结果，缺陷与回归只作旁证 |
-| `tf-lifecycle` | 规格的 drop / split / cleanup |
-| `tf-init` | 项目初始化（设备↔Agent 拓扑、默认分工、隔离披露、收件演练）与版本初始化（版本↔Agent 委派） |
-| `tf-work` | 工作收件：`next` 发现待办，`claim/renew/unclaim` 领取代次与时限，`ask/reply` 双向问答，`checkpoint` 保存进度，`receipt` 按操作号对账；不点灯、不代签 |
-| `tf-release` | 默认只读报告某版本能不能发；`--apply` 打标签、构建镜像、写看板发布状态，不部署 |
+[tf-release](skills/tf-release/SKILL.md) 默认只读判定。正式发布前还要通过服务端预检，核对仓库版本、提交、标签和适用的封版原件。已封版的交付如果新增失败尝试，即使六灯仍为绿色，也不能发布。执行发布会推送 Git 标签、创建或复用 GitHub Release、在看板记账。回读一致后，按规则关闭更低版本的未封版过程稿。构建镜像和部署由独立流程完成，详见[发布规程](docs/release-process.md)。
 
-## 目录结构
+## 接入团队
 
-```text
-backend/    FastAPI + SQLite：只读 GET、/api/agent 写接口、/api/admin 设置页接口
-frontend/   React + TypeScript + Vite
-specs/      规格、契约与验收记录（001 起按需求编号分目录）
-skills/     Agent 技能
-data/       示例种子（* .db 不入库）
-deploy/     部署脚本、compose、seed、容器入口
-```
+以下流程面向已创建的团队项目。先核对项目编号、契约绑定和六张业务表。新项目默认使用 [board@6](specs/019-test-contract/board@6.yaml) 与 [protocol@3](specs/012-protocol/protocol@3.md)，基础字段见 [board@5](specs/019-test-contract/board@5.yaml)。未迁移的旧项目保留原契约。
 
-## 稳定性与版本
+1. **配置团队。** 管理员用 [tf-init](skills/tf-init/SKILL.md) 的 `onboard` 在尚未配置团队的项目中建立设备和 Agent 的绑定，至少配置一名开发 Agent 和一名独立测试 Agent。新签发的凭据存放在权限为 `0600` 的一次性交付文件中。每个 Agent 只领取自己的凭据，再独立执行 `connect`。
+2. **登记工作。** 通过 [tf-register](skills/tf-register/SKILL.md) 预览需求、变更或缺陷，核对确认单后再写入。开发方用 `tf-dev-plan` 建版和挂接范围。拆分、解除关联、放弃需求由 [tf-lifecycle](skills/tf-lifecycle/SKILL.md) 处理。
+3. **准备验证。** 用 [tf-create-case](skills/tf-create-case/SKILL.md) 创建场景用例，用 [tf-bug-link-case](skills/tf-bug-link-case/SKILL.md) 将已有用例关联到缺陷。复用用例保留原来源。
+4. **协作交接。** 按上表推进六个节点。需要领取待办、提问、答复或核对操作回执时用 [tf-work](skills/tf-work/SKILL.md)。领取待办不会推进版本节点。
 
-`v1.0.0` 起，board@5 契约与 `/api/agent`、`/api/admin` 接口按语义化版本演进：
-
-- **MINOR** 只加字段与新接口，旧数据与旧调用继续可用；
-- **MAJOR** 才改语义；同时提供 `backend/scripts/migrate_*.py` 迁移脚本与 [`CHANGELOG.md`](CHANGELOG.md) 升级说明；
-- 数据库是单个 SQLite 文件，备份就是拷文件；`deploy/seed.sh` 用在线备份（`sqlite3.backup`）而不是直接复制；
-- 每次构建把提交号注入镜像，`/api/health` 返回版本与提交，线上产物能对回具体提交；部署脚本拒绝脏工作树。
-
-## 安全
-
-默认按「内网单机」部署设计：无内置账号体系、只读接口不鉴权、写接口靠 API key 识别身份。要放到不可信网络，先读 [`SECURITY.md`](SECURITY.md)：前面加反代与 TLS、把管理口令换成强口令、限制 `/api/admin` 来源。
-
-## 贡献
-
-见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。想动手的话，从 [`docs/good-first-issues.md`](docs/good-first-issues.md) 挑一条，用提问模板说一声即可认领；[`docs/roadmap.md`](docs/roadmap.md) 写了接下来做什么、明确不做什么。
-
-跑一遍本地检查：
+仓库提供 13 个技能。以下命令使用 Bash、Python 3.11+ 和 `sha256sum`，将全套技能安装到新的临时目录，便于检查内容。正式使用时选择 Agent 实际加载的技能目录。安装会覆盖目标目录中的同名技能，并清理已退役的 `tf-release-status`。
 
 ```bash
-cd backend && uv run pytest -q
-cd backend && uv run python scripts/check_contracts.py && uv run python scripts/check_contract_drift.py
-cd frontend && npx tsc --noEmit && npm test && npm run build
+skill_dir="$(mktemp -d)"
+bash scripts/install-skills.sh "$skill_dir"
+(cd "$skill_dir" && sha256sum -c MANIFEST.sha256)
+python3 "$skill_dir/tf-release/scripts/tf_release.py" --help
 ```
 
-## 许可证
+环境变量、凭据使用、写入确认和失败处理见 [AGENTS.md](AGENTS.md)。
 
-[MIT](LICENSE)
+## 本地开发
+
+后端使用 Python 3.11+、FastAPI 和 SQLite WAL。前端使用 React、TypeScript、Vite 和 TanStack Table。准备 Bash、uv、Node.js 24、npm 和 curl，在仓库根目录运行以下命令。
+
+```bash
+uv sync --frozen --directory backend
+npm --prefix frontend ci
+
+# 仅首次体验时复制示例库，已有本地数据时跳过
+if [ ! -e data/tableflow.db ]; then
+  cp data/demo-seed.db data/tableflow.db
+fi
+
+TABLEFLOW_AUTH_MODE=enforced bash scripts/dev.sh --no-seed
+```
+
+打开 [本地前端](http://127.0.0.1:5173/) 或 [后端接口文档](http://127.0.0.1:8000/docs)。Vite 将 `/api` 代理到后端。按 `Ctrl+C` 停止，日志位于 `.dev-logs/`。需要空库时，在全新检出中跳过复制示例库的步骤。
+
+启动时请保留上面的 `enforced`，开发脚本的旧默认值 `legacy` 会被后端拒绝。后端写接口要求有效凭据，仅提供 `X-Agent-Id` 无法写入。
+
+### 运行检查
+
+```bash
+(cd backend && .venv/bin/python -m pytest -q)
+(cd frontend && npm test && npm run build)
+```
+
+完整检查见 [CI](.github/workflows/ci.yml)。修改契约、模板、技能或发布行为之前，先读[项目宪法](.specify/memory/constitution.md)和[现行规则](docs/RULES.md)。版本进度见[系列台账](docs/v1.20.x/README.md)，业务流程见 [14 个场景](docs/v1.20.x/14-scenarios.md)。
+
+[贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [安全策略](SECURITY.md) · [MIT 许可证](LICENSE)
