@@ -29,8 +29,19 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-BACKEND_DIR = SCRIPT_DIR.parent
-REPO_ROOT = BACKEND_DIR.parent
+
+
+def _detect_repo_root() -> Path:
+    env_root = os.environ.get("LEGACY_155_REPO_ROOT")
+    candidates = ([Path(env_root)] if env_root else []) + [Path("/app"), SCRIPT_DIR.parent.parent]
+    for candidate in candidates:
+        if (candidate / "data" / "template_board5.py").is_file():
+            return candidate
+    return SCRIPT_DIR.parent.parent
+
+
+REPO_ROOT = _detect_repo_root()
+BACKEND_DIR = REPO_ROOT / "backend"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 if str(BACKEND_DIR / "src") not in sys.path:

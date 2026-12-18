@@ -255,3 +255,13 @@
   3. 旧库 3 个多余字段（`版本类型`、`本版发现是否已关闭`）未导入；旧审计/旧 Key 未导入（旧库归档保留）。
 - 演练报告：`release/_prod-155-migration/migration-tool-rehearsal-report.md` 与 `rehearsal-*-report.json`/日志。
 - 下一步：确认 155 维护窗口后执行阶段 1（新库/10 项目上线）与阶段 2（分批快照导入）；生产操作前备份 155 旧库/旧镜像并保留只读归档。
+
+## 11. 生产执行结果（2026-12-18 09:24–09:26 CST）
+
+- 155 已于 2026-12-18 09:24:45 停旧服、09:25:43 新服务健康上线，维护窗口约 1 分钟。
+- 执行：旧库停服备份并回传本机校验（sha256 `bbd4490d...`，integrity ok，旧 10 项目/60 表/3480 行/983 字段/29 Key/15214 审计）→ 全新 DB + 引导 Key → `tableflow:1.20.25` 空库启动 → 通过真实 API 重建 10 个受管项目（onboard/connect/六表）→ 停容器离线 3 批导入旧库只读快照 → 启动新容器并验收。
+- 备份与回滚资产：155 旧库备份 `/srv/tableflow/deploy/data/tableflow.db.bak-pre-1.20.25-20261218-0926`（600）、旧镜像 `tableflow:1.7.1` 保留；本机异地备份与配置备份在 `release/_prod-155-migration/cutover-20261218-0926/`（`old-155-pre-1.20.25.db`、`deploy.env.backup`、`docker-compose.backup`、`cutover-report.md`、验收/迁移报告）；155 迁移前/分批备份在 `/srv/tableflow/deploy/data/backups/pre-155-snapshot-20261218-092529/30/31.db`。
+- 结果：10 个新项目（`aibench2`…`tableflow2`）全部 onboard（设备/2 Agent/2 入口/2 连通性/项目绑 Key）/board@6；3,480 行导入且逐表与旧库一致；版本 released 117、dropped 60（planned 32 全转 dropped）、planned 0；本版发现 156 链接；用例清单非空 108；每项目 1 条迁移审计摘要；旧 Key 未带入（旧标签 0）、引导 Key 已吊销。
+- 新 Agent 凭据文件：本机 `release/_prod-155-migration/cutover-20261218-0926/credentials/<new_id>-credentials.json` 10 个，全部 0600（目录 700）；待分发给对应 Agent/负责人；临时引导 Key 文件已从本机与 155 删除。
+- 验收：`/api/health` = `1.20.25 / 8482c64eff6e...`；UI 200；`/api/projects` 10 个新项目；60/60 表 GET 200、逐表行数与旧库一致（3,480）；10 项目 `managed_pilot=true`、2 Agent/2 入口/2 connect；`tableflow2` capabilities = `board@6/protocol@3 managed`；155 其他服务（result-board 等）未受影响。
+- 已知事项：`jishu_edge` 4 处旧缓存 `Bug已修复/总数` 已按实际关系重算纠正（其余计算值一致）；旧库 3 个多余字段未导入；`/srv/tableflow` 源码仍为旧 1.16.0（本次未同步，运行时来自封版镜像，后续勿在 155 用旧源码 `deploy.sh` 重建）；历史快照普通非冻结字段仍可被有权限新 Key 修改（产品无 archive 标记，按操作约定只读）。
