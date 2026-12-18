@@ -30,6 +30,7 @@
 | v1.20.19 | 097-AR | 审计P0第二批：③开发闸门收紧到bug closed/变更单passed；⑤⑥空清单仅允许无规格无已知bug；未封版按run/封版才journey；tf-release缺本版发现数拒绝；release-process/AGENTS/RULES口径同步（B9-C，不改RULES_v2评审稿） | 需求097-AR登记（确认号`a040b52d8c11`）、规格/计划/任务、8条用例；先红后绿回归；P32规则；`v1.20.19`前四灯`done`、`测试版本号=v1.20.19test`、`用例清单=8`、run=0；后端全量`803 passed`；P32规则（总数46）；8090已部署`tableflow:1.20.19`（commit `5f59364`，healthy） |
 | v1.20.20 | 098-AR | 审计A7方案A：用户旅程失败只返回缺陷候选/确认信息，不自动登记缺陷/派修/继任版本/永久否决；失败尝试保留并阻断⑥；同步075/076/技能/P33 | 需求098-AR登记（确认号`0d3250d23599`）、规格/计划/任务、6条用例；先红后绿回归；P33规则（总数47）；`v1.20.20`前四灯`done`、`测试版本号=v1.20.20test`、`用例清单=6`、run=0；后端全量`802 passed`；8090已部署`tableflow:1.20.20`（commit `d0b7f28`，healthy） |
 | v1.20.21 | 099-AR | 审计A4方案A：`/init/project`仅管理口令/管理会话，Agent Key（含scope=None）不能改项目名册；`create_agent`签发显式scope；`tf-init onboard`改用管理口令保存配置 | 需求099-AR登记（确认号`5677acbf38dd`）、规格/计划/任务、6条用例；先红后绿回归；P34规则（总数48）；`v1.20.21`前四灯`done`、`测试版本号=v1.20.21test`、`用例清单=6`、run=0；后端全量`808 passed`；8090已部署`tableflow:1.20.21`（commit `6e52c22`，healthy；线上验证Agent Key写`/init/project`=403） |
+| v1.20.22 | 100-AR | 复评P0第一批：R01统一交付资格与两发布入口同判；R02发现数fail-closed与tf-release预检/回读；R03⑤⑥设计清单覆盖；R06④清单闭合/冻结/封版取设计清单 | 需求100-AR登记（确认号`7774a57558fa`）、规格/计划/任务、12条用例；先红后绿回归（T01–T04/T10）；P35规则（总数49）；前四灯推进中 |
 
 部署/迁移状态见[遗留问题O-016](open-issues.md)；8090协调端已切到`tableflow:1.20.11`（commit `2a8279f`，healthy），8091仍为`v1.20.3`；新项目`tableflow2`已建立并承载`v1.20.4`（第一灯`done`），之后版本在`tableflow2`开展；旧`tableflow`保留历史、迁移另行讨论。
 
