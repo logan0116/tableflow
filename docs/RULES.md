@@ -46,7 +46,7 @@
 
 ## 2. 规则索引
 
-按来源完整收录：规则注册表50条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
+按来源完整收录：规则注册表51条、board@6新约14条、board@5基础72条、protocol@3新约26条、protocol@2旧约46条、待生效待办12条、v1.20.x确认细则14条，以及14个场景规范。
 
 | 章节 | 内容 | 适用范围 |
 |---|---|---|
@@ -61,7 +61,7 @@
 
 ## 3. 规则注册表（C/L/S/D/P）
 
-来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前50条；以下逐条保留编号、判定式、执行方和反例。
+来源：[`backend/src/tableflow/rules.py`](../backend/src/tableflow/rules.py)，当前51条；以下逐条保留编号、判定式、执行方和反例。
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
@@ -115,8 +115,9 @@
 | P34 | **项目配置仅管理口令；Agent Key显式scope且不能改项目名册**：项目配置（名册/设备/入口/隔离/受管开关）写入仅接受管理口令/管理会话：/init/project只认有效X-Admin-Token，内部管理路由以admin身份调用save_project_init；任意Agent API Key（含scope含init或scope=None）一律403且零写入；未配置管理口令fail-closed 503、错误口令401；create_agent签发Agent Key显式scope=[init,work,delivery]，不再产生scope=None新Key；配置写权限不由Agent scope授予；tf-init onboard保存配置使用管理口令。 | `POST /init/project ⇒ 有效X-Admin-Token ∧ caller.auth_mode=admin；AgentKey ⇒ 403零写入；create_agent.key.scope≠None ∧ ⊇{init,work,delivery}；onboard.save ⇒ admin_token` | engine | `init_flow` | Agent Key改名册/隔离；scope=None或scope=init越权写配置；create_agent签发scope=None；onboard拿Agent Key保存配置；无/错管理口令放行 |
 | P35 | **交付资格统一、发现数fail-closed、⑤⑥设计覆盖与④清单冻结**：封版交付资格由同一只读函数判定并被⑥、交付发布、版本发布共用：检查历史否决、未解除阻塞、全部失败尝试（含无case_id独立反例与⑥后新失败）、必测覆盖与有效通过证据、封版清单摘要、归档原件摘要；封版版本经版本发布命令同时写版本与交付released。发现数字段缺失、无有效计算值、非整数、负值或发现关系非空一律拒绝发布；tf-release在标签/GitHub Release前调用后端只读预检，记账后刷新回读状态/时间，不一致或未知时不关闭过程稿。⑤⑥在用例清单非空时逐条核对本版本执行记录覆盖、前缀/用例号/用例关联一致、无重复错链，清单外记录报告拒绝；④核对清单（缺失/重复/引用不存在拒绝，有范围且无run时不能为空），④后或封版后通用写不得改用例清单，已发布冻结含用例清单；封版manifest优先取设计清单用例与最低验收项。 | `⑥/交付发布/版本发布 ⇒ 同一delivery_eligibility_problems；封版版本发布 ⇒ version+delivery同事务released；缺/无效found_count或关系非空 ⇒ release拒绝；tf-release预检后tag+Release+回读一致才清理；⑤⑥覆盖清单；④后用例清单冻结；封版cases取设计清单` | engine | `journey_flow` | 独立反例失败仍⑥done；⑥后失败仍发布；两个发布入口分叉；缺发现数字段发布；设计清单2例只执行1例仍⑤done；④后改清单；封版按run而非设计清单 |
 | P36 | **等待确认即停、确认单绑定行基线、同批同目标不重复、混合版逐项证据预检**：tf-dev-plan新需求预览等待用户确认时明确awaiting_confirmation并立即结束，--to 2/4不得执行内部技能或改灯位/清单；--new-requirement只接受需求类型，bug输入拒绝并提示--bug/tf-register。tf-register对in_place需求与追加bug把预览时目标行原值摘要写入确认单，目标行变化或确认号不匹配时旧确认失效、保留中间值；同一批多次更新同一目标在预览预检拒绝并零写入。tf-dev-plan对所有含缺陷的版本逐条查复现证据；tf-dev-implement在写三类状态前统一收集缺陷/变更缺项（单测fail、na无剩余事项依据、剩余事项未清、变更未passed/缺回归证据）并零写失败；有依据的na保留理由关闭；④旧约verifying例外仅限旧契约。 | `dev_plan预览等待 ⇒ awaiting_confirmation ∧ 不执行--to内部技能；new_requirement.type=bug ⇒ 拒绝；register.update基线变化 ⇒ 拒绝 ∧ 中间值保留；同批同目标重复 ⇒ 预览拒绝零写入；混合版缺缺陷证据 ⇒ ①拒绝；dev_implement缺项 ⇒ 零写状态；旧约verifying例外 ⇏ board@6` | skill | `tf_dev_plan` | 预览后--to 2继续推进②；--new-requirement塞bug；旧确认覆盖已改条款；同批追加同bug丢A；混合版跳过缺陷证据；项目级测试成功覆盖bug fail清剩余事项 |
+| P37 | **配置拒绝留审计/隔离声明白名单/凭据不落报告/受管run角色与批写归属/scope矩阵**：R08：/init/project拒绝路径（Agent Key 403/AdminDisabled 503/AdminError 401）写脱敏失败审计；成功路径做冻结检查与写入代次；管理写isolation只接受entry_id/credential/process/data/basis声明字段，拒绝unknown与verified结论，independent_proven只由联测/实测计算；defaults非空拒绝且管理写不覆盖既有分工；tf-init onboard报告/stdout/错误/审计不含API Key明文，明文只写0600一次性凭据文件，报告仅主体/凭据引用/文件路径。R09：受管项目run写入（非internal）仅本版最新有效测试责任Agent且版本测试验收=todo可写，撤权/重派/退灯/开发贡献冲突按最新事实判定；节点failed迁移与doing/done同等角色校验；批写先统一核对目标表同项目且与凭据项目一致，跨项目整批零写入；board@6动作scope矩阵补version.*需init/work/delivery之一。 | `/init/project拒绝 ⇒ 1条脱敏write_audit；isolation管理写 ⇒ 白名单∧非verified；onboard明文 ⇏ stdout/report/audit ∧ 0600文件；受管run写 ⇒ 最新effective test_agent=subject ∧ ⑥=todo ∧ 非internal；节点failed ⇒ 角色校验；batch ⇒ 同项目∧匹配key项目；version.* ⇒ scope∈{init,work,delivery}` | engine | `init_flow` | 配置403无审计；管理口令写verified隔离结论/independent_proven；onboard报告打印API Key；开发Key改run/置⑥failed；批写跨项目；无scope Key调用version动作 |
 
-> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则，`P28-P29`是v1.20.14规则，`P30`是v1.20.15规则，`P31`是v1.20.16规则（v1.20.18/096补发现数有效值校验），`P32`是v1.20.19规则，`P33`是v1.20.20规则，`P34`是v1.20.21规则，`P35`是v1.20.22规则，`P36`是v1.20.23规则。
+> 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则，`P28-P29`是v1.20.14规则，`P30`是v1.20.15规则，`P31`是v1.20.16规则（v1.20.18/096补发现数有效值校验），`P32`是v1.20.19规则，`P33`是v1.20.20规则，`P34`是v1.20.21规则，`P35`是v1.20.22规则，`P36`是v1.20.23规则，`P37`是v1.20.24规则。
 
 ## 4. 契约规则
 
@@ -402,7 +403,7 @@
 
 | 来源文件 | 本文件对应 | 当前状态 |
 |---|---|---|
-| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（50条） | 实现的子集；不是全部规则真源 |
+| `backend/src/tableflow/rules.py` → `specs/019-test-contract/rules.md` | §3（51条） | 实现的子集；不是全部规则真源 |
 | `specs/019-test-contract/board@6.yaml` | §4.1（14条） | 新项目契约，`approved` |
 | `specs/019-test-contract/board@5.yaml` | §4.2（72条） | 旧项目与继承基础 |
 | `specs/012-protocol/protocol@3.md` | §5.1（26条整理） | 新项目协议 |
