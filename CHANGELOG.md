@@ -2,6 +2,20 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.20.25] - 2026-12-18
+
+### 修复
+
+- **缺陷修复版 103 / BUG-v1.20.22-01（封版后 test-runs 409）**：`delivery_flow.validate_row_write` 为授权测试执行命令 `version.test_runs.materialize` 增加 `allow_sealed_test_runs` 窄放行，封版后可按闭合设计清单追加 run 并更新版本 `测试用例`；通用写与其他字段维持冻结 409。
+- **测试验收**：`v1.20.25` 关联用例 `100-US4-AS3` 真实入口复测通过（封版清单取设计清单、授权 test-runs 生成 run、通用写仍拒绝、⑤执行 pass、⑥ done），发布条件成立。
+
+### 新增
+
+- **复评 P0 收口（099–102 / v1.20.19–v1.20.24）**：
+  - 100-AR（v1.20.22）：统一交付资格校验、`本版发现数` fail-closed 与发布预检/回读、⑤⑥设计清单覆盖校验、④清单闭合与冻结。
+  - 101-AR（v1.20.23）：`tf-dev-plan` 预览等待确认即停与 `--new-requirement` 需求类型限定；`tf-register` 确认单行基线与同批同目标重复预检拒绝；`tf-dev-implement` 混合版逐项证据/单测校验及有依据 `na` 保留。
+  - 102-AR（v1.20.24）：`/init/project` 拒绝脱敏失败审计、隔离配置字段白名单、`tf-init onboard` 一次性 0600 凭据文件与无明文报告；受管 run 角色、⑥ failed 角色校验、跨项目批写整批拒绝与动作 scope 矩阵。
+
 ## [1.20.18] - 2026-12-18
 
 ### 新增
