@@ -265,3 +265,14 @@
 - 新 Agent 凭据文件：本机 `release/_prod-155-migration/cutover-20261218-0926/credentials/<new_id>-credentials.json` 10 个，全部 0600（目录 700）；待分发给对应 Agent/负责人；临时引导 Key 文件已从本机与 155 删除。
 - 验收：`/api/health` = `1.20.25 / 8482c64eff6e...`；UI 200；`/api/projects` 10 个新项目；60/60 表 GET 200、逐表行数与旧库一致（3,480）；10 项目 `managed_pilot=true`、2 Agent/2 入口/2 connect；`tableflow2` capabilities = `board@6/protocol@3 managed`；155 其他服务（result-board 等）未受影响。
 - 已知事项：`jishu_edge` 4 处旧缓存 `Bug已修复/总数` 已按实际关系重算纠正（其余计算值一致）；旧库 3 个多余字段未导入；`/srv/tableflow` 源码仍为旧 1.16.0（本次未同步，运行时来自封版镜像，后续勿在 155 用旧源码 `deploy.sh` 重建）；历史快照普通非冻结字段仍可被有权限新 Key 修改（产品无 archive 标记，按操作约定只读）。
+
+
+## 12. fd_system2 字段 ID 前缀统一（2026-12-18 11:42 数据修正）
+
+- **现象与根因**：155重建时 `fd_system` 旧字段多数无前缀，`_legacy_155.py` 把 `fd_system` 的 `field_prefix` 设为空；新 `fd_system2` 六表字段全部为 `v-*`/`i-*` 等无前缀 ID，前端按 `-v-*` 后缀读取版本字段时匹配失败，表现为版本管理“范围”列全为`—`，且发布状态/六灯/负责人等同样受影响。数据并未丢失，迁移校验计算字段 504/504 匹配。
+- **修正方式（不加前端特例、不建版本、不改镜像）**：
+  - 新增 `backend/scripts/normalize_field_prefix.py`（通用项目字段前缀规范化：dry-run/apply/verify-only、在线备份、事务内执行、幂等、校验）。
+  - 155在线事务内对 `fd_system2` 六表 103 个字段统一补 `fd-` 前缀，连同 `row_records` 1094 行/9846 key、`computed_values` 540 条、`business_changes` 1215 条、`fields.options` 27 处引用同步改写；`fd-ver` 等表 ID 不变。
+  - `_legacy_155.py` 中 `fd_system` 的 `field_prefix` 由 `""` 改为 `"fd"`，以后重建所有项目统一带字段前缀，不再产生无前缀特例。
+- **验证**：本地副本演练 dry-run→apply→verify-only→重复 apply 零改动；155容器内以 uid 10001 执行，未停容器；`PRAGMA integrity_check=ok`、verify-only ok、重复 dry-run 零改动；`/api/health` 200；`GET /api/tables/fd-ver/table` 32 字段全部 `fd-*`、45 行，行 key 全部带前缀；抽样 `v7.0.1` 前端后缀取值为 `fd-v-spec-ratio=0/1`、`fd-v-change-ratio=3/3`、`fd-v-bug-ratio=0/0`，状态/发布条件可读。其他项目未触及。
+- **备份/回滚**：155 `/srv/tableflow/deploy/data/backups/tableflow.pre-fieldprefix-20261218-114240.db`（sha256 `0d1348a294d341833b1ca3aa8f8f2fe992b4788aae1335b65be41bb2212c22fb`）；本机 `release/_prod-155-fieldfix/prod-pre-apply.db`（600）；脚本归档 `/srv/tableflow/deploy/migrations/normalize_field_prefix.py`。回滚须停写并用备份覆盖（有后续新写入时不能直接覆盖）。
