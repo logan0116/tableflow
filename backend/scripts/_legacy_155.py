@@ -8,7 +8,7 @@ from __future__ import annotations
 PROJECTS: list[dict[str, str]] = [
     {"old_id": "aibench", "new_id": "aibench2", "name": "AIBench", "table_prefix": "ab", "field_prefix": "ab"},
     {"old_id": "cnc_nexus", "new_id": "cnc_nexus2", "name": "cnc_nexus", "table_prefix": "cn", "field_prefix": "cn"},
-    {"old_id": "fd_system", "new_id": "fd_system2", "name": "fd_system", "table_prefix": "fd", "field_prefix": ""},
+    {"old_id": "fd_system", "new_id": "fd_system2", "name": "fd_system", "table_prefix": "fd", "field_prefix": "fd"},
     {"old_id": "im_kg_desktop", "new_id": "im_kg_desktop2", "name": "IM-KG Desktop", "table_prefix": "imkg", "field_prefix": "imkg"},
     {"old_id": "im_kg_tools", "new_id": "im_kg_tools2", "name": "IM-KG-Tools", "table_prefix": "ikt", "field_prefix": "ikt"},
     {"old_id": "jishu_cloud", "new_id": "jishu_cloud2", "name": "jishu_cloud", "table_prefix": "jishu_cloud", "field_prefix": "jishu_cloud"},
