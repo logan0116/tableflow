@@ -1525,6 +1525,11 @@ def create_row(
     run_protocol.validate_row_write(
         conn, fields, row_id, merged=values, submitted=values, creating=True
     )
+    init_flow.validate_run_write(
+        conn, table_id, row_id, fields,
+        key_id=key_id, subject=subject, actor=actor,
+        caller_project_id=caller_project_id, internal=internal,
+    )
     init_flow.validate_version_write(
         conn, table_id, row_id, fields, values, {}, creating=True,
         key_id=key_id, subject=subject, actor=actor,
@@ -1691,6 +1696,11 @@ def update_row(
     run_protocol.validate_row_write(
         conn, fields, row_id, merged=merged, submitted=values, creating=False
     )
+    init_flow.validate_run_write(
+        conn, table_id, row_id, fields,
+        key_id=key_id, subject=subject, actor=actor,
+        caller_project_id=caller_project_id, internal=internal,
+    )
     init_flow.validate_version_write(
         conn, table_id, row_id, fields, merged, old_values, creating=False,
         key_id=key_id, subject=subject, actor=actor,
@@ -1794,6 +1804,30 @@ def apply_row_batch(
     operations = body.get("operations")
     if not isinstance(operations, list) or not operations:
         raise WriteError("operations 必须是非空数组")
+    # R09/P37：批写先统一核对所有目标表项目归属，跨项目/与凭据项目不符整批拒绝零写入。
+    target_projects: set[str] = set()
+    for position, operation in enumerate(operations, start=1):
+        if not isinstance(operation, dict):
+            continue
+        table_id = operation.get("table_id")
+        if not isinstance(table_id, str) or not table_id:
+            continue
+        row = conn.execute(
+            "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+        ).fetchone()
+        if row is None:
+            raise WriteError(f"第 {position} 个批量操作的目标表不存在：{table_id}")
+        target_projects.add(str(row["project_id"]))
+    if len(target_projects) > 1:
+        raise WriteError(
+            "批写操作跨多个项目（" + "、".join(sorted(target_projects)) + "），整批拒绝零写入"
+        )
+    if target_projects and caller_project_id and caller_project_id not in target_projects:
+        raise WriteError(
+            f"该凭据属于项目 {caller_project_id}，批写目标项目为 "
+            + "、".join(sorted(target_projects)) + "，整批拒绝零写入"
+        )
+
     results: list[dict[str, Any]] = []
     for position, operation in enumerate(operations, start=1):
         if not isinstance(operation, dict):

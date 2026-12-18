@@ -606,7 +606,7 @@ def agent_capabilities(
 
 
 @app.post("/api/agent/projects/{project_id}/init/project")
-def agent_init_project(  # P34：项目配置写入仅管理口令/管理会话，Agent API Key一律拒绝
+def agent_init_project(  # P34/P37：项目配置写入仅管理口令/管理会话，Agent API Key一律拒绝并留脱敏失败审计
     project_id: str,
     body: dict[str, Any] = Body(default={}),
     x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
@@ -614,22 +614,42 @@ def agent_init_project(  # P34：项目配置写入仅管理口令/管理会话�
     origin: str = Depends(origin_header),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
+    def _reject_with_audit(status: int, error: str, code: str | None = None):
+        try:
+            write_service.record_auth_failure(
+                conn, agent_id="-", origin=origin, action="init.project.save",
+                target=project_id, payload=None, error=error,
+            )
+        except Exception:  # noqa: BLE001
+            try:
+                conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+        content: dict[str, Any] = {"result": "failed", "error": error}
+        if code:
+            content["error_code"] = code
+        return JSONResponse(status_code=status, content=content)
+
     try:
         admin.verify_admin(x_admin_token)
     except admin.AdminDisabled as exc:
-        return _admin_reject(exc)
+        return _reject_with_audit(503, str(exc))
     except admin.AdminError as exc:
         if x_api_key:
-            return JSONResponse(
-                status_code=403,
-                content={
-                    "result": "failed",
-                    "error": "项目配置写入仅接受管理口令/管理会话；Agent API Key 无权修改项目名册",
-                    "error_code": "forbidden",
-                },
+            return _reject_with_audit(
+                403,
+                "项目配置写入仅接受管理口令/管理会话；Agent API Key 无权修改项目名册",
+                "forbidden",
             )
-        return _admin_reject(exc)
+        return _reject_with_audit(401, str(exc))
     caller = management_flow._admin_caller(project_id)
+
+    def _save():
+        contract_binding.assert_not_frozen(conn, project_id)
+        saved = init_flow.save_project_init(conn, project_id, body, caller=caller)
+        contract_binding.record_write(conn, project_id)
+        return saved
+
     try:
         result = write_service.run_write(
             conn,
@@ -639,7 +659,7 @@ def agent_init_project(  # P34：项目配置写入仅管理口令/管理会话�
             action="init.project.save",
             target=project_id,
             payload=write_service._payload_text(body),
-            operation=lambda: init_flow.save_project_init(conn, project_id, body, caller=caller),
+            operation=_save,
         )
     except write_service.WriteError as exc:
         return _admin_write_failure(exc)

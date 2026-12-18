@@ -15,6 +15,8 @@ import argparse
 import json
 import os
 import sys
+import tempfile
+from pathlib import Path
 import urllib.error
 import urllib.request
 from typing import Any
@@ -121,16 +123,19 @@ def _finish(report: dict, state: str, error: str | None = None) -> int:
     return EXIT.get(state, 1)
 
 
-def _onboard_prompt(base: str, project: str, agent: dict, role_label: str, plaintext: str) -> str:
+def _onboard_prompt(base: str, project: str, agent: dict, role_label: str,
+                    credential_file: str, key_id: str | None = None) -> str:
     return "\n".join([
         f"你将在 TableFlow 项目 {project} 中作为{role_label} Agent「{agent['name']}」工作。",
         "",
         f"服务地址：{base}",
         f"项目 ID：{project}",
-        f"Agent：{agent['name']}（{role_label}）",
-        f"API Key：{plaintext}",
+        f"Agent：{agent['name']}（{role_label}，agent_id={agent['id']}）",
+        f"凭据引用：{key_id or '-'}",
+        f"受控凭据文件：{credential_file}（仅本机 0600，一次性交付，请勿转发）",
         "",
-        "请先把 API Key 配到环境变量 TF_API_KEY，不要把 Key 写进代码、日志或聊天记录。",
+        "API Key 未在报告中明文输出；请由授权用户从上述受控凭据文件按 agent_id 读取后配到 TF_API_KEY，",
+        "不要把 Key 写进代码、日志、聊天记录或本报告。",
         "如果本机尚未安装项目 skill，请先安装 tf-init 和 tf-work。",
         "1. 用 tf-init 查看项目名册、入口与当前联测状态；",
         "2. 运行 tf-init connect --apply，完成本Agent到TF平台的连通性校验；不要与其他Agent直接交互；",
@@ -307,11 +312,48 @@ def cmd_onboard(args) -> int:
         "isolation": after.get("isolation"),
         "managed_pilot": after.get("managed_pilot"),
     }
+    credential_records = [
+        {
+            "role": item["role"],
+            "label": item["label"],
+            "agent_id": item["agent"]["id"],
+            "agent_name": item["agent"]["name"],
+            "entry_id": item["entry"]["id"],
+            "key_id": (item.get("key") or {}).get("id"),
+            "credential_ref": item["entry"].get("credential_ref"),
+            "api_key": item["plaintext"],
+        }
+        for item in agents
+    ]
+    credential_file: Path
+    if getattr(args, "credential_file", None):
+        credential_file = Path(args.credential_file).expanduser()
+        credential_file.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(credential_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump({"project": project, "credentials": credential_records}, handle,
+                      ensure_ascii=False, indent=2)
+        os.chmod(credential_file, 0o600)
+    else:
+        fd, name = tempfile.mkstemp(prefix="tableflow-onboard-", suffix=".json")
+        credential_file = Path(name)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump({"project": project, "credentials": credential_records}, handle,
+                      ensure_ascii=False, indent=2)
+        os.chmod(credential_file, 0o600)
+    report["credential_file"] = str(credential_file)
     report["prompts"] = [
         {
             "role": item["label"],
             "agent_id": item["agent"]["id"],
-            "prompt": _onboard_prompt(_base(), project, item["agent"], item["label"], item["plaintext"]),
+            "entry_id": item["entry"]["id"],
+            "key_id": (item.get("key") or {}).get("id"),
+            "credential_ref": item["entry"].get("credential_ref"),
+            "credential_file": str(credential_file),
+            "prompt": _onboard_prompt(
+                _base(), project, item["agent"], item["label"], str(credential_file),
+                (item.get("key") or {}).get("id"),
+            ),
         }
         for item in agents
     ]
@@ -382,6 +424,8 @@ def build_parser() -> argparse.ArgumentParser:
     onboard.add_argument("--device-ip", default="127.0.0.1")
     onboard.add_argument("--dev-name", default="开发 Agent")
     onboard.add_argument("--test-name", default="测试 Agent")
+    onboard.add_argument("--credential-file", default=None,
+                         help="一次性凭据文件路径（0600；省略时写入系统临时受控文件）")
     onboard.add_argument("--apply", action="store_true", help="显式创建拓扑、Key 与 prompt")
     onboard.add_argument("--dry-run", action="store_true", help="只读预览（优先于 --apply）")
     onboard.set_defaults(func=cmd_onboard)

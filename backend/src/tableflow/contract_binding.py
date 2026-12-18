@@ -156,6 +156,8 @@ def _required_scopes(action: str) -> set[str] | None:
         return {"work", "init"}
     if action.startswith(("delivery.", "journey.", "successor.")):
         return {"delivery", "work", "init"}
+    if action.startswith("version."):
+        return {"init", "work", "delivery"}
     if action == "project.delete" or action.startswith(("init.", "table.", "field.", "row.")):
         return {"init"}
     return None

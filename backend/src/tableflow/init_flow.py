@@ -18,7 +18,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import version_stage
+from . import run_protocol, version_stage
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -535,14 +535,22 @@ def _normalize_entries(
 
 
 def _normalize_isolation(raw: object, entries: list[dict]) -> list[dict[str, Any]]:
+    """R08/P37：管理写 isolation 只接受声明字段；verified 结论只能由联测/实测记录证明。"""
     if not isinstance(raw, list):
         raise WriteError("isolation 必须是数组")
     entry_ids = {e["id"] for e in entries}
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
+    allowed_keys = {"entry_id", "credential", "process", "data", "basis"}
     for item in raw:
         if not isinstance(item, dict):
             raise WriteError("isolation 的每一项必须是对象")
+        unknown = sorted(set(item) - allowed_keys)
+        if unknown:
+            raise WriteError(
+                "管理写 isolation 只接受声明字段（entry_id/credential/process/data/basis），"
+                f"不接受结论或未知字段：{unknown}"
+            )
         entry_id = item.get("entry_id")
         if entry_id not in entry_ids:
             raise WriteError(f"isolation 引用的入口不存在：{entry_id}")
@@ -554,6 +562,11 @@ def _normalize_isolation(raw: object, entries: list[dict]) -> list[dict[str, Any
             if value not in ISOLATION_STATES:
                 raise WriteError(
                     f"isolation.{key} 只能是 {sorted(ISOLATION_STATES)} 之一，当前 {value!r}"
+                )
+            if value == "verified":
+                raise WriteError(
+                    f"管理口令不能写入隔离已验证结论（isolation.{key}=verified）；"
+                    "隔离是否独立已证明只能由主体联测/实测记录计算"
                 )
         basis = item.get("basis")
         if basis is not None and not isinstance(basis, str):
@@ -732,7 +745,7 @@ def save_project_init(
     requested_defaults = body.get("defaults")
     if requested_defaults not in (None, {}):
         raise WriteError("项目默认开发/验收对已清退；请直接由开发 Agent 创建版本，测试责任后续选择")
-    defaults: dict[str, Any] = {}
+    defaults: dict[str, Any] = current.get("defaults") or {}
     settings = _normalize_settings(
         body.get("settings") if "settings" in body else current.get("settings"),
         current.get("settings") or {},
@@ -1103,6 +1116,98 @@ def _project_id_of_table(conn: sqlite3.Connection, table_id: str) -> str | None:
     return row["project_id"] if row is not None else None
 
 
+def _version_table_for_run(conn: sqlite3.Connection, project_id: str, version_id: str):
+    for table in conn.execute(
+        "SELECT id FROM tables WHERE project_id = ? ORDER BY \"order\" ASC, id ASC",
+        (project_id,),
+    ).fetchall():
+        fields = version_stage._table_fields(conn, table["id"]) or {}
+        if version_stage.stage_nodes(fields) is None:
+            continue
+        row = conn.execute(
+            "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
+            (table["id"], version_id),
+        ).fetchone()
+        if row is not None:
+            try:
+                data = json.loads(row["data"])
+            except ValueError:
+                data = {}
+            return table["id"], fields, data if isinstance(data, dict) else {}
+    return None, None, None
+
+
+def validate_run_write(  # P37：受管run写入仅有效测试责任Agent在⑥todo时
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    fields: dict[str, sqlite3.Row],
+    *,
+    key_id: str | None,
+    subject: str | None,
+    actor: str,
+    caller_project_id: str | None = None,
+    internal: bool = False,
+) -> None:
+    if internal or not run_protocol.is_run_table(fields):
+        return
+    project_id = _project_id_of_table(conn, table_id)
+    if project_id is None:
+        return
+    state = _load_state(conn, project_id)
+    if not state["exists"] or not state["managed_pilot"]:
+        return
+    if key_id is None:
+        raise WriteError("受管试点执行记录写入必须使用有效 API Key：拒绝旧 X-Agent-Id 标签回退", status=403)
+    if caller_project_id and caller_project_id != project_id:
+        raise WriteError(f"该凭据属于项目 {caller_project_id}，不能写入项目 {project_id}", status=403)
+    key_row = conn.execute(
+        "SELECT subject_id, project_id FROM api_keys WHERE id = ?", (key_id,)
+    ).fetchone()
+    if key_row is None:
+        raise WriteError("受管试点写入凭据无效", status=403)
+    if key_row["project_id"] and key_row["project_id"] != project_id:
+        raise WriteError(
+            f"该凭据属于项目 {key_row['project_id']}，不能写入项目 {project_id}", status=403
+        )
+    executor = subject or key_row["subject_id"] or actor
+    if "--" not in row_id:
+        raise WriteError(
+            f"受管试点执行记录 {row_id} 必须归属本版版本（id=<版本>--<用例>）", status=409
+        )
+    version_id = row_id.split("--", 1)[0]
+    _vtable, vfields, vdata = _version_table_for_run(conn, project_id, version_id)
+    if vfields is None:
+        raise WriteError(f"受管试点：执行记录所属版本 {version_id} 不存在或不是六节点版本", status=409)
+    nodes = version_stage.stage_nodes(vfields) or []
+    accept = next((field for field, key in nodes if key == "test_accept"), None)
+    accept_value = vdata.get(accept["id"]) if accept is not None else None
+    if accept_value != "todo":
+        raise WriteError(
+            f"受管试点：版本 {version_id} 测试验收已推进（{accept_value or '空'}），"
+            "不能再记录执行结果",
+            status=409,
+        )
+    drills = _drills(conn, project_id)
+    _, connectivity_entries = _connectivity_view(conn, project_id, state)
+    verified = _verified_entries(drills) | connectivity_entries
+    latest = _latest_delegation(conn, project_id, version_id)
+    contributors = set(_contributions(conn, project_id, version_id))
+    computed = _delegation_state(state, drills, verified, latest, contributors)
+    if computed["status"] != "effective":
+        detail = "；".join(computed["problems"]) or computed["status"]
+        raise WriteError(
+            f"受管试点：版本 {version_id} 测试责任未生效（{computed['status']}）：{detail}",
+            status=403,
+        )
+    if latest is None or latest.get("test_agent") != executor:
+        raise WriteError(
+            f"受管试点：当前执行主体 {executor} 与版本 {version_id} 的有效测试责任 "
+            f"{(latest or {}).get('test_agent')} 不符，不得记录执行结果",
+            status=403,
+        )
+
+
 def validate_version_write(
     conn: sqlite3.Connection,
     table_id: str,
@@ -1168,7 +1273,7 @@ def validate_version_write(
         new_value = merged.get(field["id"])
         if new_value == previous.get(field["id"]):
             continue
-        if new_value not in ("doing", "done"):
+        if new_value not in ("doing", "done", "failed"):
             continue
         changed.append((key, field))
     if not changed:
