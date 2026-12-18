@@ -241,3 +241,17 @@
 1. 编写 `backend/scripts/migrate_155_snapshot.py`（含字段映射、bug 来源收口、版本状态快照、计算重算、核对报告）；
 2. 在 `release/_prod-155-migration/pre-155.db` 副本上演练新库/10 项目/导入全流程，产出 dry-run 与核对差异（先不改 155）；
 3. 确认新 id 命名（`<旧id>2`）与维护窗口后，按 9.4 阶段 1→2 执行。
+
+## 10. 迁移工具与副本演练结果（2026-12-18 09:25）
+
+- 已新增一次性工具（未提交）：
+  - `backend/scripts/_legacy_155.py`
+  - `backend/scripts/provision_155_projects.py`（阶段 1：全新 DB + 引导 Key + 10 项目创建/onboard/connect/board@6 六表/回读）
+  - `backend/scripts/migrate_155_snapshot.py`（阶段 2：旧库只读→新库快照，dry-run/apply/verify-only/幂等/备份/核对）
+- 已在 `pre-155.db` 隔离副本完整演练：阶段 1 10/10 success；dry-run 10/10；apply 导入 3,480 行（字段 1,030，版本 released 117 / dropped 60 / planned 0，本版发现 156，用例清单非空 108，旧陈旧键丢弃 695）；verify-only 10/10；重复 apply 全部 `idempotent_skipped`；`tableflow:1.20.25` 镜像只读验收通过（60/60 表行数一致、capabilities `board@6/protocol@3 managed`、旧 Key 未带入、新凭据文件均 0600）。
+- 演练发现：
+  1. `jishu_edge` 有 4 处 `Bug已修复/总数` 旧缓存为陈旧值（如 `1/2`/`3/4`，实际关系仅 1/3 个已关闭），新引擎重算值与实际关系一致；其余 2,136 项计算值全部一致。
+  2. 历史版本只读边界：released 改发布状态被 403 `release_immutable` 拒绝；released/dropped 修改六节点被受管无委派拒绝；但 dropped/released 的普通非冻结字段（如变更说明）当前仍可被有权 Key 通用写修改（200）——如需严格只读需产品增加归档约束，或按操作约定不修改快照行。
+  3. 旧库 3 个多余字段（`版本类型`、`本版发现是否已关闭`）未导入；旧审计/旧 Key 未导入（旧库归档保留）。
+- 演练报告：`release/_prod-155-migration/migration-tool-rehearsal-report.md` 与 `rehearsal-*-report.json`/日志。
+- 下一步：确认 155 维护窗口后执行阶段 1（新库/10 项目上线）与阶段 2（分批快照导入）；生产操作前备份 155 旧库/旧镜像并保留只读归档。
