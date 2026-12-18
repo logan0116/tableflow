@@ -204,33 +204,50 @@ def _snapshot_related(
             "rows": snap,
         }
         tables_by_role[role] = (target, tfields)
-    # 由 run 关联的用例快照（最低用户清单 / 验收下限）
+    # R06：封版按设计清单保存用例与必测项；无设计清单时回退由 run 关联推导。
     cases: dict[str, Any] = {}
     case_table_id: str | None = None
-    run_info = tables_by_role.get("runs")
-    if run_info is not None:
-        run_table_id, run_fields = run_info
-        runs_snap = relations["runs"]["rows"]
-        for field in run_fields.values():
-            if field["type"] != "relation":
-                continue
-            target = _relation_target(field)
-            if target is None:
-                continue
+    manifest_field = _field_by_name(version_fields, "用例清单")
+    manifest_ids = (
+        _relation_ids(version_values, manifest_field)
+        if manifest_field is not None and manifest_field["type"] == "relation"
+        else []
+    )
+    if manifest_field is not None and manifest_ids:
+        target = _relation_target(manifest_field)
+        if target is not None:
             tfields = _fields(conn, target)
             names = {f["name"] for f in tfields.values()}
-            if "用例号" not in names or "用例名" not in names:
-                continue
-            case_table_id = target
-            for run_row in runs_snap.values():
-                raw = run_row.get(field["name"])
-                ids = raw if isinstance(raw, list) else [raw] if isinstance(raw, str) else []
-                for case_id in ids:
-                    if not isinstance(case_id, str):
-                        continue
+            if "用例号" in names and "用例名" in names:
+                case_table_id = target
+                for case_id in manifest_ids:
                     data = _row_data(conn, target, case_id) or {}
                     cases[case_id] = _normalized(tfields, data)
-            break
+    if not cases:
+        run_info = tables_by_role.get("runs")
+        if run_info is not None:
+            run_table_id, run_fields = run_info
+            runs_snap = relations["runs"]["rows"]
+            for field in run_fields.values():
+                if field["type"] != "relation":
+                    continue
+                target = _relation_target(field)
+                if target is None:
+                    continue
+                tfields = _fields(conn, target)
+                names = {f["name"] for f in tfields.values()}
+                if "用例号" not in names or "用例名" not in names:
+                    continue
+                case_table_id = target
+                for run_row in runs_snap.values():
+                    raw = run_row.get(field["name"])
+                    ids = raw if isinstance(raw, list) else [raw] if isinstance(raw, str) else []
+                    for case_id in ids:
+                        if not isinstance(case_id, str):
+                            continue
+                        data = _row_data(conn, target, case_id) or {}
+                        cases[case_id] = _normalized(tfields, data)
+                break
     return {
         "relations": relations,
         "cases": cases,
@@ -1109,28 +1126,13 @@ def release_delivery(
         raise WriteError(
             f"交付 {delivery_id} 已处于 {row['status']} 状态，不能重复发布", status=409
         )
-    if conn.execute(
-        "SELECT 1 FROM delivery_vetoes WHERE delivery_id = ?", (delivery_id,)
-    ).fetchone():
-        raise WriteError(
-            "原版已确认用户可见产品缺陷并永久否决：后续成功不能改判，"
-            "不能发布该版本；修复须另开正式版本并重新验收",
-            status=409,
-        )
-    unresolved = conn.execute(
-        "SELECT COUNT(*) FROM journey_blocks WHERE delivery_id = ? AND status = 'open'",
-        (delivery_id,),
-    ).fetchone()[0]
-    if unresolved:
-        raise WriteError(
-            f"存在 {unresolved} 个未解决环境阻塞：恢复同包并复核前不能发布",
-            status=409,
-        )
+    from . import journey_flow
+    eligibility = journey_flow.delivery_eligibility_problems(conn, row)
+    if eligibility:
+        raise WriteError("发布被拒绝：" + "；".join(eligibility), status=409)
     stored_manifest_digest = row["manifest_digest"]
     manifest = _load(row["manifest"], {})
-    if _sha256_bytes(_canonical(manifest).encode("utf-8")) != stored_manifest_digest:
-        raise WriteError("封版清单内容与原始摘要不一致，拒绝发布", status=409)
-
+    artifact_ref = row["artifact_ref"]
     given_digest = body.get("artifact_digest")
     if given_digest is not None:
         normalized = _normalize_digest(given_digest)

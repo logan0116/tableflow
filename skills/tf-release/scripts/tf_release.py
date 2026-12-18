@@ -425,17 +425,35 @@ def main(args, report) -> None:  # P27：发布=tag+Release；关闭过程稿=dr
     )
 
     board_gate = ver.value(args.version, "发布条件", default=None)
+    found_field = ver.fid("本版发现", required=False)
+    found_relation = ver.relation(args.version, "本版发现") if found_field is not None else []
+    if found_relation:
+        report.check("本版发现为空", False,
+                     f"本版发现关系非空：{'、'.join(str(x) for x in found_relation)}；拒绝发布")
+        raise SkillFailure("本版存在发现缺陷，拒绝发布；请先修复并转入后续版本")
     found_raw = ver.value(args.version, "本版发现数", default=None)
     if found_raw is None:
         report.check(
             "本版发现数可读",
             False,
-            "字段缺失：拒绝发布（P32，不退化只看六节点）；请先给版本表补「本版发现数」",
+            "字段缺失：拒绝发布（P32，不退化只看六节点）；请先给版本表补「本版发现数」并重算",
         )
         raise SkillFailure(
             "版本缺少「本版发现数」字段，拒绝发布；请先迁移补齐该字段后再发布"
         )
-    found_count = int(found_raw)
+    if isinstance(found_raw, bool):
+        report.check("本版发现数可读", False, f"本版发现数不是有效整数：{found_raw!r}")
+        raise SkillFailure(f"本版发现数不是有效整数：{found_raw!r}，拒绝发布")
+    try:
+        found_count = int(found_raw)
+        if str(found_raw).strip() != str(found_count) and not isinstance(found_raw, int):
+            raise ValueError
+    except (TypeError, ValueError):
+        report.check("本版发现数可读", False, f"本版发现数不是有效整数：{found_raw!r}")
+        raise SkillFailure(f"本版发现数不是有效整数：{found_raw!r}，拒绝发布")
+    if found_count < 0:
+        report.check("本版发现数可读", False, f"本版发现数为负数：{found_count}")
+        raise SkillFailure(f"本版发现数为负数：{found_count}，拒绝发布")
     gate_ok = done and found_count == 0
     report.check("本版发现数可读", True, f"本版发现数={found_count}")
     report.check(
@@ -496,6 +514,18 @@ def main(args, report) -> None:  # P27：发布=tag+Release；关闭过程稿=dr
     if result != "可发布":
         raise SkillFailure(f"发布条件不成立：{reason}")
 
+    # R02：外部标签/GitHub Release 前先做后端只读发布预检（含交付资格/发现数/节点）。
+    preflight = client._request(
+        "POST",
+        f"/api/agent/projects/{client.project}/versions/{args.version}/release/preflight",
+        {},
+    )
+    if preflight.get("state") != "success":
+        raise SkillFailure(
+            f"发布预检未通过：{preflight.get('error') or '后端预检拒绝'}",
+            state=preflight.get("state"),
+        )
+    report.note("release_preflight", preflight.get("payload") or {})
     repo_root = resolve_repo_root(args.repo_root)
     release_repo_checks(repo_root, args.version, report)
     notes = args.notes or f"Release {args.version}"
@@ -516,7 +546,25 @@ def main(args, report) -> None:  # P27：发布=tag+Release；关闭过程稿=dr
     payload = resp.get("payload") or {}
     report.write(f"ver/{args.version}", "发布状态", "released", "success", resp.get("http"))
     report.note("release_result", payload)
-    report.readback(f"ver/{args.version}#release", {"发布状态": "released", "发布时间": payload.get("release_date")})
+    fresh = client.table("ver", refresh=True)
+    fresh_status = fresh.value(args.version, "发布状态", default=None)
+    fresh_date = fresh.value(args.version, "发布时间", default=None)
+    expected_date = payload.get("release_date")
+    if expected_date and fresh_date is not None:
+        date_ok = str(fresh_date).startswith(str(expected_date))
+    else:
+        date_ok = True
+    readback_ok = fresh_status == "released" and date_ok
+    report.check(
+        "发布状态回读", readback_ok,
+        f"回读 发布状态={fresh_status} 发布时间={fresh_date}（期望 released/{expected_date}）",
+    )
+    if not readback_ok:
+        raise SkillFailure(
+            "发布记账后回读不一致：已暂停关闭过程稿，请先核对看板状态后再补步骤",
+            state="unknown",
+        )
+    report.readback(f"ver/{args.version}#release", {"发布状态": fresh_status, "发布时间": fresh_date})
     _close_drafts(
         client, ver, report,
         reason=f"过程稿收敛：{args.version} 发布时自动关闭",

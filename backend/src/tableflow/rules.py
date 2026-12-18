@@ -530,6 +530,16 @@ RULES: tuple[Rule, ...] = (
         enforced="engine",
         since="099",
     ),
+    Rule(
+        id="P35",
+        title="交付资格统一、发现数fail-closed、⑤⑥设计覆盖与④清单冻结",
+        meaning="封版交付资格由同一只读函数判定并被⑥、交付发布、版本发布共用：检查历史否决、未解除阻塞、全部失败尝试（含无case_id独立反例与⑥后新失败）、必测覆盖与有效通过证据、封版清单摘要、归档原件摘要；封版版本经版本发布命令同时写版本与交付released。发现数字段缺失、无有效计算值、非整数、负值或发现关系非空一律拒绝发布；tf-release在标签/GitHub Release前调用后端只读预检，记账后刷新回读状态/时间，不一致或未知时不关闭过程稿。⑤⑥在用例清单非空时逐条核对本版本执行记录覆盖、前缀/用例号/用例关联一致、无重复错链，清单外记录报告拒绝；④核对清单（缺失/重复/引用不存在拒绝，有范围且无run时不能为空），④后或封版后通用写不得改用例清单，已发布冻结含用例清单；封版manifest优先取设计清单用例与最低验收项。",
+        expr="⑥/交付发布/版本发布 ⇒ 同一delivery_eligibility_problems；封版版本发布 ⇒ version+delivery同事务released；缺/无效found_count或关系非空 ⇒ release拒绝；tf-release预检后tag+Release+回读一致才清理；⑤⑥覆盖清单；④后用例清单冻结；封版cases取设计清单",
+        impl="journey_flow",
+        counterexample="独立反例失败仍⑥done；⑥后失败仍发布；两个发布入口分叉；缺发现数字段发布；设计清单2例只执行1例仍⑤done；④后改清单；封版按run而非设计清单",
+        enforced="engine",
+        since="100",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

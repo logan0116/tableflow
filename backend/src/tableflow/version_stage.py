@@ -145,15 +145,23 @@ def found_bug_problem(  # P31：发布/封版发布按有效计算值+本版发�
     if ids:
         return "本版存在发现缺陷：" + "、".join(ids)
     count_field = by_name.get("本版发现数")
-    if count_field is not None:
-        value = effective_computed_value(conn, table_id, row_id, count_field["id"])
-        if value is not None:
-            try:
-                count = int(value)
-            except (TypeError, ValueError):
-                count = 0 if str(value).strip() in ("", "0") else 1
-            if count != 0:
-                return f"本版发现数不为 0（{count}）"
+    if count_field is None:
+        return "版本表缺少「本版发现数」字段，无法确定发布条件；请先迁移补齐并重算"
+    value = effective_computed_value(conn, table_id, row_id, count_field["id"])
+    if value is None:
+        return "「本版发现数」无有效计算结果，无法确定发布条件；请先重算"
+    if isinstance(value, bool):
+        return f"「本版发现数」不是有效整数：{value!r}"
+    try:
+        count = int(value)
+        if str(value).strip() != str(count) and not isinstance(value, int):
+            raise ValueError
+    except (TypeError, ValueError):
+        return f"「本版发现数」不是有效整数：{value!r}"
+    if count < 0:
+        return f"「本版发现数」不能为负数：{count}"
+    if count != 0:
+        return f"本版发现数不为 0（{count}）"
     return None
 
 
@@ -658,6 +666,136 @@ def _check_serial(
             )
 
 
+def _ids_list(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, list):
+        return [str(item) for item in value if isinstance(item, str)]
+    return []
+
+
+def _case_table_id(conn: sqlite3.Connection, fields: dict[str, sqlite3.Row]) -> str | None:
+    _tid, project_id = _fields_table_project(conn, fields)
+    if project_id is None:
+        return None
+    for table in conn.execute(
+        "SELECT id FROM tables WHERE project_id = ? ORDER BY \"order\" ASC, id ASC",
+        (project_id,),
+    ).fetchall():
+        tfields = _table_fields(conn, table["id"]) or {}
+        names = {field["name"] for field in tfields.values()}
+        if {"用例号", "用例名"} <= names:
+            return str(table["id"])
+    return None
+
+
+def _design_coverage_problems(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    merged: dict[str, Any],
+    row_id: str,
+    run_source: tuple[sqlite3.Row, str, sqlite3.Row],
+) -> list[str]:
+    """R03：⑤⑥按闭合设计清单核对本版本执行覆盖（清单非空时）。"""
+    by_name = {field["name"]: field for field in fields.values()}
+    manifest_field = by_name.get("用例清单")
+    if manifest_field is None:
+        return []
+    expected = _ids_list(merged.get(manifest_field["id"]))
+    if not expected:
+        return []
+    problems: list[str] = []
+    if len(expected) != len(set(expected)):
+        dup = sorted({cid for cid in expected if expected.count(cid) > 1})
+        problems.append("用例清单含重复用例：" + "、".join(dup))
+    relation_field, run_table_id, _completion = run_source
+    prefix = f"{row_id}--"
+    submitted = _ids_list(merged.get(relation_field["id"]))
+    for rid in submitted:
+        if not rid.startswith(prefix):
+            problems.append(f"执行记录 {rid} 不属于本版本（版本前缀不符，应为 {prefix}...）")
+    owned = _owned_run_ids(conn, run_table_id, row_id)
+    all_ids = sorted(set(submitted) | set(owned))
+    values = _fetch_values(conn, run_table_id, all_ids)
+    run_fields = _table_fields(conn, run_table_id) or {}
+    by_run_name = {field["name"]: field for field in run_fields.values()}
+    case_no_field = by_run_name.get("用例号")
+    case_rel_field = by_run_name.get("用例")
+    mapped: dict[str, list[str]] = {}
+    for rid in all_ids:
+        data = values.get(rid)
+        if data is None:
+            problems.append(f"执行记录 {rid} 不存在")
+            continue
+        candidates: list[str] = []
+        if case_rel_field is not None and case_rel_field["type"] == "relation":
+            rel_ids = _ids_list(data.get(case_rel_field["id"]))
+            if rel_ids:
+                candidates.append(rel_ids[0])
+        if case_no_field is not None:
+            raw = data.get(case_no_field["id"])
+            if isinstance(raw, str) and raw.strip():
+                candidates.append(raw.strip())
+        if rid.startswith(prefix):
+            suffix = rid[len(prefix):]
+            if suffix:
+                candidates.append(suffix)
+        if not candidates:
+            problems.append(f"执行记录 {rid} 缺少用例号/用例关联")
+            continue
+        if len(set(candidates)) > 1:
+            problems.append(f"执行记录 {rid} 用例号/用例关联/编号不一致：{'、'.join(candidates)}")
+            continue
+        case_id = candidates[0]
+        if case_id not in expected:
+            problems.append(f"清单外执行记录 {rid}（用例 {case_id} 不在本版用例清单）")
+            continue
+        mapped.setdefault(case_id, []).append(rid)
+    for case_id, run_ids in mapped.items():
+        if len(run_ids) > 1:
+            problems.append(f"用例 {case_id} 存在重复执行记录：{'、'.join(run_ids)}")
+    missing = [case_id for case_id in expected if case_id not in mapped]
+    if missing:
+        problems.append(f"用例清单未覆盖（缺执行记录）：{'、'.join(missing)}")
+    return problems
+
+
+def _dev_accept_manifest_problems(
+    conn: sqlite3.Connection, fields: dict[str, sqlite3.Row], merged: dict[str, Any]
+) -> list[str]:
+    """R06：④前核对用例清单（有范围非空、无重复、用例存在）。"""
+    by_name = {field["name"]: field for field in fields.values()}
+    manifest_field = by_name.get("用例清单")
+    if manifest_field is None or manifest_field["id"] not in merged:
+        return []
+    raw_manifest = merged.get(manifest_field["id"])
+    if raw_manifest is None:
+        return []
+    ids = _ids_list(raw_manifest)
+    problems: list[str] = []
+    if len(ids) != len(set(ids)):
+        dup = sorted({cid for cid in ids if ids.count(cid) > 1})
+        problems.append("用例清单含重复用例：" + "、".join(dup))
+    if not ids and _has_spec_or_known_bug(merged, fields):
+        run_field = by_name.get("测试用例")
+        run_ids = _ids_list(merged.get(run_field["id"])) if run_field is not None else []
+        if not run_ids:
+            problems.append("本版有独立需求或已知bug时，用例清单不能为空")
+    if ids:
+        case_table = _case_table_id(conn, fields)
+        if case_table is not None:
+            existing = {
+                str(row["id"])
+                for row in conn.execute(
+                    "SELECT id FROM row_records WHERE table_id = ?", (case_table,)
+                ).fetchall()
+            }
+            missing = [cid for cid in ids if cid not in existing]
+            if missing:
+                problems.append("用例清单引用不存在的用例：" + "、".join(missing))
+    return problems
+
+
 def _has_spec_or_known_bug(merged: dict[str, Any], fields: dict[str, sqlite3.Row]) -> bool:
     """P32：⑤⑥空清单仅允许无独立规格且无已知缺陷的版本（change 回归版例外）。"""
     by_name = {field["name"]: field for field in fields.values()}
@@ -687,6 +825,12 @@ def _check_gate(
             continue
         if merged.get(field["id"]) != "done" or previous.get(field["id"]) == "done":
             continue  # 只在"到达 done"的那一刻校验；重放 done 不改条件
+        if key == "dev_accept":
+            manifest_problems = _dev_accept_manifest_problems(conn, fields, merged)
+            if manifest_problems:
+                raise WriteError(
+                    f"「{field['name']}」置 done 前，用例清单校验失败：" + "；".join(manifest_problems)
+                )
         if key in ("test", "test_accept"):
             run_source = sources.get("run")
             if run_source is not None:
@@ -697,6 +841,11 @@ def _check_gate(
                     raise WriteError(
                         f"「{field['name']}」置 done 前，本版有独立需求或已知bug时必须有用例执行记录；"
                         "空清单仅允许无独立规格且无已知缺陷的版本"
+                    )
+                coverage = _design_coverage_problems(conn, fields, merged, row_id, run_source)
+                if coverage:
+                    raise WriteError(
+                        f"「{field['name']}」置 done 前，用例清单覆盖校验失败：" + "；".join(coverage)
                     )
         for role, expected, description in NODE_REQUIREMENTS[key]:
             source = sources.get(role)
@@ -739,6 +888,7 @@ FROZEN_SCOPE_FIELDS = (
     "独立需求管理",
     "依赖需求管理",
     "测试用例",
+    "用例清单",
     "关联的已知bug",
     "Bug管理",
     "测试版本号",

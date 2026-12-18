@@ -47,6 +47,76 @@ def _row(conn: sqlite3.Connection, table_id: str, row_id: str) -> dict[str, Any]
     return data if isinstance(data, dict) else {}
 
 
+def _check_common(
+    conn: sqlite3.Connection, project_id: str, version_id: str, table_id: str,
+    fields: dict[str, sqlite3.Row], data: dict[str, Any],
+) -> tuple[sqlite3.Row | None, dict[str, Any] | None]:
+    status_field = _field(fields, "发布状态")
+    if status_field is None:
+        raise WriteError("版本表缺少「发布状态」字段")
+    nodes = version_stage.stage_nodes(fields)
+    if nodes is None:
+        raise WriteError("版本表缺少六节点结构")
+    by_key = {key: field for field, key in nodes if key is not None}
+    for key in ("plan", "test_design", "dev", "dev_accept", "test", "test_accept"):
+        field = by_key.get(key)
+        if field is None or data.get(field["id"]) != "done":
+            raise WriteError(f"发布条件不成立：六节点未全部 done（{field['name'] if field else key}）")
+    problem = version_stage.found_bug_problem(conn, table_id, version_id, fields, data)
+    if problem:
+        raise WriteError(f"发布条件不成立：{problem}")
+    from . import delivery_flow
+
+    delivery = delivery_flow._delivery_by_version(conn, project_id, version_id)
+    if delivery is not None:
+        from . import journey_flow
+
+        problems = journey_flow.delivery_eligibility_problems(conn, delivery)
+        if problems:
+            raise WriteError("发布条件不成立：" + "；".join(problems), status=409)
+    return status_field, delivery
+
+
+def preflight_version_release(
+    conn: sqlite3.Connection,
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] | None,
+    *,
+    caller,
+    origin: str = "agent",
+) -> dict[str, Any]:
+    """R02：只读发布预检，tf-release 在打标签/创建 GitHub Release 前调用。"""
+    if body is not None and not isinstance(body, dict):
+        raise WriteError("请求体必须是对象")
+    unknown = sorted(set(body or {}) - _BODY_KEYS)
+    if unknown:
+        raise WriteError(f"请求体含未知顶层键：{unknown}")
+    if caller is None or getattr(caller, "key_id", None) is None:
+        raise WriteError("发布预检必须使用有效项目 API Key", status=401)
+    if getattr(caller, "project_id", None) and caller.project_id != project_id:
+        raise WriteError(f"该 API Key 未绑定项目 {project_id}", status=403)
+    table_id, fields = _version_table(conn, project_id)
+    data = _row(conn, table_id, version_id)
+    if data is None:
+        raise WriteError(f"版本不存在：{version_id}", status=404)
+    status_field = _field(fields, "发布状态")
+    if status_field is None:
+        raise WriteError("版本表缺少「发布状态」字段")
+    status = data.get(status_field["id"])
+    if status == "released":
+        return {"version": version_id, "release_ready": True, "already": True}
+    if status != "planned":
+        raise WriteError(f"Version {version_id} 发布状态为 {status or '空'}，不能发布")
+    status_field, delivery = _check_common(conn, project_id, version_id, table_id, fields, data)
+    if delivery is not None and delivery["status"] != "sealed":
+        raise WriteError(f"交付状态为 {delivery['status']}，不能发布版本", status=409)
+    return {
+        "version": version_id, "release_ready": True, "already": False,
+        "delivery_id": delivery["id"] if delivery is not None else None,
+    }
+
+
 def release_version(
     conn: sqlite3.Connection,
     project_id: str,
@@ -77,27 +147,59 @@ def release_version(
         return {"version": version_id, "already": True, "release_status": "released"}
     if status != "planned":
         raise WriteError(f"Version {version_id} 发布状态为 {status or '空'}，不能发布")
-    nodes = version_stage.stage_nodes(fields)
-    if nodes is None:
-        raise WriteError("版本表缺少六节点结构")
-    by_key = {key: field for field, key in nodes if key is not None}
-    for key in ("plan", "test_design", "dev", "dev_accept", "test", "test_accept"):
-        field = by_key.get(key)
-        if field is None or data.get(field["id"]) != "done":
-            raise WriteError(f"发布条件不成立：六节点未全部 done（{field['name'] if field else key}）")
-    problem = version_stage.found_bug_problem(conn, table_id, version_id, fields, data)
-    if problem:
-        raise WriteError(f"发布条件不成立：{problem}")
+    status_field, delivery = _check_common(conn, project_id, version_id, table_id, fields, data)
+    if delivery is not None and delivery["status"] != "sealed":
+        raise WriteError(f"交付状态为 {delivery['status']}，不能发布版本", status=409)
     values: dict[str, Any] = {status_field["id"]: "released"}
     date_field = _field(fields, "发布时间")
+    release_date = None
     if date_field is not None:
-        values[date_field["id"]] = date.today().isoformat()
+        release_date = date.today().isoformat()
+        values[date_field["id"]] = release_date
+    subject = getattr(caller, "subject_id", None) or getattr(caller, "actor", None)
     write_service.update_row(
         conn, table_id, version_id, {"values": values},
         actor=getattr(caller, "actor", None) or getattr(caller, "subject_id", None) or "-",
-        origin=origin, key_id=caller.key_id,
-        subject=getattr(caller, "subject_id", None) or getattr(caller, "actor", None),
+        origin=origin, key_id=caller.key_id, subject=subject,
         caller_project_id=getattr(caller, "project_id", None), internal=True,
     )
-    return {"version": version_id, "already": False, "release_status": "released",
-            "release_date": values.get(date_field["id"]) if date_field is not None else None}
+    result: dict[str, Any] = {
+        "version": version_id, "already": False, "release_status": "released",
+        "release_date": release_date,
+    }
+    if delivery is not None:
+        from . import successor_flow, write_service as _ws
+
+        new_revision = int(delivery["revision"]) + 1
+        conn.execute(
+            "UPDATE deliveries SET status = 'released', revision = ?"
+            " WHERE id = ? AND revision = ?",
+            (new_revision, delivery["id"], int(delivery["revision"])),
+        )
+        released_links = successor_flow.on_release(
+            conn, project_id, delivery["id"], caller=caller, origin=origin,
+            subject=subject,
+        )
+        now = __import__("datetime").datetime.now().astimezone().isoformat(timespec="seconds")
+        conn.execute(
+            "INSERT INTO delivery_events"
+            " (delivery_id, kind, subject_id, actor, body, created_at)"
+            " VALUES (?, 'released', ?, ?, ?, ?)",
+            (
+                delivery["id"], subject, getattr(caller, "actor", None) or subject,
+                json.dumps({
+                    "artifact_digest": delivery["artifact_digest"],
+                    "manifest_digest": delivery["manifest_digest"],
+                    "version_id": version_id,
+                    "note": "version.release",
+                }, ensure_ascii=False),
+                now,
+            ),
+        )
+        result.update({
+            "delivery_id": delivery["id"],
+            "delivery_status": "released",
+            "delivery_revision": new_revision,
+            "successor_links_released": released_links,
+        })
+    return result

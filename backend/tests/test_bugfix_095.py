@@ -90,6 +90,11 @@ def test_release_domain_command_sets_released(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
     monkeypatch.delenv("TABLEFLOW_AUTH_MODE", raising=False)
     with TestClient(app) as client:
+        recalc = client.post(
+            "/api/agent/tables/t-ver/recompute", json={},
+            headers={"X-API-Key": raw_key},
+        )
+        assert recalc.status_code == 200, recalc.text
         resp = client.post(
             f"/api/agent/projects/{PROJECT}/versions/{VERSION}/release",
             json={}, headers={"X-API-Key": raw_key},

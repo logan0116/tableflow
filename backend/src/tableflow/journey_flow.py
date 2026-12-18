@@ -891,7 +891,89 @@ def validate_version_write(
     _require_gate(conn, delivery_row)
 
 
+def delivery_eligibility_problems(
+    conn: sqlite3.Connection, delivery_row: sqlite3.Row
+) -> list[str]:
+    """R01/P35：⑥与交付/版本两个发布入口共用的交付资格判定（只读）。"""
+    delivery_id = delivery_row["id"]
+    problems: list[str] = []
+    if _veto(conn, delivery_id) is not None:
+        problems.append(
+            f"版本 {delivery_row['version_id']} 已确认产品缺陷并永久否决："
+            "后续成功不能改判，测试验收与发布不得通过；须由新正式版本修复复验"
+        )
+    unresolved = conn.execute(
+        "SELECT COUNT(*) FROM journey_blocks WHERE delivery_id = ? AND status = 'open'",
+        (delivery_id,),
+    ).fetchone()[0]
+    if unresolved:
+        problems.append(
+            f"存在 {unresolved} 个未解决环境阻塞：保留原待验项，恢复同包并复核前不能通过测试验收/发布"
+        )
+    attempts = conn.execute(
+        "SELECT * FROM journey_attempts WHERE delivery_id = ? ORDER BY id", (delivery_id,)
+    ).fetchall()
+    failed = [a for a in attempts if a["outcome"] == "fail"]
+    if failed:
+        detail = "、".join(
+            f"{a['attempt_id']}（{a['case_id'] or '独立反例'}/{a['kind']}）"
+            for a in failed
+        )
+        problems.append(
+            f"存在失败尝试：{detail}；失败尝试保留并阻断验收/发布，确认缺陷后须由新版本复验"
+        )
+    manifest = df._load(delivery_row["manifest"], {})
+    mandatory = _manifest_cases(manifest)
+    if not mandatory:
+        problems.append("封版验收清单为空：空集或不完整旅程不能通过测试验收")
+    elif not failed:
+        for case_id in mandatory:
+            mine = [
+                a for a in attempts
+                if a["kind"] == "mandatory" and a["case_id"] == case_id
+            ]
+            passed = [
+                a for a in mine
+                if a["outcome"] == "pass"
+                and _load(a["evidence"], None)
+                and _load(a["evidence"], None) not in ([], {}, "")
+                and _environment_problems(delivery_row, _load(a["environment"], {})) == []
+            ]
+            if not passed:
+                problems.append(f"{case_id} 缺少有效用户实测通过证据")
+    try:
+        if df._sha256_bytes(df._canonical(manifest).encode("utf-8")) != delivery_row["manifest_digest"]:
+            problems.append("封版清单内容与原始摘要不一致，拒绝发布/验收")
+    except Exception:  # noqa: BLE001
+        problems.append("封版清单内容无法核对原始摘要，拒绝发布/验收")
+    try:
+        artifact_ref = delivery_row["artifact_ref"]
+        artifact_digest = delivery_row["artifact_digest"]
+        path = df._resolve_artifact(artifact_ref)
+        if not path.is_file() or not os.access(path, os.R_OK):
+            problems.append(f"归档原件缺失或不可读：{artifact_ref}")
+        else:
+            current_digest, _size = df._sha256_file(path)
+            if current_digest != artifact_digest:
+                problems.append(
+                    "归档原件摘要已变化：发布只能提升封存成品，重新签名或打包必须开新版本"
+                )
+    except WriteError as exc:
+        problems.append(f"归档原件不可取用：{exc}")
+    return problems
+
+
 def _require_gate(conn: sqlite3.Connection, delivery_row: sqlite3.Row) -> None:
+    problems = delivery_eligibility_problems(conn, delivery_row)
+    if problems:
+        raise WriteError(
+            "测试验收被拒绝：" + "；".join(problems)
+            + "。不得用代码、数据库、模拟、跳过、审批或空清单替代",
+            status=409,
+        )
+
+
+def _require_gate_legacy(conn: sqlite3.Connection, delivery_row: sqlite3.Row) -> None:
     delivery_id = delivery_row["id"]
     if _veto(conn, delivery_id) is not None:
         raise WriteError(

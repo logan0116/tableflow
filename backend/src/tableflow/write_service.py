@@ -1613,6 +1613,30 @@ def update_row(
     if not internal:
         _reject_system_maintained(fields, values)
     old_values = _loads(row["data"]) or {}
+    if version_stage.stage_nodes(fields) is not None and not internal:
+        manifest_field = next(
+            (field for field in fields.values() if field["name"] == "用例清单"), None
+        )
+        if manifest_field is not None and manifest_field["id"] in values:
+            old_manifest = old_values.get(manifest_field["id"])
+            new_manifest = values.get(manifest_field["id"])
+            if new_manifest != old_manifest:
+                nodes = version_stage.stage_nodes(fields) or []
+                accept = next((field for field, key in nodes if key == "dev_accept"), None)
+                proj = conn.execute(
+                    "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+                ).fetchone()
+                sealed = bool(
+                    proj is not None
+                    and conn.execute(
+                        "SELECT 1 FROM deliveries WHERE project_id = ? AND version_id = ?",
+                        (proj["project_id"], row_id),
+                    ).fetchone()
+                )
+                if sealed or (accept is not None and old_values.get(accept["id"]) == "done"):
+                    raise WriteError(
+                        "开发验收已通过或版本已封版：用例清单已冻结，通用写不得修改设计清单"
+                    )
     if version_stage.stage_nodes(fields) is not None and not allow_version_scope_update:
         scope_ids = {
             field["id"] for field in fields.values()

@@ -901,6 +901,25 @@ def agent_create_row(
                    ))
 
 
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/release/preflight")
+def agent_preflight_release_version(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """R02：只读发布预检；tf-release 在外部标签/GitHub Release 前调用。"""
+    return _handle(
+        conn, identity, origin, "version.release.preflight", f"{project_id}/{version_id}", body,
+        lambda caller: version_release.preflight_version_release(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
 @app.post("/api/agent/projects/{project_id}/versions/{version_id}/release")
 def agent_release_version(
     project_id: str,

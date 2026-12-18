@@ -108,6 +108,8 @@ class _StubClient:
         self.calls.append((method, path, body))
         parts = path.split("/")
         version = parts[-2] if path.endswith("/release") else parts[-1]
+        if method == "POST" and path.endswith("/release/preflight"):
+            return {"state": "success", "http": 200, "payload": {"version": version, "release_ready": True, "already": False}}
         if method == "POST" and path.endswith("/release"):
             vals = self.ver.rows.get(version)
             if vals is not None:
