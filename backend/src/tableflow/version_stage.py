@@ -818,6 +818,146 @@ def _has_spec_or_known_bug(merged: dict[str, Any], fields: dict[str, sqlite3.Row
     return False
 
 
+def _range_ids(fields: dict[str, sqlite3.Row], merged: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
+    by_name = {field["name"]: field for field in fields.values()}
+
+    def pick(*names: str) -> list[str]:
+        for name in names:
+            field = by_name.get(name)
+            if field is not None:
+                return _ids_list(merged.get(field["id"]))
+        return []
+
+    return (
+        pick("独立需求管理"),
+        pick("依赖需求管理"),
+        pick("关联的已知bug", "Bug管理"),
+    )
+
+
+def _plan_gate_problems(  # P38：①②当前范围/覆盖门禁
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    merged: dict[str, Any],
+    sources: dict[str, tuple[sqlite3.Row, str, sqlite3.Row]],
+) -> list[str]:
+    """R14：① done 前校验当前三类范围与缺陷复现证据（旧契约缺证据字段跳过）。"""
+    by_name = {field["name"]: field for field in fields.values()}
+    if not any(name in by_name for name in ("独立需求管理", "依赖需求管理", "关联的已知bug", "Bug管理")):
+        return []
+    specs, deps, bugs = _range_ids(fields, merged)
+    if not (specs or deps or bugs):
+        return ["当前版本未关联任何独立需求、依赖需求或已知缺陷，版本范围未确定"]
+    problems: list[str] = []
+    for role, ids, label in (("indep", specs, "独立需求"), ("dep", deps, "依赖需求"), ("bug", bugs, "缺陷")):
+        if not ids:
+            continue
+        source = sources.get(role)
+        if source is None:
+            continue
+        target_id = source[1]
+        existing = {
+            str(row["id"])
+            for row in conn.execute("SELECT id FROM row_records WHERE table_id = ?", (target_id,)).fetchall()
+        }
+        missing = [row_id for row_id in ids if row_id not in existing]
+        if missing:
+            problems.append(f"{label}不存在：" + "、".join(missing))
+        if role == "bug":
+            bug_fields = _table_fields(conn, target_id) or {}
+            evidence_field = next(
+                (field for field in bug_fields.values() if field["name"] == "证据"), None
+            )
+            if evidence_field is not None:
+                values = _fetch_values(conn, target_id, [row_id for row_id in ids if row_id in existing])
+                missing_evidence = [
+                    row_id for row_id in ids
+                    if row_id in existing
+                    and not str((values.get(row_id) or {}).get(evidence_field["id"]) or "").strip()
+                ]
+                if missing_evidence:
+                    problems.append("本版缺陷缺少复现证据：" + "、".join(missing_evidence))
+    return problems
+
+
+def _test_design_gate_problems(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    merged: dict[str, Any],
+    sources: dict[str, tuple[sqlite3.Row, str, sqlite3.Row]],
+) -> list[str]:
+    """R14：② done 前重查当前范围，并核对独立需求/已知缺陷在用例清单的覆盖。"""
+    by_name = {field["name"]: field for field in fields.values()}
+    if not any(name in by_name for name in ("独立需求管理", "依赖需求管理", "关联的已知bug", "Bug管理")):
+        return []
+    specs, deps, bugs = _range_ids(fields, merged)
+    if not (specs or deps or bugs):
+        return [
+            "当前版本已无交付范围（独立需求/依赖需求/已知缺陷为空），测试设计不能置 done；"
+            "请补范围或关闭版本"
+        ]
+    manifest_field = by_name.get("用例清单")
+    if manifest_field is None:
+        return []  # 旧项目无设计清单字段：按旧约读取
+    manifest = _ids_list(merged.get(manifest_field["id"]))
+    case_table = _case_table_id(conn, fields)
+    if case_table is None:
+        return []
+    problems: list[str] = []
+    case_fields = _table_fields(conn, case_table) or {}
+    case_by_name = {field["name"]: field for field in case_fields.values()}
+    existing_cases = {
+        str(row["id"])
+        for row in conn.execute("SELECT id FROM row_records WHERE table_id = ?", (case_table,)).fetchall()
+    }
+    missing_cases = [case_id for case_id in manifest if case_id not in existing_cases]
+    if missing_cases:
+        problems.append("用例清单引用不存在的用例：" + "、".join(missing_cases))
+    if specs:
+        source_fields = [
+            case_by_name[name] for name in ("来源独立需求", "来源规格") if name in case_by_name
+        ]
+        if source_fields:
+            case_values = _fetch_values(
+                conn, case_table, [case_id for case_id in manifest if case_id in existing_cases]
+            )
+            for spec_id in specs:
+                covered = False
+                for case_id in manifest:
+                    data = case_values.get(case_id) or {}
+                    if any(spec_id in _ids_list(data.get(field["id"])) for field in source_fields):
+                        covered = True
+                        break
+                if not covered:
+                    problems.append(f"独立需求 {spec_id} 没有来源用例纳入用例清单")
+    if bugs:
+        bug_source = sources.get("bug")
+        if bug_source is not None:
+            bug_table_id = bug_source[1]
+            bug_fields = _table_fields(conn, bug_table_id) or {}
+            link_field = next(
+                (field for field in bug_fields.values() if field["name"] in ("关联用例", "验证用例")),
+                None,
+            )
+            if link_field is not None:
+                bug_values = _fetch_values(conn, bug_table_id, bugs)
+                for bug_id in bugs:
+                    data = bug_values.get(bug_id)
+                    if data is None:
+                        continue
+                    linked = _ids_list(data.get(link_field["id"]))
+                    if not linked:
+                        problems.append(f"已知缺陷 {bug_id} 未关联验证用例")
+                    else:
+                        missing_links = [case_id for case_id in linked if case_id not in manifest]
+                        if missing_links:
+                            problems.append(
+                                f"已知缺陷 {bug_id} 的关联用例未纳入用例清单："
+                                + "、".join(missing_links)
+                            )
+    return problems
+
+
 def _check_gate(
     conn: sqlite3.Connection,
     fields: dict[str, sqlite3.Row],
@@ -826,12 +966,30 @@ def _check_gate(
     previous: dict[str, Any],
     sources: dict[str, tuple[sqlite3.Row, str, sqlite3.Row]],
     row_id: str,
+    *,
+    strict_range_gates: bool = True,
 ) -> None:
     for field, key in nodes:
-        if key is None or key not in NODE_REQUIREMENTS:
+        if key is None:
             continue
         if merged.get(field["id"]) != "done" or previous.get(field["id"]) == "done":
             continue  # 只在"到达 done"的那一刻校验；重放 done 不改条件
+        if key == "plan" and strict_range_gates:
+            plan_problems = _plan_gate_problems(conn, fields, merged, sources)
+            if plan_problems:
+                raise WriteError(
+                    f"「{field['name']}」置 done 前，" + "；".join(plan_problems)
+                )
+            continue
+        if key == "test_design" and strict_range_gates:
+            design_problems = _test_design_gate_problems(conn, fields, merged, sources)
+            if design_problems:
+                raise WriteError(
+                    f"「{field['name']}」置 done 前，" + "；".join(design_problems)
+                )
+            continue
+        if key not in NODE_REQUIREMENTS:
+            continue
         if key == "dev_accept":
             manifest_problems = _dev_accept_manifest_problems(conn, fields, merged)
             if manifest_problems:
@@ -967,6 +1125,7 @@ def validate_row_write(
     *,
     merged: dict[str, Any],
     previous: dict[str, Any],
+    strict_range_gates: bool = True,
 ) -> None:
     """版本表六节点的写侧校验；违反串行或闸门一致性一律 `WriteError`（400，零写入）。
 
@@ -981,4 +1140,7 @@ def validate_row_write(
     _check_dropped_close(conn, fields, row_id, merged, previous)
     _check_accept_frozen(nodes, merged, previous)
     _check_serial(nodes, merged, previous)
-    _check_gate(conn, fields, nodes, merged, previous, _relation_sources(conn, fields), row_id)
+    _check_gate(
+        conn, fields, nodes, merged, previous, _relation_sources(conn, fields), row_id,
+        strict_range_gates=strict_range_gates,
+    )

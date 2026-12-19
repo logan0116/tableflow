@@ -39,7 +39,7 @@ from _tf_common import (
 ALLOWED = ("ver", "indep", "dep", "bug", "run", "case")
 NODE = "发布就绪"
 TZ = timezone(timedelta(hours=8))
-VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+VERSION_RE = re.compile(r"^v?(\d+(?:\.\d+){2,})(?:[-+][0-9A-Za-z._-]+)?$")
 
 
 def verdict(status: str, nodes: dict[str, object], found_count: int) -> tuple[str, str]:
@@ -119,11 +119,11 @@ def _git_commit(repo_root: Path, rev: str) -> str:
     return output.splitlines()[-1].strip()
 
 
-def _version_key(version: str) -> tuple[int, int, int] | None:
+def _version_key(version: str) -> tuple[int, ...] | None:
     match = VERSION_RE.match(str(version or "").strip())
     if not match:
         return None
-    return int(match.group(1)), int(match.group(2)), int(match.group(3))
+    return tuple(int(part) for part in match.group(1).split("."))
 
 
 def _now_iso() -> str:

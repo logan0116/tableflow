@@ -560,6 +560,16 @@ RULES: tuple[Rule, ...] = (
         enforced="engine",
         since="102",
     ),
+    Rule(
+        id="P38",
+        title="版本号比较统一与历史缺陷校验；①②当前范围/覆盖服务端门禁",
+        meaning="R11：版本创建、追加、默认发现版、关闭与发布共用同一版本号定义：支持v主.次.修、四段数字与-/+后缀，按数字段元组比较；版本创建必须为可解析版本号；历史缺陷必须存在、状态open/fixing、发现版本号非空且每个发现版本存在于版本表并严格早于目标版本；创建与追加共用同一校验，失败零写入、已挂缺陷重复追加幂等；tf-register默认发现版与tf-release关闭/--before同序。R14：API Key/受管写路径在①置done前校验当前独立需求/依赖需求/已知缺陷范围非空且本版缺陷有复现证据；②置done前重查范围非空，若有用例清单字段核对每个独立需求至少一条来源用例、每个已知缺陷有关联用例且全部纳入清单；退灯/拆分/实际追加后按当前范围重判，①done不豁免②；纯变更且范围非空允许空清单；无变化重放不触发；旧X-Agent-Id兼容路径与缺清单字段旧契约保持旧行为。",
+        expr="version_key(supports v?d+(.d+){2,}([-+]suffix)?)；create/append history_bug ⇒ exists∧open/fixing∧found exists∧key(found)<key(target)；plan done(key路径) ⇒ range≠∅∧bug evidence；test_design done(key路径) ⇒ range≠∅∧spec covered∧bug cases⊆manifest；replay unchanged ⇒ no revalidate；legacy X-Agent-Id ⇒ 旧行为",
+        impl="version_stage",
+        counterexample="未来/同版/已关闭/未知发现版缺陷可挂入版本；1.10.0被当成小于1.9.0；空版本或退灯后空范围直接推进①②；缺来源用例/缺缺陷关联用例仍完成②；无变化重放被新校验误拦",
+        enforced="engine",
+        since="104",
+    ),
 )
 
 BY_ID: dict[str, Rule] = {rule.id: rule for rule in RULES}

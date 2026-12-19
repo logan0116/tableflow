@@ -1535,7 +1535,10 @@ def create_row(
         key_id=key_id, subject=subject, actor=actor,
         caller_project_id=caller_project_id,
     )
-    version_stage.validate_row_write(conn, fields, row_id, merged=values, previous={})
+    version_stage.validate_row_write(
+        conn, fields, row_id, merged=values, previous={},
+        strict_range_gates=key_id is not None,
+    )
     board_rules.validate_row_write(
         conn, table_id, fields, row_id, merged=values, previous={}, submitted=values
     )
@@ -1711,7 +1714,10 @@ def update_row(
         from . import journey_flow
 
         journey_flow.validate_version_write(conn, table_id, row_id, fields, merged, old_values)
-    version_stage.validate_row_write(conn, fields, row_id, merged=merged, previous=old_values)
+    version_stage.validate_row_write(
+        conn, fields, row_id, merged=merged, previous=old_values,
+        strict_range_gates=key_id is not None,
+    )
     delivery_flow.validate_row_write(
         conn, table_id, row_id, fields, merged, old_values, internal=internal,
         allow_sealed_test_runs=allow_sealed_test_runs,

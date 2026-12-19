@@ -27,7 +27,7 @@ def _set_nodes(data, done: int) -> None:
         row["values"][f"v-node-{index}"] = "done"
 
 
-def _ver_row(version: str, *, indep=None, runs=None, status="planned", nodes=0,
+def _ver_row(version: str, *, indep=None, dep=None, runs=None, status="planned", nodes=0,
              case_list=None, bugs=None) -> dict:
     return {
         "id": version,
@@ -39,7 +39,7 @@ def _ver_row(version: str, *, indep=None, runs=None, status="planned", nodes=0,
                 for index in range(6)
             },
             "v-indep": list(indep or []),
-            "v-dep": [],
+            "v-dep": list(dep or []),
             "v-runs": list(runs or []),
             "v-case-list": list(case_list or []),
             "v-bug": list(bugs or []),
@@ -117,8 +117,11 @@ def test_reuse_case_outside_source_specs_allowed(tmp_path) -> None:
     bogus = "042-US9-AS99"
     data = skill_board(
         version_indep=[],
+        deps=[{"id": "DEP-1", "values": {
+            "d-id": "DEP-1", "d-clause": "纯变更范围", "d-specs": [], "d-regress": "todo",
+        }}],
         versions=[
-            _ver_row(VERSION, indep=[], runs=[], nodes=1),
+            _ver_row(VERSION, indep=[], dep=["DEP-1"], runs=[], nodes=1),
             _ver_row("v0.8.0", indep=[SPEC_ID], runs=[], status="released", nodes=6,
                      case_list=[bogus]),
         ],

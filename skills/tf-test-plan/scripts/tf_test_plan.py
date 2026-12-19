@@ -190,6 +190,11 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
 
     version_specs = list(ver.relation(args.version, "独立需求管理"))
     version_deps = list(ver.relation(args.version, "依赖需求管理"))
+    if not (version_specs or version_deps or bug_cases):
+        raise SkillFailure(
+            f"版本 {args.version} 当前没有交付范围（独立需求/依赖需求/已知缺陷均为空），"
+            "不能推进「测试设计」；请先补范围、追加需求或关闭版本"
+        )
     selected: set[str] = set()
     auto_spec_cases: dict[str, list[str]] = {spec_id: [] for spec_id in version_specs}
     for case_id, values in case_table.rows.items():

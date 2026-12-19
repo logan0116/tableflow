@@ -620,21 +620,21 @@ def _next_bug_id(bug, found_version: str, reserved: set[tuple[str, str]]) -> str
     return f"{prefix}{index:02d}"
 
 
-SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+SEMVER_RE = re.compile(r"^v?(\d+(?:\.\d+){2,})(?:[-+][0-9A-Za-z._-]+)?$")
 COMPLETED_STAGES = ("版本需求设计", "测试设计", "开发", "开发验收", "测试")
 LAST_STAGE = "测试验收"
 
 
-def _semver_key(version: str) -> tuple[int, int, int] | None:
+def _semver_key(version: str) -> tuple[int, ...] | None:
     match = SEMVER_RE.match(str(version or "").strip())
-    return tuple(int(part) for part in match.groups()) if match else None
+    return tuple(int(part) for part in match.group(1).split(".")) if match else None
 
 
 def _default_found_version(ver) -> str | None:
     """最新已完成版本：前五灯done、最后一灯done/failed；不按发布状态过滤；版本号最大。"""
     if any(ver.fid(name, required=False) is None for name in (*COMPLETED_STAGES, LAST_STAGE)):
         return None
-    candidates: list[tuple[tuple[int, int, int], str]] = []
+    candidates: list[tuple[tuple[int, ...], str]] = []
     for version_id in list(ver.rows.keys()):
         key = _semver_key(version_id)
         if key is None:

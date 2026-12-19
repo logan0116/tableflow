@@ -68,7 +68,11 @@ def test_test_plan_writes_case_manifest_including_all_bug_cases_without_runs(tmp
 def test_test_plan_explicit_link_case_outside_version_specs(tmp_path) -> None:
     case_id = "HIST-001"
     data = skill_board(
-        version_indep=[], cases=[_case(case_id, None)], version_case_list=[],
+        version_indep=[], version_dep=["DEP-1"],
+        deps=[{"id": "DEP-1", "values": {
+            "d-id": "DEP-1", "d-clause": "纯变更范围", "d-specs": [], "d-regress": "todo",
+        }}],
+        cases=[_case(case_id, None)], version_case_list=[],
     )
     data["projects"][0]["tables"][0]["rows"][0]["values"]["v-node-0"] = "done"
     with running_board(data, tmp_path) as (base, db):

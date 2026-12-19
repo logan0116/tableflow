@@ -27,7 +27,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import version_stage
+from . import version_numbering, version_stage
 from .errors import WriteError
 
 ACCEPTANCE_VALUES = frozenset({"pending", "accepted", "rejected", "dropped"})
@@ -38,7 +38,6 @@ ACCEPTANCE_DOMAINS = frozenset({
 })
 REGRESS_VALUES = frozenset({"todo", "doing", "passed", "failed"})
 
-SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
 
 # ---------- 基础工具 ----------
@@ -59,21 +58,20 @@ def _as_list(value: Any) -> list[str]:
     return []
 
 
-def _semver(value: Any) -> tuple[int, int, int] | None:
-    match = SEMVER_RE.match(str(value or "").strip())
-    return tuple(int(x) for x in match.groups()) if match else None
+def _semver(value: Any) -> tuple[int, ...] | None:
+    return version_numbering.version_key(value)
 
 
-def semver_key(value: Any) -> tuple[int, int, int] | None:
-    """版本号的语义序键（``v1.2.3``）；无法解析返回 ``None``。
+def semver_key(value: Any) -> tuple[int, ...] | None:
+    """版本号的语义序键（``v1.2.3``/四段/后缀）；无法解析返回 ``None``。
 
-    只读聚合（069）复用它，避免再写一份版本号解析与看板规则漂移。
+    只读聚合（069）与版本写入规则复用它，避免再写一份版本号解析漂移。
     """
-    return _semver(value)
+    return version_numbering.version_key(value)
 
 
-def _fmt(key: tuple[int, int, int]) -> str:
-    return f"v{key[0]}.{key[1]}.{key[2]}"
+def _fmt(key: tuple[int, ...]) -> str:
+    return "v" + ".".join(str(part) for part in key)
 
 
 def _table_fields(conn: sqlite3.Connection, table_id: str) -> dict[str, sqlite3.Row]:
@@ -233,7 +231,7 @@ def _check_dep_after_spec(
     for dep_id, specs in dep_specs.items():
         if not specs:
             continue
-        latest: tuple[int, int, int] | None = None
+        latest: tuple[int, ...] | None = None
         undelivered: list[str] = []
         for spec_id in specs:
             holder = version_id if spec_id in own else spec_versions.get(spec_id)

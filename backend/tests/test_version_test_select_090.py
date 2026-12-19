@@ -69,15 +69,61 @@ def _field_ids(client: TestClient, table_id: str) -> dict[str, str]:
     return {f["name"]: f["id"] for f in table["fields"]}
 
 
+def _prepare_scope(env, version: str = VERSION) -> dict:
+    """为受管版本准备最小交付范围、来源用例并验收，便于推进前四灯。"""
+    client, dev = env.client, env.keys["dev"]["key"]
+    indep_fields = _field_ids(client, "tf-indep")
+    req = client.post(
+        "/api/agent/tables/tf-indep/rows/SPEC-1",
+        json={"values": {
+            indep_fields["编号"]: "SPEC-1", indep_fields["条款"]: "测试范围",
+            indep_fields["speckit-implement状态"]: "todo",
+            indep_fields["验收状态"]: "pending",
+        }},
+        headers=_headers(dev),
+    )
+    assert req.status_code in (200, 409), req.text
+    case_fields = _field_ids(client, "tf-case")
+    case = client.post(
+        "/api/agent/tables/tf-case/rows/CASE-1",
+        json={"values": {
+            case_fields["用例号"]: "CASE-1", case_fields["用例名"]: "测试用例一",
+            case_fields["操作步骤"]: "执行步骤", case_fields["预期结果"]: "预期结果",
+            case_fields["来源独立需求"]: ["SPEC-1"],
+        }},
+        headers=_headers(dev),
+    )
+    assert case.status_code in (200, 409), case.text
+    accepted = client.patch(
+        "/api/agent/tables/tf-indep/rows/SPEC-1",
+        json={"values": {indep_fields["验收状态"]: "accepted"}},
+        headers=_headers(dev),
+    )
+    assert accepted.status_code == 200, accepted.text
+    fields = _field_ids(client, "tf-ver")
+    return fields
+
+
 def _create_rolled_out_version(env, version: str = VERSION) -> dict:
     client, dev = env.client, env.keys["dev"]["key"]
+    fields = _prepare_scope(env, version)
     resp = client.post(
         f"/api/agent/projects/{PROJECT}/versions",
-        json={"version": version}, headers=_headers(dev),
+        json={"version": version, "requirements": ["SPEC-1"]}, headers=_headers(dev),
     )
     assert resp.status_code == 200, resp.text
-    fields = _field_ids(client, "tf-ver")
-    for name in ("版本需求设计", "测试设计", "开发", "开发验收"):
+    plan = client.patch(
+        f"/api/agent/tables/tf-ver/rows/{version}",
+        json={"values": {fields["版本需求设计"]: "done"}}, headers=_headers(dev),
+    )
+    assert plan.status_code == 200, plan.text
+    design = client.patch(
+        f"/api/agent/tables/tf-ver/rows/{version}",
+        json={"values": {fields["测试设计"]: "done", fields["用例清单"]: ["CASE-1"]}},
+        headers=_headers(dev),
+    )
+    assert design.status_code == 200, design.text
+    for name in ("开发", "开发验收"):
         resp = client.patch(
             f"/api/agent/tables/tf-ver/rows/{version}",
             json={"values": {fields[name]: "done"}}, headers=_headers(dev),
@@ -110,10 +156,10 @@ def test_test_agent_selects_version_only_after_four_lights_and_idempotent(env) -
         json={}, headers=_headers(test),
     )
     assert resp.status_code == 400, resp.text
-    fields = _field_ids(client, "tf-ver")
+    fields = _prepare_scope(env, VERSION)
     resp = client.post(
         f"/api/agent/projects/{PROJECT}/versions",
-        json={"version": VERSION}, headers=_headers(dev),
+        json={"version": VERSION, "requirements": ["SPEC-1"]}, headers=_headers(dev),
     )
     assert resp.status_code == 200, resp.text
     resp = client.post(
@@ -122,8 +168,19 @@ def test_test_agent_selects_version_only_after_four_lights_and_idempotent(env) -
     )
     assert resp.status_code == 400, resp.text
     assert "前四灯" in resp.json()["error"]
-    # 四灯
-    for name in ("版本需求设计", "测试设计", "开发", "开发验收"):
+    # 四灯（②带来源用例清单）
+    resp = client.patch(
+        f"/api/agent/tables/tf-ver/rows/{VERSION}",
+        json={"values": {fields["版本需求设计"]: "done"}}, headers=_headers(dev),
+    )
+    assert resp.status_code == 200, resp.text
+    resp = client.patch(
+        f"/api/agent/tables/tf-ver/rows/{VERSION}",
+        json={"values": {fields["测试设计"]: "done", fields["用例清单"]: ["CASE-1"]}},
+        headers=_headers(dev),
+    )
+    assert resp.status_code == 200, resp.text
+    for name in ("开发", "开发验收"):
         resp = client.patch(
             f"/api/agent/tables/tf-ver/rows/{VERSION}",
             json={"values": {fields[name]: "done"}}, headers=_headers(dev),
@@ -173,7 +230,7 @@ def _seed_case_and_manifest(db: Path, version: str) -> None:
         ver_fields = _field_ids_from_db(conn, "tf-ver")
         case_data = {"tf-c-id": "CASE-1", "tf-c-name": "测试用例一", "tf-c-indep": ["SPEC-1"]}
         conn.execute(
-            "INSERT INTO row_records (table_id, id, data) VALUES ('tf-case', 'CASE-1', ?)",
+            "INSERT OR REPLACE INTO row_records (table_id, id, data) VALUES ('tf-case', 'CASE-1', ?)",
             (json.dumps(case_data, ensure_ascii=False),),
         )
         raw = conn.execute(

@@ -13,7 +13,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import init_flow, version_stage, write_service
+from . import init_flow, version_numbering, version_stage, write_service
 from .errors import WriteError
 
 _BODY_KEYS = frozenset({"requirements", "bugs"})
@@ -240,36 +240,22 @@ def append_scope(
             raise WriteError(f"需求不存在：{requirement_id}")
         (added_indep if in_indep else added_dep).append(requirement_id)
 
-    target_semver = _semver(version_id)
+    already_set = set(existing_bugs) | set(already_bugs)
+    new_bugs = [bug_id for bug_id in bugs if bug_id not in already_set]
     for bug_id in bugs:
         if bug_id in existing_bugs:
             already_bugs.append(bug_id)
-            continue
-        bug_values = _row(conn, bug_table_id, bug_id)
-        if bug_values is None:
-            raise WriteError(f"缺陷不存在：{bug_id}")
-        status = bug_values.get(bug_status_field["id"])
-        if status not in ("open", "fixing"):
-            raise WriteError(
-                f"缺陷 {bug_id} 状态为 {status or '空'}；只允许挂状态为 open/fixing 的历史缺陷"
-            )
-        found_versions = _ids_at(bug_values, bug_found_field)
-        if not found_versions:
-            raise WriteError(f"缺陷 {bug_id} 缺少发现版本号，不能挂到修复版本")
-        if target_semver is None:
-            raise WriteError(f"目标版本号 {version_id} 无法按 v<主>.<次>.<修> 比较，不能判定历史缺陷")
-        for found_version in found_versions:
-            found_semver = _semver(found_version)
-            if found_semver is None:
-                raise WriteError(f"缺陷 {bug_id} 的发现版本 {found_version} 无法比较")
-            if _row(conn, version_table_id, found_version) is None:
-                raise WriteError(f"缺陷 {bug_id} 的发现版本不存在：{found_version}")
-            if found_semver >= target_semver:
-                raise WriteError(
-                    f"缺陷 {bug_id} 的发现版本 {found_version} 不早于目标版本 {version_id}，"
-                    "只能挂历史版本缺陷"
-                )
-        added_bugs.append(bug_id)
+    if new_bugs:
+        bug_fields = write_service._fields_map(conn, bug_table_id)
+        version_numbering.validate_historical_bugs(
+            conn,
+            version_id=version_id,
+            bug_ids=new_bugs,
+            bug_table_id=bug_table_id,
+            version_table_id=version_table_id,
+            bug_fields=bug_fields,
+        )
+        added_bugs.extend(new_bugs)
 
     if not added_indep and not added_dep and not added_bugs:
         return {

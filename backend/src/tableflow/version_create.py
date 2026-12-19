@@ -11,7 +11,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import init_flow, version_stage, write_service
+from . import init_flow, version_numbering, version_stage, write_service
 from .errors import WriteError
 
 _BODY_KEYS = frozenset({"version", "requirements", "bugs", "note"})
@@ -84,6 +84,10 @@ def create_version(
     if not isinstance(version_id, str) or not version_id.strip():
         raise WriteError("缺少版本号；请先向用户确认版本号")
     version_id = version_id.strip()
+    if version_numbering.version_key(version_id) is None:
+        raise WriteError(
+            f"版本号格式无效：{version_id}；需 v主.次.修（至少三段数字），允许四段数字或后缀"
+        )
     requirements = _as_id_list(body.get("requirements"), "requirements")
     bugs = _as_id_list(body.get("bugs"), "bugs")
 
@@ -147,12 +151,14 @@ def create_version(
         if not in_indep and not in_dep:
             raise WriteError(f"需求不存在：{requirement_id}")
         (indep_ids if in_indep else dep_ids).append(requirement_id)
-    for bug_id in bugs:
-        bug_row = _row(conn, bug_table_id, bug_id)
-        if bug_row is None:
-            raise WriteError(f"缺陷不存在：{bug_id}")
-        if version_id in _ids_at(bug_row, "发现版本号", bug_fields):
-            raise WriteError(f"缺陷 {bug_id} 的发现版本是本版 {version_id}，不能挂到本版修复范围")
+    version_numbering.validate_historical_bugs(
+        conn,
+        version_id=version_id,
+        bug_ids=bugs,
+        bug_table_id=bug_table_id,
+        version_table_id=version_table_id,
+        bug_fields=bug_fields,
+    )
 
     values: dict[str, Any] = {
         version_no_field["id"]: version_id,

@@ -12,7 +12,7 @@
 规则号会出现在所有拒绝信息里，照着规则号就能查到含义、判定式与反例。
 
 
-共 51 条。
+共 52 条。
 
 ## 需求 033
 
@@ -470,4 +470,14 @@
 - **判定式**：`/init/project拒绝 ⇒ 1条脱敏write_audit；isolation管理写 ⇒ 白名单∧非verified；onboard明文 ⇏ stdout/report/audit ∧ 0600文件；受管run写 ⇒ 最新effective test_agent=subject ∧ ⑥=todo ∧ 非internal；节点failed ⇒ 角色校验；batch ⇒ 同项目∧匹配key项目；version.* ⇒ scope∈{init,work,delivery}`
 - **实现位置**：`init_flow`
 - **反例**：配置403无审计；管理口令写verified隔离结论/independent_proven；onboard报告打印API Key；开发Key改run/置⑥failed；批写跨项目；无scope Key调用version动作
+- **执行方**：engine
+
+## 需求 104
+
+### P38 版本号比较统一与历史缺陷校验；①②当前范围/覆盖服务端门禁
+
+- **含义**：R11：版本创建、追加、默认发现版、关闭与发布共用同一版本号定义：支持v主.次.修、四段数字与-/+后缀，按数字段元组比较；版本创建必须为可解析版本号；历史缺陷必须存在、状态open/fixing、发现版本号非空且每个发现版本存在于版本表并严格早于目标版本；创建与追加共用同一校验，失败零写入、已挂缺陷重复追加幂等；tf-register默认发现版与tf-release关闭/--before同序。R14：API Key/受管写路径在①置done前校验当前独立需求/依赖需求/已知缺陷范围非空且本版缺陷有复现证据；②置done前重查范围非空，若有用例清单字段核对每个独立需求至少一条来源用例、每个已知缺陷有关联用例且全部纳入清单；退灯/拆分/实际追加后按当前范围重判，①done不豁免②；纯变更且范围非空允许空清单；无变化重放不触发；旧X-Agent-Id兼容路径与缺清单字段旧契约保持旧行为。
+- **判定式**：`version_key(supports v?d+(.d+){2,}([-+]suffix)?)；create/append history_bug ⇒ exists∧open/fixing∧found exists∧key(found)<key(target)；plan done(key路径) ⇒ range≠∅∧bug evidence；test_design done(key路径) ⇒ range≠∅∧spec covered∧bug cases⊆manifest；replay unchanged ⇒ no revalidate；legacy X-Agent-Id ⇒ 旧行为`
+- **实现位置**：`version_stage`
+- **反例**：未来/同版/已关闭/未知发现版缺陷可挂入版本；1.10.0被当成小于1.9.0；空版本或退灯后空范围直接推进①②；缺来源用例/缺缺陷关联用例仍完成②；无变化重放被新校验误拦
 - **执行方**：engine

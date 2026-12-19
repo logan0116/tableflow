@@ -16,7 +16,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import delivery_flow as df, version_stage
+from . import delivery_flow as df, version_numbering, version_stage
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -61,11 +61,8 @@ def _dumps(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
-def _version_parts(version_id: str) -> tuple[int, int, int] | None:
-    match = VERSION_RE.match(str(version_id))
-    if not match:
-        return None
-    return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
+def _version_parts(version_id: str) -> tuple[int, ...] | None:
+    return version_numbering.version_key(version_id)
 
 
 def _version_rows(conn: sqlite3.Connection, project_id: str):
