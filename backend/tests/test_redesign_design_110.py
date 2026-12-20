@@ -77,8 +77,11 @@ def test_decisions_d1_to_d12_are_confirmed_without_pending_markers():
     assert "已确认决策清单（D1–D12 按推荐）" in text
     for n in range(1, 13):
         assert f"| D{n} |" in text, f"决策清单缺少 D{n}"
-    for forbidden in ("待确认", "待定", "TBD", "TODO"):
-        assert forbidden not in text, f"定稿文档仍含待定标记：{forbidden}"
+    for forbidden in (
+        "草案", "建议", "初版", "待确认", "待定", "TBD", "TODO",
+        "如确认", "或 doing", "A/B",
+    ):
+        assert forbidden not in text, f"定稿文档仍含待定/草案标记：{forbidden}"
 
 
 def test_design_references_product_requirements_and_split_dependencies():
