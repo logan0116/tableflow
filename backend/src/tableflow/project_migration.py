@@ -139,6 +139,7 @@ def _dual_migration_plan(conn: sqlite3.Connection, project_id: str) -> dict[str,
                 "old_value": old_value,
                 "dev": dev_value,
                 "test": test_value,
+                "old_data": data,
             })
         test_field_id = f"{table['id']}-test-status"
         existing = conn.execute(
@@ -151,6 +152,7 @@ def _dual_migration_plan(conn: sqlite3.Connection, project_id: str) -> dict[str,
             "table_name": table["name"],
             "old_field_id": old_field["id"],
             "old_field_name": spec["old_name"],
+            "old_field_options": old_field["options"],
             "dev_field_id": old_field["id"],
             "test_field_id": test_field_id,
             "test_field_order": int(old_field["order"] or 0) + 1,
@@ -354,14 +356,54 @@ def preflight(
                 "迁移到 board@8 双状态预检失败：" + "；".join(dual_state_plan["problems"]),
                 status=409,
             )
+    detailed_mapping: list[dict[str, Any]] = []
+    field_options_backup: dict[str, Any] = {}
+    field_order_backup: dict[str, Any] = {}
+    if dual_state_plan is not None:
+        for table in dual_state_plan["tables"]:
+            spec = DUAL_TABLE_SPECS[table["table_name"]]
+            detailed_mapping.append({
+                "table": table["table_name"],
+                "table_id": table["table_id"],
+                "old_field_id": table["old_field_id"],
+                "old_field_name": table["old_field_name"],
+                "old_field_options": table["old_field_options"],
+                "dev_field_id": table["dev_field_id"],
+                "test_field_id": table["test_field_id"],
+                "test_field_order": table["test_field_order"],
+                "mapping_rule": {
+                    old: {"dev_status": pairs[0], "test_status": pairs[1]}
+                    for old, pairs in spec["mapping"].items()
+                },
+                "mapping_note": (
+                    "旧状态映射遵循 110-AR；旧完成项的测试状态映射为 na 并保留历史说明，"
+                    "旧 bug closed 映射为开发 done/测试 passed（旧版测试验收事实）"
+                ),
+                "rows": [
+                    {
+                        "row_id": row["row_id"],
+                        "old_status": row["old_value"],
+                        "dev_status": row["dev"],
+                        "test_status": row["test"],
+                        "old_data": row["old_data"],
+                    }
+                    for row in table["rows"]
+                ],
+            })
+        for field in conn.execute(
+            'SELECT f.id, f.options, f."order" FROM fields f'
+            " JOIN tables t ON t.id = f.table_id WHERE t.project_id = ?",
+            (project_id,),
+        ).fetchall():
+            field_options_backup[field["id"]] = field["options"]
+            field_order_backup[field["id"]] = field["order"]
     return {
         "project": {"id": project["id"], "name": project["name"]},
         "from_contract": current["contract"],
         "to_contract": target,
-        "dual_state_mapping": [
-            {"table": t["table_name"], "rows": len(t["rows"])}
-            for t in (dual_state_plan["tables"] if dual_state_plan else [])
-        ],
+        "dual_state_mapping": detailed_mapping,
+        "dual_state_field_options": field_options_backup,
+        "dual_state_field_order": field_order_backup,
         "write_epoch": current["write_epoch"],
         "counts": counts,
         "schema_versions": schema,
@@ -483,6 +525,47 @@ def abort_migration(conn: sqlite3.Connection, migration_id: str, reason: str) ->
     return {"migration_id": migration_id, "state": "failed", "project_id": row["project_id"]}
 
 
+
+def _rollback_dual_migration(
+    conn: sqlite3.Connection, project_id: str, preflight_data: dict[str, Any]
+) -> None:
+    """117 回退：按预检账本还原三表字段名/旧选项/旧行值并删除测试状态字段。"""
+    mapping = preflight_data.get("dual_state_mapping") or []
+    if not isinstance(mapping, list) or not mapping:
+        return
+    for table in mapping:
+        if not isinstance(table, dict) or not table.get("table_id"):
+            continue
+        table_id = table["table_id"]
+        old_fid = table.get("old_field_id")
+        test_fid = table.get("test_field_id")
+        if test_fid:
+            conn.execute("DELETE FROM fields WHERE id = ?", (test_fid,))
+        if old_fid:
+            conn.execute(
+                "UPDATE fields SET name = ?, options = ? WHERE id = ?",
+                (
+                    table.get("old_field_name"),
+                    table.get("old_field_options"),
+                    old_fid,
+                ),
+            )
+        for row in table.get("rows") or []:
+            if not isinstance(row, dict) or row.get("old_data") is None:
+                continue
+            conn.execute(
+                "UPDATE row_records SET data = ? WHERE table_id = ? AND id = ?",
+                (
+                    json.dumps(row["old_data"], ensure_ascii=False),
+                    table_id,
+                    row.get("row_id"),
+                ),
+            )
+    for fid, options in (preflight_data.get("dual_state_field_options") or {}).items():
+        conn.execute("UPDATE fields SET options = ? WHERE id = ?", (options, fid))
+    for fid, order in (preflight_data.get("dual_state_field_order") or {}).items():
+        conn.execute('UPDATE fields SET "order" = ? WHERE id = ?', (order, fid))
+
 def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str, Any]:
     """无新写入时回退到旧契约；有新写入时拒绝，要求向前修复。"""
     row = conn.execute(
@@ -507,6 +590,15 @@ def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str,
         )
     timestamp = now()
     if current["contract"] == contract_binding.IDENTITY_CONTRACT:
+        preflight_data: dict[str, Any] = {}
+        if row["preflight"]:
+            try:
+                parsed = json.loads(row["preflight"])
+                if isinstance(parsed, dict):
+                    preflight_data = parsed
+            except ValueError:
+                preflight_data = {}
+        _rollback_dual_migration(conn, project_id, preflight_data)
         conn.execute("DELETE FROM project_agents WHERE project_id = ?", (project_id,))
     if row["from_contract"] == SOURCE:
         conn.execute("DELETE FROM project_contracts WHERE project_id = ?", (project_id,))

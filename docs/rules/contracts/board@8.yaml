@@ -337,6 +337,7 @@ tables:
       type: relation
       target: bug
       note: 068：本版需要清零的既有缺陷；发现版本等于本版的缺陷不进此集合，它们由 ver.found 表达；写入期拒绝把本版发现的缺陷挂入
+      status_field: bug.test_status
     - key: ver.found
       name: 本版发现
       type: relation

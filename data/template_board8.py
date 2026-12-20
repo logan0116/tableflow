@@ -111,9 +111,15 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                         options["where"]["equals"] = "done"
                 else:
                     options = _replace_value(options, old_to_new)
+            bug_relation = (
+                isinstance(options, dict)
+                and options.get("table_id") == f"{table_prefix}-bug"
+            )
             if isinstance(options, dict):
                 options = _replace_value(options, old_to_new)
-                if options.get("status_field") == fprefix("b-status"):
+                if bug_relation and options.get("status_field") in (
+                    fprefix("b-status"), new_ids_by_kind["bug"][0],
+                ):
                     options["status_field"] = new_ids_by_kind["bug"][1]
             elif isinstance(options, list):
                 options = _replace_value(options, old_to_new)
