@@ -90,18 +90,51 @@ def semver(value: str) -> tuple[int, int, int]:
     return tuple(int(x) for x in match.groups()) if match else (999, 999, 999)
 
 
-def plan_cleanup(occurrences: dict[str, list[str]]) -> dict[str, tuple[str, list[str]]]:
+def plan_cleanup(
+    occurrences: dict[str, list[str]],
+    protected: dict[str, set[str]] | None = None,
+) -> dict[str, tuple[str, list[str]]]:
     """跨版本重复的清理计划：同一需求只保留首次出现（语义序最小）的版本。
 
+    ``protected`` 保护活动顺延的源/目标版本挂载，不能作为历史重复摘除。
     返回 ``{需求编号: (保留的版本, 要摘除的版本列表)}``；没有重复的需求不出现。
     """
     plan: dict[str, tuple[str, list[str]]] = {}
+    protected = protected or {}
     for spec_id, version_ids in occurrences.items():
         if len(version_ids) <= 1:
             continue
         ordered = sorted(version_ids, key=semver)
-        plan[spec_id] = (ordered[0], ordered[1:])
+        keep_versions = protected.get(spec_id, set())
+        drop = [version_id for version_id in ordered[1:] if version_id not in keep_versions]
+        if drop:
+            plan[spec_id] = (ordered[0], drop)
     return plan
+
+
+def active_carryover_protection(client, ver) -> dict[str, set[str]]:
+    """读取活动顺延账本，返回 {spec_id: {源/目标版本}} 以保护顺延挂载。"""
+    protected: dict[str, set[str]] = {}
+    for version_id in list(ver.rows.keys()):
+        resp = client._request(
+            "GET", f"/api/projects/{client.project}/versions/{version_id}/carry-overs"
+        )
+        if resp.get("state") != "success" or resp.get("http") != 200:
+            continue
+        payload = resp.get("payload") or {}
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        for row in data.get("carry_overs") or []:
+            if not isinstance(row, dict) or row.get("status") != "active":
+                continue
+            if row.get("object_kind") != "indep":
+                continue
+            spec_id = str(row.get("object_id") or "")
+            if not spec_id:
+                continue
+            protected.setdefault(spec_id, set()).update(
+                str(v) for v in (row.get("source_version"), row.get("target_version")) if v
+            )
+    return protected
 
 
 def build_split_log(existing: str, at: str, clauses: str, target: str) -> str:
@@ -320,9 +353,12 @@ def do_cleanup(args, report, client, ver) -> None:
         for spec_id in ver.relation(version_id, "独立需求管理") or []:
             occurrences.setdefault(spec_id, []).append(version_id)
 
-    plan = plan_cleanup(occurrences)
+    protected = active_carryover_protection(client, ver)
+    if protected:
+        report.note("protected_carryovers", {k: sorted(v) for k, v in protected.items()})
+    plan = plan_cleanup(occurrences, protected)
     if not plan:
-        report.check("跨版本重复", True, "无重复挂载")
+        report.check("跨版本重复", True, "无需要清理的重复挂载（活动顺延挂载已保护）")
         report.finish("success")
         return
 

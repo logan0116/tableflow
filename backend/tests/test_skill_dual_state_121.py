@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+
+import httpx
 import sqlite3
 import subprocess
 import sys
@@ -258,3 +260,65 @@ def test_121_dev_plan_mixed_bug_version_adaptive(tmp_path, monkeypatch):
         assert report and report["result"] == "success", raw[-2000:]
         # 缺陷证据分支应被实际检查，不得因缺少旧「状态」字段失败
         assert any(c.get("name") == "本版缺陷有复现证据" for c in report.get("checks", []))
+
+
+def test_121_cleanup_preserves_active_carryover_mounts(tmp_path, monkeypatch):
+    seed = _dual_seed(version_done=("开发", "开发验收", "测试", "测试验收"))
+    fids = seed.pop("field_ids")
+    by_id = {t["id"]: t for t in seed["projects"][0]["tables"]}
+    ver_values = by_id["t-ver"]["rows"][0]["values"]
+    ver_values[fids["t-ver"]["依赖需求管理"]] = []
+    ver_values[fids["t-ver"]["关联的已知bug"]] = []
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
+    with running_board(seed, tmp_path) as (base, _db):
+        keys = _identity(base)
+        dev_key = keys["dev"]
+        with httpx.Client(base_url=base, trust_env=False) as c:
+            rr = c.post(
+                f"/api/agent/projects/{POST}/versions",
+                headers={"X-API-Key": dev_key, "X-Origin": "agent"},
+                json={"version": "v1.1.0"},
+            )
+            assert rr.status_code == 200, rr.text
+            for table, row, role, values in (
+                ("t-indep", "REQ-1", "dev", {fids["t-indep"]["开发状态"]: "done"}),
+                ("t-indep", "REQ-1", "test", {fids["t-indep"]["测试状态"]: "failed"}),
+            ):
+                rr = c.patch(
+                    f"/api/agent/tables/{table}/rows/{row}",
+                    headers={"X-API-Key": keys[role], "X-Origin": "agent"},
+                    json={"values": values},
+                )
+                assert rr.status_code == 200, rr.text
+            rr = c.post(
+                f"/api/agent/projects/{POST}/versions/v1.0.0/carry-over",
+                headers={"X-API-Key": dev_key, "X-Origin": "agent"},
+                json={"target_version": "v1.1.0", "object_id": "REQ-1", "reason": "下一版继续"},
+            )
+            assert rr.status_code == 200, rr.text
+            pf = c.post(
+                f"/api/agent/projects/{POST}/versions/v1.0.0/release/preflight",
+                headers={"X-API-Key": dev_key, "X-Origin": "agent"}, json={},
+            )
+            assert pf.status_code == 200, pf.text
+        code, report, raw = _run_skill(
+            base, dev_key, "tf-lifecycle",
+            ["--version", "v1.0.0", "--action", "cleanup",
+             "--repo-root", str(REPO_ROOT), "--apply"],
+        )
+        assert code == 0, raw
+        assert report and report["result"] == "success"
+        with httpx.Client(base_url=base, trust_env=False) as c:
+            source = c.get("/api/tables/t-ver/rows/v1.0.0").json()["row"]["values"]
+            target = c.get("/api/tables/t-ver/rows/v1.1.0").json()["row"]["values"]
+            assert "REQ-1" in source[fids["t-ver"]["独立需求管理"]]
+            assert "REQ-1" in target[fids["t-ver"]["独立需求管理"]]
+            carry = c.get(
+                f"/api/projects/{POST}/versions/v1.0.0/carry-overs"
+            ).json()["data"]["carry_overs"]
+            assert any(x["status"] == "active" and x["object_id"] == "REQ-1" for x in carry)
+            pf = c.post(
+                f"/api/agent/projects/{POST}/versions/v1.0.0/release/preflight",
+                headers={"X-API-Key": dev_key, "X-Origin": "agent"}, json={},
+            )
+            assert pf.status_code == 200, pf.text
