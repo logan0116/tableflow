@@ -12,7 +12,7 @@
 
 | 问题 | 证据 | 影响 |
 |---|---|---|
-| 缺陷没有落点 | `docs/archive/contracts/board@1.yaml`第17行把"bug表"写进`out_of_scope`，三表之外无缺陷表；线上`GET /api/tables/tf-bug/table`返回`404`（2026-11-19实测） | 一个缺陷只活在聊天记录或测试工具里，修没修、修在哪版无从查，无法回放 |
+| 缺陷没有落点 | `backend/tests/fixtures/legacy_contracts/board@1.yaml`第17行把"bug表"写进`out_of_scope`，三表之外无缺陷表；线上`GET /api/tables/tf-bug/table`返回`404`（2026-11-19实测） | 一个缺陷只活在聊天记录或测试工具里，修没修、修在哪版无从查，无法回放 |
 | 版本闸门有一根腿悬空 | `board@1.yaml`第135-147行：`bug_total`/`bug_open`是`number`且注明"bug表落地前人工填报"，`bug_ready=and(bug_open==0)`；而`bug_open`没有任何表能产出 | 发布条件里"上一版本Bug就绪"靠人填数，填错就放行，等于没有闸门 |
 | 完成判据无法收敛到一处 | `board@1.yaml`第295行只定"已解决=总数−未解决数"，没有定义"一个缺陷算不算解决" | 同一条缺陷在测试、开发、发布三处可能有三种说法 |
 | skill与契约冲突 | `tableflow-board`技能第111行仍写"没有第四张表……任务与Bug不进看板"，第210行把"Bug、缺陷"列为dep的反例；`specs/008-board-contract/spec.md`FR-010已约定011落地时同步修改 | 按skill办事的人会把缺陷记到别处，契约与操作口径分叉 |

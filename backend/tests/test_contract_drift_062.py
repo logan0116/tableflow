@@ -14,7 +14,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from data.template_board5 import build_tables  # noqa: E402
 
-CONTRACT = REPO_ROOT / "docs" / "rules" / "contracts" / "board@5.yaml"
+CONTRACT = REPO_ROOT / "docs" / "rules" / "contracts" / "board@7.yaml"
 SCRIPT = REPO_ROOT / "backend" / "scripts" / "check_contract_drift.py"
 KEYS = ("ver", "indep", "dep", "case", "run", "bug")
 

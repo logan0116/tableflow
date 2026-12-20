@@ -133,7 +133,7 @@
 - **FR-010**: `ms_summary`MUST支持两类输入（用例级`lastExecuteResult`、计划级`lastExecResult`），每条记录带唯一id。
 - **FR-011**: 归类MUST区分`ERROR`、`BLOCKED（有产品缺陷原因）`、`BLOCKED（无原因→待判定）`、`SUCCESS`、`PENDING`。
 - **FR-012**: 去重MUST两轴：执行记录id（消费账`.tmp-shots/ms-summary/consumed.json`）与缺陷实体（标题归一化合并）。
-- **FR-013**: 写`tf-bug`MUST遵守`docs/archive/contracts/board@2.yaml`：12字段、枚举用英文value、关系字段为行id数组、`found`单值。
+- **FR-013**: 写`tf-bug`MUST遵守`backend/tests/fixtures/legacy_contracts/board@2.yaml`：12字段、枚举用英文value、关系字段为行id数组、`found`单值。
 - **FR-014**: 复现次数MUST写在`证据`的`【复现】N次`，MUST NOT为此新增表字段。
 - **FR-015**: `closed`MUST由人确认（`--confirm-close`+可核验`--reason`），且要求该用例在缺陷登记后出现`SUCCESS`；脚本MUST NOT自动关闭。
 - **FR-016**: 人工确认的缺陷MUST NOT被描述成`ERROR`执行结果；证据MUST由调用方提供且指到MS用例号。

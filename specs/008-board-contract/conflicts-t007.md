@@ -2,7 +2,7 @@
 
 **背景**: `specs/008-board-contract/tasks.md` T007要求"列出skill中与契约冲突的表述，只记录不修改，交011同步"。011已把契约从`board@1`推进到`board@2`（四表），本次（V060-01）一次性把`skills/tableflow-board/SKILL.md`对齐到`board@2`，并把冲突逐条落在这里。
 
-**范围**: `skills/tableflow-board/SKILL.md`（v0.5.x口径）对`docs/archive/contracts/board@2.yaml`（生效契约）与`docs/archive/contracts/board@1.yaml`（被取代，留档）。`tf-update`的挂版本行为缺陷见V060-02，附在本文附录。
+**范围**: `skills/tableflow-board/SKILL.md`（v0.5.x口径）对`backend/tests/fixtures/legacy_contracts/board@2.yaml`（生效契约）与`backend/tests/fixtures/legacy_contracts/board@1.yaml`（被取代，留档）。`tf-update`的挂版本行为缺陷见V060-02，附在本文附录。
 
 **核对方法**: 逐字段比对`board@2.yaml`的`tables.*.fields`（53个字段，含4张表）与skill的字段表；再比对`classify`、`rules`、`status_definitions`的文字表述。本次核对脚本结论：**53个字段全部命中且类型一致，0缺失**。
 
@@ -90,7 +90,7 @@ PY
 ```bash
 python3 - <<'PY'
 import re, yaml
-c = yaml.safe_load(open("docs/archive/contracts/board@2.yaml", encoding="utf-8"))
+c = yaml.safe_load(open("backend/tests/fixtures/legacy_contracts/board@2.yaml", encoding="utf-8"))
 skill = open("skills/tableflow-board/SKILL.md", encoding="utf-8").read()
 lines = skill.splitlines()
 total, miss = 0, []

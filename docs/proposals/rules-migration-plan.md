@@ -38,10 +38,10 @@ backend/scripts/check_rules.py   # 规则目录校验
 | 现有内容 | 迁移目标 |
 |---|---|
 | `docs/RULES.md` §3、§8、§9 中可执行规则 | 按对象/流程/平台拆入 `current/`，重复项合并 |
-| `docs/rules/contracts/board@5.yaml` | 字段/状态/关系到 `objects/`；六灯/发布等流程到 `process/`；公共约定到 `platform/` |
-| `docs/rules/contracts/board@6.yaml` | 增量按内容并入 `objects/`、`process/`、`platform/`，不保留整份副本 |
-| `specs/012-protocol/protocol@3.md` | 规范规则已拆入 `platform/`、`process/`、`objects/`；接口说明已迁入 `docs/rules/contracts/protocol@3.md` |
-| `specs/012-protocol/spec.md`（protocol@2） | 规则已冻结到 `legacy/protocol@2.yaml`；接口定义迁入 `docs/rules/contracts/protocol@2.md`，历史规格归档 `docs/archive/protocol@2-spec.md` |
+| `docs/rules/contracts/board@7.yaml` | 字段/状态/关系到 `objects/`；六灯/发布等流程到 `process/`；公共约定到 `platform/` |
+| `docs/rules/contracts/board@7.yaml` | 增量按内容并入 `objects/`、`process/`、`platform/`，不保留整份副本 |
+| `specs/012-protocol/protocol@3.md` | 规范规则已拆入 `platform/`、`process/`、`objects/`；接口说明已迁入 `docs/rules/contracts/protocol@4.md` |
+| `specs/012-protocol/spec.md`（protocol@2） | 规则已冻结到 `legacy/protocol@2.yaml`；接口定义迁入 `docs/rules/contracts/protocol@4.md`，历史规格归档 `（原 protocol@2 规格已归档，git 历史可查）` |
 | `docs/RULES_v2.md`、`docs/RULES_unified_review.md` | 已备份并清理；评审结论进 `proposals/` 或 `archive/` |
 | `skills/*/SKILL.md` | 只保留操作步骤，改为引用规则编号 |
 | `docs/version-policy.md`、`docs/release-process.md` | 内容迁入 `process/`，原文件改为入口或删除 |

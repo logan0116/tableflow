@@ -26,7 +26,7 @@
 
 - 覆盖场景：055-US3-AS1、055-US3-AS2、055-US3-AS3
 - 实现要点：用例表「来源规格」去掉 `required` 约束（保留 `relation_must_exist`），允许先建用例后补归属；契约新增 `case_ownership`：归属为「关联独立需求」或「被缺陷验证用例引用」，二者至少其一，用例进入版本执行清单时必须满足。既有派生路径天然满足：从规格派生的用例有关联，缺陷纳入的用例被缺陷引用。
-- 影响面：用例表字段约束、`docs/rules/contracts/board@5.yaml`。
+- 影响面：用例表字段约束、`docs/rules/contracts/board@7.yaml`。
 - 验证方式：字段 `options.constraints` 回读不含 `required`；契约 yaml 解析后含 `case_ownership`。
 
 ## 验证

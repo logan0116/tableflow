@@ -9,7 +9,7 @@
 ### US1 在缺陷行记录解决版本号（P1）
 
 - 覆盖场景：046-US1-AS1、046-US1-AS2、046-US1-AS3
-- 实现要点：`docs/archive/contracts/board@4.yaml` 与 `board@5.yaml` 的 `bug` 段在 `bug.found_version` 之后增加 `bug.fixed_version`（text，不设 required）；迁移脚本 `backend/scripts/migrate_bug_fixed_version.py` 按「发现版本号」的 order +1 插入，并把其后的字段统一 +1；不填时允许空。
+- 实现要点：`backend/tests/fixtures/legacy_contracts/board@4.yaml` 与 `board@5.yaml` 的 `bug` 段在 `bug.found_version` 之后增加 `bug.fixed_version`（text，不设 required）；迁移脚本 `backend/scripts/migrate_bug_fixed_version.py` 按「发现版本号」的 order +1 插入，并把其后的字段统一 +1；不填时允许空。
 - 影响面：契约两版、store 无 schema 变更（字段表通用）。
 - 验证方式：`test_contract_046.py` 断言两版契约都声明该键；实际写入后回读。
 

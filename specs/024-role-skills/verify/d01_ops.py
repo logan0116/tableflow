@@ -174,7 +174,7 @@ def _version_nodes() -> dict:
 
 def _expected_cases() -> list[str]:
     """真源派生：019-AR 的 Acceptance Scenario 对应的用例行 id。"""
-    path = ROOT / "docs/archive/019-test-contract-spec.md"
+    path = ROOT / "（原 019 规格已归档，git 历史可查）"
     return [case["id"] for case in derive_cases("019-AR", path)]
 
 

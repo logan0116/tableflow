@@ -19,8 +19,8 @@
 |---|---|
 | `backend/src/tableflow/calculation.py` | `e10b97aa94fd46ccd48b539244c464951fc37d57c01e4530da98e751d535f719`（与v0.6.0基线一致） |
 | `backend/src/tableflow/contracts.py` | `17ef16dc3fe48134b1b30ac6866f847f0215835ce2aec9486dffacb306113aa7` |
-| `docs/archive/contracts/board@2.yaml`（rev2） | `d45d159f149497e3269ee4d5445e11fef808ba3683c66b99b4688fa9b4b088a1` |
-| `docs/archive/contracts/board@1.yaml`（rev3） | `142ccf067ab372858a2cb898e78506f7a6dcc8adeb86a1e16210d6d507930537` |
+| `backend/tests/fixtures/legacy_contracts/board@2.yaml`（rev2） | `d45d159f149497e3269ee4d5445e11fef808ba3683c66b99b4688fa9b4b088a1` |
+| `backend/tests/fixtures/legacy_contracts/board@1.yaml`（rev3） | `142ccf067ab372858a2cb898e78506f7a6dcc8adeb86a1e16210d6d507930537` |
 | `specs/014-ms-skills/spec.md` | `375b38680d21f8d8dc64a0b57a56dc37c491c2f701a7eed5b20b4b9230804ab2` |
 | `specs/014-ms-skills/tasks.md` | `df96d647e92dccbeb4c56232344b2923ba26999590d7ad7a6187a18a91ab03de` |
 | 后端回归 | `133 passed, 1 warning in 4.74s`（`pytest.log`） |
@@ -82,7 +82,7 @@
 ### V061b-02 [低] 011 spec 的 US2-AS2 写成当下行为，与 FR-009/契约的“后续实现”不一致
 
 - 现象：US2-AS2 写“**When** 走写入期校验，**Then** 必须满足其一…”，按字面是当前必须成立的行为；而 FR-009 与`board@2.rule bug_closed_evidence`都写“写入期校验，后续需求实现”，实现确实不存在。
-- 复现：`sed -n '61p;115p' specs/011-bug-table/spec.md`；`grep -n bug_closed_evidence docs/archive/contracts/board@2.yaml`。
+- 复现：`sed -n '61p;115p' specs/011-bug-table/spec.md`；`grep -n bug_closed_evidence backend/tests/fixtures/legacy_contracts/board@2.yaml`。
 - 影响：按场景验收会得到1个“未验证”（t10已如此记录），与“按契约延后”的口径并存，容易被误读成实现缺口。
 - 建议：在AS2标注“（契约规定；写入期校验待后续需求实现）”，或在场景表加“状态”列。
 

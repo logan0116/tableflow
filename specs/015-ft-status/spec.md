@@ -18,7 +18,7 @@
 | 拆版靠拍脑袋 | 没有"哪几行可以后移、后移后还剩什么"的可复核依据 | 拆错了要么白拆、要么把依赖拆断 |
 | 字段漂移 | 线上`tf-ver`缺`独立需求总数/独立需求就绪/依赖需求就绪/上一版本Bug总数`；`tf-dep`缺`证据/剩余事项/规格修订`；`demo`等三表项目没有`bug`表 | 按字段id硬编码的报告器在别的项目直接失效；缺缺陷表时若当0处理会给出错误的"可发布" |
 
-口径来源：`docs/archive/contracts/board@2.yaml`（四表：`ver`/`indep`/`dep`/`bug`；`rules.release_gate`、`rules.bug_*`、`tables.*.fields`）。计算落地是010的范围；010未落地前，本技能**只读地**按契约口径在客户端重算，并在报告里标注"客户端重算"。board@2的Bug闸门以缺陷表为源：上一版本按版本号语义序取严格小于当前版本的最大版本，缺陷按`发现版本`挂接，`status != closed`计未解决。
+口径来源：`backend/tests/fixtures/legacy_contracts/board@2.yaml`（四表：`ver`/`indep`/`dep`/`bug`；`rules.release_gate`、`rules.bug_*`、`tables.*.fields`）。计算落地是010的范围；010未落地前，本技能**只读地**按契约口径在客户端重算，并在报告里标注"客户端重算"。board@2的Bug闸门以缺陷表为源：上一版本按版本号语义序取严格小于当前版本的最大版本，缺陷按`发现版本`挂接，`status != closed`计未解决。
 
 ## Clarifications
 

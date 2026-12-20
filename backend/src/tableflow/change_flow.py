@@ -1,6 +1,6 @@
 """依赖需求变更流校验（037）：回归置 passed 前必须走完整变更。
 
-契约口径（`docs/rules/contracts/board@5.yaml`）：
+契约口径（`docs/rules/contracts/board@7.yaml`）：
 
 - `rules.change_flow_full` 依赖需求是一次完整变更，缺项不得置 passed；
 - `rules.change_regress_precondition` 置 passed 时受影响条款、一致性检查、

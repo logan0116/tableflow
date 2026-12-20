@@ -6,7 +6,7 @@
 
 1. **确认任务和现场。** 查看用户指令、`git status --short` 和相关文件的差异。区分本次任务、已有改动和其他 Agent 正在处理的内容。保留并发工作，发现同一文件有新修改时先重新读取。
 2. **确定规则。** [宪法](.specify/memory/constitution.md)是最高约束，[docs/RULES.md](docs/RULES.md) 是现行规则标准（由 [docs/rules/](docs/rules/README.md) 规则源生成）。评审稿与待讨论事项见 [docs/proposals/](docs/proposals/rules-migration-plan.md)，不直接作为实现依据。
-3. **核对目标。** 涉及版本或业务写入时，先读协调端的项目、版本、分工、范围、六节点、封版与发布状态。对照对应 `specs/<编号>-*/` 下的规格、计划与任务；历史场景记录见[归档](docs/archive/rules-scenarios.md)，文档入口见[docs/README.md](docs/README.md)。读不到看板时说明未核实的内容，不猜版本号或状态。
+3. **核对目标。** 涉及版本或业务写入时，先读协调端的项目、版本、分工、范围、六节点、封版与发布状态。对照对应 `specs/<编号>-*/` 下的规格、计划与任务；历史场景记录见[归档](docs/RULES.md)，文档入口见[docs/README.md](docs/README.md)。读不到看板时说明未核实的内容，不猜版本号或状态。
 4. **确定变更范围。** [改造需求清单](docs/product/next/2026-12-20-redesign-requirements.md)和 [docs/proposals/](docs/proposals/rules-migration-plan.md)提供背景；历史台账已备份归档。草案须登记并经用户确认后实施。遇到未定的业务口径、优先级或产品取舍，列出影响并询问用户。评审和文档任务不自行扩展为登记、推进、发布或部署。
 
 ## 环境与身份
@@ -71,7 +71,7 @@
 
 ## 开发和写入边界
 
-- 新项目默认绑定 [board@7](docs/rules/contracts/board@7.yaml) 和 [protocol@4](docs/rules/contracts/protocol@4.md)。board@6/protocol@3 与 board@5/protocol@2 保留给已有项目，字段与迁移同时对照 [board@5](docs/rules/contracts/board@5.yaml)。未显式迁移的旧项目按 board@5/protocol@2 读取。先查项目绑定，不能将同一交付按两套规则判定。
+- 新项目默认绑定 [board@7](docs/rules/contracts/board@7.yaml) 和 [protocol@4](docs/rules/contracts/protocol@4.md)。board@6/protocol@3 与 board@5/protocol@2 保留给已有项目，字段与迁移同时对照 [board@7](docs/rules/contracts/board@7.yaml)。未显式迁移的旧项目按 board@5/protocol@2 读取。先查项目绑定，不能将同一交付按两套规则判定。
 - 业务表人侧只读。管理口令只允许受控维护设备、主体、绑定和凭据。不得借管理通道填写业务行、分工、验收或隔离结论。技能未覆盖的授权操作按当前接口契约执行。受管动作走对应领域命令，通用行写仅用于允许的非受管对象。禁止直接写业务库、绕过校验或从后台制造通过。
 - 允许的通用行操作使用 `POST /api/agent/tables/{table_id}/rows/{row_id}` 新建、`PATCH` 更新。`values` 的键为字段 ID。先读项目、表和字段定义，逐项确认归属。批写中所有表须属于同一项目并匹配凭据。受管写按协议使用稳定操作号和预期修订，跨资源一致性由服务端事务保证。
 - 成功后回读目标字段和回执。确定失败先处理原因。超时或结果未知先查原操作并对账，不换号盲重试。登记、关联用例、发现版本处置分步核实，只补未完成的步骤。写入和审计应在同一事务，失败保留脱敏审计。

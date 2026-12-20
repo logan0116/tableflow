@@ -14,8 +14,8 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS = (
-    REPO_ROOT / "docs/archive/contracts/board@4.yaml",
-    REPO_ROOT / "docs/rules/contracts/board@5.yaml",
+    REPO_ROOT / "backend/tests/fixtures/legacy_contracts/board@4.yaml",
+    REPO_ROOT / "docs/rules/contracts/board@7.yaml",
 )
 
 

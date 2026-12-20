@@ -11,5 +11,5 @@
 - [x] T003 实现 US3 历史数据按规则清理（覆盖场景：033-US3-AS1、033-US3-AS2、033-US3-AS3、033-US3-AS4、033-US3-AS5）——036 生效后执行：v0.5.1 摘除 007-AR，v0.7.3/v0.7.4 各摘除 026-031，共 13 处；摘除原因写入各版本「变更说明」，清理前快照存 `.tmp-shots/dedup-snapshot-20261123-194418.json`；回读全版本并集计次全部为 1；v0.7.3 重新预演仍为 failed（gate=False），未被清理翻绿。
 - [x] T004 实现 US4 拒绝时给出可操作信息（覆盖场景：033-US4-AS1、033-US4-AS2）——拒绝信息含规则号、冲突 id、已占用版本与修复建议；校验全部在任何落库之前，失败整请求零写入。
 - [x] T005 补齐单元测试（覆盖上述全部实现项）——`backend/tests/test_board_rules_033.py` 8 项：C1/C2/C3 拒绝、同版本允许、同请求双挂、多规格取最晚、存量违规不阻断无关编辑。
-- [x] T006 更新文档与契约引用（如涉及）——契约落 `docs/rules/contracts/board@5.yaml`（meta 升版、object_boundary/delivery_once 约定、C1/C2/C3 与修订指针规则、`spec_done_frozen` 语义修正）。
+- [x] T006 更新文档与契约引用（如涉及）——契约落 `docs/rules/contracts/board@7.yaml`（meta 升版、object_boundary/delivery_once 约定、C1/C2/C3 与修订指针规则、`spec_done_frozen` 语义修正）。
 - [x] T007 跑通全量测试并记录结果——`.venv/bin/python -m pytest -q` → 226 passed。

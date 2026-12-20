@@ -87,7 +87,7 @@ SAMPLE = {
     ]
 }
 
-CONTRACT = ROOT / "docs/rules/contracts/board@5.yaml"
+CONTRACT = ROOT / "docs/rules/contracts/board@7.yaml"
 
 
 @pytest.fixture

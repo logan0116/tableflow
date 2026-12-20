@@ -12,7 +12,7 @@
 
 | 问题 | 证据 | 影响 |
 |---|---|---|
-| 分类无判据 | `docs/archive/contracts/board@1.yaml` `classify`之前，旧口径"是否需要独立spec"没有输入、没有第三类、没有横切情形 | 需求落错表，事后返工 |
+| 分类无判据 | `backend/tests/fixtures/legacy_contracts/board@1.yaml` `classify`之前，旧口径"是否需要独立spec"没有输入、没有第三类、没有横切情形 | 需求落错表，事后返工 |
 | 依据不可核验 | 看板`tf-indep`历史行的`条款`只写一句需求，指不到规格与场景 | 无法判断"这条到底被覆盖没有"，也无法在评审时复核 |
 | 重复登记 | 同一需求两次口述会导致各建一行，行id冲突或语义重复 | 版本`就绪`被重复行拖住，统计失真 |
 | 版本靠猜 | 口述里通常没有版本号，Agent按"最近提到"或"下个版本"猜 | 需求挂错版本，发布范围错 |
@@ -24,7 +24,7 @@
 
 ### Session 2026-11-19
 
-- Q: 判定树用哪一棵？ → A: 只用`docs/archive/contracts/board@1.yaml`的`classify.order`五分支，顺序即优先级：`in_place` → `change` → `new_spec` → `cross` → `out_of_board`。
+- Q: 判定树用哪一棵？ → A: 只用`backend/tests/fixtures/legacy_contracts/board@1.yaml`的`classify.order`五分支，顺序即优先级：`in_place` → `change` → `new_spec` → `cross` → `out_of_board`。
 - Q: 分类依据写什么？ → A: `<规格编号>#US<n>-AS<m>`（如`007-AR#US1-AS2`）；`new_spec`写`新增条款`并列出比对过的规格编号；`out_of_board`写`不改产品行为`+落点（构建/环境/文档）。
 - Q: "指不到就只问一个问题"具体是什么？ → A: 只输出一条提问，且只问一件事："这条需求要改/新增哪份规格的哪个场景？"；不问版本、不问优先级、不问负责人。
 - Q: 编号怎么分配？ → A: `indep`取现有最大`NNN-AR`的NNN+1；`dep`沿用项目现有编号前缀取最大序号+1；演练用`≥090`的保留号段，结束后删除。
@@ -130,7 +130,7 @@
 
 ## Requirements *(mandatory)*
 
-- **FR-001**: 技能MUST以`docs/archive/contracts/board@1.yaml`的`classify.order`五分支作为唯一判定树，顺序即优先级。
+- **FR-001**: 技能MUST以`backend/tests/fixtures/legacy_contracts/board@1.yaml`的`classify.order`五分支作为唯一判定树，顺序即优先级。
 - **FR-002**: 分类结论MUST附依据`<规格编号>#US<n>-AS<m>`；`new_spec` MUST写`新增条款`并列出比对过的规格编号；`out_of_board` MUST写不改产品行为的落点。
 - **FR-003**: 依据指不到任何规格与场景时，技能MUST停止写操作，只输出一条提问，且MUST NOT建行。
 - **FR-004**: 技能MUST先读后写：写前读目标表，按行id与条款归一化值判重。

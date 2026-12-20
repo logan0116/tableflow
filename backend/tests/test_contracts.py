@@ -19,8 +19,8 @@ from tableflow.contracts import (
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_DIR.parent
-BOARD1 = REPO_ROOT / "docs" / "archive" / "contracts" / "board@1.yaml"
-BOARD2 = REPO_ROOT / "docs" / "archive" / "contracts" / "board@2.yaml"
+BOARD1 = REPO_ROOT / "backend" / "tests" / "fixtures" / "legacy_contracts" / "board@1.yaml"
+BOARD2 = REPO_ROOT / "backend" / "tests" / "fixtures" / "legacy_contracts" / "board@2.yaml"
 CLI = BACKEND_DIR / "scripts" / "check_contracts.py"
 
 VALID_TEXT = """\

@@ -24,7 +24,7 @@
 | `backend/src/tableflow/write_service.py` | `39b0b1029ae85d2a4b002fa8b99529107fd2e7ed18d3fdda00f087fff498bc7e` |
 | `backend/src/tableflow/db.py` | `f0a82cf331acc4d76e9febc61c34ff0670b47159971593c9ea65bc8af3f3b625` |
 | `backend/src/tableflow/contracts.py` | `17ef16dc3fe48134b1b30ac6866f847f0215835ce2aec9486dffacb306113aa7` |
-| `docs/archive/protocol@2-spec.md` | `e6daee4e22a5ae2a850aeb4dda6ac8b723fa88f11d9d047d9c4c61a041fac99c` |
+| `（原 protocol@2 规格已归档，git 历史可查）` | `e6daee4e22a5ae2a850aeb4dda6ac8b723fa88f11d9d047d9c4c61a041fac99c` |
 | `specs/013-user-management/spec.md` | `d9a3e050160eaa2c4a0109f1819b0c3e2a8a3fc3b810cb707ac6696b04502a6c` |
 | 后端回归 | `133 passed, 1 warning in 5.07s`（`pytest.log`） |
 
@@ -188,7 +188,7 @@ HTTP路由清单未新增（18条，无key管理路由），符合FR-013。
 
 ## 九、修复记录（t13，2026-11-19，后端复核）
 
-> 三条缺陷均为文档级：修复由`doc`的`t23`在`docs/archive/protocol@2-spec.md`与`specs/013-user-management/spec.md`落盘；`t13`（backend）负责复核与重跑，**未改任何后端代码**（`db.py`中途试改后已还原，最终sha与验证基线一致）。
+> 三条缺陷均为文档级：修复由`doc`的`t23`在`（原 protocol@2 规格已归档，git 历史可查）`与`specs/013-user-management/spec.md`落盘；`t13`（backend）负责复核与重跑，**未改任何后端代码**（`db.py`中途试改后已还原，最终sha与验证基线一致）。
 
 ### 9.1 逐条复核
 
@@ -210,7 +210,7 @@ HTTP路由清单未新增（18条，无key管理路由），符合FR-013。
 
 ### 9.3 复核时点与口径
 
-- 复核时点sha（t23晚到修正后）：`docs/archive/protocol@2-spec.md`=`885352d127b842aa9cb70603dd5a52548c09a47a3408482e91fa644847212cd3`、`specs/013-user-management/spec.md`=`b1726170df01c16856ebd09be35c6cc08272b299f45a130c3547258cff38b8d2`；两文件均晚于§二验证基线，`t23`已声明不再改，若再变以定稿为准重跑本表命令。
+- 复核时点sha（t23晚到修正后）：`（原 protocol@2 规格已归档，git 历史可查）`=`885352d127b842aa9cb70603dd5a52548c09a47a3408482e91fa644847212cd3`、`specs/013-user-management/spec.md`=`b1726170df01c16856ebd09be35c6cc08272b299f45a130c3547258cff38b8d2`；两文件均晚于§二验证基线，`t23`已声明不再改，若再变以定稿为准重跑本表命令。
 - 后端无改动：`t13`未修改任何`backend/src/`文件；文件哈希与§二基线逐项一致。
 
 ### 9.4 t23晚到修正的复核（2026-11-19）

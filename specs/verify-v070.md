@@ -244,7 +244,7 @@ pytest `backend/tests/test_run_protocol_020.py` 20 条 + 本报告 HTTP 黑盒�
 
 1. **US1-AS3**：`GET /api/projects/{pid}/tables` 返回 `kind`（run=detail）；前端导航无「用例执行情况」；`GET /api/tables/<run>/rows/<id>` 200。
 2. **020 拒绝路径**：`state=todo`+`result` → 400；重复纳入 → 400；两步写入第二步失败后第一步可回读。
-3. **门禁对线上实库 0 差异**：`python3 backend/scripts/check_board.py --contract docs/archive/contracts/board@4.yaml --base http://<线上> --json`（期望 exit 0；当前旧 API 48 条 kind 属旧镜像假缺失）。
+3. **门禁对线上实库 0 差异**：`python3 backend/scripts/check_board.py --contract backend/tests/fixtures/legacy_contracts/board@4.yaml --base http://<线上> --json`（期望 exit 0；当前旧 API 48 条 kind 属旧镜像假缺失）。
 4. **stage_done/gate 落库**：线上 ver 行 `六节点是否全部完成`/`发布条件` 规则与值（当前库已 26 字段，部署后读接口应返回 kind 与计算值）。
 5. **写后回读**：任一写接口 200 后立即 GET，值一致且响应 `no-store`。
 

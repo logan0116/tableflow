@@ -59,7 +59,7 @@ def _template_tables(template, table_prefix: str = "tf", field_prefix: str = "tf
 
 
 def test_template_matches_board5(template, gate):
-    contract = gate.load_contract(ROOT / "docs/rules/contracts/board@5.yaml")
+    contract = gate.load_contract(ROOT / "docs/rules/contracts/board@7.yaml")
     assert gate.check_tables("template", _template_tables(template), contract) == []
 
 

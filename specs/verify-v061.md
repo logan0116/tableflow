@@ -19,8 +19,8 @@
 | 项 | 值 |
 |---|---|
 | 工作目录 | `/path/to/tableflow` |
-| `docs/archive/contracts/board@1.yaml`（rev3） | `142ccf067ab372858a2cb898e78506f7a6dcc8adeb86a1e16210d6d507930537`（队长给定口径基线） |
-| `docs/archive/contracts/board@2.yaml`（rev2） | `d45d159f149497e3269ee4d5445e11fef808ba3683c66b99b4688fa9b4b088a1`（队长给定口径基线） |
+| `backend/tests/fixtures/legacy_contracts/board@1.yaml`（rev3） | `142ccf067ab372858a2cb898e78506f7a6dcc8adeb86a1e16210d6d507930537`（队长给定口径基线） |
+| `backend/tests/fixtures/legacy_contracts/board@2.yaml`（rev2） | `d45d159f149497e3269ee4d5445e11fef808ba3683c66b99b4688fa9b4b088a1`（队长给定口径基线） |
 | `backend/src/tableflow/calculation.py` | `f22191bdb0f71e8f2fdc75496dc57db29c29c11adfc47e72d110c766306ec5b9`（验证时点；t11恢复后为`e10b97aa94fd46ccd48b539244c464951fc37d57c01e4530da98e751d535f719`） |
 | `backend/src/tableflow/write_service.py` | `39b0b1029ae85d2a4b002fa8b99529107fd2e7ed18d3fdda00f087fff498bc7e` |
 | `backend/tests/test_repair_v060.py` | `fd131be273cf5137ea11ec29d1abf8cd7bdddc42798da8ee8247e6d79be164f3` |
@@ -232,8 +232,8 @@ spec：`specs/011-bug-table/spec.md`（4个US共15个验收场景/17FR/5SC）。
 | `skills/ms-implement/SKILL.md` | `ff5b0dc6cd94480b41671196f1171e28604c4a9a805d5b662abf8d024a585510` |
 | `skills/ms-summary/SKILL.md` | `5164e68686427f2feb723802a48a877d4c86ee70a680c2f577c2ac140b34b7b9` |
 | `skills/ms-summary/assets/ms_summary.py` | `23b721e9c89c19a4aa4fa0b929c000ac3283719d1a9d25c0667f1833888ba8ecd` |
-| `docs/archive/contracts/board@1.yaml`（未改，复核） | `142ccf067ab372858a2cb898e78506f7a6dcc8adeb86a1e16210d6d507930537` |
-| `docs/archive/contracts/board@2.yaml`（未改，复核） | `d45d159f149497e3269ee4d5445e11fef808ba3683c66b99b4688fa9b4b088a1` |
+| `backend/tests/fixtures/legacy_contracts/board@1.yaml`（未改，复核） | `142ccf067ab372858a2cb898e78506f7a6dcc8adeb86a1e16210d6d507930537` |
+| `backend/tests/fixtures/legacy_contracts/board@2.yaml`（未改，复核） | `d45d159f149497e3269ee4d5445e11fef808ba3683c66b99b4688fa9b4b088a1` |
 
 ### 10.5 复核补充（2026-11-19，t20/t22复核后）
 

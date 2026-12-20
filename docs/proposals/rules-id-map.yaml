@@ -82,10 +82,10 @@ summary:
     process/test.yaml: 6
 archive_sections:
 - section: docs/RULES.md §7 旧项目过渡与废止
-  target: docs/archive/rules-legacy-notes.md
+  target: docs/rules/legacy/protocol@2.yaml
   action: archive_before_rules_rewrite
 - section: docs/RULES.md §8 v1.20.x 14个场景规范
-  target: docs/archive/rules-scenarios.md
+  target: docs/RULES.md
   action: archive_before_rules_rewrite
 - section: docs/RULES.md §10 维护、来源对照与变更纪律
   target: 由 docs/rules/README.md 与 check_rules.py 取代

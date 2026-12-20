@@ -71,7 +71,7 @@
 
 **Why this priority**: 这是第 2 节点唯一的可执行载体，也是测试角色所有后续动作的锚点。
 
-**Independent Test**: 对 `docs/archive/019-test-contract-spec.md` 连续跑两次 `--apply`，第二次 `created_cases=0`、`created_runs=0`。
+**Independent Test**: 对 `（原 019 规格已归档，git 历史可查）` 连续跑两次 `--apply`，第二次 `created_cases=0`、`created_runs=0`。
 
 **Acceptance Scenarios**:
 

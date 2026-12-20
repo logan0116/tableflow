@@ -24,7 +24,7 @@
 | `backend/src/tableflow/calculation.py` | `e10b97aa94fd46ccd48b539244c464951fc37d57c01e4530da98e751d535f719`（12:17定稿） |
 | `backend/src/tableflow/write_service.py` | `64d9d2e61b9e1b37b93d82bf4b66e86b37871b67fc099dd9aee4bc5f42e737bd` |
 | `backend/tests/test_computation_010.py` | `cc76a646a57bb2a2cf698f4c43d6d9d5e426a9a81bad2b7b612df5a2aceb63dc` |
-| `docs/archive/contracts/board@1.yaml` | `e88c59852d5d1af840bb28565289570333a087864f1b3b2e3c4d7076b0c3c5c1` |
+| `backend/tests/fixtures/legacy_contracts/board@1.yaml` | `e88c59852d5d1af840bb28565289570333a087864f1b3b2e3c4d7076b0c3c5c1` |
 | `specs/008-board-contract/spec.md` | `bbf69c034dd6a931bd9674f19d530339c27c471dd6ca28abcb46d5ff178e4f66` |
 | `specs/010-computation/spec.md` | `5a721ddfb8d23a78a6e382179867a8cb821b03955df79f35ac2fa5d60bc11e48` |
 | `skills/tf-update/SKILL.md` | `4d05e2a14d922e767bb71f5aa26a5874a9af14bc0f6dac59f72b31eb41b0d5d9`（12:25更新后复验） |
@@ -57,7 +57,7 @@
 
 | 条目 | 结论 | 证据 |
 |---|---|---|
-| FR-001 契约文件路径 | 通过 | `docs/archive/contracts/board@1.yaml`存在，11KB |
+| FR-001 契约文件路径 | 通过 | `backend/tests/fixtures/legacy_contracts/board@1.yaml`存在，11KB |
 | FR-002/003/004 三表字段数与关键字段 | 通过 | 16/16/9；含`独立需求总数/就绪`、`依赖需求总数/就绪`、`上一版本Bug总数/未解决数/就绪`、`发布条件` |
 | FR-005 四个状态域 | 通过 | `status_definitions`含stage/acceptance/regress/release，各带`question` |
 | FR-006 判定规则 | 通过 | `spec_done`/`change_done`/`empty_set`/`release_gate`齐备 |
@@ -155,7 +155,7 @@
   1. 字段清单：skill要求`开发进度`(126行)/`测试进度`/`未清Bug数`/`Bug已清空`/`回归通过`(130行)/`文档状态`/`任务总数`；契约改为`独立需求总数/就绪`、`依赖需求总数/就绪`、`上一版本Bug总数/未解决数/就绪`。
   2. 类型：skill 163行写“`speckit-implement状态`必须enum，其余阶段用text或enum均可”；契约16个字段中8个阶段状态全为`enum`。
   3. 第四张表：skill 111行“**没有第四张表**”；011将新增bug表，011落地时必须同步。
-- 复现：`sed -n '111,131p;163p' skills/tableflow-board/SKILL.md` 与 `docs/archive/contracts/board@1.yaml` 对照。
+- 复现：`sed -n '111,131p;163p' skills/tableflow-board/SKILL.md` 与 `backend/tests/fixtures/legacy_contracts/board@1.yaml` 对照。
 - 影响：Agent按skill建字段会产出与契约不一致的结构，`就绪`闸门无从计算。
 - 建议承接方：011（doc，契约侧）与ft-skills（skill侧）同步改；008的T007冲突清单应落盘到`specs/008-board-contract/`。
 
@@ -294,7 +294,7 @@
 | `backend/src/tableflow/write_service.py` | `39b0b1029ae85d2a4b002fa8b99529107fd2e7ed18d3fdda00f087fff498bc7e` | t9（V060-04） |
 | `backend/tests/test_repair_v060.py` | `fd131be273cf5137ea11ec29d1abf8cd7bdddc42798da8ee8247e6d79be164f3` | t9（V060-04回归） |
 | `specs/010-computation/spec.md` | `62d0f5699e43d6374b49395e39d4dba87d9c30b643d9e8ed68c2d6b392f26374` | t9（V060-08；另加V060-03交叉引用） |
-| `docs/archive/contracts/board@1.yaml` | `f872e9ce93e2e0078e4ac1747f45b215388b53dd1a76625e15b41e24f34fbcfc` | doc/t15定稿 |
-| `docs/archive/contracts/board@2.yaml` | `6594c5e926f76ee512dd53ea40542efe2482b7a6bd25dfebcddf335e534bba72` | doc/t15定稿 |
+| `backend/tests/fixtures/legacy_contracts/board@1.yaml` | `f872e9ce93e2e0078e4ac1747f45b215388b53dd1a76625e15b41e24f34fbcfc` | doc/t15定稿 |
+| `backend/tests/fixtures/legacy_contracts/board@2.yaml` | `6594c5e926f76ee512dd53ea40542efe2482b7a6bd25dfebcddf335e534bba72` | doc/t15定稿 |
 
 说明：`calculation.py`最终未改——V060-07按契约接受0.0，已撤回“空集落整数0”的改动；回归证据目录`.tmp-shots/repair-v060/`（脚本与日志可重跑）。

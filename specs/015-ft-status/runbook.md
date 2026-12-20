@@ -48,7 +48,7 @@ awk '/^python3 - "\$FT_VERSION"/{f=1} f{print} /^PY$/{if(f)exit}' skills/ft-stat
 # 版本状态报告：tableflow / v0.6.0
 
 > 数据源：`GET http://localhost:8090/api/tables/{tf-ver,tf-indep,tf-dep}/table`（只读，未调用 `/api/agent/*`）
-> 口径：`docs/archive/contracts/board@1.yaml`；版本选择：大于已发布最大版本的最小 planned；已发布最大版本：v0.5.1
+> 口径：`backend/tests/fixtures/legacy_contracts/board@1.yaml`；版本选择：大于已发布最大版本的最小 planned；已发布最大版本：v0.5.1
 ```
 
 已发布最大版本是`v0.5.1`，大于它的最小`planned`是`v0.6.0`，与显式指定一致。
@@ -64,7 +64,7 @@ awk '/^python3 - "\$FT_VERSION"/{f=1} f{print} /^PY$/{if(f)exit}' skills/ft-stat
 # 版本状态报告：tableflow / v0.6.0
 
 > 数据源：`GET http://localhost:8090/api/tables/{tf-ver,tf-indep,tf-dep}/table`（只读，未调用 `/api/agent/*`）
-> 口径：`docs/archive/contracts/board@1.yaml`；版本选择：显式指定；已发布最大版本：v0.5.1
+> 口径：`backend/tests/fixtures/legacy_contracts/board@1.yaml`；版本选择：显式指定；已发布最大版本：v0.5.1
 
 ## 结论
 
@@ -154,7 +154,7 @@ awk '/^python3 - "\$FT_VERSION"/{f=1} f{print} /^PY$/{if(f)exit}' skills/ft-stat
 
 ## 5. board@2（四表）复验：tableflow（含Bug闸门）与demo（未迁移）
 
-**口径**: `docs/archive/contracts/board@2.yaml`。`tableflow`已有第四张表`tf-bug`，`demo`仍是三表。
+**口径**: `backend/tests/fixtures/legacy_contracts/board@2.yaml`。`tableflow`已有第四张表`tf-bug`，`demo`仍是三表。
 
 **只读**: 三次执行前后核对行数，完全一致（见5.4）；报告器只定义`get()`，无写请求。
 
@@ -173,7 +173,7 @@ awk '/^python3 - "\$FT_VERSION"/{f=1} f{print} /^PY$/{if(f)exit}' skills/ft-stat
 # 版本状态报告：tableflow / v0.6.0
 
 > 数据源：`GET http://localhost:8090/api/tables/{tf-ver,tf-indep,tf-dep,tf-bug}/table`（只读，未调用 `/api/agent/*`）
-> 口径：`docs/archive/contracts/board@2.yaml`（四表）；版本选择：显式指定；已发布最大版本：v0.5.1
+> 口径：`backend/tests/fixtures/legacy_contracts/board@2.yaml`（四表）；版本选择：显式指定；已发布最大版本：v0.5.1
 
 ## 结论
 
@@ -250,7 +250,7 @@ awk '/^python3 - "\$FT_VERSION"/{f=1} f{print} /^PY$/{if(f)exit}' skills/ft-stat
 # 版本状态报告：tableflow / v0.6.1
 
 > 数据源：`GET http://localhost:8090/api/tables/{tf-ver,tf-indep,tf-dep,tf-bug}/table`（只读，未调用 `/api/agent/*`）
-> 口径：`docs/archive/contracts/board@2.yaml`（四表）；版本选择：显式指定；已发布最大版本：v0.5.1
+> 口径：`backend/tests/fixtures/legacy_contracts/board@2.yaml`（四表）；版本选择：显式指定；已发布最大版本：v0.5.1
 
 ## 结论
 
@@ -327,7 +327,7 @@ awk '/^python3 - "\$FT_VERSION"/{f=1} f{print} /^PY$/{if(f)exit}' skills/ft-stat
 # 版本状态报告：demo / 7.0.2
 
 > 数据源：`GET http://localhost:8090/api/tables/{fd-ver,fd-indep,fd-dep}/table`（只读，未调用 `/api/agent/*`）
-> 口径：`docs/archive/contracts/board@2.yaml`（四表）；版本选择：大于已发布最大版本的最小 planned；已发布最大版本：7.0.1
+> 口径：`backend/tests/fixtures/legacy_contracts/board@2.yaml`（四表）；版本选择：大于已发布最大版本的最小 planned；已发布最大版本：7.0.1
 
 ## 结论
 

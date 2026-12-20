@@ -1,6 +1,6 @@
 """独立需求生命周期校验（034）：拆分与放弃。
 
-契约 `docs/rules/contracts/board@5.yaml` 的相关规则：
+契约 `docs/rules/contracts/board@7.yaml` 的相关规则：
 
 - `rules.spec_terminal_states` 终态只有 accepted 与 dropped；
 - `rules.spec_drop` 放弃须同时给出理由与时间，且必须先摘除版本关联；

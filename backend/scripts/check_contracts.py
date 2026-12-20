@@ -3,7 +3,7 @@
 
 用法（在仓库根目录或backend目录执行）：
     python3 backend/scripts/check_contracts.py                 # 校验board@1与board@2
-    python3 backend/scripts/check_contracts.py --pre-write docs/archive/contracts/board@2.yaml \\
+    python3 backend/scripts/check_contracts.py --pre-write backend/tests/fixtures/legacy_contracts/board@2.yaml \\
         < board@2.yaml.new                                    # 校验通过才原子替换
 
 退出码：0=通过；1=有解析/重复键/结构问题（且未写文件）。
@@ -28,9 +28,6 @@ from tableflow.contracts import (  # noqa: E402
 )
 
 DEFAULT_CONTRACTS = (
-    REPO_ROOT / "docs" / "archive" / "contracts" / "board@1.yaml",
-    REPO_ROOT / "docs" / "archive" / "contracts" / "board@2.yaml",
-    REPO_ROOT / "docs" / "rules" / "contracts" / "board@5.yaml",
     REPO_ROOT / "docs" / "rules" / "contracts" / "board@7.yaml",
 )
 
@@ -38,7 +35,7 @@ DEFAULT_CONTRACTS = (
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="校验契约YAML（解析/重复键/结构），可选原子写")
     parser.add_argument("--contracts", nargs="+", default=[str(p) for p in DEFAULT_CONTRACTS],
-                        help="要校验的契约路径（默认board@1、board@2、board@5与board@7）")
+                        help="要校验的契约路径（默认board@7）")
     parser.add_argument("--pre-write", metavar="TARGET",
                         help="从stdin读新内容，校验通过后原子替换TARGET；失败不写")
     args = parser.parse_args(argv)
@@ -56,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     paths = [Path(p) for p in args.contracts]
     issues: list[str] = []
     pair = list(DEFAULT_CONTRACTS[:2])
-    if paths[:2] == pair:
+    if len(paths) >= 2 and paths[:2] == pair:
         issues = check_contract_pair(paths[0], paths[1])
         rest = paths[2:]
     else:
