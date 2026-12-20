@@ -40,7 +40,7 @@ backend/scripts/check_rules.py   # 规则目录校验
 | `docs/RULES.md` §3、§8、§9 中可执行规则 | 按对象/流程/平台拆入 `current/`，重复项合并 |
 | `docs/rules/contracts/board@5.yaml` | 字段/状态/关系到 `objects/`；六灯/发布等流程到 `process/`；公共约定到 `platform/` |
 | `docs/rules/contracts/board@6.yaml` | 增量按内容并入 `objects/`、`process/`、`platform/`，不保留整份副本 |
-| `specs/012-protocol/protocol@3.md` | 规范规则拆入 `platform/`、`process/`、`objects/`；接口说明可生成参考文档 |
+| `specs/012-protocol/protocol@3.md` | 规范规则已拆入 `platform/`、`process/`、`objects/`；接口说明已迁入 `docs/rules/contracts/protocol@3.md` |
 | `specs/012-protocol/spec.md`（protocol@2） | 冻结到 `legacy/`，标注 `legacy-only` 与退出条件，不逐条重构 |
 | `docs/RULES_v2.md`、`docs/RULES_unified_review.md` | 已备份并清理；评审结论进 `proposals/` 或 `archive/` |
 | `skills/*/SKILL.md` | 只保留操作步骤，改为引用规则编号 |
