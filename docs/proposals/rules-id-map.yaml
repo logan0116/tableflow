@@ -1172,6 +1172,8 @@ rules:
   action: keep
   old_ids:
   - B5-32
+  design_refs:
+  - RULES_v2.md@2bb5a06#1.4
 - id: R-CONV-002
   title: 未关联任何行时"就绪"为真，含义是"本版无此类工作"，不是"已验证"
   target: platform/conventions.yaml
@@ -1180,6 +1182,8 @@ rules:
   action: keep
   old_ids:
   - B5-33
+  design_refs:
+  - RULES_v2.md@2bb5a06#1.4
 - id: R-CONV-003
   title: '{"count": "空集落库数字0（整数）", "sum": "空集落库0.0（浮点，带decimals的sum按浮点'
   target: platform/conventions.yaml
@@ -1188,6 +1192,8 @@ rules:
   action: keep
   old_ids:
   - B5-34
+  design_refs:
+  - RULES_v2.md@2bb5a06#1.4
 - id: R-CONV-004
   title: 契约只存"总数"与"就绪"；需要分子时再加一个 count 字段（判定已单字段化，可算）
   target: platform/conventions.yaml
@@ -1196,6 +1202,8 @@ rules:
   action: keep
   old_ids:
   - B5-35
+  design_refs:
+  - RULES_v2.md@2bb5a06#1.4
 - id: R-CB-001
   title: 每个项目有且只有一套持久契约绑定；新项目默认 board@6/protocol@3，已有项目默认 board@5/pro
   target: platform/contract-binding.yaml
@@ -1204,6 +1212,8 @@ rules:
   action: keep
   old_ids:
   - B6-01
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7
 - id: R-CB-002
   title: 未迁移项目继续按 board@5/protocol@2 读、写、验收和发布；新约不得改变其既有行为
   target: platform/contract-binding.yaml
@@ -1212,6 +1222,8 @@ rules:
   action: keep
   old_ids:
   - B6-02
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7
 - id: R-CB-003
   title: 同一项目、同一交付不能同时依据新旧两套规则取得发布资格
   target: platform/contract-binding.yaml
@@ -1220,6 +1232,8 @@ rules:
   action: keep
   old_ids:
   - B6-03
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7
 - id: R-CB-004
   title: 协议按项目选择
   target: platform/contract-binding.yaml
@@ -1228,6 +1242,8 @@ rules:
   action: keep
   old_ids:
   - P3-01
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7
 - id: R-CB-005
   title: 070项目/版本初始化、演练和078项目配置在本轮沿用既有受管路径，仍受项目契约绑定和密钥范围约束；078管理配置例外不
   target: platform/contract-binding.yaml
@@ -1236,6 +1252,8 @@ rules:
   action: keep
   old_ids:
   - P3-20
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7
 - id: R-ID-001
   title: 项目配置仅管理口令；Agent Key显式scope且不能改项目名册
   target: platform/identity.yaml

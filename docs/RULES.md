@@ -2597,6 +2597,174 @@ tf-test-check 预览失败用例时返回 bug_confirmation 和 bug_confirmation_
 未确认或确认号不匹配写入缺陷；登记后自动废弃当前版本；
 不核对 bugs_registered 因验收仍失败重复登记。
 
+## 平台规则
+
+#### R-CB-001　每个项目有且只有一套持久契约绑定
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/contract-binding.yaml`
+- 旧编号：`B6-01`
+- 校验测试：`backend/tests/test_migration_board4.py`
+
+**规则**
+
+每个项目有且只有一套持久契约绑定；新项目默认 board@6/protocol@3，
+已有项目默认 board@5/protocol@2。
+
+**判定**
+
+每个项目唯一绑定契约；新项目默认 board@6/protocol@3；旧项目默认 board@5/protocol@2
+
+**反例**
+
+同一项目同时绑定两套契约，或新项目默认走旧契约。
+
+#### R-CB-002　未迁移项目保持旧契约行为
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/contract-binding.yaml`
+- 旧编号：`B6-02`
+- 校验测试：`backend/tests/test_migration_board4.py`
+
+**规则**
+
+未迁移项目继续按 board@5/protocol@2 读、写、验收和发布；
+新约不得改变其既有行为。
+
+**判定**
+
+未迁移项目 ⇒ 旧路径/旧语义不变；新约不改其读写验收发布行为
+
+**反例**
+
+新契约上线后旧项目的读写、验收或发布行为发生变化。
+
+#### R-CB-003　同一项目同一交付不得混用新旧资格
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/contract-binding.yaml`
+- 旧编号：`B6-03`
+- 校验测试：`backend/tests/test_release_guard_115.py`
+
+**规则**
+
+同一项目、同一交付不能同时依据新旧两套规则取得发布资格。
+
+**判定**
+
+∀ project, delivery: ¬(old_eligibility ∧ new_eligibility)
+
+**反例**
+
+同一交付既按旧契约验收通过又按新契约获得发布资格。
+
+#### R-CB-004　协议按项目选择
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/contract-binding.yaml`
+- 旧编号：`P3-01`
+- 校验测试：`backend/tests/test_migration_board4.py`
+
+**规则**
+
+协议按项目选择：新项目默认 board@6/protocol@3；未迁移项目继续 protocol@2，
+旧路径和旧语义不变。
+
+**判定**
+
+新项目 ⇒ board@6/protocol@3；未迁移项目 ⇒ protocol@2 旧路径/旧语义
+
+**反例**
+
+新项目或未迁移项目按请求自行选择/降级协议。
+
+#### R-CB-005　既有受管配置沿用旧路径
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/contract-binding.yaml`
+- 旧编号：`P3-20`
+- 校验测试：`backend/tests/test_release_guard_115.py`
+
+**规则**
+
+070 项目/版本初始化、演练和 078 项目配置在本轮沿用既有受管路径，
+仍受项目契约绑定和密钥范围约束；078 管理配置例外不作为业务数据写入口。
+
+**判定**
+
+070/078 沿用既有受管路径 ∧ 受契约绑定与密钥范围约束
+∧ 管理配置例外不得写业务数据
+
+**反例**
+
+借 078 管理配置接口写入业务表行或版本事实。
+
+#### R-CONV-001　每张表只有一个完成判据字段
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/conventions.yaml`
+- 旧编号：`B5-32`
+- 校验测试：`backend/tests/test_board_consistency_083.py`
+
+**规则**
+
+每张表只有一个完成判据字段；不另设「状态」字段，避免同一问题两个真相。
+
+**判定**
+
+每表恰好一个 completion criterion；不存在平行状态字段
+
+#### R-CONV-002　空集就绪含义
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/conventions.yaml`
+- 旧编号：`B5-33`
+- 校验测试：`backend/tests/test_known_bugs_scope_068.py`
+
+**规则**
+
+未关联任何行时「就绪」为真，含义是「本版无此类工作」，不是「已验证」。
+
+**判定**
+
+count == 0 ⇒ ready == true，语义为无此类工作而非已验证
+
+#### R-CONV-003　空集计算落库取值
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/conventions.yaml`
+- 旧编号：`B5-34`
+- 校验测试：`backend/tests/test_field_defaults_v163.py`
+
+**规则**
+
+空集落库取值：count 为空集落库数字 0（整数）；sum 为空集落库 0.0（浮点，带 decimals
+的 sum 按浮点舍入后落库），不要按整数 0 比对；percent 为空集落 null（不是 0）；
+rollup 为空集 all/none 为真、any 为假。
+
+**判定**
+
+count([])=0(int)；sum([])=0.0(float)；percent([])=null；rollup([],all/none)=true，any=false
+
+**反例**
+
+percent 空集写成 0；sum 空集按整数 0 比对。
+
+#### R-CONV-004　契约只存总数与就绪
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/conventions.yaml`
+- 旧编号：`B5-35`
+- 校验测试：`backend/tests/test_known_bugs_scope_068.py`
+
+**规则**
+
+契约只存「总数」与「就绪」；需要分子时再加一个 count 字段（判定已单字段化，可算）。
+
+**判定**
+
+比例字段只由总数与就绪表达；需要分子时附加 count 字段
+
 ## 待生效规则
 
 #### R-MIG-004　旧接口清退
@@ -2680,9 +2848,6 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 
 | 编号 | 规则 |
 |---|---|
-| B6-01 `contract_binding` | 每个项目有且只有一套持久契约绑定；新项目默认 board@6/protocol@3，已有项目默认 board@5/protocol@2。 |
-| B6-02 `old_project_unchanged` | 未迁移项目继续按 board@5/protocol@2 读、写、验收和发布；新约不得改变其既有行为。 |
-| B6-03 `no_dual_authority` | 同一项目、同一交付不能同时依据新旧两套规则取得发布资格。 |
 | B6-04 `old_write_rejected` | board@6 项目的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、 未绑定项目或跨项目的 Key 必须被拒绝。通用表/字段/行写、项目删除与初始化要求 scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令沿用其既有范围。 拒绝不得改变业务数据，失败审计可查。项目创建是建立项目的入口，创建后立即受此约束。 |
 | B6-10 `operation_idempotency` | 受管写带稳定 operation_id、请求指纹与预期修订；同 id 同指纹返回原回执，同 id 异指纹冲突，过期修订拒绝。 |
 | B6-11 `command_audit` | 受管领域命令与原通用写共用写服务的事务、业务变更和审计口径；失败审计同样落盘。 |
@@ -2695,10 +2860,6 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 | 编号 | 规则 |
 |---|---|
 | B5-31 `spec_cancel` | 取消的规格从版本关联摘除或删行，不用验收状态表达"不做"，否则就绪被永久卡住 |
-| B5-32 `single_source` | 每张表只有一个完成判据字段；不另设"状态"字段，避免同一问题两个真相 |
-| B5-33 `empty_set` | 未关联任何行时"就绪"为真，含义是"本版无此类工作"，不是"已验证" |
-| B5-34 `empty_set_numbers` | {"count": "空集落库数字0（整数）", "sum": "空集落库0.0（浮点，带decimals的sum按浮点舍入后落库）；不要按整数0比对", "percent": "空集落null（不是0）", "rollup": "空集all/none为真、any为假"} |
-| B5-35 `ratio` | 契约只存"总数"与"就绪"；需要分子时再加一个 count 字段（判定已单字段化，可算） |
 
 > board@6继承board@5；新旧项目共同的六表、字段、状态、关系与规则以本节为基础。旧项目兼容规则按T-06在新规范迁移后删除。
 
@@ -2710,7 +2871,6 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 
 | 编号 | 章节 | 规则 |
 |---|---|---|
-| P3-01 | §1 | 协议按项目选择：新项目默认`board@6/protocol@3`；未迁移项目继续`protocol@2`，旧路径和旧语义不变。 |
 | P3-02 | §1 | 每个受管写命令解析调用者的项目绑定、密钥、职责和当前契约；请求不能自行指定或降级契约。 |
 | P3-03 | §1 | 旧客户端、未绑定项目或跨项目密钥不能写新契约的受管对象；拒绝发生在写业务数据和写审计之前，失败审计仍保留。 |
 | P3-04 | §1 | `GET /api/agent/v3/projects/{project_id}/capabilities`是协议入口，返回当前契约、协议、契约修订/摘要、项目模式、可用动作和错误码版本；未知契约不得按旧版处理。 |
@@ -2724,7 +2884,6 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 | P3-12 | §3 | 领取、交付、发布、验收必须原子推进自身状态和关联对象，不得靠客户端分步拼出通过。 |
 | P3-13 | §3 | 证据、尝试、回执、事件等只追加事实不得被重跑覆盖；后一次尝试不得抹去前一次失败。 |
 | P3-14 | §3 | 操作查询`GET /api/agent/v3/projects/{project_id}/operations/{operation_id}`必须无副作用，并且可恢复原操作回执。 |
-| P3-20 | §4 | 070项目/版本初始化、演练和078项目配置在本轮沿用既有受管路径，仍受项目契约绑定和密钥范围约束；078管理配置例外不作为业务数据写入口。 |
 | P3-21 | §5 | `board@6`项目的受管写必须使用绑定该项目的有效API Key；旧`X-Agent-Id`回退、无Key、未绑定项目或跨项目Key一律拒绝；通用表/字段/行写与项目删除要求`scope`含`init`，`scope`为空表示不受范围限制；项目创建是建立契约的入口，创建后立即受此约束。 |
 | P3-23 | §5 | 新契约项目的受管对象只能经受管命令写；通用`/api/agent/tables/**`行写、字段/表修改、导入、删除必须检查契约与对象归属，命中受管对象返回`old_write_rejected`/`forbidden`，业务不变。 |
 

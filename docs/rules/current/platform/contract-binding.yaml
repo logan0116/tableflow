@@ -1,0 +1,84 @@
+- id: R-CB-001
+  title: 每个项目有且只有一套持久契约绑定
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-01]
+  tests:
+    - backend/tests/test_migration_board4.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    每个项目有且只有一套持久契约绑定；新项目默认 board@6/protocol@3，
+    已有项目默认 board@5/protocol@2。
+  check: |
+    每个项目唯一绑定契约；新项目默认 board@6/protocol@3；旧项目默认 board@5/protocol@2
+  counterexample: |
+    同一项目同时绑定两套契约，或新项目默认走旧契约。
+
+- id: R-CB-002
+  title: 未迁移项目保持旧契约行为
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-02]
+  tests:
+    - backend/tests/test_migration_board4.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    未迁移项目继续按 board@5/protocol@2 读、写、验收和发布；
+    新约不得改变其既有行为。
+  check: |
+    未迁移项目 ⇒ 旧路径/旧语义不变；新约不改其读写验收发布行为
+  counterexample: |
+    新契约上线后旧项目的读写、验收或发布行为发生变化。
+
+- id: R-CB-003
+  title: 同一项目同一交付不得混用新旧资格
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-03]
+  tests:
+    - backend/tests/test_release_guard_115.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    同一项目、同一交付不能同时依据新旧两套规则取得发布资格。
+  check: |
+    ∀ project, delivery: ¬(old_eligibility ∧ new_eligibility)
+  counterexample: |
+    同一交付既按旧契约验收通过又按新契约获得发布资格。
+
+- id: R-CB-004
+  title: 协议按项目选择
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [P3-01]
+  tests:
+    - backend/tests/test_migration_board4.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    协议按项目选择：新项目默认 board@6/protocol@3；未迁移项目继续 protocol@2，
+    旧路径和旧语义不变。
+  check: |
+    新项目 ⇒ board@6/protocol@3；未迁移项目 ⇒ protocol@2 旧路径/旧语义
+  counterexample: |
+    新项目或未迁移项目按请求自行选择/降级协议。
+
+- id: R-CB-005
+  title: 既有受管配置沿用旧路径
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [P3-20]
+  tests:
+    - backend/tests/test_release_guard_115.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    070 项目/版本初始化、演练和 078 项目配置在本轮沿用既有受管路径，
+    仍受项目契约绑定和密钥范围约束；078 管理配置例外不作为业务数据写入口。
+  check: |
+    070/078 沿用既有受管路径 ∧ 受契约绑定与密钥范围约束
+    ∧ 管理配置例外不得写业务数据
+  counterexample: |
+    借 078 管理配置接口写入业务表行或版本事实。

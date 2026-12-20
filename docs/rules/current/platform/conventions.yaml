@@ -1,0 +1,59 @@
+- id: R-CONV-001
+  title: 每张表只有一个完成判据字段
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-32]
+  tests:
+    - backend/tests/test_board_consistency_083.py
+  design_refs: [RULES_v2.md@2bb5a06#1.4]
+  statement: |
+    每张表只有一个完成判据字段；不另设「状态」字段，避免同一问题两个真相。
+  check: |
+    每表恰好一个 completion criterion；不存在平行状态字段
+
+- id: R-CONV-002
+  title: 空集就绪含义
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-33]
+  tests:
+    - backend/tests/test_known_bugs_scope_068.py
+  design_refs: [RULES_v2.md@2bb5a06#1.4]
+  statement: |
+    未关联任何行时「就绪」为真，含义是「本版无此类工作」，不是「已验证」。
+  check: |
+    count == 0 ⇒ ready == true，语义为无此类工作而非已验证
+
+- id: R-CONV-003
+  title: 空集计算落库取值
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-34]
+  tests:
+    - backend/tests/test_field_defaults_v163.py
+  design_refs: [RULES_v2.md@2bb5a06#1.4]
+  statement: |
+    空集落库取值：count 为空集落库数字 0（整数）；sum 为空集落库 0.0（浮点，带 decimals
+    的 sum 按浮点舍入后落库），不要按整数 0 比对；percent 为空集落 null（不是 0）；
+    rollup 为空集 all/none 为真、any 为假。
+  check: |
+    count([])=0(int)；sum([])=0.0(float)；percent([])=null；rollup([],all/none)=true，any=false
+  counterexample: |
+    percent 空集写成 0；sum 空集按整数 0 比对。
+
+- id: R-CONV-004
+  title: 契约只存总数与就绪
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-35]
+  tests:
+    - backend/tests/test_known_bugs_scope_068.py
+  design_refs: [RULES_v2.md@2bb5a06#1.4]
+  statement: |
+    契约只存「总数」与「就绪」；需要分子时再加一个 count 字段（判定已单字段化，可算）。
+  check: |
+    比例字段只由总数与就绪表达；需要分子时附加 count 字段
