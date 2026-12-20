@@ -1,0 +1,19 @@
+- id: R-REG-006
+  title: bug 默认发现版本选择与确认展示
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  tests:
+    - backend/tests/test_skill_register_bug_default_094.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.3
+    - docs/RULES.md@P30（默认发现版本与确认单展示部分）
+  statement: |
+    tf-register 新建 Bug 未指定发现版本时，取最新已完成版本：前五灯 done、最后一灯
+    done 或 failed，按版本号语义序取最大，不按发布状态过滤；无候选时拒绝并要求显式给出
+    发现版本。确认单展示 found_version_source 与 version_effect。
+  check: |
+    found_version 缺省 ⇒ 最新已完成版本（前五灯 done ∧ 最后一灯 done/failed，版本号最大）
+    ；无候选 ⇒ 拒绝；确认单展示 found_version_source 与 version_effect
+  counterexample: |
+    默认发现版本按发布状态过滤；无候选仍自动选版；确认单不展示版本影响。

@@ -44,40 +44,42 @@ decisions:
   D12: V-13、V-14 内容独立保留，编号统一为新 R-*，旧号做别名
 summary:
   total_old_ids: 236
-  total_new_rules: 188
+  total_new_rules: 191
   by_action:
     merge: 38
     keep: 103
+    split: 1
     freeze_legacy: 46
     deprecate: 1
+    new: 2
   by_status:
-    active: 138
+    active: 141
     pending: 3
     legacy: 46
     deprecated: 1
   by_target:
-    objects/requirement.yaml: 27
-    objects/version.yaml: 11
+    docs/rules/deprecated.yaml: 1
+    legacy/protocol@2.md: 46
     objects/bug.yaml: 10
     objects/case.yaml: 2
-    objects/run.yaml: 5
-    objects/work.yaml: 1
     objects/delivery.yaml: 1
     objects/journey.yaml: 1
-    process/init.yaml: 6
-    process/register.yaml: 7
-    process/plan.yaml: 7
-    process/lifecycle.yaml: 2
-    process/stages.yaml: 16
-    process/test.yaml: 5
-    process/release.yaml: 7
-    process/migration.yaml: 6
-    platform/conventions.yaml: 4
+    objects/requirement.yaml: 27
+    objects/run.yaml: 5
+    objects/version.yaml: 11
+    objects/work.yaml: 1
     platform/contract-binding.yaml: 5
+    platform/conventions.yaml: 4
     platform/identity.yaml: 6
     platform/write-protocol.yaml: 12
-    legacy/protocol@2.md: 46
-    docs/rules/deprecated.yaml: 1
+    process/init.yaml: 6
+    process/lifecycle.yaml: 2
+    process/migration.yaml: 6
+    process/plan.yaml: 7
+    process/register.yaml: 7
+    process/release.yaml: 10
+    process/stages.yaml: 16
+    process/test.yaml: 5
 archive_sections:
 - section: docs/RULES.md §7 旧项目过渡与废止
   target: docs/archive/rules-legacy-notes.md
@@ -661,15 +663,15 @@ rules:
   old_ids:
   - P17
 - id: R-REG-006
-  title: bug默认发现版本、最后一灯绿转红并废弃版本
+  title: bug 默认发现版本选择与确认展示
   target: process/register.yaml
   status: active
   scope: universal
-  action: merge
-  old_ids:
-  - P30
-  - T-07
-  - V-11
+  action: split
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.6.3
+  - docs/RULES.md@P30（默认发现版本与确认单展示部分）
 - id: R-REG-007
   title: 登记域与分类
   target: process/register.yaml
@@ -1641,3 +1643,34 @@ rules:
   action: deprecate
   old_ids:
   - B5-31
+- id: R-REL-008
+  title: 新 bug 触发发现版本转红与废弃
+  target: process/release.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P30
+  - T-07
+  - V-11
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.6.3
+  - docs/RULES.md@P30/T-07/V-11
+- id: R-REL-009
+  title: 发布标签/GitHub Release 幂等与重放对账
+  target: process/release.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.6.1
+- id: R-REL-010
+  title: bug 登记与版本处置的分步失败恢复
+  target: process/release.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.6.3

@@ -1,0 +1,228 @@
+- id: R-REL-001
+  title: 发布、关闭过程稿与自动清理
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [P27]
+  tests:
+    - backend/tests/test_release_close_092.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.1
+    - RULES_v2.md@2bb5a06#2.6.2
+  statement: |
+    tf-release 默认预览，--apply 才写入；发布、关闭过程稿、因新 Bug 废弃发现版本三种操作互斥。
+    发布条件为六节点全部 done 且本版发现数为 0（已关闭缺陷也计入发现数）。新发布目标须为
+    planned；发布前核对三处版本号与目标一致、已跟踪文件无未提交改动。--apply 打 git tag、
+    推送到 origin、创建 GitHub Release、写发布状态=released 与发布时间并回读；不构建软件包/
+    镜像、不部署，不代关缺陷、不补写解决版本号。发布成功自动关闭版本号严格低于 X、仍为
+    planned 且未封版的过程稿；重放已发布版本只补做清理，不重复创建标签或 Release。
+    关闭只写发布状态=dropped、关闭理由、关闭时间，保留版本行、六灯、需求与缺陷关联、
+    两份用例清单和全部证据，不生成 Git 标签或 Release。单版关闭只接受 planned 未封版；
+    已发布或已封版拒绝，重复关闭已关闭版本不改记录。--close-drafts --before X 只关闭
+    版本号低于 X 的过程稿（不含 X）； --close-drafts 不带 --before 时不限版本号，包含
+    符合条件的未来计划；批量关闭不能与 --version 同用。--close/--close-drafts 需 --apply 和 --reason。
+  check: |
+    release_apply ⇒ gate ∧ 版本号一致 ∧ 干净树 ∧ tag+push ∧ GitHub Release
+    ∧ released+发布时间 ∧ 自动关闭更低 planned 未封版过程稿
+    ；close ⇒ planned ∧ 未封版 ∧ dropped+理由+时间；released/已封版拒绝
+    ；close-drafts ⇒ --before 排除 X / 无 --before 含未来计划；不与 --version 同用
+  counterexample: |
+    发布仍构建镜像/软件包或部署；关闭已发布/已封版版本；关闭无理由/时间；
+    重复关闭改写记录；重放已发布版本重复创建标签/Release；不清理更低过程稿。
+
+- id: R-REL-002
+  title: 发布写 released 必须经发布领域命令
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [P31]
+  tests:
+    - backend/tests/test_release_guard_115.py
+    - backend/tests/test_audit_p0_097.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.1
+  statement: |
+    board@6 项目的发布状态=released 只能由后端发布领域命令
+    POST /api/agent/projects/{p}/versions/{v}/release 写入；tf-release --apply 校验门禁/
+    版本号/干净树并打 tag、推送、创建 GitHub Release 后调用该命令；发布命令/封版发布必须按
+    computed_values 有效值（override 优先）并同时检查本版发现关系，本版发现数非 0 或关系非空
+    则拒绝；查询 deliveries/by-version 的 HTTP200 裸交付对象即视为已封版，404 为未封版；
+    通用行写仍不得置 released，released→planned 仍禁止。
+  check: |
+    tf_release_apply ⇒ git tag+push+GitHub Release ∧ POST version/release(领域命令)
+    ∧ 六灯 done ∧ 有效发现数=0 ∧ 本版发现空 ⇒ released
+    ；sealed 探查=HTTP200 交付对象；generic write released ⇒ 拒绝
+  counterexample: |
+    tf-release 用通用 PATCH 写 released 被拒/绕过发布命令；只读 row_records 导致发现数校验失效；
+    把 200 裸交付当 failed 导致封版跳过；released 改回 planned。
+
+- id: R-REL-003
+  title: 交付资格统一与发现数 fail-closed
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [P35, B5-69]
+  tests:
+    - backend/tests/test_audit_p0_097.py
+    - backend/tests/test_audit_p1_104.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.1
+  statement: |
+    封版交付资格由同一只读函数判定并被⑥、交付发布、版本发布共用：检查历史否决、未解除阻塞、
+    全部失败尝试（含无 case_id 独立反例与⑥后新失败）、必测覆盖与有效通过证据、封版清单摘要、
+    归档原件摘要；封版版本经版本发布命令同时写版本与交付 released。发现数字段缺失、无有效
+    计算值、非整数、负值或发现关系非空一律拒绝发布；tf-release 在标签/GitHub Release 前调用
+    后端只读预检，记账后刷新回读状态/时间，不一致或未知时不关闭过程稿。⑤⑥在用例清单非空时
+    逐条核对本版本执行记录覆盖、前缀/用例号/用例关联一致、无重复错链，清单外记录报告拒绝；
+    ④核对清单（缺失/重复/引用不存在拒绝，有范围且无 run 时不能为空），④后或封版后通用写
+    不得改用例清单/测试用例（仅授权测试执行命令 version.test_runs.materialize 可据闭合设计
+    清单追加 run 并窄放行更新版本.测试用例），已发布冻结含用例清单；封版 manifest 优先取
+    设计清单用例与最低验收项。版本 gate = and(stage_done == true, found_count == 0)；
+    spec_done/change_done/bug_clear 仅展示，不直接参与 gate。
+  check: |
+    ⑥/交付发布/版本发布 ⇒ 同一 delivery_eligibility_problems
+    ；封版版本发布 ⇒ version+delivery 同事务 released
+    ；缺/无效 found_count 或关系非空 ⇒ release 拒绝
+    ；tf-release 预检后 tag+Release+回读一致才清理；⑤⑥覆盖清单；④后用例清单冻结
+  counterexample: |
+    独立反例失败仍⑥done；⑥后失败仍发布；两个发布入口分叉；缺发现数字段发布；
+    设计清单 2 例只执行 1 例仍⑤done；④后改清单；封版按 run 而非设计清单。
+
+- id: R-REL-004
+  title: 发布状态写入边界
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-05, P3-17, P3-24]
+  tests:
+    - backend/tests/test_release_guard_115.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.1
+  statement: |
+    新契约项目的发布状态只有 released 由发布领域命令在事务中写入；planned 初始化与 dropped
+    放弃继续走现有版本管理入口。通用 PATCH、建行和其他写入口不得直接置 released，不得改
+    封版原件、清单摘要或已记录结论；已发布版本不得经通用写降级或改写发布状态。
+  check: |
+    released 只能由发布领域命令写；通用写 released/改写封版/降级 ⇒ 拒绝
+    ；planned 初始化与 dropped 放弃走现有版本管理入口
+
+- id: R-REL-005
+  title: 发布前重算当前资格并核验原件
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-06, P3-18]
+  tests:
+    - backend/tests/test_release_guard_115.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.1
+  statement: |
+    发布前按当前证据重新计算发布条件；过去通过或当前条件为假时必须拒绝；发布的是同一封存
+    原件，发布后回读实际目标。/release 在同一事务中重算当前资格、验证目标与原件、记录发布
+    授权和实际部署事实并回读；目标漂移或资格不足时拒绝；不得换包、移动基线或退回同版本。
+  check: |
+    发布前重算当前条件；当前为假拒绝；同一封存原件；发布后回读实际目标
+    ；目标漂移/资格不足拒绝；不得换包/移动基线/退回同版本
+
+- id: R-REL-006
+  title: 正式版本发布事实不可逆
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-07, P3-26]
+  tests:
+    - backend/tests/test_release_close_092.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.1
+  statement: |
+    同一正式版本的封版原件、范围、构建结果和已发布事实不得替换、退回或抹去；变更另立版本。
+    历史验收结论按当时规则保留；当前资格按当前证据复算；已发布版本只能追加发布、回滚、风险
+    和后续事实，不能重新构建、换包或改历史决定。每个正式版本最多封版一次；Git 标签与
+    GitHub Release 不能证明已完成原件核验。
+  check: |
+    正式版本封版原件/范围/构建结果/已发布事实不可替换/退回/抹去
+    ；历史结论保留、当前资格复算；已发布版本不能重新构建/换包/改历史决定
+
+- id: R-REL-007
+  title: 允许版本长期停留 planned 或决定不发布
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-70]
+  tests:
+    - backend/tests/test_release_status_041.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.2
+  statement: |
+    允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，
+    不用「六节点未齐」表达「不做了」。本版发现缺陷时本版不发布是常规路径，缺陷移交下一个版本。
+  check: |
+    不发布 ⇒ release_status=dropped，不以六灯未齐代替
+
+- id: R-REL-008
+  title: 新 bug 触发发现版本转红与废弃
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [P30, T-07, V-11]
+  tests:
+    - backend/tests/test_bug_found_effect_094.py
+    - backend/tests/test_skill_register_bug_default_094.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.3
+  statement: |
+    是否废弃发现版本取决于新建 Bug 时该版的第六灯，已封版或已发布的版本也适用。新建且⑥为
+    done 时，登记后将发现版本的测试验收改为 failed、发布状态改为 dropped，写入关闭理由和
+    关闭时间，发布条件变为否；⑥为 failed/todo/doing 时只计入本版发现、重算发布条件，灯位和
+    发布状态保持原值。追加已有 Bug 的证据或关联不新增缺陷、不重选版本、不触发转红或废弃。
+    tf-register 内部调用 tf-release --version V --drop-for-bug --reason "理由" --apply；
+    后端 bug-found 动作复核⑥并一次写入上述字段；同批多个新 Bug 指向同一版本时只转红一次。
+    planned 和 released 都可转为 dropped，已发布版本禁止改回 planned；已是 dropped 但⑥仍为绿时
+    转红并更新关闭理由和时间。处置保留①～⑤、交付范围、两份清单、实测结果、测试版本号、
+    缺陷关联、发布时间、交付记录和封存原件；不打标签、不部署、不清理其他版本。
+  check: |
+    register_new_bug ∧ found_version⑥ == done ⇒ 测试验收=failed ∧ 发布状态=dropped
+    ∧ 关闭理由/时间 ∧ 发布条件否；⑥ ∈ {failed,todo,doing} ⇒ 仅计入发现
+    ；追加已有 bug ⇒ 不重选版本/不触发；同批同版只转红一次；released→planned 禁止
+  counterexample: |
+    默认发现版本过滤 released；⑥done 登记 bug 后仍绿；封版/已发布版本不转红不废弃；
+    直接 PATCH 版本绕过 tf-release；released 改回 planned；回滚其他节点/范围/用例。
+
+- id: R-REL-009
+  title: 发布标签/GitHub Release 幂等、重放与失败对账
+  status: active
+  scope: universal
+  enforced_by: [skill, human]
+  tests:
+    - backend/tests/test_release_close_092.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.1
+  statement: |
+    发布产物仅为 Git 标签和 GitHub Release，不构建软件包或镜像、不部署。tf-release --version X
+    --apply 确保同名 Git 标签指向 HEAD，推送到 origin，再创建 GitHub Release；同名标签指向
+    不同提交时停止。Git、GitHub 和看板分步写入；中途失败或中断时先核对已有标签、Release 和
+    看板状态，只补未完成步骤，不重复创建。重放已发布版本只补做清理，不重复创建标签或 Release。
+  check: |
+    tag 同名同提交 ⇒ 继续；同名不同提交 ⇒ 停止
+    ；重放已发布 ⇒ 仅补清理；中断 ⇒ 先核对已有 tag/Release/看板状态，只补未完成步骤
+  counterexample: |
+    同名标签指向不同提交仍继续；重放已发布版本重复创建标签/Release；
+    中断后不核对直接重跑；发布构建软件包/镜像或部署。
+
+- id: R-REL-010
+  title: bug 登记与版本处置的分步失败恢复
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  tests:
+    - backend/tests/test_skill_register_bug_default_094.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.6.3
+  statement: |
+    登记批次、用例关联和版本处置分步提交。中途失败时，先查 Bug 编号、关联用例、
+    version_effects 回执及版本当前状态，只补未完成的步骤；后续操作失败不会撤销已经登记的 Bug。
+  check: |
+    分步提交；失败 ⇒ 回读 Bug/关联用例/version_effects/版本状态，只补未完成步骤
+    ；后续失败不撤销已登记 Bug
+  counterexample: |
+    版本处置失败后重新登记新 Bug，或撤销已登记 Bug 与用例关联。

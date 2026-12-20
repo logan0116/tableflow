@@ -35,6 +35,7 @@
   tests:                    # 可选：校验测试，相对仓库根路径
     - backend/tests/test_register.py
   retire_when: ""           # scope=legacy 时必填，说明退出条件
+  design_refs: []           # 可选：设计文档来源引用（如 RULES_v2.md@commit#章节）
 ```
 
 字段约束：
@@ -43,7 +44,7 @@
 - `title`、`statement` 必填且非空。
 - `scope`：`universal`（新旧通用）、`new`（仅新契约）、`legacy`（仅旧契约，须写 `retire_when`）。
 - `enforced_by` 只能取 `engine`、`skill`、`human`，可为多项。
-- `aliases`、`tests` 为字符串列表；`tests` 中路径须指向仓库中存在的文件。
+- `aliases`、`tests`、`design_refs` 为字符串列表；`design_refs` 用于追溯未被旧规则编号覆盖的设计来源。`tests` 中路径须指向仓库中存在的文件。
 - 同一编号或别名全局只能出现一次，别名不得与其他规则主编号冲突。
 
 `deprecated.yaml` 文件顶层是废止记录列表：
@@ -64,7 +65,7 @@ python3 backend/scripts/check_rules.py
 ```
 
 校验内容：YAML 结构、字段与取值范围、目录与状态一致、主编号/别名全局唯一、测试文件存在。CI 会一并执行。
-存在 `docs/proposals/rules-id-map.yaml` 时，还会校验：新编号已登记映射表、aliases 与 old_ids 一致、过渡旧段中的旧编号未与新规则别名重复、映射表旧编号没有丢失。
+存在 `docs/proposals/rules-id-map.yaml` 时，还会校验：新编号已登记映射表、aliases 与 old_ids 一致、过渡旧段中的旧编号未与新规则别名重复、映射表旧编号没有丢失；`old_ids` 为空的设计新增规则必须带 `design_refs`。
 
 ## 生成规则总集
 

@@ -37,6 +37,7 @@ RULE_FIELDS = {
     "aliases",
     "tests",
     "retire_when",
+    "design_refs",
 }
 DEPRECATED_FIELDS = {
     "id",
@@ -126,12 +127,21 @@ def _load_id_map(
         if new_id in mapping:
             issues.append(f"{path}: 新编号重复：{new_id}")
             continue
-        if not isinstance(old_ids, list) or not old_ids or not all(
+        if not isinstance(old_ids, list) or not all(
             _non_empty_str(item) for item in old_ids
         ):
-            issues.append(f"{path}:{new_id}: old_ids 必须是非空字符串列表")
+            issues.append(f"{path}:{new_id}: old_ids 必须是字符串列表")
             mapping[new_id] = set()
             continue
+        design_refs = record.get("design_refs", [])
+        if not old_ids and not (
+            isinstance(design_refs, list)
+            and design_refs
+            and all(_non_empty_str(item) for item in design_refs)
+        ):
+            issues.append(
+                f"{path}:{new_id}: old_ids 为空时必须提供 design_refs"
+            )
         for old_id in old_ids:
             if old_id in old_owner:
                 issues.append(
@@ -186,6 +196,11 @@ def _validate_rule(
     ):
         issues.append(f"{label}: aliases 必须是合法编号字符串列表")
         aliases = []
+    design_refs = record.get("design_refs", [])
+    if not isinstance(design_refs, list) or not all(
+        _non_empty_str(item) for item in design_refs
+    ):
+        issues.append(f"{label}: design_refs 必须是字符串列表")
     tests = record.get("tests", [])
     if not isinstance(tests, list) or not all(isinstance(item, str) for item in tests):
         issues.append(f"{label}: tests 必须是路径字符串列表")
