@@ -398,7 +398,7 @@ def _plan_main(args, report) -> None:  # P36：等待确认即停/需求类型�
     # R07：混合/纯缺陷/纯变更/纯规格版本都必须逐条检查本版缺陷复现证据。
     if bugs:
         bug_table = client.table("bug")
-        bug_table.require(["编号", "状态", "证据"])
+        bug_table.require(["编号", "证据"])
         no_evidence = [
             bug_id for bug_id in bugs
             if not str(bug_table.value(bug_id, "证据", default="") or "").strip()

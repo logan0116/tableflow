@@ -45,7 +45,7 @@
 
 - [x] 13 个技能 `SKILL.md` 同步新口径与旧契约兼容说明（本文件 + 技能文档）。
 - [x] 111–119 规格、计划、任务与测试证据可定位；追溯矩阵覆盖 111–120。
-- [x] 后端全量测试：`(cd backend && .venv/bin/python -m pytest -q)`（873 passed）。
+- [x] 后端全量测试：`(cd backend && .venv/bin/python -m pytest -q)`（874 passed）。
 - [x] 静态检查：`ruff check .`、`check_contracts.py`、`check_contract_drift.py`、`check_rules.py`、`build_rules_doc.py --check`、`check_skill_fields.py --strict`。
 - [x] 前端：`(cd frontend && npm test && npm run build)`。
 - [x] 收口材料：合约/协议/迁移说明/已知限制/提交证据与验证命令；独立验收由测试 Agent 在 `v1.22.9` 执行，不混淆本地回归与独立验收。

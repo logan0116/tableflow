@@ -198,7 +198,7 @@ def main(args: argparse.Namespace, report: Report) -> None:  # P14/P16：来源�
         # 旧后端（未部署085契约）的归属校验仍认旧字段「来源规格」；存在桥接字段时同步写。
         legacy_indep = case.field("来源规格")
         if legacy_indep is not None and source_type == "indep":
-            values[case.fid("来源规格")] = [source_id]
+            values[legacy_indep["id"]] = [source_id]
         planned.append({
             "index": index,
             "case_id": case_id,

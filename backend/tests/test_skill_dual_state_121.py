@@ -240,3 +240,21 @@ def test_121_dev_implement_and_check_dual_state_e2e(tmp_path, monkeypatch):
             assert ver[fids["t-ver"]["开发验收"]] == "done"
         finally:
             conn.close()
+
+
+def test_121_dev_plan_mixed_bug_version_adaptive(tmp_path, monkeypatch):
+    seed, fids = _seed_121()
+    by_id = {t["id"]: t for t in seed["projects"][0]["tables"]}
+    ver_values = by_id["t-ver"]["rows"][0]["values"]
+    ver_values[fids["t-ver"]["关联的已知bug"]] = ["BUG-1"]
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
+    with running_board(seed, tmp_path) as (base, _db):
+        keys = _identity(base)
+        code, report, raw = _run_skill(
+            base, keys["dev"], "tf-dev-plan",
+            ["--version", "v1.0.0", "--repo-root", str(REPO_ROOT), "--dry-run"],
+        )
+        assert code == 0, raw[-3000:]
+        assert report and report["result"] == "success", raw[-2000:]
+        # 缺陷证据分支应被实际检查，不得因缺少旧「状态」字段失败
+        assert any(c.get("name") == "本版缺陷有复现证据" for c in report.get("checks", []))
