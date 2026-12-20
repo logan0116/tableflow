@@ -86,3 +86,8 @@ python3 scripts/tf_test_check.py --version v1.20.12 --apply --confirm <confirmat
 ## 075 用户实测门槛（封版版本）
 
 未封版版本第六灯按本版用例执行记录（run）复算，不要求用户旅程；已封版版本第六灯仍由服务端额外校验必测用户旅程/journey。本技能只做客户端测试工作复算与bug确认流程，不代做实测。
+
+
+## 115-AR 角色与编排口径
+
+- 仅测试 Agent Key 可执行⑥；失败候选/缺陷登记确认流程保持现行规则。

@@ -12,7 +12,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import init_flow, write_service
+from . import contract_binding, identity, init_flow, write_service
 from .errors import WriteError
 
 SELECT_BODY_KEYS: frozenset[str] = frozenset()
@@ -78,6 +78,11 @@ def _test_actor(conn: sqlite3.Connection, project_id: str, caller) -> tuple[str,
         raise WriteError("测试域命令必须使用有效的项目 API Key", status=401, code="auth_required")
     if getattr(caller, "project_id", None) and caller.project_id != project_id:
         raise WriteError(f"该 API Key 未绑定项目 {project_id}", status=403, code="forbidden")
+    if contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT:
+        agent = identity.resolve_agent(conn, caller, project_id)
+        if agent["role"] != "test":
+            raise WriteError(f"只有测试 Agent 可以执行该动作；{agent['id']} 不是测试 Agent", status=403)
+        return agent["id"], "", {"config_revision": 0}
     state = init_flow._load_state(conn, project_id)
     if not state["exists"] or not state["managed_pilot"]:
         raise WriteError("项目未启用受管试点，不能执行测试域受管命令", status=403)
@@ -130,9 +135,10 @@ def _require_rolled_out_version(conn: sqlite3.Connection, project_id: str, versi
     latest = init_flow._latest_delegation(conn, project_id, version_id)
     if latest is None or not latest.get("dev_agent"):
         raise WriteError(f"版本 {version_id} 缺少开发责任委派")
-    contributors = set(init_flow._contributions(conn, project_id, version_id))
-    if subject == latest.get("dev_agent") or subject in contributors:
-        raise WriteError(f"测试 Agent {subject} 已参与版本 {version_id} 开发，不得同版自验", status=403)
+    if contract_binding.binding(conn, project_id)["contract"] != contract_binding.IDENTITY_CONTRACT:
+        contributors = set(init_flow._contributions(conn, project_id, version_id))
+        if subject == latest.get("dev_agent") or subject in contributors:
+            raise WriteError(f"测试 Agent {subject} 已参与版本 {version_id} 开发，不得同版自验", status=403)
     return table_id, fields, data, latest
 
 
@@ -151,6 +157,83 @@ def select_test_agent(
     unknown = sorted(set(body or {}) - SELECT_BODY_KEYS)
     if unknown:
         raise WriteError(f"请求体含未知顶层键：{unknown}")
+    if contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT:
+        agent = identity.resolve_agent(conn, caller, project_id)
+        if agent["role"] != "test":
+            raise WriteError("只有测试 Agent 可以选择测试责任", status=403, code="forbidden")
+        subject = agent["id"]
+        table_id, fields = _version_table(conn, project_id)
+        data = _row(conn, table_id, version_id)
+        if data is None:
+            raise WriteError(f"版本不存在：{version_id}")
+        status_field = _field(fields, "发布状态")
+        if str(data.get(status_field["id"])) != "planned":
+            raise WriteError(f"版本 {version_id} 发布状态不是 planned，不能选择测试责任")
+        nodes = _node_values(fields, data)
+        if nodes["测试"] != "todo" or nodes["测试验收"] != "todo":
+            raise WriteError(
+                f"版本 {version_id} 已进入/完成测试阶段，不能再改选测试 Agent"
+            )
+        row = conn.execute(
+            "SELECT status FROM deliveries WHERE project_id = ? AND version_id = ?"
+            " ORDER BY created_at DESC LIMIT 1",
+            (project_id, version_id),
+        ).fetchone() if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deliveries'"
+        ).fetchone() else None
+        if row is not None and row["status"] in ("sealed", "released"):
+            raise WriteError(f"版本 {version_id} 已封存/发布，不能再改选测试 Agent", status=409)
+        latest = init_flow._latest_delegation(conn, project_id, version_id)
+        if latest is None or not latest.get("dev_agent"):
+            raise WriteError(f"版本 {version_id} 缺少开发责任委派")
+        if latest.get("test_agent") == subject:
+            return {
+                "version": version_id, "test_agent": subject, "test_entry": None,
+                "revision": latest.get("revision"), "already": True,
+            }
+        if latest.get("test_agent") not in (None, "") and nodes["测试设计"] == "done":
+            # ②完成后更换测试责任：退回②重新审阅，保留清单与证据
+            name_to_id = {field["name"]: field["id"] for field in fields.values()}
+            reset_values = {
+                name_to_id[name]: "todo"
+                for name in ("测试设计", "测试", "测试验收")
+                if name in name_to_id
+            }
+            revision = int(latest.get("revision") or 0) + 1
+            conn.execute(
+                "INSERT INTO version_delegations"
+                " (project_id, version_id, revision, dev_agent, dev_entry, test_agent, test_entry,"
+                "  project_revision, source, status, created_at, created_by)"
+                " VALUES (?, ?, ?, ?, ?, ?, NULL, 0, 'test_select', 'effective', ?, ?)",
+                (
+                    project_id, version_id, revision, latest.get("dev_agent"), latest.get("dev_entry"),
+                    subject, _now(), caller.actor,
+                ),
+            )
+            write_service.update_row(
+                conn, table_id, version_id, {"values": reset_values},
+                actor=caller.actor, origin=origin, key_id=caller.key_id,
+                subject=subject, caller_project_id=caller.project_id,
+            )
+            return {
+                "version": version_id, "test_agent": subject, "test_entry": None,
+                "revision": revision, "already": False, "reset_stages": ["测试设计", "测试", "测试验收"],
+            }
+        revision = int(latest.get("revision") or 0) + 1
+        conn.execute(
+            "INSERT INTO version_delegations"
+            " (project_id, version_id, revision, dev_agent, dev_entry, test_agent, test_entry,"
+            "  project_revision, source, status, created_at, created_by)"
+            " VALUES (?, ?, ?, ?, ?, ?, NULL, 0, 'test_select', 'effective', ?, ?)",
+            (
+                project_id, version_id, revision, latest.get("dev_agent"), latest.get("dev_entry"),
+                subject, _now(), caller.actor,
+            ),
+        )
+        return {
+            "version": version_id, "test_agent": subject, "test_entry": None,
+            "revision": revision, "already": False,
+        }
     subject, entry_id, state = _test_actor(conn, project_id, caller)
     table_id, fields, data, latest = _require_rolled_out_version(conn, project_id, version_id, subject)
     nodes = _node_values(fields, data)

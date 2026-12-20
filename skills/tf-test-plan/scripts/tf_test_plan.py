@@ -43,6 +43,8 @@ def build_parser():
                         help="复用源版本已闭合/已登记的用例清单；不重新设计用例")
     parser.add_argument("--case", action="append", default=[], metavar="CASE_ID",
                         help="配合 --reuse-from：只复用源版本里的这些已有用例号；可重复")
+    parser.add_argument("--select", action="store_true",
+                        help="测试 Agent 为多测试 Agent 项目显式选版建立唯一测试责任（不写灯位）")
     return parser
 
 
@@ -166,9 +168,30 @@ def _source_manifest_cases(args, report, client, ver, case_table) -> list[str]:
 
 
 def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭合
-    report.note("role", "软件开发")
+    report.note("role", "软件测试")
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
+    if getattr(args, "select", False):
+        ver = client.table("ver")
+        require_version(ver, args.version, report, require_planned=False)
+        resp = client._request(
+            "POST",
+            f"/api/agent/projects/{client.project}/versions/{args.version}/test-agent",
+            {},
+        )
+        if resp.get("state") != "success":
+            raise SkillFailure(
+                f"测试 Agent 选版建立测试责任失败：{resp.get('error') or '回读不一致'}",
+                state=resp.get("state"),
+            )
+        payload = resp.get("payload") or {}
+        report.check(
+            "测试责任选版", True,
+            f"test_agent={payload.get('test_agent')} revision={payload.get('revision')}",
+        )
+        report.note("select", payload)
+        report.finish("success")
+        return
 
     ver = client.table("ver")
     ver.require(["版本号", "发布状态", NODE, "开发验收", "独立需求管理", "关联的已知bug"])

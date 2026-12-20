@@ -170,3 +170,8 @@ python3 scripts/tf_dev_implement.py --version v0.8.0 \
   - 全量收口时：本版`关联的已知bug` `状态=closed`、`解决版本号=[本版]`、清空剩余事项。
 - `--dry-run`/`--plan-only`不写三类状态。
 - `tf-dev-check`只校验这些状态，不再代写；发布链路不再代关bug。
+
+
+## 115-AR 角色与编排口径
+
+- 仅开发 Agent Key 可执行③；必须等待①和②均完成，不代做测试设计。

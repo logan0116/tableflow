@@ -107,7 +107,11 @@ def create_version(
                 status=403, code="forbidden",
             )
         subject = agent_record["id"]
-        test_agent_id = (identity.default_test_agent(conn, project_id) or {}).get("id")
+        active_test_agents = [
+            item for item in identity.list_agents(conn, project_id)
+            if item["role"] == "test" and item["status"] == "active"
+        ]
+        test_agent_id = active_test_agents[0]["id"] if len(active_test_agents) == 1 else None
         entry_id = None
         state = {"config_revision": 0}
     else:

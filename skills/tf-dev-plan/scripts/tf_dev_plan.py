@@ -656,6 +656,18 @@ def main(args, report) -> None:  # P21：--to 2/4内部编排前四灯
         report.finish("success")
         return
     client = make_client(args, ALLOWED)
+    # 115-AR：身份模型项目不再跨角色连续编排前四灯；①完成后停，由测试/开发各自执行。
+    if target_to != '1':
+        probe = client._request("GET", f"/api/agent/v3/projects/{client.project}/capabilities")
+        data = ((probe.get("payload") or {}).get("data") or {})
+        if data.get("contract_id") == "board@8/protocol@5":
+            report.check(
+                "跨角色编排已移除", True,
+                "身份模型项目仅完成①后停止；②/③④分别由测试/开发 Agent 执行，不再执行 --to 2/4",
+            )
+            report.note("execute_to", "1")
+            report.finish("success")
+            return
     report.note("execute_to", target_to)
     ver = client.table("ver")
     ver.require(["版本号", "独立需求管理", "依赖需求管理", "关联的已知bug", "测试设计", "开发", "开发验收"])

@@ -35,3 +35,10 @@ python3 scripts/tf_test_plan.py --version v1.20.8 --reuse-from v1.20.7 --apply
 ```
 
 回执为 JSON；退出码 0=success、1=failed、2=unknown。
+
+
+## 115-AR 角色与编排口径
+
+- 仅测试 Agent Key 可执行②与维护版本用例清单；开发 Agent 对用例库/清单只读。
+- 多测试 Agent 项目使用 `--select` 显式选版建立唯一测试责任；未建立有效测试责任不得推进②。
+- ②完成后由测试 Agent 维护清单，④开发验收通过后清单闭合冻结；范围退回时由测试 Agent 重做②并保留历史。

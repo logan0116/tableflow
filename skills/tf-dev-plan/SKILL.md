@@ -160,3 +160,9 @@ python3 scripts/tf_dev_plan.py --version v1.20.5 \
 - `--dry-run`只预览第1灯、不调用后续技能；`--no-stage`不能与`--to 2/4`同用。
 - `--test-cmd`可透传给`tf-dev-implement`（测试用）。
 - 不跨包import：内部以独立skill脚本子进程调用。
+
+
+## 115-AR 角色与编排口径
+
+- 仅开发 Agent Key 可建版/推进①；开发 Key 无权执行②⑤⑥。
+- 身份模型项目（`board@8/protocol@5`）：①完成后立即停止；跨角色 `--to 2/--to 4` 不再自动调用 `tf-test-plan`/`tf-dev-implement`/`tf-dev-check`，②由测试 Agent 执行，②完成后开发再执行③④。

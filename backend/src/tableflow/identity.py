@@ -148,9 +148,6 @@ def init_identity_project(conn: sqlite3.Connection, project_id: str, body: dict[
     names = [item["name"] for item in specs]
     if len(names) != len(set(names)):
         raise WriteError("Agent 名称不能重复")
-    for role in ("dev", "test"):
-        if sum(1 for item in specs if item["role"] == role) != 1:
-            raise WriteError("目标身份模型默认固定一个开发 Agent 和一个测试 Agent")
 
     contract_binding.bind_identity_project(conn, project_id)
     token = admin.admin_token()
@@ -420,6 +417,27 @@ def _table_names(conn: sqlite3.Connection, table_id: str) -> tuple[str, dict[str
     return row["name"], fields
 
 
+def _latest_delegation(conn: sqlite3.Connection, project_id: str, version_id: str) -> dict[str, Any] | None:
+    row = conn.execute(
+        "SELECT * FROM version_delegations WHERE project_id = ? AND version_id = ?"
+        " ORDER BY revision DESC LIMIT 1",
+        (project_id, version_id),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def _field_name_map(fields: dict[str, Any]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for fid, field in fields.items():
+        try:
+            name = field["name"]
+        except Exception:
+            name = getattr(field, "get", lambda _k, _d=None: None)("name")
+        if name:
+            out[name] = fid
+    return out
+
+
 def validate_row_write(
     conn: sqlite3.Connection,
     table_id: str,
@@ -430,6 +448,7 @@ def validate_row_write(
     key_id: str | None,
     subject: str | None,
     creating: bool,
+    row_id: str | None = None,
 ) -> None:
     row = conn.execute("SELECT name, project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
     if row is None:
@@ -453,19 +472,49 @@ def validate_row_write(
     if table_name == "版本管理":
         if creating:
             return
-        name_to_id = {}
-        for fid, field in fields.items():
-            try:
-                fname = field["name"]
-            except Exception:
-                fname = getattr(field, "get", lambda _k, _d=None: None)("name")
-            if fname:
-                name_to_id[fname] = fid
+        name_to_id = _field_name_map(fields)
+        delegation = _latest_delegation(conn, project_id, row_id or "")
+        if delegation is not None:
+            if role == "dev" and delegation.get("dev_agent") not in (None, agent["id"]):
+                raise WriteError(
+                    f"当前开发 Agent {agent['id']} 不是版本 {row_id} 的开发责任主体",
+                    status=403, code="forbidden",
+                )
+            if role == "test" and delegation.get("test_agent") not in (None, agent["id"]):
+                raise WriteError(
+                    f"当前测试 Agent {agent['id']} 不是版本 {row_id} 的测试责任主体",
+                    status=403, code="forbidden",
+                )
         for name, owner in STAGE_FIELD_ROLES.items():
             fid = name_to_id.get(name)
-            if fid and merged.get(fid) != previous.get(fid) and role != owner:
+            if fid and merged.get(fid) != previous.get(fid):
+                if role != owner:
+                    raise WriteError(
+                        f"灯位「{name}」仅{ROLE_LABELS[owner]} Agent 可写；当前角色 {ROLE_LABELS[role]}",
+                        status=403, code="forbidden",
+                    )
+                if owner == "test" and delegation is not None and delegation.get("test_agent") != agent["id"]:
+                    raise WriteError(
+                        f"版本 {row_id} 尚未建立当前测试 Agent {agent['id']} 的唯一测试责任，不能推进测试灯位",
+                        status=403, code="forbidden",
+                    )
+        manifest_fid = name_to_id.get("用例清单")
+        if manifest_fid and merged.get(manifest_fid) != previous.get(manifest_fid):
+            if role != "test":
                 raise WriteError(
-                    f"灯位「{name}」仅{ROLE_LABELS[owner]} Agent 可写；当前角色 {ROLE_LABELS[role]}",
+                    "版本用例清单仅测试 Agent 可维护；开发 Agent 只读",
+                    status=403, code="forbidden",
+                )
+            if delegation is None or delegation.get("test_agent") != agent["id"]:
+                raise WriteError(
+                    f"版本 {row_id} 尚未由当前测试 Agent {agent['id']} 建立测试责任，不能维护用例清单",
+                    status=403, code="forbidden",
+                )
+        runs_fid = name_to_id.get("测试用例")
+        if runs_fid and merged.get(runs_fid) != previous.get(runs_fid):
+            if role != "test" or delegation is None or delegation.get("test_agent") != agent["id"]:
+                raise WriteError(
+                    "版本执行记录关联仅当前测试责任 Agent 可维护",
                     status=403, code="forbidden",
                 )
         return
@@ -475,6 +524,14 @@ def validate_row_write(
                 f"角色 {role} 对 {table_name} 只读；仅测试 Agent 可写用例/执行记录",
                 status=403, code="forbidden",
             )
+        if table_name == "用例执行情况":
+            version_id = str(row_id or "").split("--", 1)[0]
+            delegation = _latest_delegation(conn, project_id, version_id)
+            if delegation is None or delegation.get("test_agent") != agent["id"]:
+                raise WriteError(
+                    f"版本 {version_id} 的执行记录仅当前测试责任 Agent 可写",
+                    status=403, code="forbidden",
+                )
         return
     if table_name in ("独立规格需求", "依赖变更需求"):
         if not creating and role != "dev":

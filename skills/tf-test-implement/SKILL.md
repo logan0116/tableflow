@@ -202,3 +202,8 @@ python3 scripts/tf_journey.py deploy --delivery-id <交付号> --expected-revisi
 - 测试实施仍有待执行记录/测试灯未done：不调用测试验收，两灯返回失败。
 - `--dry-run`：不写run/不调用测试验收；`--select`不能与`--to 2`同用。
 - 用户确认失败用例bug确认单后，运行`tf-test-check --version <v> --confirm <id>`，由`tf-register`登记（来源test）。
+
+
+## 115-AR 角色与编排口径
+
+- 仅测试 Agent Key 可执行⑤；`--to 2` 仅表示测试域⑤⑥连续编排，不代做②或③④。

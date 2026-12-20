@@ -1521,7 +1521,7 @@ def create_row(
     if not internal:
         identity.validate_row_write(
             conn, table_id, fields, merged=values, previous={},
-            key_id=key_id, subject=subject, creating=True,
+            key_id=key_id, subject=subject, creating=True, row_id=row_id,
         )
     if not internal:
         contract_binding.reject_generic_release(conn, table_id, fields, values)
@@ -1702,7 +1702,7 @@ def update_row(
     if not internal:
         identity.validate_row_write(
             conn, table_id, fields, merged=merged, previous=old_values,
-            key_id=key_id, subject=subject, creating=False,
+            key_id=key_id, subject=subject, creating=False, row_id=row_id,
         )
     declared_bug = (
         _check_case_ownership(conn, table_id, fields, merged, body.get("link_bug"))
