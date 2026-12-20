@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date
 from typing import Any
 
-from . import version_stage, write_service
+from . import contract_binding, dual_state, version_stage, write_service
 from .errors import WriteError
 
 _BODY_KEYS: frozenset[str] = frozenset()
@@ -65,6 +65,15 @@ def _check_common(
     problem = version_stage.found_bug_problem(conn, table_id, version_id, fields, data)
     if problem:
         raise WriteError(f"发布条件不成立：{problem}")
+    project_row = conn.execute("SELECT project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+    if (
+        project_row is not None
+        and contract_binding.binding(conn, project_row["project_id"])["contract"]
+        == contract_binding.IDENTITY_CONTRACT
+    ):
+        dual_problems = dual_state.version_release_problems(conn, fields, data)
+        if dual_problems:
+            raise WriteError("发布条件不成立：" + "；".join(dual_problems))
     from . import delivery_flow
 
     delivery = delivery_flow._delivery_by_version(conn, project_id, version_id)

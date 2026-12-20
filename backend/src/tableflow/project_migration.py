@@ -43,6 +43,238 @@ def _count(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] = ()) -> 
     return int(conn.execute(sql, params).fetchone()[0])
 
 
+
+DUAL_DEV_ENUM = ["pending", "doing", "done", "rejected", "dropped"]
+DUAL_TEST_ENUM = ["pending", "doing", "passed", "failed", "na"]
+DUAL_TABLE_SPECS = {
+    "独立规格需求": {
+        "old_name": "验收状态",
+        "dev_name": "开发状态",
+        "old_key_guess": "i-acceptance",
+        "mapping": {
+            "pending": ("pending", "pending"),
+            "accepted": ("done", "na"),
+            "rejected": ("rejected", "pending"),
+            "dropped": ("dropped", "pending"),
+        },
+    },
+    "依赖变更需求": {
+        "old_name": "回归状态",
+        "dev_name": "开发状态",
+        "old_key_guess": "d-regress",
+        "mapping": {
+            "todo": ("pending", "pending"),
+            "doing": ("doing", "pending"),
+            "passed": ("done", "na"),
+            "failed": ("doing", "pending"),
+        },
+    },
+    "缺陷": {
+        "old_name": "状态",
+        "dev_name": "开发状态",
+        "old_key_guess": "b-status",
+        "mapping": {
+            "open": ("pending", "pending"),
+            "fixing": ("doing", "pending"),
+            "verifying": ("done", "pending"),
+            "closed": ("done", "passed"),
+        },
+    },
+}
+DUAL_REASON_FIELDS = ("证据", "阶段证据", "剩余事项", "放弃理由", "理由", "备注")
+
+
+def _dual_options(items: list[str]) -> str:
+    return json.dumps(
+        {
+            "items": [
+                {"value": value, "label": value}
+                for value in items
+            ],
+            "constraints": {"required": True},
+            "default": "pending",
+        },
+        ensure_ascii=False,
+    )
+
+
+def _dual_migration_plan(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
+    """117：识别旧三表状态字段并给出确定性迁移计划；未知值拒绝预检。"""
+    plan: list[dict[str, Any]] = []
+    problems: list[str] = []
+    for table in conn.execute(
+        "SELECT id, name FROM tables WHERE project_id = ?", (project_id,)
+    ).fetchall():
+        spec = DUAL_TABLE_SPECS.get(table["name"])
+        if spec is None:
+            continue
+        field_rows = conn.execute(
+            'SELECT id, name, type, options, "order" FROM fields WHERE table_id = ? ORDER BY "order"',
+            (table["id"],),
+        ).fetchall()
+        by_name = {row["name"]: row for row in field_rows}
+        if "开发状态" in by_name and "测试状态" in by_name:
+            continue
+        old_field = by_name.get(spec["old_name"])
+        if old_field is None:
+            continue
+        rows_plan = []
+        for row in conn.execute(
+            "SELECT id, data FROM row_records WHERE table_id = ? ORDER BY id",
+            (table["id"],),
+        ).fetchall():
+            try:
+                data = json.loads(row["data"]) or {}
+            except ValueError:
+                data = {}
+            old_value = data.get(old_field["id"])
+            if old_value not in spec["mapping"]:
+                problems.append(
+                    f"{table['name']}/{row['id']} 旧{spec['old_name']}值不可迁移：{old_value!r}"
+                )
+                continue
+            dev_value, test_value = spec["mapping"][old_value]
+            rows_plan.append({
+                "row_id": row["id"],
+                "old_value": old_value,
+                "dev": dev_value,
+                "test": test_value,
+            })
+        test_field_id = f"{table['id']}-test-status"
+        existing = conn.execute(
+            "SELECT 1 FROM fields WHERE id = ?", (test_field_id,)
+        ).fetchone()
+        if existing is not None:
+            problems.append(f"{table['name']} 测试状态字段 id 冲突：{test_field_id}")
+        plan.append({
+            "table_id": table["id"],
+            "table_name": table["name"],
+            "old_field_id": old_field["id"],
+            "old_field_name": spec["old_name"],
+            "dev_field_id": old_field["id"],
+            "test_field_id": test_field_id,
+            "test_field_order": int(old_field["order"] or 0) + 1,
+            "rows": rows_plan,
+        })
+    return {"tables": plan, "problems": problems}
+
+
+def _replace_option(value: Any, old_id: str, new_id: str) -> Any:
+    if isinstance(value, str):
+        return new_id if value == old_id else value
+    if isinstance(value, list):
+        return [_replace_option(item, old_id, new_id) for item in value]
+    if isinstance(value, dict):
+        return {key: _replace_option(item, old_id, new_id) for key, item in value.items()}
+    return value
+
+
+def _apply_dual_migration(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
+    """117：应用双状态字段与历史值映射；由迁移事务统一提交/失败回滚。"""
+    plan = _dual_migration_plan(conn, project_id)
+    if plan["problems"]:
+        raise WriteError("迁移到 board@8 双状态预检失败：" + "；".join(plan["problems"]), status=409)
+    table_ids = {
+        row["name"]: row["id"]
+        for row in conn.execute("SELECT id, name FROM tables WHERE project_id = ?", (project_id,)).fetchall()
+    }
+    for table in plan["tables"]:
+        table_id = table["table_id"]
+        old_fid = table["old_field_id"]
+        test_fid = table["test_field_id"]
+        conn.execute(
+            "UPDATE fields SET name = '开发状态', options = ? WHERE id = ?",
+            (_dual_options(DUAL_DEV_ENUM), old_fid),
+        )
+        order_value = table["test_field_order"]
+        conn.execute(
+            'UPDATE fields SET "order" = "order" + 1 WHERE table_id = ? AND "order" >= ?',
+            (table_id, order_value),
+        )
+        conn.execute(
+            'INSERT INTO fields (id, table_id, name, type, options, "order", visible)'
+            " VALUES (?, ?, '测试状态', 'enum', ?, ?, 1)",
+            (test_fid, table_id, _dual_options(DUAL_TEST_ENUM), order_value),
+        )
+        for row_plan in table["rows"]:
+            row = conn.execute(
+                "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
+                (table_id, row_plan["row_id"]),
+            ).fetchone()
+            data = json.loads(row["data"]) or {}
+            data[old_fid] = row_plan["dev"]
+            data[test_fid] = row_plan["test"]
+            if row_plan["test"] == "na":
+                text_fields = {
+                    f["name"]: f["id"]
+                    for f in conn.execute(
+                        'SELECT id, name FROM fields WHERE table_id = ?', (table_id,)
+                    ).fetchall()
+                }
+                note = "迁移说明：历史未记录测试状态，按 110-AR 映射为 na"
+                placed = False
+                for name in DUAL_REASON_FIELDS:
+                    fid = text_fields.get(name)
+                    if fid:
+                        current = str(data.get(fid) or "").strip()
+                        data[fid] = (current + "\n" + note).strip() if current else note
+                        placed = True
+                        break
+                if not placed:
+                    data["迁移说明"] = note
+            conn.execute(
+                "UPDATE row_records SET data = ? WHERE table_id = ? AND id = ?",
+                (json.dumps(data, ensure_ascii=False), table_id, row_plan["row_id"]),
+            )
+    # 更新项目内对其他表字段 options 的引用（计算/关联状态字段）
+    for field in conn.execute(
+        "SELECT f.id, f.table_id, f.name, f.options FROM fields f"
+        " JOIN tables t ON t.id = f.table_id WHERE t.project_id = ?",
+        (project_id,),
+    ).fetchall():
+        if not field["options"]:
+            continue
+        try:
+            options = json.loads(field["options"])
+        except ValueError:
+            continue
+        if not isinstance(options, dict):
+            continue
+        changed = False
+        for table in plan["tables"]:
+            old_fid = table["old_field_id"]
+            test_fid = table["test_field_id"]
+            if field["name"] in ("Bug已修复/总数", "Bug是否清空"):
+                options = _replace_option(options, old_fid, test_fid)
+                if options.get("equals") == "closed":
+                    options["equals"] = "passed"
+                if isinstance(options.get("where"), dict) and options["where"].get("equals") == "closed":
+                    options["where"]["equals"] = "passed"
+                changed = True
+            elif field["name"] in (
+                "独立需求已完成/总数", "独立需求是否完成",
+                "依赖需求已完成/总数", "依赖需求是否完成",
+            ):
+                options = _replace_option(options, old_fid, old_fid)
+                for target in (options, options.get("where")):
+                    if isinstance(target, dict):
+                        if target.get("equals") == "accepted":
+                            target["equals"] = "done"
+                            changed = True
+                        if target.get("equals") == "passed":
+                            target["equals"] = "done"
+                            changed = True
+            elif options.get("table_id") == table_ids.get("缺陷"):
+                if options.get("status_field") == old_fid:
+                    options["status_field"] = test_fid
+                    changed = True
+        if changed:
+            conn.execute(
+                "UPDATE fields SET options = ? WHERE id = ?",
+                (json.dumps(options, ensure_ascii=False), field["id"]),
+            )
+    return {"tables": [t["table_name"] for t in plan["tables"]], "rows": sum(len(t["rows"]) for t in plan["tables"])}
+
 def preflight(
     conn: sqlite3.Connection, project_id: str, target: str = TARGET
 ) -> dict[str, Any]:
@@ -114,10 +346,22 @@ def preflight(
                 "迁移到身份契约预检失败，未自动伪造默认 Agent：" + "；".join(problems),
                 status=409,
             )
+    dual_state_plan = None
+    if target == contract_binding.IDENTITY_CONTRACT:
+        dual_state_plan = _dual_migration_plan(conn, project_id)
+        if dual_state_plan["problems"]:
+            raise WriteError(
+                "迁移到 board@8 双状态预检失败：" + "；".join(dual_state_plan["problems"]),
+                status=409,
+            )
     return {
         "project": {"id": project["id"], "name": project["name"]},
         "from_contract": current["contract"],
         "to_contract": target,
+        "dual_state_mapping": [
+            {"table": t["table_name"], "rows": len(t["rows"])}
+            for t in (dual_state_plan["tables"] if dual_state_plan else [])
+        ],
         "write_epoch": current["write_epoch"],
         "counts": counts,
         "schema_versions": schema,
@@ -201,6 +445,9 @@ def apply_migration(
                 " VALUES (?, ?, ?, ?, 'active', ?)",
                 (agent["id"], project_id, agent.get("name") or agent["id"], role, timestamp),
             )
+        dual_summary = _apply_dual_migration(conn, project_id)
+    else:
+        dual_summary = {}
     conn.execute(
         "UPDATE project_migrations SET state = 'applied', applied_at = ?,"
         " backup_path = ?, write_epoch = 0 WHERE id = ?",
@@ -215,6 +462,7 @@ def apply_migration(
         "to_contract": row["to_contract"],
         "backup_path": backup_path,
         "write_epoch": 0,
+        "dual_state_mapping": dual_summary,
     }
 
 

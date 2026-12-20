@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import admin, auth, contract_binding
+from . import admin, auth, contract_binding, dual_state
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -468,6 +468,12 @@ def validate_row_write(
         raise WriteError("API Key 未绑定有效 Agent", status=403, code="forbidden")
     role = agent["role"]
     table_name = row["name"]
+    # 117/118：双状态对象表按字段归属校验开发/测试状态
+    if dual_state.validate_row_write(
+        conn, table_id, fields,
+        merged=merged, previous=previous, agent=agent, creating=creating,
+    ):
+        return
     # 六灯字段按责任人校验
     if table_name == "版本管理":
         if creating:
@@ -517,6 +523,11 @@ def validate_row_write(
                     "版本执行记录关联仅当前测试责任 Agent 可维护",
                     status=403, code="forbidden",
                 )
+        dual_state.raise_if_problems(
+            dual_state.version_stage_problems(
+                conn, fields, merged, merged=merged, previous=previous
+            )
+        )
         return
     if table_name == "测试用例" or table_name == "用例执行情况":
         if role != "test":
