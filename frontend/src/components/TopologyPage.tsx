@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import { compareVersion } from "../ui-prefs";
 import { buildProjectTopology, buildVersionTopology, stateLabel } from "../topology";
-import type { ProjectInitView } from "../types";
+import type { ProjectIdentityView, ProjectInitView } from "../types";
+import { IdentityPage } from "./IdentityPage";
 import { agentName } from "../workspace";
 import { TopologyGraphView } from "./TopologyGraphView";
 import { TopologyManagement } from "./TopologyManagement";
@@ -12,12 +13,17 @@ export function TopologyPage({
   error,
   currentVersionId,
   onRefresh,
+  identity,
 }: {
   init: ProjectInitView | null;
   error?: string | null;
   currentVersionId?: string;
   onRefresh: () => void;
+  identity?: ProjectIdentityView | null;
 }) {
+  if (identity?.identity_model) {
+    return <IdentityPage projectId={identity.project_id} identity={identity} onRefresh={onRefresh} />;
+  }
   const versionIds = useMemo(
     () => Object.keys(init?.versions ?? {}).sort((a, b) => compareVersion(b, a)),
     [init],

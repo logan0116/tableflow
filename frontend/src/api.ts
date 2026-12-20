@@ -5,6 +5,7 @@ import type {
   ProjectAgent,
   ProjectDevice,
   ProjectOverview,
+  ProjectIdentityView,
   ProjectInitView,
   RowDetailResponse,
   TableResponse,
@@ -261,5 +262,38 @@ export function fetchHealth(): Promise<Health> {
 export function fetchProjectInit(projectId: string): Promise<ProjectInitView> {
   return getJson<ProjectInitView>(
     `/api/projects/${encodeURIComponent(projectId)}/init`,
+  );
+}
+
+
+/* ---------- 111/112：项目身份模型与独立凭据 ---------- */
+
+export function fetchProjectIdentity(projectId: string): Promise<ProjectIdentityView> {
+  return getJson<ProjectIdentityView>(
+    `/api/projects/${encodeURIComponent(projectId)}/identity`,
+  );
+}
+
+export function adminIdentityInit(
+  token: string,
+  projectId: string,
+  body: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+  return adminRequest<Record<string, unknown>>(
+    `/api/admin/projects/${encodeURIComponent(projectId)}/identity/init`,
+    token,
+    { method: "POST", body },
+  );
+}
+
+export function adminReissueIdentityKey(
+  token: string,
+  projectId: string,
+  agentId: string,
+): Promise<{ agent: { id: string }; key: { id: string } }> {
+  return adminRequest<{ agent: { id: string }; key: { id: string } }>(
+    `/api/admin/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/reissue-key`,
+    token,
+    { method: "POST" },
   );
 }

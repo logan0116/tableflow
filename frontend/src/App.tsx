@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   fetchHealth,
   fetchOverview,
+  fetchProjectIdentity,
   fetchProjectInit,
   fetchProjects,
   fetchTable,
@@ -142,6 +143,10 @@ export default function App() {
     projectId ? `init:${projectId}:${tick}` : null,
     () => fetchProjectInit(projectId),
   );
+  const identity = useRead(
+    projectId ? `identity:${projectId}:${tick}` : null,
+    () => fetchProjectIdentity(projectId),
+  );
   const workspace = useRead(
     projectId ? `workspace:${projectId}:${tick}` : null,
     () => fetchWorkspace(projectId),
@@ -257,6 +262,7 @@ export default function App() {
       <TopologyPage
         init={init.data}
         error={init.error}
+        identity={identity.data}
         currentVersionId={currentVersion?.id}
         onRefresh={() => setTick((value) => value + 1)}
       />

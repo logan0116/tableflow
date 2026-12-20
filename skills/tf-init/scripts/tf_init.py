@@ -202,6 +202,128 @@ def _role_label(role: str) -> str:
     return "开发" if role == "dev" else "测试"
 
 
+def _identity_prompt(base: str, project: str, agent: dict, credential_file: str, key_id: str) -> str:
+    role_label = "开发" if agent.get("role") == "dev" else "测试"
+    return "\n".join([
+        f"你将在 TableFlow 项目 {project} 中作为{role_label} Agent「{agent['name']}」工作。",
+        "",
+        f"服务地址：{base}",
+        f"项目 ID：{project}",
+        f"Agent：{agent['name']}（{role_label}，agent_id={agent['id']}）",
+        f"凭据引用：{key_id}",
+        f"受控凭据文件：{credential_file}（仅本机 0600，仅本 Agent 使用，请勿转发给另一 Agent）",
+        "",
+        "API Key 未在报告中明文输出；请由授权用户从上述受控凭据文件读取后配到 TF_API_KEY，",
+        "不要把 Key 写进代码、日志、聊天记录或本报告。",
+        "如尚未安装项目 skill，请先安装全部 tf-* 技能。",
+        "本 Agent 必须先运行 tf-init 查看项目身份，再用自己的 Key 执行工作。",
+    ])
+
+
+def cmd_identity_init(args) -> int:
+    """四步启动：本地/受控初始化项目双 Agent 身份与独立 Key（不建设备拓扑）。"""
+    project = _project_arg(args.project)
+    report: dict[str, Any] = {
+        "skill": "tf-init", "action": "init", "project": project,
+        "mode": "read", "checks": [], "writes": [], "readback": {},
+    }
+    agents = [
+        {"name": args.dev_name, "role": "dev"},
+        {"name": args.test_name, "role": "test"},
+    ]
+    if not args.apply or args.dry_run:
+        report["mode"] = "preview"
+        report["planned"] = {
+            "project": project, "agents": agents,
+            "after_apply": "创建/复用项目并登记开发/测试 Agent 与独立 Key；不建设备/IP/入口/联测；分别输出 Prompt 与凭据文件",
+        }
+        report["checks"].append({"name": "预览不写业务", "ok": True, "detail": "加 --apply 才创建"})
+        return _finish(report, "success")
+    admin_token = _admin_token()
+    report["mode"] = "apply"
+    body: dict[str, Any] = {"agents": agents}
+    if getattr(args, "name", None):
+        body["name"] = args.name
+    resp = _request(
+        "POST", f"/api/admin/projects/{project}/identity/init", body,
+        admin_token=admin_token,
+    )
+    report["writes"].append({
+        "target": f"identity/{project}", "state": resp["state"], "http": resp["http"],
+    })
+    if resp["state"] != "success":
+        return _finish(report, resp["state"], resp.get("error"))
+    payload = resp["payload"] or {}
+    result_agents = payload.get("agents") or []
+    result_keys = payload.get("keys") or []
+    key_by_role = {item.get("role"): item for item in result_keys}
+    cred_dir = getattr(args, "credential_dir", None)
+    if cred_dir:
+        directory = Path(cred_dir).expanduser()
+        directory.mkdir(parents=True, exist_ok=True)
+    else:
+        directory = Path(tempfile.mkdtemp(prefix="tableflow-identity-"))
+    credential_files: dict[str, str] = {}
+    prompts: list[dict[str, Any]] = []
+    for agent in result_agents:
+        role = agent.get("role")
+        key_record = key_by_role.get(role) or {}
+        key_id = key_record.get("id")
+        if not key_id:
+            raise InitFailure(f"项目身份初始化未返回 {role} Key", state="failed")
+        secret = key_record.get("api_key")
+        if not secret:
+            revealed = _request(
+                "GET",
+                f"/api/admin/projects/{project}/keys/{key_id}/secret",
+                admin_token=admin_token,
+            )
+            if revealed["state"] != "success":
+                return _finish(report, revealed["state"], revealed.get("error"))
+            secret = (revealed["payload"] or {}).get("secret")
+        if not secret:
+            raise InitFailure(f"无法取得 {role} Agent 的 Key 明文，拒绝输出合并凭据", state="failed")
+        credential_file = directory / f"{role}.json"
+        record = {
+            "project": project,
+            "role": role,
+            "agent_id": agent["id"],
+            "agent_name": agent["name"],
+            "key_id": key_id,
+            "api_key": secret,
+        }
+        fd = os.open(credential_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(record, handle, ensure_ascii=False, indent=2)
+        os.chmod(credential_file, 0o600)
+        credential_files[role] = str(credential_file)
+        prompts.append({
+            "role": "开发" if role == "dev" else "测试",
+            "agent_id": agent["id"],
+            "key_id": key_id,
+            "credential_file": str(credential_file),
+            "prompt": _identity_prompt(_base(), project, agent, str(credential_file), key_id),
+        })
+    report["readback"] = {
+        "project_id": project,
+        "contract": payload.get("contract"),
+        "agents": [{"id": a["id"], "name": a["name"], "role": a["role"]} for a in result_agents],
+        "keys": [
+            {"id": k.get("id"), "agent_id": k.get("agent_id"), "role": k.get("role"), "status": k.get("status")}
+            for k in result_keys
+        ],
+        "credential_files": credential_files,
+        "prompts": prompts,
+    }
+    report["credential_files"] = credential_files
+    report["prompts"] = prompts
+    report["checks"].append({
+        "name": "双 Agent 凭据分离", "ok": True,
+        "detail": "开发与测试各有独立 0600 凭据文件与 Prompt；未生成合并凭据文件",
+    })
+    return _finish(report, "success")
+
+
 def cmd_onboard(args) -> int:
     project = _project_arg(args.project)
     report: dict[str, Any] = {
@@ -556,6 +678,19 @@ def build_parser() -> argparse.ArgumentParser:
     onboard.add_argument("--apply", action="store_true", help="显式创建拓扑、Key 与 prompt")
     onboard.add_argument("--dry-run", action="store_true", help="只读预览（优先于 --apply）")
     onboard.set_defaults(func=cmd_onboard)
+
+    identity_init = sub.add_parser(
+        "init", parents=[common],
+        help="四步启动：本地/受控创建项目双 Agent 身份与独立 Key（不建设备拓扑）",
+    )
+    identity_init.add_argument("--name", default=None, help="项目名称（项目不存在时必填）")
+    identity_init.add_argument("--dev-name", default="开发 Agent")
+    identity_init.add_argument("--test-name", default="测试 Agent")
+    identity_init.add_argument("--credential-dir", default=None,
+                               help="分别写入 dev.json/test.json 的受控目录（0600/0700；不生成合并文件）")
+    identity_init.add_argument("--apply", action="store_true", help="显式创建/复用身份与凭据文件")
+    identity_init.add_argument("--dry-run", action="store_true", help="只读预览（优先于 --apply）")
+    identity_init.set_defaults(func=cmd_identity_init)
 
     connect = sub.add_parser("connect", parents=[common], help="Agent发起自身到TF平台的连通性校验")
     connect.add_argument("--entry", default=None, help="入口 id；Agent只有一个有效入口时可省略")

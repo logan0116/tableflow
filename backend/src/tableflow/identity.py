@@ -300,6 +300,7 @@ def identity_view(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
             "revoked_at": item.get("revoked_at"),
         }
         for item in keys_rows
+        if item["subject_id"] in role_by_agent
     ]
     return {
         "project_id": project_id,

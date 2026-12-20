@@ -247,3 +247,46 @@ export interface ProjectInitView {
     }
   >;
 }
+
+/* ---------- 111/112：项目双 Agent 身份模型 ---------- */
+
+export interface IdentityAgent {
+  id: string;
+  project_id?: string;
+  name: string;
+  role: "dev" | "test";
+  status: string;
+  created_at?: string;
+}
+
+export interface IdentityKey {
+  id: string;
+  label?: string;
+  project_id: string;
+  agent_id: string | null;
+  role?: string | null;
+  scope?: string[] | null;
+  status: string;
+  created_at?: string | null;
+  revoked_at?: string | null;
+}
+
+export interface IdentityConnectivityCheck {
+  id: number;
+  project_id: string;
+  agent_id: string;
+  key_id: string;
+  action: string;
+  target: string;
+  checked_at: string;
+  valid: boolean;
+}
+
+export interface ProjectIdentityView {
+  project_id: string;
+  contract: string;
+  identity_model: boolean;
+  agents: IdentityAgent[];
+  keys: IdentityKey[];
+  connectivity_checks: IdentityConnectivityCheck[];
+}
