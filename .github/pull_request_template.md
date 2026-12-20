@@ -8,7 +8,7 @@
 
 ## 怎么验证
 
-<!-- 测试名、curl 输出、截图；契约改动附 render_rules 的重生成结果 -->
+<!-- 列出运行的测试、结果和有助于核对的证据 -->
 
 ```bash
 cd backend && uv run pytest -q
@@ -18,5 +18,5 @@ cd frontend && npm run build
 ## 自查
 
 - [ ] 没有提交 `data/*.db`、`deploy/.env`、明文密钥
-- [ ] 契约改动已重新生成 `rules.py`（未手改生成物）
+- [ ] 如有契约改动，已检查契约和建表模板是否一致
 - [ ] 行为变化带测试或可核验证据

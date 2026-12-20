@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢愿意一起把 TableFlow 做得更结实。这个项目的核心约束只有一条：**口径只有一个真源**——看板契约在 `specs/019-test-contract/board@5.yaml`，任何与它冲突的实现都是 bug。
+产品行为以[项目宪法](.specify/memory/constitution.md)和[现行规则](docs/RULES.md)为准。看板契约、代码和测试共同落实这些约定。
 
 ## 从哪里开始
 
@@ -42,12 +42,9 @@ CI 会再跑一遍这些，外加 `npm audit --audit-level=high` 和版本号一
 
 ## 改契约的流程
 
-契约是机器可读的，不是文档摆设：
-
-1. 改 `specs/019-test-contract/board@5.yaml`；
-2. 跑 `python3 backend/scripts/render_rules.py` 生成 `backend/src/tableflow/rules.py` 与 `specs/019-test-contract/rules.md`（**不要手改生成物**）；
-3. 补测试：至少一条断言固定新口径，一条断言旧行为被拒；
-4. 若涉及表结构变化，加 `backend/scripts/migrate_*.py` 并在 `CHANGELOG.md` 写升级步骤。
+1. 确认目标项目绑定的契约，按改动范围同步 [board@5](specs/019-test-contract/board@5.yaml) 或 [board@6](specs/019-test-contract/board@6.yaml) 与实现。
+2. 用回归测试说明哪些输入应当成功、哪些必须拒绝。核对契约和建表模板是否一致。
+3. 若涉及表结构变化，补充迁移脚本并在 `CHANGELOG.md` 写明升级步骤。
 
 计算字段、闸门字段、run 三态这类口径改动风险最高，请单独开 PR，别和功能改动混在一起。
 

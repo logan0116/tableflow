@@ -343,8 +343,9 @@ def get_spec_lifecycle(
 
 @app.get("/api/rules")
 def get_rules(prefix: str | None = None):
-    """看板规则清单（040）：可枚举、可按规则号前缀过滤。"""
-    return {"rules": rules.as_dicts(prefix), "total": len(rules.as_dicts(prefix))}
+    """兼容旧客户端的规则目录查询。"""
+    items = rules.as_dicts(prefix)
+    return {"rules": items, "total": len(items)}
 
 
 @app.get("/api/projects/{project_id}/stages")
