@@ -61,7 +61,7 @@
     协议按项目选择：新身份模型项目使用 board@8/protocol@5；旧契约项目保持原有绑定（路由前缀沿用 /api/agent/v3）；
     未迁移项目继续 protocol@2，已有 board@6 项目继续 protocol@3，旧路径和旧语义不变。
   check: |
-    新项目 ⇒ board@7/protocol@4；已有项目保持原协议：protocol@2 或 protocol@3
+    新身份模型项目 ⇒ board@8/protocol@5；旧契约项目保持原协议：protocol@2、protocol@3 或 protocol@4
   counterexample: |
     新项目或未迁移项目按请求自行选择/降级协议。
 

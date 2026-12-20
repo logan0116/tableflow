@@ -2681,7 +2681,7 @@ board@5/protocol@2 或 board@6/protocol@3。
 
 **判定**
 
-新项目 ⇒ board@7/protocol@4；已有项目保持原协议：protocol@2 或 protocol@3
+新身份模型项目 ⇒ board@8/protocol@5；旧契约项目保持原协议：protocol@2、protocol@3 或 protocol@4
 
 **反例**
 

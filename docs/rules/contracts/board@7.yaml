@@ -880,7 +880,8 @@ contract_binding:
   - board@5/protocol@2
   - board@6/protocol@3
   - board@7/protocol@4
-  default_new_projects: board@7/protocol@4
+  - board@8/protocol@5
+  default_new_projects: board@8/protocol@5
   existing_projects: board@5/protocol@2 或 board@6/protocol@3（保持既有绑定）
   change_rules:
   - 项目创建事务写入绑定；不接受请求头、客户端自报或版本表字段代替
@@ -944,7 +945,7 @@ managed_objects:
     source: 019, 041, 073
     note: 当前资格是按当前证据重算的只读投影，不是可人工改写的状态
 compatibility:
-  new_projects: board@7/protocol@4
+  new_projects: board@8/protocol@5
   existing_projects: board@5/protocol@2 或 board@6/protocol@3
   migration_required_for: contract_binding
   readback_capabilities: required
