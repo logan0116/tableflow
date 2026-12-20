@@ -1,4 +1,6 @@
-"""083：tf-dev-plan 创建版本端到端（v1.20.4 场景3）。"""
+"""083：tf-dev-plan 创建版本端到端（v1.20.4 场景3）。
+
+覆盖规则：R-STAGE-017（106-AR 专项证据）。"""
 
 from __future__ import annotations
 

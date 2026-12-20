@@ -1,4 +1,6 @@
-"""070：tf-init 技能端到端（真实 uvicorn + 子进程 + 有效 API Key）。"""
+"""070：tf-init 技能端到端（真实 uvicorn + 子进程 + 有效 API Key）。
+
+覆盖规则：R-INIT-007（106-AR 专项证据）。"""
 
 from __future__ import annotations
 

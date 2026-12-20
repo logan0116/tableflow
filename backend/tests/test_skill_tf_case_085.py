@@ -1,4 +1,6 @@
-"""085：tf-create-case 与 tf-bug-link-case 端到端（v1.20.6 场景5）。"""
+"""085：tf-create-case 与 tf-bug-link-case 端到端（v1.20.6 场景5）。
+
+覆盖规则：R-REG-010（106-AR 专项证据）。"""
 
 from __future__ import annotations
 

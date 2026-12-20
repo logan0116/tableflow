@@ -6,8 +6,8 @@ summary:
   deprecated_rules: 1
   legacy_rules: 46
   evidence_levels:
-    test_path_only: 138
-    test_alias_reference: 14
+    test_path_only: 129
+    test_alias_reference: 23
   no_test_rules: []
   pending_ids:
   - R-MIG-004
@@ -1241,8 +1241,8 @@ rules:
   tests:
   - backend/tests/test_skill_tf_init_070.py
   test_functions: 3
-  test_alias_hits: 0
-  evidence_level: test_path_only
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-INIT-008
   title: 联测记录的写入、失败留痕与失效
   enforced_by:
@@ -1254,9 +1254,10 @@ rules:
   tests:
   - backend/tests/test_audit_p0_099.py
   - backend/tests/test_skill_tf_init_070.py
-  test_functions: 8
-  test_alias_hits: 0
-  evidence_level: test_path_only
+  - backend/tests/test_init_070.py
+  test_functions: 15
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-LIFE-001
   title: 范围调整退回第2灯且保留用例与状态
   enforced_by:
@@ -1461,9 +1462,10 @@ rules:
   aliases: []
   tests:
   - backend/tests/test_version_create_083.py
-  test_functions: 6
-  test_alias_hits: 0
-  evidence_level: test_path_only
+  - backend/tests/test_rules_v2_process_cases_106.py
+  test_functions: 10
+  test_alias_hits: 2
+  evidence_level: test_alias_reference
 - id: R-REG-001
   title: 需求登记不挂版本
   enforced_by:
@@ -1568,8 +1570,8 @@ rules:
   tests:
   - backend/tests/test_skill_tf_register_082.py
   test_functions: 8
-  test_alias_hits: 0
-  evidence_level: test_path_only
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-REG-009
   title: 注册依赖需求
   enforced_by:
@@ -1593,8 +1595,8 @@ rules:
   tests:
   - backend/tests/test_skill_tf_case_085.py
   test_functions: 4
-  test_alias_hits: 0
-  evidence_level: test_path_only
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-REL-001
   title: 发布、关闭过程稿与自动清理
   enforced_by:
@@ -1721,9 +1723,10 @@ rules:
   aliases: []
   tests:
   - backend/tests/test_release_close_092.py
-  test_functions: 7
-  test_alias_hits: 0
-  evidence_level: test_path_only
+  - backend/tests/test_rules_v2_process_cases_106.py
+  test_functions: 11
+  test_alias_hits: 2
+  evidence_level: test_alias_reference
 - id: R-REL-010
   title: bug 登记与版本处置的分步失败恢复
   enforced_by:
@@ -1735,8 +1738,8 @@ rules:
   tests:
   - backend/tests/test_skill_register_bug_default_094.py
   test_functions: 3
-  test_alias_hits: 0
-  evidence_level: test_path_only
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-STAGE-001
   title: 阶段置 done 须有证据
   enforced_by:
@@ -1966,9 +1969,10 @@ rules:
   aliases: []
   tests:
   - backend/tests/test_skill_tf_dev_plan_083.py
-  test_functions: 3
-  test_alias_hits: 0
-  evidence_level: test_path_only
+  - backend/tests/test_rules_v2_process_cases_106.py
+  test_functions: 7
+  test_alias_hits: 2
+  evidence_level: test_alias_reference
 - id: R-STAGE-018
   title: 第二灯用例清单选取与合并
   enforced_by:
@@ -1979,9 +1983,10 @@ rules:
   aliases: []
   tests:
   - backend/tests/test_skill_test_plan_087.py
-  test_functions: 5
-  test_alias_hits: 0
-  evidence_level: test_path_only
+  - backend/tests/test_rules_v2_process_cases_106.py
+  test_functions: 9
+  test_alias_hits: 2
+  evidence_level: test_alias_reference
 - id: R-TEST-001
   title: 测试 Agent 选版建立唯一测试责任
   enforced_by:

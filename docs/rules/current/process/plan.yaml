@@ -160,6 +160,7 @@
   enforced_by: [engine, skill]
   tests:
     - backend/tests/test_version_create_083.py
+    - backend/tests/test_rules_v2_process_cases_106.py
   design_refs: [RULES_v2.md@2bb5a06#2.3.1]
   statement: |
     只有已联测、具有唯一有效受管入口的开发 Agent 能通过 tf-dev-plan 建版。读 project_inits.agents、

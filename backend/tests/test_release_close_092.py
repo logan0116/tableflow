@@ -1,4 +1,6 @@
-"""092：发布改为git tag+GitHub Release；关闭版本与批量清空过程稿。"""
+"""092：发布改为git tag+GitHub Release；关闭版本与批量清空过程稿。
+
+覆盖规则：R-REL-009（106-AR 专项证据）。"""
 
 from __future__ import annotations
 

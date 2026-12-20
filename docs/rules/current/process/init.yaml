@@ -145,6 +145,7 @@
   tests:
     - backend/tests/test_audit_p0_099.py
     - backend/tests/test_skill_tf_init_070.py
+    - backend/tests/test_init_070.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.1.2
   statement: |

@@ -1,4 +1,6 @@
-"""094：tf-register bug默认发现版本与版本影响端到端。"""
+"""094：tf-register bug默认发现版本与版本影响端到端。
+
+覆盖规则：R-REL-010（106-AR 专项证据）。"""
 
 from __future__ import annotations
 

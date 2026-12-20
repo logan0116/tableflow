@@ -1213,7 +1213,7 @@ onboard ⇒ 空项目 ∧ 未受管 ∧ 默认预览 ∧ 管理口令授权写�
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine, skill
 - 来源文件：`docs/rules/current/process/init.yaml`
-- 校验测试：`backend/tests/test_audit_p0_099.py`, `backend/tests/test_skill_tf_init_070.py`
+- 校验测试：`backend/tests/test_audit_p0_099.py`, `backend/tests/test_skill_tf_init_070.py`, `backend/tests/test_init_070.py`
 
 **规则**
 
@@ -1564,7 +1564,7 @@ tf-init 创建版本或自动编号；空版本被推进测试设计；未确认
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine, skill
 - 来源文件：`docs/rules/current/process/plan.yaml`
-- 校验测试：`backend/tests/test_version_create_083.py`
+- 校验测试：`backend/tests/test_version_create_083.py`, `backend/tests/test_rules_v2_process_cases_106.py`
 
 **规则**
 
@@ -2017,7 +2017,7 @@ register_new_bug ∧ found_version⑥ == done ⇒ 测试验收=failed ∧ 发布
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, human
 - 来源文件：`docs/rules/current/process/release.yaml`
-- 校验测试：`backend/tests/test_release_close_092.py`
+- 校验测试：`backend/tests/test_release_close_092.py`, `backend/tests/test_rules_v2_process_cases_106.py`
 
 **规则**
 
@@ -2404,7 +2404,7 @@ environment_blocked ⇒ ¬product_failure ∧ 必验项不通过
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/stages.yaml`
-- 校验测试：`backend/tests/test_skill_tf_dev_plan_083.py`
+- 校验测试：`backend/tests/test_skill_tf_dev_plan_083.py`, `backend/tests/test_rules_v2_process_cases_106.py`
 
 **规则**
 
@@ -2428,7 +2428,7 @@ ver.版本需求设计，不改需求验收状态。
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/stages.yaml`
-- 校验测试：`backend/tests/test_skill_test_plan_087.py`
+- 校验测试：`backend/tests/test_skill_test_plan_087.py`, `backend/tests/test_rules_v2_process_cases_106.py`
 
 **规则**
 

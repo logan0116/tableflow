@@ -195,6 +195,7 @@
   enforced_by: [skill, human]
   tests:
     - backend/tests/test_release_close_092.py
+    - backend/tests/test_rules_v2_process_cases_106.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.6.1
   statement: |
