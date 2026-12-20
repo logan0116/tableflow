@@ -44,16 +44,16 @@ decisions:
   D12: V-13、V-14 内容独立保留，编号统一为新 R-*，旧号做别名
 summary:
   total_old_ids: 236
-  total_new_rules: 197
+  total_new_rules: 198
   by_action:
     merge: 38
     keep: 103
     split: 1
     freeze_legacy: 46
     deprecate: 1
-    new: 8
+    new: 9
   by_status:
-    active: 148
+    active: 149
     pending: 2
     legacy: 46
     deprecated: 1
@@ -79,7 +79,7 @@ summary:
     process/register.yaml: 10
     process/release.yaml: 10
     process/stages.yaml: 16
-    process/test.yaml: 5
+    process/test.yaml: 6
 archive_sections:
 - section: docs/RULES.md §7 旧项目过渡与废止
   target: docs/archive/rules-legacy-notes.md
@@ -945,6 +945,8 @@ rules:
   - P23
   - T-11
   - V-04
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4.5
 - id: R-TEST-002
   title: 测试实施从闭合用例清单生成run，不封版
   target: process/test.yaml
@@ -953,6 +955,8 @@ rules:
   action: keep
   old_ids:
   - P24
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4.5
 - id: R-TEST-003
   title: 测试验收只看测试；失败先写failed，失败run经确认后由tf-register登记
   target: process/test.yaml
@@ -964,6 +968,8 @@ rules:
   - B5-62
   - T-09
   - V-09
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4.6
 - id: R-TEST-004
   title: tf-test-implement --to 2 两灯编排
   target: process/test.yaml
@@ -972,6 +978,8 @@ rules:
   action: keep
   old_ids:
   - P26
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4.5
 - id: R-TEST-005
   title: 测试验收以本版本每条执行记录的 执行结果 为准
   target: process/test.yaml
@@ -980,6 +988,8 @@ rules:
   action: keep
   old_ids:
   - B5-59
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4.6
 - id: R-REL-001
   title: 发布产git tag+GitHub Release，关闭过程稿置dropped并留关闭理由/时间
   target: process/release.yaml
@@ -1773,3 +1783,12 @@ rules:
   old_ids: []
   design_refs:
   - RULES_v2.md@2bb5a06#2.3.1
+- id: R-TEST-006
+  title: 失败用例缺陷的确认与登记
+  target: process/test.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4.6

@@ -1,0 +1,138 @@
+- id: R-TEST-001
+  title: 测试 Agent 选版建立唯一测试责任
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [P23, T-11, V-04]
+  tests:
+    - backend/tests/test_write_path_090.py
+  design_refs: [RULES_v2.md@2bb5a06#2.4.5]
+  statement: |
+    先选版，后实测。受管版本由测试 Agent 使用自己的项目凭据、在 TF_ENV=test 下执行。
+    tf-test-implement --select 由测试 Agent 选版：版本 planned、未封版、①～④均为 done、
+    ⑤⑥均为 todo；测试 Agent 已联测、有唯一有效入口，且未负责或参与本版开发。
+    在 version_delegations 追加修订，保留开发责任，写 test_agent、test_entry、
+    source=test_select、status=effective；同一 Agent 和入口重复选版复用原委派，
+    拒绝换人覆盖。选版不改灯位、测试版本号、两份清单，不建 run。
+  check: |
+    select_test_agent ⇒ caller.role=test ∧ connectivity ∧ 仅有效入口
+    ∧ version.planned ∧ ①～④done ∧ ⑤⑥todo ∧ 未封版 ∧ 无既有 test_agent
+    ；只写委派；同 Agent/入口幂等；换人拒绝
+  counterexample: |
+    开发 Agent 选版或参与开发后自测；选版时改节点、建 run 或改测试版本号；
+    换人覆盖测试责任。
+
+- id: R-TEST-002
+  title: 测试实施从闭合用例清单生成 run 并记录实测
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [P24]
+  tests:
+    - backend/tests/test_write_path_090.py
+  design_refs: [RULES_v2.md@2bb5a06#2.4.5]
+  statement: |
+    受管版本测试实施前由已选测试 Agent 调用 test-runs 从闭合版本.用例清单补齐 run
+    （<版本>--<用例>，state=todo，result 留空，用例号与关联指向同一条 case），追加
+    ver.测试用例；幂等，不派生 case、不改设计清单；未选测试 Agent 或⑥非 todo 拒绝。
+    仅本版已选测试 Agent 可执行；已有记录复用，清单外旧记录报告并保留；用例不存在或关联
+    不一致时停止；旧未受管项目沿用原执行清单。记录实测写 run.执行状态=done、执行结果、
+    证据、执行时间、执行人和备注；--case 指定用例或 --all-pending 处理待执行项；
+    pass 必须有证据；全部执行完成后写 ver.测试=done；测试实施不封版。
+  check: |
+    执行 ⇒ 已选测试 Agent ∧ ⑥=todo ∧ run 从 ver.用例清单补齐且幂等
+    ∧ 不改清单/不派生 case ∧ 用例缺失或关联不一致停止
+    ；记录实测 pass 必须有证据；全部 done ⇒ ver.测试=done
+  counterexample: |
+    未选测试 Agent 就生成 run/执行；测试阶段从 spec 派生 case；重复生成重复 run；
+    清单外旧记录被删除；pass 无证据。
+
+- id: R-TEST-003
+  title: 测试验收只看测试；失败先写 failed，失败 run 经确认登记
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [P25, B5-62, T-09, V-09]
+  tests:
+    - backend/tests/test_test_accept_036.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.4.6
+  statement: |
+    tf-test-check 只按 ver、run、case 判断测试结果，只读 ver/run/case，不读依赖需求/缺陷旁证，
+    不自动登记变更回归 bug。通过条件为所有 run 执行状态=done 且每条 pass 或有效放行；
+    执行状态≠done 视为未通过且不生成缺陷候选；done 且结果 fail/blocked/skip 且未有效放行
+    视为未通过，每条 run 生成一条缺陷候选；有效放行要求 run.放行标记=waived 且批准人与
+    理由均非空。必测用户旅程仍须独立实测通过，放行和空清单均不能代替。全部满足写
+    ver.测试验收=done；不通过先写 ver.测试验收=failed，⑤保持 done；只有待执行项时没有
+    缺陷候选；--dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
+  check: |
+    test_check ⇒ 只读 ver/run/case；通过 ⇔ run 全 done ∧ 每条 pass/有效放行
+    ∧ 必测旅程独立实测通过；不通过 ⇒ 先写 failed ∧ 未确认不写 bug
+  counterexample: |
+    test-check 自动写 bug/登记变更回归 bug/读缺陷或依赖阻断验收；
+    未确认就写 bug；把待执行 run 当 bug 候选；放行缺少批准人或理由。
+
+- id: R-TEST-004
+  title: tf-test-implement --to 2 两灯编排
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P26]
+  tests:
+    - backend/tests/test_write_path_090.py
+  design_refs: [RULES_v2.md@2bb5a06#2.4.5]
+  statement: |
+    默认 --to 1 只做测试实施；--to 2（别名 --execute-until 2）在第5灯 done 后内部调用
+    tf-test-check 完成测试验收，使用同一测试身份；测试验收失败时停止并返回失败用例 bug
+    确认信息（不写 bug）；仍有待执行项或只预览时不调用验收；测试灯未 done 不调用测试验收；
+    dry-run 不调用；--select 单独执行，不能与执行参数或 --to 2 同用。
+  check: |
+    test_implement(--to=2) ∧ 测试灯 done ⇒ 内部 tf_test_check
+    ；失败 ⇒ 停并带 bug_confirmation；有待执行项/预览 ⇒ 不调用
+    ；--select 不与 --to 2 同用
+  counterexample: |
+    测试实施未 done 仍推进测试验收；两灯失败自动登记 bug；dry-run 调用测试验收；
+    --select 与 --to 2 同用。
+
+- id: R-TEST-005
+  title: 测试验收以本条执行记录结果为准
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-59]
+  tests:
+    - backend/tests/test_test_accept_036.py
+  design_refs: [RULES_v2.md@2bb5a06#2.4.6]
+  statement: |
+    测试验收以本版本每条执行记录的执行结果为准：只有 pass 算通过；fail/blocked/skip 一律
+    视为未通过，必须有放行标记才能推进测试验收。缺陷关闭状态只作旁证，不得替代执行结果。
+  check: |
+    run.result == pass ⇒ 通过；fail/blocked/skip ⇒ 未通过，需有效放行
+  counterexample: |
+    用缺陷 closed 或开发结论替代 run 执行结果。
+
+- id: R-TEST-006
+  title: 失败用例缺陷的确认与登记
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  tests:
+    - backend/tests/test_skill_test_plan_087.py
+    - backend/tests/test_skill_register_bug_default_094.py
+  design_refs: [RULES_v2.md@2bb5a06#2.4.6]
+  statement: |
+    tf-test-check 预览失败用例时返回 bug_confirmation 和 bug_confirmation_id；标题含版本和
+    用例，证据取 run 的执行结果、备注、证据；严重度默认 major，可用 --severity 指定。
+    用户确认后执行 tf-test-check --version V --confirm <id>，重新生成确认单，确认号不匹配
+    时不写缺陷，按新单重新确认。登记时 tf-register 写 bug.来源=test、发现版本号=当前被测
+    版本、状态=open；复用原用例，tf-bug-link-case 追加 bug.关联用例，不改用例来源。
+    ⑥已先写为 failed，所以 version_effect=null，不自动废弃被测版本。登记成功后⑥仍为 failed；
+    先核对 bugs_registered 与实际关联，避免因验收仍失败而重复登记；缺陷计入本版发现，
+    修复由后续版本承接。
+  check: |
+    预览 ⇒ bug_confirmation_id；确认号不匹配 ⇒ 不写；登记 ⇒ source=test
+    ∧ found_version=当前被测版本 ∧ status=open ∧ 复用原用例不改来源
+    ∧ version_effect=null ∧ 回读 bugs_registered 避免重复
+  counterexample: |
+    未确认或确认号不匹配写入缺陷；登记后自动废弃当前版本；
+    不核对 bugs_registered 因验收仍失败重复登记。

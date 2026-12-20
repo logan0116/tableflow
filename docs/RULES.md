@@ -1937,6 +1937,161 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 
 版本处置失败后重新登记新 Bug，或撤销已登记 Bug 与用例关联。
 
+#### R-TEST-001　测试 Agent 选版建立唯一测试责任
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/process/test.yaml`
+- 旧编号：`P23`, `T-11`, `V-04`
+- 校验测试：`backend/tests/test_write_path_090.py`
+
+**规则**
+
+先选版，后实测。受管版本由测试 Agent 使用自己的项目凭据、在 TF_ENV=test 下执行。
+tf-test-implement --select 由测试 Agent 选版：版本 planned、未封版、①～④均为 done、
+⑤⑥均为 todo；测试 Agent 已联测、有唯一有效入口，且未负责或参与本版开发。
+在 version_delegations 追加修订，保留开发责任，写 test_agent、test_entry、
+source=test_select、status=effective；同一 Agent 和入口重复选版复用原委派，
+拒绝换人覆盖。选版不改灯位、测试版本号、两份清单，不建 run。
+
+**判定**
+
+select_test_agent ⇒ caller.role=test ∧ connectivity ∧ 仅有效入口
+∧ version.planned ∧ ①～④done ∧ ⑤⑥todo ∧ 未封版 ∧ 无既有 test_agent
+；只写委派；同 Agent/入口幂等；换人拒绝
+
+**反例**
+
+开发 Agent 选版或参与开发后自测；选版时改节点、建 run 或改测试版本号；
+换人覆盖测试责任。
+
+#### R-TEST-002　测试实施从闭合用例清单生成 run 并记录实测
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/process/test.yaml`
+- 旧编号：`P24`
+- 校验测试：`backend/tests/test_write_path_090.py`
+
+**规则**
+
+受管版本测试实施前由已选测试 Agent 调用 test-runs 从闭合版本.用例清单补齐 run
+（<版本>--<用例>，state=todo，result 留空，用例号与关联指向同一条 case），追加
+ver.测试用例；幂等，不派生 case、不改设计清单；未选测试 Agent 或⑥非 todo 拒绝。
+仅本版已选测试 Agent 可执行；已有记录复用，清单外旧记录报告并保留；用例不存在或关联
+不一致时停止；旧未受管项目沿用原执行清单。记录实测写 run.执行状态=done、执行结果、
+证据、执行时间、执行人和备注；--case 指定用例或 --all-pending 处理待执行项；
+pass 必须有证据；全部执行完成后写 ver.测试=done；测试实施不封版。
+
+**判定**
+
+执行 ⇒ 已选测试 Agent ∧ ⑥=todo ∧ run 从 ver.用例清单补齐且幂等
+∧ 不改清单/不派生 case ∧ 用例缺失或关联不一致停止
+；记录实测 pass 必须有证据；全部 done ⇒ ver.测试=done
+
+**反例**
+
+未选测试 Agent 就生成 run/执行；测试阶段从 spec 派生 case；重复生成重复 run；
+清单外旧记录被删除；pass 无证据。
+
+#### R-TEST-003　测试验收只看测试；失败先写 failed，失败 run 经确认登记
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/process/test.yaml`
+- 旧编号：`P25`, `B5-62`, `T-09`, `V-09`
+- 校验测试：`backend/tests/test_test_accept_036.py`
+
+**规则**
+
+tf-test-check 只按 ver、run、case 判断测试结果，只读 ver/run/case，不读依赖需求/缺陷旁证，
+不自动登记变更回归 bug。通过条件为所有 run 执行状态=done 且每条 pass 或有效放行；
+执行状态≠done 视为未通过且不生成缺陷候选；done 且结果 fail/blocked/skip 且未有效放行
+视为未通过，每条 run 生成一条缺陷候选；有效放行要求 run.放行标记=waived 且批准人与
+理由均非空。必测用户旅程仍须独立实测通过，放行和空清单均不能代替。全部满足写
+ver.测试验收=done；不通过先写 ver.测试验收=failed，⑤保持 done；只有待执行项时没有
+缺陷候选；--dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
+
+**判定**
+
+test_check ⇒ 只读 ver/run/case；通过 ⇔ run 全 done ∧ 每条 pass/有效放行
+∧ 必测旅程独立实测通过；不通过 ⇒ 先写 failed ∧ 未确认不写 bug
+
+**反例**
+
+test-check 自动写 bug/登记变更回归 bug/读缺陷或依赖阻断验收；
+未确认就写 bug；把待执行 run 当 bug 候选；放行缺少批准人或理由。
+
+#### R-TEST-004　tf-test-implement --to 2 两灯编排
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill
+- 来源文件：`docs/rules/current/process/test.yaml`
+- 旧编号：`P26`
+- 校验测试：`backend/tests/test_write_path_090.py`
+
+**规则**
+
+默认 --to 1 只做测试实施；--to 2（别名 --execute-until 2）在第5灯 done 后内部调用
+tf-test-check 完成测试验收，使用同一测试身份；测试验收失败时停止并返回失败用例 bug
+确认信息（不写 bug）；仍有待执行项或只预览时不调用验收；测试灯未 done 不调用测试验收；
+dry-run 不调用；--select 单独执行，不能与执行参数或 --to 2 同用。
+
+**判定**
+
+test_implement(--to=2) ∧ 测试灯 done ⇒ 内部 tf_test_check
+；失败 ⇒ 停并带 bug_confirmation；有待执行项/预览 ⇒ 不调用
+；--select 不与 --to 2 同用
+
+**反例**
+
+测试实施未 done 仍推进测试验收；两灯失败自动登记 bug；dry-run 调用测试验收；
+--select 与 --to 2 同用。
+
+#### R-TEST-005　测试验收以本条执行记录结果为准
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/process/test.yaml`
+- 旧编号：`B5-59`
+- 校验测试：`backend/tests/test_test_accept_036.py`
+
+**规则**
+
+测试验收以本版本每条执行记录的执行结果为准：只有 pass 算通过；fail/blocked/skip 一律
+视为未通过，必须有放行标记才能推进测试验收。缺陷关闭状态只作旁证，不得替代执行结果。
+
+**判定**
+
+run.result == pass ⇒ 通过；fail/blocked/skip ⇒ 未通过，需有效放行
+
+**反例**
+
+用缺陷 closed 或开发结论替代 run 执行结果。
+
+#### R-TEST-006　失败用例缺陷的确认与登记
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/process/test.yaml`
+- 校验测试：`backend/tests/test_skill_test_plan_087.py`, `backend/tests/test_skill_register_bug_default_094.py`
+
+**规则**
+
+tf-test-check 预览失败用例时返回 bug_confirmation 和 bug_confirmation_id；标题含版本和
+用例，证据取 run 的执行结果、备注、证据；严重度默认 major，可用 --severity 指定。
+用户确认后执行 tf-test-check --version V --confirm <id>，重新生成确认单，确认号不匹配
+时不写缺陷，按新单重新确认。登记时 tf-register 写 bug.来源=test、发现版本号=当前被测
+版本、状态=open；复用原用例，tf-bug-link-case 追加 bug.关联用例，不改用例来源。
+⑥已先写为 failed，所以 version_effect=null，不自动废弃被测版本。登记成功后⑥仍为 failed；
+先核对 bugs_registered 与实际关联，避免因验收仍失败而重复登记；缺陷计入本版发现，
+修复由后续版本承接。
+
+**判定**
+
+预览 ⇒ bug_confirmation_id；确认号不匹配 ⇒ 不写；登记 ⇒ source=test
+∧ found_version=当前被测版本 ∧ status=open ∧ 复用原用例不改来源
+∧ version_effect=null ∧ 回读 bugs_registered 避免重复
+
+**反例**
+
+未确认或确认号不匹配写入缺陷；登记后自动废弃当前版本；
+不核对 bugs_registered 因验收仍失败重复登记。
+
 ## 过渡：尚未迁移的旧规则
 
 > 以下为迁移过渡期保留的旧规则段落，每迁移一个域会移除对应内容，全部迁移完成后删除本节。
@@ -1974,10 +2129,6 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 | P19 | **存量用例字段迁移幂等且保留值**：存量项目迁移旧来源规格→来源独立需求（合并桥接后移除）、补来源依赖需求/来源bug/版本用例清单；旧清单从run回填且不覆盖已有清单；重复执行无新增动作；支持dry-run/apply/备份。 | `migrate ⇒ 幂等 ∧ 保留旧来源值 ∧ 补依赖/bug/用例清单字段 ∧ 移除来源规格桥接(默认) ∧ 已有用例清单不被覆盖` | skill | `migrate_case_fields_088` | 重复迁移重复加字段/改桥接值；或run回填覆盖已有用例清单；或丢失旧来源值 |
 | P20 | **三类状态由开发实施写，开发验收只校验并发布测试包**：tf-dev-implement开发收口写独立需求验收状态=accepted、依赖需求回归状态=passed、已知bug状态=closed+解决版本号=本版；tf-dev-check只校验不再代写，仍负责发布测试版本并校验/闭合版本用例清单；发布链路不再代关bug。 | `dev_implement收口 ⇒ 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version；dev_check ⇒ 只校验/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关bug` | skill | `tf_dev_implement` | dev-check代写验收状态；发布链路关闭bug；dev-implement不写三类状态 |
 | P22 | **开发验收业务失败退回开发且不回滚三类状态**：tf-dev-check业务校验不通过时写开发验收=failed，后端联动开发=doing；dry-run/no-stage/已done/非planned/封版预检失败不写failed；不回滚独立需求验收/依赖回归/已知bug状态；--to 4失败即停。 | `dev_check业务失败 ∧ planned ∧ ¬done ∧ ¬dry_run ∧ ¬no_stage ∧ ¬seal_preflight失败 ⇒ dev_accept=failed ∧ dev=doing；三类状态不变` | skill | `tf_dev_check` | dev-check失败只报错不写failed；或把验收/回归/bug状态一起回滚；或封版预检失败也写failed |
-| P23 | **测试Agent选版建立唯一测试责任，不封版不写节点**：tf-test-implement --select由测试Agent选版：前四灯done、版本planned、尚未选测试Agent、测试Agent有效入口+联测通过、非开发主体/贡献者；只写测试责任委派，不写节点、不封版、不改测试版本号；同一Agent幂等，换人拒绝。 | `select_test_agent ⇒ caller.role=test ∧ connectivity ∧ version.planned ∧ 前四灯done ∧ 未封存 ∧ 无既有test_agent；只写委派` | skill | `tf_test_implement` | 开发Agent选版；测试Agent参与开发后自测；选版时改节点/封版/改测试版本号；换人覆盖测试责任 |
-| P24 | **测试实施从闭合用例清单生成run，不封版**：受管版本测试实施前由已选测试Agent调用test-runs从闭合版本.用例清单补齐run（<版本>--<用例>，todo）并追加版本.测试用例；幂等；不派生case、不改清单；测试实施不封版。未选测试Agent拒绝。 | `test_implement执行 ⇒ 已选测试Agent ∧ test_runs从ver.用例清单补齐run ∧ 幂等 ∧ 不封版；未选⇒拒绝` | skill | `tf_test_implement` | 未选测试Agent就生成run/执行；测试阶段从spec派生case；测试实施自动封版；重复生成重复run |
-| P25 | **测试验收只看测试；失败先写failed，失败run经确认后由tf-register登记**：tf-test-check只读ver/run/case，不读依赖需求/缺陷旁证，不自动登记变更回归bug；通过条件为run全done且每条pass或有效放行；不通过先写测试验收=failed，再按完成但未通过的run逐条生成bug候选经tf-register出确认单（不写）；用户确认后带--confirm由tf-register写入，来源test，一条失败run一条bug。 | `test_check ⇒ 只读ver/run/case ∧ (不通过⇒先failed∧未确认不写bug) ∧ (确认⇒tf_register按confirmation_id写)；不再读dep/bug旁证` | skill | `tf_test_check` | test-check自动写bug/登记变更回归bug/读缺陷或依赖阻断验收；未确认就写bug；把待执行run当bug候选 |
-| P26 | **tf-test-implement --to 2 两灯编排**：tf-test-implement默认--to 1只做测试实施；--to 2（--execute-until 2）在第5灯done后内部调用tf-test-check完成测试验收；测试验收失败时停止并返回失败用例bug确认信息（不写bug）；测试灯未done不调用测试验收；dry-run不调用；--select不与--to 2同用。 | `test_implement(--to=2) ∧ 测试灯done ⇒ 内部tf_test_check；失败⇒停并带bug_confirmation；测试未done⇒不调用；dry_run⇒不调用` | skill | `tf_test_implement` | 测试实施未done仍推进测试验收；两灯失败自动登记bug；dry-run调用测试验收；--select与--to 2同用 |
 | P32 | **③开发闸门closed/passed、⑤⑥空清单限制与发布缺字段fail-closed**：开发节点置done时本版缺陷必须全部closed、变更单必须全部passed（097收紧，不再接受fixing/verifying/doing）；测试/测试验收置done时，若本版独立需求管理或关联的已知bug非空且无run执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/回归）允许空清单；未封版版本⑥按run判据、已封版版本仍校验必测用户旅程；tf-release缺本版发现数字段直接拒绝发布，不退化只看六节点。 | `dev.done ⇒ bug全部closed ∧ dep全部passed；test/test_accept.done ∧ 空run ∧ (有规格∨有已知bug) ⇒ 拒绝；缺found_count ⇒ release拒绝；未封版⑥ ⇒ 不要求journey；封版⑥ ⇒ journey门禁` | engine | `version_stage` | fixing/verifying/doing时③点绿；有规格或已知bug但空清单把⑤⑥点绿；缺本版发现数字段仍发布；未封版版本被误要求journey或封版版本跳过journey |
 | P34 | **项目配置仅管理口令；Agent Key显式scope且不能改项目名册**：项目配置（名册/设备/入口/隔离/受管开关）写入仅接受管理口令/管理会话：/init/project只认有效X-Admin-Token，内部管理路由以admin身份调用save_project_init；任意Agent API Key（含scope含init或scope=None）一律403且零写入；未配置管理口令fail-closed 503、错误口令401；create_agent签发Agent Key显式scope=[init,work,delivery]，不再产生scope=None新Key；配置写权限不由Agent scope授予；tf-init onboard保存配置使用管理口令。 | `POST /init/project ⇒ 有效X-Admin-Token ∧ caller.auth_mode=admin；AgentKey ⇒ 403零写入；create_agent.key.scope≠None ∧ ⊇{init,work,delivery}；onboard.save ⇒ admin_token` | engine | `init_flow` | Agent Key改名册/隔离；scope=None或scope=init越权写配置；create_agent签发scope=None；onboard拿Agent Key保存配置；无/错管理口令放行 |
 | P37 | **配置拒绝留审计/隔离声明白名单/凭据不落报告/受管run角色与批写归属/scope矩阵**：R08：/init/project拒绝路径（Agent Key 403/AdminDisabled 503/AdminError 401）写脱敏失败审计；成功路径做冻结检查与写入代次；管理写isolation只接受entry_id/credential/process/data/basis声明字段，拒绝unknown与verified结论，independent_proven只由联测/实测计算；defaults非空拒绝且管理写不覆盖既有分工；tf-init onboard报告/stdout/错误/审计不含API Key明文，明文只写0600一次性凭据文件，报告仅主体/凭据引用/文件路径。R09：受管项目run写入（非internal）仅本版最新有效测试责任Agent且版本测试验收=todo可写，撤权/重派/退灯/开发贡献冲突按最新事实判定；节点failed迁移与doing/done同等角色校验；批写先统一核对目标表同项目且与凭据项目一致，跨项目整批零写入；board@6动作scope矩阵补version.*需init/work/delivery之一。 | `/init/project拒绝 ⇒ 1条脱敏write_audit；isolation管理写 ⇒ 白名单∧非verified；onboard明文 ⇏ stdout/report/audit ∧ 0600文件；受管run写 ⇒ 最新effective test_agent=subject ∧ ⑥=todo ∧ 非internal；节点failed ⇒ 角色校验；batch ⇒ 同项目∧匹配key项目；version.* ⇒ scope∈{init,work,delivery}` | engine | `init_flow` | 配置403无审计；管理口令写verified隔离结论/independent_proven；onboard报告打印API Key；开发Key改run/置⑥failed；批写跨项目；无scope Key调用version动作 |
@@ -2019,8 +2170,6 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 | B5-33 `empty_set` | 未关联任何行时"就绪"为真，含义是"本版无此类工作"，不是"已验证" |
 | B5-34 `empty_set_numbers` | {"count": "空集落库数字0（整数）", "sum": "空集落库0.0（浮点，带decimals的sum按浮点舍入后落库）；不要按整数0比对", "percent": "空集落null（不是0）", "rollup": "空集all/none为真、any为假"} |
 | B5-35 `ratio` | 契约只存"总数"与"就绪"；需要分子时再加一个 count 字段（判定已单字段化，可算） |
-| B5-59 `run_result_judgement` | 测试验收以本版本每条执行记录的 执行结果 为准：只有 pass 算通过；fail/blocked/skip 一律视为未通过，必须有放行标记才能推进测试验收。缺陷关闭状态只作旁证，不得替代执行结果。 |
-| B5-62 `test_accept_gate` | 052：ver.stage.test_accept 置 done 要求本版执行记录全部 执行状态=done，且每条 执行结果=pass 或带有效放行标记。本版变更单与缺陷状态只作旁证，不阻断测试验收（缺陷的验证已由用例承载）。任一执行项不满足返回 400。 |
 | B5-63 `version_stage_serial` | 六节点串行推进：ver.stage.plan → ver.stage.test_design → ver.stage.dev → ver.stage.dev_accept → ver.stage.test → ver.stage.test_accept。后一节点不得早于前一节点到达 done（写入期校验）；前一节点处于 failed 时，后一节点不得推进。 |
 | B5-64 `version_stage_failure` | 节点置 failed 后必须返工并改回 doing 再重新推进；不提供"跳过"取值。除 048 定义的开发验收回退外，失败影响哪个下游节点由人判断，契约不自动回退其他节点。 |
 | B5-65 `version_stage_rollback` | 048：开发验收失败自动回退到开发，一次写入完成联动。第4节点置 failed 且写前第3节点为 done 时，第3节点同时置 doing；回退态「第3节点=doing + 第4节点=failed」是合法组合，不受 version_stage_serial 的跳级限制。第3节点置 done 且写前第4节点为 failed 时，第4节点置 todo，可重新推进验收。调用方显式提交目标字段时不覆盖，已 released 版本不回改。 |
@@ -2121,8 +2270,6 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 |---|---|
 | T-06 | 删除旧的非受管接口及兼容路径：旧的`tf-init project`/`version`/`drill`、旧`X-Agent-Id`回退、`managed_pilot=false`绕过、通用写接口直接创建版本、旧默认开发/验收对、旧演练证明；`tf-init connect`只允许受管项目；不保留旧项目旧数据兼容。v1.20.3开发完成后各项目重新跑`tf-init`，数据迁移另行讨论。 |
 | T-08 | `tf-dev-implement`写独立需求验收状态、依赖需求回归状态、bug状态；`tf-dev-check`只检查未完成项并发布测试包，不写这些状态；`tf-test-check`只看测试工作与完成未通过用例。 |
-| T-09 | `tf-test-check`先写测试验收`failed`，再把完成但未通过的用例交用户确认后由`tf-register`登记（来源`test`）；不再读取变更/缺陷旁证，不再自动登记“变更回归未通过”bug。 |
-| T-11 | 测试Agent选择版本的条件：版本前四灯完成，且测试Agent已完成联测；归属`test implement`场景。 |
 | T-12 | v1.20.3开发完成后迁移到新版本规范，每个项目重新跑`tf-init`；旧项目、旧数据的迁移方案和窗口后续单独讨论；迁移前的旧项目不属于新标准覆盖范围，也不得据此扩展旧接口。 |
 
 ### 7. 旧项目过渡与废止规则
@@ -2177,9 +2324,7 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 
 | 编号 | 规则 |
 |---|---|
-| V-04 | **版本创建与测试选择**：版本由已完成联测、拥有唯一有效受管入口的开发Agent创建，创建者成为该版本唯一开发责任；测试Agent不是由版本预先选定，而是后续自行选择版本测试；选择条件为版本前四灯完成且测试Agent已完成联测；测试Agent选择归属`test implement`场景；同一测试Agent可测试多个版本。 |
 | V-08 | **状态写入与验收职责**：独立需求验收状态、依赖需求回归状态、bug状态由`tf-dev-implement`写；`tf-dev-check`只检查未完成项并发布测试包，不写三类状态；`tf-test-check`只看测试工作是否完成、是否存在未通过用例；依赖需求（变更回归）指本版依赖需求（变更单）的回归状态，不是测试用例；依赖需求回归状态和bug的回归状态在dev-check域处理，不由test-check处理；当前代码和旧规范中的旧分工按此迁移。 |
-| V-09 | **测试检查**：`tf-test-check`先写测试验收`failed`，再把完成但未通过的用例交用户确认后由`tf-register`登记（来源`test`）；不再读取变更/缺陷旁证，不再自动登记“变更回归未通过”bug；test-check始终在版本上下文中运行，不存在无版本登记场景；当前旧代码直接写bug的方式待清理。 |
 | V-10 | **受管入口与旧接口清退**：当前规范的入口和协议全部受管；规定之外的旧入口全部删除，不做保留。`tf-init`只保留项目创建`onboard`和Agent连通性`connect`（connect只允许受管项目）；删除旧`project`/`version`/`drill`及旧演练兼容；旧版本创建、旧`X-Agent-Id`回退、`managed_pilot=false`绕过、通用写接口直接创建版本、旧默认开发/验收对全部删除；新项目/新版本不得使用旧接口；旧项目按T-12迁移窗口处理，项目重新`tf-init`，数据迁移另行讨论。 |
 | V-12 | **项目迁移**：v1.20.3开发完成后迁移到新版本规范；每个项目重新跑`tf-init`；不保留旧项目、旧数据的运行期兼容；旧数据迁移方案、窗口和保留范围后续单独讨论。 |
 | V-13 | **v1.20.2来源迁移映射**：历史bug来源迁移为`ms_case→test`；历史test-check产生的“执行结果未通过/变更回归未通过”`review→test`；其余`prod`/`review→manual`；`manual`不变；迁移脚本`backend/scripts/migrate_bug_fields_082.py`幂等、经HTTP执行；部署新契约后运行。执行状态见O-016。 |
