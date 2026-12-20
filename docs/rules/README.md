@@ -1,0 +1,66 @@
+# TableFlow 规则目录
+
+本目录是对象、流程与平台规则的唯一真源。人类可读总集 `docs/RULES.md` 由本目录生成，不手工维护。
+
+## 目录约定
+
+| 路径 | 内容 |
+|---|---|
+| `current/objects/` | 对象定义：表、字段、状态、关系、对象级不变量 |
+| `current/process/` | 流程定义：项目初始化、登记、建版、六灯、生命周期、测试、发布、迁移 |
+| `current/platform/` | 跨对象的平台规则：身份凭据、写协议、三态、幂等、审计、公共约定 |
+| `pending/` | 已确认但尚未实现的规则；实现后迁入 `current/` 或删除 |
+| `deprecated.yaml` | 已废止规则记录 |
+| `legacy/` | 旧协议/旧契约冻结材料，只读；按退出条件整体归档 |
+
+每条规则只归属一个文件；跨域只能引用规则编号。契约（board）和协议（protocol）的规范内容也按对象/流程/平台拆入本目录，不再在 `specs/` 保留另一份正文。
+
+## 规则记录格式
+
+`current/**/*.yaml` 与 `pending/**/*.yaml` 文件顶层是规则列表：
+
+```yaml
+- id: P30
+  title: 默认发现版本与最后一灯转红
+  status: active            # current 下必须为 active；pending 下必须为 pending
+  scope: universal          # universal | new | legacy
+  enforced_by: [skill, engine]   # engine | skill | human
+  statement: |
+    规则正文。
+  check: |
+    可选：判定式或检查方式。
+  counterexample: |
+    可选：反例。
+  aliases: [T-07]           # 可选：历史编号/重复编号
+  tests:                    # 可选：校验测试，相对仓库根路径
+    - backend/tests/test_register.py
+  retire_when: ""           # scope=legacy 时必填，说明退出条件
+```
+
+字段约束：
+
+- `id` 全局唯一，格式 `^[A-Za-z0-9][A-Za-z0-9._-]*$`。存量规则沿用原编号；新增规则使用 `R-<域>-<序号>`。
+- `title`、`statement` 必填且非空。
+- `scope`：`universal`（新旧通用）、`new`（仅新契约）、`legacy`（仅旧契约，须写 `retire_when`）。
+- `enforced_by` 只能取 `engine`、`skill`、`human`，可为多项。
+- `aliases`、`tests` 为字符串列表；`tests` 中路径须指向仓库中存在的文件。
+- 同一编号或别名全局只能出现一次，别名不得与其他规则主编号冲突。
+
+`deprecated.yaml` 文件顶层是废止记录列表：
+
+```yaml
+- id: B5-31
+  title: 取消的规格从版本关联摘除或删行
+  reason: 由生命周期规则取代
+  replaced_by: P28
+  deprecated_at: "2026-12-20"
+  aliases: []
+```
+
+## 校验
+
+```bash
+python3 backend/scripts/check_rules.py
+```
+
+校验内容：YAML 结构、字段与取值范围、目录与状态一致、主编号/别名全局唯一、测试文件存在。CI 会一并执行。

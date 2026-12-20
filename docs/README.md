@@ -7,6 +7,8 @@
 | 用途 | 文件 |
 |---|---|
 | 现行规则 | [RULES.md](RULES.md) |
+| 规则目录（迁移目标） | [rules/README.md](rules/README.md) |
+| 规则迁移计划 | [proposals/rules-migration-plan.md](proposals/rules-migration-plan.md) |
 | 版本划分 | [version-policy.md](version-policy.md) |
 | 发布规程 | [release-process.md](release-process.md) |
 | 本轮改造需求清单 | [2026-12-20-redesign-requirements.md](product/next/2026-12-20-redesign-requirements.md) |
@@ -19,4 +21,4 @@
 
 `release/_backups/docs-20261220-161913.tar.gz`
 
-该备份位于 `.gitignore` 忽略的 `release/` 目录，不入库。规则迁移按新的 `docs/rules/` 结构逐步进行，详见后续迁移计划。
+该备份位于 `.gitignore` 忽略的 `release/` 目录，不入库。规则迁移按 [迁移计划](proposals/rules-migration-plan.md) 逐步进行。
