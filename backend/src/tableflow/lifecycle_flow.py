@@ -191,11 +191,12 @@ def _caller_identity(conn: sqlite3.Connection, project_id: str, caller, purpose:
         subject = version_scope._require_dev_owner(conn, project_id, caller)
     else:
         subject = caller.subject_id or caller.actor
+    caller_subject = getattr(caller, "subject_id", None) or subject
     return (
         subject,
         getattr(caller, "key_id", None),
-        getattr(caller, "subject_id", None) or subject,
         getattr(caller, "actor", subject),
+        caller_subject,
     )
 
 

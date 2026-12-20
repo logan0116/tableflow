@@ -159,6 +159,7 @@ def test_116_manifest_test_only_and_freeze_after_dev_accept(env):
         json={"values": {vfid["用例清单"]: []}}, headers=_h(test_key),
     )
     assert frozen.status_code in (400, 409), frozen.text
+    assert "探索性测试" in frozen.text and "显式变更流程" in frozen.text
     row = client.get("/api/tables/t-ver/rows/v1.0.0").json()["row"]["values"]
     assert row[vfid["用例清单"]] == ["CASE-1"]
 

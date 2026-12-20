@@ -60,7 +60,7 @@ def require_test_env(report) -> None:
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "推进版本第 5 节点「测试」：写 run 执行状态/结果/证据，全部执行后写 ver.测试=done"
+        "仅测试 Agent 执行⑤测试：写 run 执行状态/结果/证据，全部执行后写 ver.测试=done；--to 2 仅测试域⑤⑥连续编排，不代做②/③④"
     )
     parser.add_argument("--case", action="append", default=[], metavar="CASE_OR_RUN_ID",
                         help="要执行的用例号或执行记录 id；可重复")
@@ -84,14 +84,21 @@ def _run_id(version: str, raw: str) -> str:
 
 
 def _managed_version_view(client, report) -> dict | None:
-    """受管项目返回本版委派视图；老/未初始化项目返回 None（保持旧行为）。"""
+    """受管/身份模型项目返回版本视图；老/未初始化项目返回 None（保持旧行为）。"""
     try:
         view = client.get(f"/api/projects/{client.project}/init")
     except SkillFailure:
+        view = None
+    if isinstance(view, dict) and view.get("initialized") and view.get("managed_pilot"):
+        return view
+    # 112/115/116：身份模型项目无旧 project_inits，通过 identity 视图识别；服务端校验测试责任
+    try:
+        ident = client.get(f"/api/projects/{client.project}/identity")
+    except SkillFailure:
         return None
-    if not isinstance(view, dict) or not view.get("initialized") or not view.get("managed_pilot"):
-        return None
-    return view
+    if isinstance(ident, dict) and ident.get("identity_model"):
+        return {"initialized": True, "managed_pilot": True, "identity_model": True, "versions": {}}
+    return None
 
 
 def _select_version(client, args, report) -> None:  # P23：测试Agent选版，不封版/不写节点
@@ -148,16 +155,17 @@ def _prepare_managed_test_runs(client, args, report, ver):  # P24：从闭合用
     view = _managed_version_view(client, report)
     if view is None:
         return ver
-    info = (view.get("versions") or {}).get(args.version) or {}
-    if not info.get("test_agent"):
-        raise SkillFailure(
-            f"版本 {args.version} 尚未选择测试Agent；先执行 "
-            f"tf-test-implement --version {args.version} --select --apply"
-        )
-    if info.get("status") != "effective":
-        raise SkillFailure(
-            f"版本 {args.version} 的测试责任委派未生效（status={info.get('status')}）；请检查入口/联测"
-        )
+    if not view.get("identity_model"):
+        info = (view.get("versions") or {}).get(args.version) or {}
+        if not info.get("test_agent"):
+            raise SkillFailure(
+                f"版本 {args.version} 尚未选择测试Agent；先执行 "
+                f"tf-test-implement --version {args.version} --select --apply"
+            )
+        if info.get("status") != "effective":
+            raise SkillFailure(
+                f"版本 {args.version} 的测试责任委派未生效（status={info.get('status')}）；请检查入口/联测"
+            )
     manifest = ver.relation(args.version, "用例清单") if ver.fid("用例清单", required=False) else []
     if args.dry_run:
         existing = ver.relation(args.version, "测试用例")

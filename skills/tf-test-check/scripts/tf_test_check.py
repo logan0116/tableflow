@@ -60,8 +60,7 @@ def is_waived(flag, approver, reason) -> bool:
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "推进版本第 6 节点「测试验收」：只校验测试工作；不通过先写failed，"
-        "失败用例经tf-register确认后登记bug，全部通过写 ver.测试验收=done"
+        "仅测试 Agent 执行⑥测试验收：需②测试设计及①-⑤完成；只校验测试工作，不通过先写failed，失败用例经tf-register确认后登记bug，全部通过写 ver.测试验收=done"
     )
     parser.add_argument(
         "--severity",

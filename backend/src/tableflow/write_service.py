@@ -1653,7 +1653,8 @@ def update_row(
                 )
                 if sealed or (accept is not None and old_values.get(accept["id"]) == "done"):
                     raise WriteError(
-                        "开发验收已通过或版本已封版：用例清单已冻结，通用写不得修改设计清单"
+                        "开发验收已通过或版本已封版：用例清单已冻结，通用写不得修改设计清单；"
+                        "⑤漏测请改用探索性测试并单独记录、创建新版本，或走显式变更流程；原清单与执行证据保留"
                     )
     if version_stage.stage_nodes(fields) is not None and not allow_version_scope_update:
         scope_ids = {
@@ -1703,6 +1704,7 @@ def update_row(
         identity.validate_row_write(
             conn, table_id, fields, merged=merged, previous=old_values,
             key_id=key_id, subject=subject, creating=False, row_id=row_id,
+            allow_version_scope_update=allow_version_scope_update,
         )
     declared_bug = (
         _check_case_ownership(conn, table_id, fields, merged, body.get("link_bug"))

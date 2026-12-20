@@ -35,7 +35,7 @@ SOURCE_DEP_FIELD = "来源依赖需求"
 
 def build_parser():
     parser = base_parser(
-        "推进版本第 2 节点「测试设计」：关联已有用例到版本用例清单（第四灯绿后拒绝追加）"
+        "仅测试 Agent 执行②测试设计（开发只读）：关联已有用例到版本用例清单；第四灯绿后清单闭合拒绝追加，并提示探索性测试/新版本/显式变更流程"
     )
     parser.add_argument("--link-case", action="append", default=[], metavar="CASE_ID",
                         help="显式纳入本版的已有用例号；可重复；来源可不在本版交付范围")
@@ -281,7 +281,8 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
     if dev_accept == "done" and new_cases:
         raise SkillFailure(
             f"版本 {args.version} 开发验收已通过（第四灯绿），测试版本用例清单已闭合，"
-            f"不能再追加用例：{new_cases}"
+            f"不能再追加用例：{new_cases}。⑤漏测请改用探索性测试并单独记录、创建新版本，"
+            "或走显式变更流程；原清单与执行证据保留"
         )
     report.check(
         "第四灯门禁",

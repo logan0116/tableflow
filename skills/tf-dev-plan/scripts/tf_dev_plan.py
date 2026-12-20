@@ -116,7 +116,7 @@ def clarify_state(path: Path) -> str:
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "推进版本第 1 节点「版本需求设计」：校验版本范围与需求挂载，写 ver.版本需求设计=done"
+        "仅开发 Agent 执行①版本需求设计：身份模型项目 board@8/protocol@5 ①完成后停止、不再执行跨角色 --to 2/4 编排；校验版本范围与需求挂载，写 ver.版本需求设计=done"
     )
     for action in parser._actions:
         if action.dest == "version":
@@ -131,11 +131,10 @@ def build_parser():
     parser.add_argument("--confirm", help="带新需求时，tf-register 预览生成的 confirmation_id")
     parser.add_argument(
         "--to", "--execute-until", dest="to", choices=("1", "2", "4"), default="1",
-        help="执行到第几灯：1=只做版本需求设计（默认）；2=内部调用tf-test-plan完成测试设计；"
-             "4=内部依次调用tf-test-plan/tf-dev-implement/tf-dev-check完成前四灯",
+        help="兼容参数：旧契约项目可编排到 2/4；身份模型项目(board@8/protocol@5)仅完成①后停止，不再执行跨角色 --to 2/4 编排，②由测试 Agent、③④由开发 Agent 分别执行",
     )
     parser.add_argument("--test-cmd", default=None,
-                        help="配合 --to 4：传递给 tf-dev-implement 的单测命令；默认自动探测")
+                        help="旧契约 --to 4 兼容：传递给 tf-dev-implement 的单测命令；默认自动探测")
     # --to 4 透传给 tf-dev-check（受管封版）
     parser.add_argument("--seal", action="store_true", help="透传 tf-dev-check：显式走一次封版")
     parser.add_argument("--build-receipt", default=None, help="透传 tf-dev-check 的构建回执")

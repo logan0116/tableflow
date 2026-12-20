@@ -299,7 +299,10 @@ def materialize_test_runs(
         raise WriteError(
             f"版本 {version_id} 测试验收已推进（{nodes['测试验收'] or '空'}），不能再生成/变更执行记录"
         )
-    if latest.get("test_agent") != subject or latest.get("test_entry") != entry_id:
+    if (
+        latest.get("test_agent") != subject
+        or (latest.get("test_entry") or "") != (entry_id or "")
+    ):
         raise WriteError(
             f"版本 {version_id} 尚未由当前测试Agent {subject} 选择；先执行 tf-test-implement --select",
             status=403,

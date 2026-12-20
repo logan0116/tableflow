@@ -449,6 +449,7 @@ def validate_row_write(
     subject: str | None,
     creating: bool,
     row_id: str | None = None,
+    allow_version_scope_update: bool = False,
 ) -> None:
     row = conn.execute("SELECT name, project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
     if row is None:
@@ -494,6 +495,8 @@ def validate_row_write(
         for name, owner in STAGE_FIELD_ROLES.items():
             fid = name_to_id.get(name)
             if fid and merged.get(fid) != previous.get(fid):
+                if allow_version_scope_update and merged.get(fid) == "todo":
+                    continue
                 if role != owner:
                     raise WriteError(
                         f"灯位「{name}」仅{ROLE_LABELS[owner]} Agent 可写；当前角色 {ROLE_LABELS[role]}",

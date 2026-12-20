@@ -183,8 +183,7 @@ def artifact_problems(repo_root: Path, indep, spec_id: str, report) -> list[str]
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "推进版本第 4 节点「开发验收」：只校验不写三类状态；发布测试版本并闭合用例清单，"
-        "再写 ver.开发验收=done；受管项目走一次封版并生成唯一验收待办"
+        "仅开发 Agent 执行④开发验收：需②测试设计完成并清单齐备；只校验不写三类状态，发布测试版本并闭合冻结用例清单，再写 ver.开发验收=done；不写测试验收，受管项目走一次封版并生成唯一验收待办"
     )
     parser.add_argument(
         "--seal", action="store_true",

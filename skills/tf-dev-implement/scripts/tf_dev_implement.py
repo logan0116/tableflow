@@ -72,8 +72,7 @@ def merge_evidence(existing: object, updates: dict[str, str]) -> str:
 
 def build_parser():
     parser = base_parser(
-        "推进版本第 3 节点「开发」：驱动 plan → tasks → implement 三阶段，"
-        "生成并校验 plan.md/tasks.md，单测通过后写 implement 状态与 ver.开发=done"
+        "仅开发 Agent 执行③开发：需①版本需求设计、②测试设计均 done 后才能推进③，不代做测试设计；驱动 plan → tasks → implement 三阶段，单测通过后写 implement 状态与 ver.开发=done"
     )
     parser.add_argument(
         "--spec",
