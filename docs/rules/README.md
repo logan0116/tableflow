@@ -39,7 +39,7 @@
 
 字段约束：
 
-- `id` 全局唯一，格式 `^[A-Za-z0-9][A-Za-z0-9._-]*$`。存量规则沿用原编号；新增规则使用 `R-<域>-<序号>`。
+- `id` 全局唯一，格式 `^[A-Za-z0-9][A-Za-z0-9._-]*$`。全部规则统一使用新编号 `R-<域>-<三位序号>`；旧编号统一放入 `aliases`，新旧对照见 [rules-id-map.yaml](../proposals/rules-id-map.yaml)。
 - `title`、`statement` 必填且非空。
 - `scope`：`universal`（新旧通用）、`new`（仅新契约）、`legacy`（仅旧契约，须写 `retire_when`）。
 - `enforced_by` 只能取 `engine`、`skill`、`human`，可为多项。

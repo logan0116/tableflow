@@ -1,0 +1,1643 @@
+version: 2
+generated_at: '2026-12-20'
+source_commit: 08dd720
+note: 新旧编号映射与迁移表。所有规则统一使用新编号 R-<域>-<三位序号>，旧编号全部进入 old_ids；后续 docs/rules 的规则记录以 id 为 new id、aliases 为 old_ids。
+numbering:
+  format: R-<域>-三位序号
+  domains:
+    objects/requirement.yaml: REQ
+    objects/version.yaml: VER
+    objects/bug.yaml: BUG
+    objects/case.yaml: CASE
+    objects/run.yaml: RUN
+    objects/work.yaml: WORK
+    objects/delivery.yaml: DLV
+    objects/journey.yaml: JRN
+    process/init.yaml: INIT
+    process/register.yaml: REG
+    process/plan.yaml: PLAN
+    process/lifecycle.yaml: LIFE
+    process/stages.yaml: STAGE
+    process/test.yaml: TEST
+    process/release.yaml: REL
+    process/migration.yaml: MIG
+    platform/conventions.yaml: CONV
+    platform/contract-binding.yaml: CB
+    platform/identity.yaml: ID
+    platform/write-protocol.yaml: WRITE
+    legacy/protocol@2.md: LEG
+    docs/rules/deprecated.yaml: DEP
+decisions:
+  D1: 全部使用新统一编号，迁移过程维护新旧编号映射表
+  D1_2: 发布状态规则 B6-05 吸收 P3-17/P3-24
+  D1_3: 发布重算规则 B6-06 吸收 P3-18
+  D2: 版本/发布不可逆：B6-07 吸收 P3-26；验收结论不可改写：B6-08 吸收 B5-61
+  D3: 幂等 B6-10 吸收 P3-11；审计事务 B6-11 吸收 P3-10
+  D4: B6-12 吸收 P3-22；B6-13 保留
+  D5: 身份与 Key：B6-04 吸收 P3-21/P3-03；受管对象通用写拒绝：P3-23 保留
+  D6: 门禁以流程规则为主：B5-62→P25、B5-67→P32、B5-69→P35；对象定义只留字段/状态
+  D7: P14 吸收 B5-51；P16 吸收 B5-55
+  D8: 采用 S2 严格口径，B5-23 并入 S2
+  D9: 废止 B5-31，不物理删行，统一走生命周期动作
+  D10: T/V 编号作为旧编号并入新规则，未覆盖细节迁入时合并
+  D11: 按确认的 T/V 分组合并
+  D12: V-13、V-14 内容独立保留，编号统一为新 R-*，旧号做别名
+summary:
+  total_old_ids: 236
+  total_new_rules: 188
+  by_action:
+    merge: 38
+    keep: 103
+    freeze_legacy: 46
+    deprecate: 1
+  by_status:
+    active: 138
+    pending: 3
+    legacy: 46
+    deprecated: 1
+  by_target:
+    objects/requirement.yaml: 27
+    objects/version.yaml: 11
+    objects/bug.yaml: 10
+    objects/case.yaml: 2
+    objects/run.yaml: 5
+    objects/work.yaml: 1
+    objects/delivery.yaml: 1
+    objects/journey.yaml: 1
+    process/init.yaml: 6
+    process/register.yaml: 7
+    process/plan.yaml: 7
+    process/lifecycle.yaml: 2
+    process/stages.yaml: 16
+    process/test.yaml: 5
+    process/release.yaml: 7
+    process/migration.yaml: 6
+    platform/conventions.yaml: 4
+    platform/contract-binding.yaml: 5
+    platform/identity.yaml: 6
+    platform/write-protocol.yaml: 12
+    legacy/protocol@2.md: 46
+    docs/rules/deprecated.yaml: 1
+archive_sections:
+- section: docs/RULES.md §7 旧项目过渡与废止
+  target: docs/archive/rules-legacy-notes.md
+  action: archive_before_rules_rewrite
+- section: docs/RULES.md §8 v1.20.x 14个场景规范
+  target: docs/archive/rules-scenarios.md
+  action: archive_before_rules_rewrite
+- section: docs/RULES.md §10 维护、来源对照与变更纪律
+  target: 由 docs/rules/README.md 与 check_rules.py 取代
+  action: supersede
+rules:
+- id: R-REQ-001
+  title: 独立需求跨版本唯一
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - C1
+  - B5-07
+- id: R-REQ-002
+  title: 依赖需求跨版本唯一
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - C2
+  - B5-08
+- id: R-REQ-003
+  title: 依赖需求不早于其独立需求
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - C3
+  - B5-09
+- id: R-REQ-004
+  title: 依赖需求只关联已验收的规格
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - C4
+  - B5-10
+- id: R-REQ-005
+  title: dropped 是终态
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - L1
+  - B5-28
+- id: R-REQ-006
+  title: 已放弃的需求不得挂版本
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - L4
+- id: R-REQ-007
+  title: 已放弃的规格不得新开依赖需求
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - L5
+- id: R-REQ-008
+  title: 回归置 passed 须完成完整变更
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - D1
+  - B5-12
+- id: R-REQ-009
+  title: 规格修订 not_needed 须写判定依据
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - D2
+  - B5-13
+- id: R-REQ-010
+  title: spec.acceptance == accepted
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-01
+- id: R-REQ-011
+  title: change.regress == passed
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-02
+- id: R-REQ-012
+  title: todo(未合入) → doing(已合入待验) → passed / failed；没有 na
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-03
+- id: R-REQ-013
+  title: passed 必须能指到证据（提交号/构建/截图/用例号）；确认不受影响也记 passed，理由写进证据
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-04
+- id: R-REQ-014
+  title: 只有 implement == done 时才允许置 accepted（写入期校验，后续需求实现）
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-05
+- id: R-REQ-015
+  title: 置 accepted 后冻结的是该次交付记录（范围、结论、证据不再改写），规格内容不冻结；再改动一律开变更单（dep）并
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-06
+- id: R-REQ-016
+  title: '037'
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-11
+- id: R-REQ-017
+  title: 依赖需求产出的规格修订标识 = `<依赖需求编号>@<所在版本>`；规格的当前生效修订据此推导（见 rules.spec
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-14
+- id: R-REQ-018
+  title: 没有实际增量（无受影响条款）的关联不构成依赖需求；仅仅把几份规格连起来不产生交付工作，应使用规格之间的关联而不是依赖需求
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-15
+- id: R-REQ-019
+  title: 039
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-16
+- id: R-REQ-020
+  title: 验收场景必须写成 `1. Given … When … Then …` 的可判定形式；缺任一要素的场景不会被派生为用例，
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-17
+- id: R-REQ-021
+  title: 039
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-18
+- id: R-REQ-022
+  title: 规格的当前生效修订 = 最近一条「回归状态=passed 且 规格修订=done」的依赖需求
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-24
+- id: R-REQ-023
+  title: 原独立需求的验收结论只覆盖它当时交付的范围，不得用于证明后续修订已通过；后续修订的验证结论由产生它的依赖需求自带
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-25
+- id: R-REQ-024
+  title: 独立需求的终态只有两个
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-26
+- id: R-REQ-025
+  title: 放弃（034）
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - L2
+  - L3
+  - B5-27
+- id: R-REQ-026
+  title: 拆分（034）
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - L6
+  - B5-29
+- id: R-REQ-027
+  title: 拆分不是终态，是范围调整动作；原需求继续存在，最终按其保留范围判定 accepted 或 dropped
+  target: objects/requirement.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-30
+- id: R-VER-001
+  title: 已记录验收结论不可被后续版本改写；当前资格与历史结论分开，读取按当前事实复算
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - B6-08
+  - B5-61
+- id: R-VER-002
+  title: 版本表身份由表 id 的 -ver 约定、发布状态字段或至少两个节点候选识别； 节点按契约字段标签或字段 id 的 st
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - B6-09
+  - P3-25
+- id: R-VER-003
+  title: 用例是否全部执行 = ver.runs 中全部 state == done（rollup all）；空集为真
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-36
+- id: R-VER-004
+  title: 版本表的用例三字段只管理测试进度（总数/已完成数/是否完成），不展示通过率；质量结论留在 run.result
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-37
+- id: R-VER-005
+  title: 068
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-47
+- id: R-VER-006
+  title: 版本vX的"上一版本"= 版本号按v<主>.<次>.<修>语义序严格小于vX的最大版本；不看发布时间、不看发布状态；无上
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-48
+- id: R-VER-007
+  title: 068
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-49
+- id: R-VER-008
+  title: '035'
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-52
+- id: R-VER-009
+  title: 版本的两个关联字段各自只表达一件事
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-53
+- id: R-VER-010
+  title: 068
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-71
+- id: R-VER-011
+  title: 068
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-72
+- id: R-BUG-001
+  title: bug用例关联只写bug.关联用例
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P15
+- id: R-BUG-002
+  title: 用户自建bug验证用例双向写入，复用用例只写bug侧
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P16
+  - B5-55
+- id: R-BUG-003
+  title: bug.status == closed
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-39
+- id: R-BUG-004
+  title: bug.status != closed
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-40
+- id: R-BUG-005
+  title: open(待修) → fixing(修复中) → verifying(已修待验) → closed(已关闭)；close
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-41
+- id: R-BUG-006
+  title: closed必须满足其一——修复版本有值且证据指向可核验的修复（提交号/构建/用例号）；或证据写明"不修复"的结论与依据
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-42
+- id: R-BUG-007
+  title: 修复版本只记录"修在哪一版"，不参与完成判定；不修复时留空
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-43
+- id: R-BUG-008
+  title: 严重度只记录影响程度，不进任何闸门；发布条件只看六节点与本版发现数，不数未解决数，避免同一问题两个真相
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-44
+- id: R-BUG-009
+  title: 关联规格为空数组即"暂未归因"，允许存在；归因不改变缺陷状态与任何判定
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-45
+- id: R-BUG-010
+  title: 缺陷不走需求分类树，发现即进bug表；缺陷引发的规格改动才按classify走（改已accepted规格→dep）
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-46
+- id: R-CASE-001
+  title: 用例必须有唯一来源且来源存在（用例资产与版本解耦）
+  target: objects/case.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P14
+  - B5-51
+- id: R-CASE-002
+  title: 测试用例是规格验收场景的派生投影，不是真源
+  target: objects/case.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-50
+- id: R-RUN-001
+  title: 写入期校验
+  target: objects/run.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-38
+- id: R-RUN-002
+  title: 执行记录只由版本表的 runs 持有；run 行不得再有指向版本的字段（引擎禁双向，且会造成两个真相）
+  target: objects/run.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-56
+- id: R-RUN-003
+  title: 每条执行记录必须指向一条用例（run.case 非空）；未纳入本版本的用例不建记录行
+  target: objects/run.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-57
+- id: R-RUN-004
+  title: 同一版本内同一用例只允许一条执行记录；重跑就地更新该行（结果/证据/时间/执行人），不新建
+  target: objects/run.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-58
+- id: R-RUN-005
+  title: 放行标记落在执行行上
+  target: objects/run.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-60
+- id: R-WORK-001
+  title: 工作状态为`ready`/`claimed`/`waiting_answer`/`blocked`/`done`；读取不
+  target: objects/work.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-15
+- id: R-DLV-001
+  title: 交付状态`sealed`/`released`；尝试`pass`/`fail`；阻塞`open`/`resolved`；
+  target: objects/delivery.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-16
+- id: R-JRN-001
+  title: 用户旅程失败只返回缺陷候选与确认信息，不自动登记/否决/继任
+  target: objects/journey.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P33
+- id: R-INIT-001
+  title: Agent必须有设备归属
+  target: process/init.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P1
+  - V-01
+- id: R-INIT-002
+  title: 受管试点创建阶段不要求项目默认对或联测
+  target: process/init.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P2
+- id: R-INIT-003
+  title: 新项目onboard必须开启受管试点
+  target: process/init.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P3
+- id: R-INIT-004
+  title: 新项目至少一个开发Agent和一个测试Agent
+  target: process/init.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P4
+  - V-02
+- id: R-INIT-005
+  title: 未联测Agent不得创建版本
+  target: process/init.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P5
+  - T-02
+- id: R-INIT-006
+  title: 联测必须由Agent自己的项目Key发起
+  target: process/init.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P6
+  - V-03
+- id: R-REG-001
+  title: 需求登记不挂版本
+  target: process/register.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P7
+- id: R-REG-002
+  title: 登记前先出确认单，确认后写入
+  target: process/register.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P8
+  - V-06
+- id: R-REG-003
+  title: bug登记字段完整且来源只有两值
+  target: process/register.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P9
+- id: R-REG-004
+  title: 重复bug只追加证据
+  target: process/register.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P10
+- id: R-REG-005
+  title: bug登记内部调用用例能力，不直接写bug.关联用例
+  target: process/register.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P17
+- id: R-REG-006
+  title: bug默认发现版本、最后一灯绿转红并废弃版本
+  target: process/register.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P30
+  - T-07
+  - V-11
+- id: R-REG-007
+  title: 登记域与分类
+  target: process/register.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - T-10
+  - V-05
+- id: R-PLAN-001
+  title: 版本范围追加只允许在测试阶段前
+  target: process/plan.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P11
+  - T-05
+- id: R-PLAN-002
+  title: 追加有新增时退回第一灯并保留用例
+  target: process/plan.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P12
+- id: R-PLAN-003
+  title: 追加bug只允许历史open/fixing缺陷
+  target: process/plan.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P13
+- id: R-PLAN-004
+  title: tf-dev-plan执行2/4灯内部编排前四灯
+  target: process/plan.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P21
+- id: R-PLAN-005
+  title: 等待确认即停、确认单绑定行基线、同批同目标不重复、混合版逐项证据预检
+  target: process/plan.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P36
+- id: R-PLAN-006
+  title: '055'
+  target: process/plan.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-54
+- id: R-PLAN-007
+  title: 版本只能由`tf-dev-plan`创建；`tf-init`只负责项目，不再提供`version`/`project`/
+  target: process/plan.yaml
+  status: pending
+  scope: universal
+  action: merge
+  old_ids:
+  - T-01
+  - T-03
+  - T-04
+  - V-07
+- id: R-LIFE-001
+  title: 范围调整退回第2灯且保留用例与状态
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P28
+- id: R-LIFE-002
+  title: split承接需求经tf-register预览确认并原子写入
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P29
+- id: R-STAGE-001
+  title: 阶段置 done 须有证据
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - S1
+  - B5-20
+- id: R-STAGE-002
+  title: 复用产物的来源版本必须有效
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - S2
+  - B5-23
+- id: R-STAGE-003
+  title: 版本用例清单显式承载，第四灯通过即闭合
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P18
+- id: R-STAGE-004
+  title: 三类状态由开发实施写，开发验收只校验并发布测试包
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P20
+  - T-08
+  - V-08
+- id: R-STAGE-005
+  title: 开发验收业务失败退回开发且不回滚三类状态
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P22
+- id: R-STAGE-006
+  title: ③开发闸门closed/passed、⑤⑥空清单限制与发布缺字段fail-closed
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P32
+  - B5-67
+- id: R-STAGE-007
+  title: 版本号比较统一与历史缺陷校验；①②当前范围/覆盖服务端门禁
+  target: process/stages.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P38
+- id: R-STAGE-008
+  title: 每个阶段的产物与验证方式
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-19
+- id: R-STAGE-009
+  title: 历史记录中阶段为空、或已 done 但无证据行，一律呈现为「无法证明」；不得批量补写为 done，也不得据此推断已完成或
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-21
+- id: R-STAGE-010
+  title: 事后补做某阶段时必须记录补做时间与操作者，与当时完成区分（写在阶段证据的该行内，格式 `<阶段>=<产物>（补做 <时间
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-22
+- id: R-STAGE-011
+  title: 六节点串行推进
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-63
+- id: R-STAGE-012
+  title: 节点置 failed 后必须返工并改回 doing 再重新推进；不提供"跳过"取值
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-64
+- id: R-STAGE-013
+  title: 048
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-65
+- id: R-STAGE-014
+  title: 049
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-66
+- id: R-STAGE-015
+  title: ver.stage_done = 六节点全部 done 之与（闸门字段）
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-68
+- id: R-STAGE-016
+  title: 环境阻塞不算产品失败，也不能让对应必验项通过
+  target: process/stages.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-19
+- id: R-TEST-001
+  title: 测试Agent选版建立唯一测试责任，不封版不写节点
+  target: process/test.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P23
+  - T-11
+  - V-04
+- id: R-TEST-002
+  title: 测试实施从闭合用例清单生成run，不封版
+  target: process/test.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P24
+- id: R-TEST-003
+  title: 测试验收只看测试；失败先写failed，失败run经确认后由tf-register登记
+  target: process/test.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P25
+  - B5-62
+  - T-09
+  - V-09
+- id: R-TEST-004
+  title: tf-test-implement --to 2 两灯编排
+  target: process/test.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P26
+- id: R-TEST-005
+  title: 测试验收以本版本每条执行记录的 执行结果 为准
+  target: process/test.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-59
+- id: R-REL-001
+  title: 发布产git tag+GitHub Release，关闭过程稿置dropped并留关闭理由/时间
+  target: process/release.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P27
+- id: R-REL-002
+  title: 发布写released必须经发布领域命令；封版查询认交付对象；发现数按有效计算值校验
+  target: process/release.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P31
+- id: R-REL-003
+  title: 交付资格统一、发现数fail-closed、⑤⑥设计覆盖与④清单冻结
+  target: process/release.yaml
+  status: active
+  scope: universal
+  action: merge
+  old_ids:
+  - P35
+  - B5-69
+- id: R-REL-004
+  title: 新契约项目的发布状态只有 released 由发布领域命令在事务中写入；planned 初始化与 dropped 放弃继
+  target: process/release.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - B6-05
+  - P3-17
+  - P3-24
+- id: R-REL-005
+  title: 发布前按当前证据重新计算发布条件；过去通过或当前条件为假时必须拒绝；发布的是同一封存原件，发布后回读实际目标
+  target: process/release.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - B6-06
+  - P3-18
+- id: R-REL-006
+  title: 同一正式版本的封版原件、范围、构建结果和已发布事实不得替换、退回或抹去；变更另立版本
+  target: process/release.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - B6-07
+  - P3-26
+- id: R-REL-007
+  title: 允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，不用"六节点未
+  target: process/release.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-70
+- id: R-MIG-001
+  title: 存量用例字段迁移幂等且保留值
+  target: process/migration.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - P19
+- id: R-MIG-002
+  title: 项目契约迁移按项目记录 project_migrations；开始后进入 frozen 窗口，服务端在冻结窗口 拒绝该项
+  target: process/migration.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - B6-12
+  - P3-22
+- id: R-MIG-003
+  title: board@6 项目的每次成功写入累加 project_contracts.write_epoch
+  target: process/migration.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - B6-13
+- id: R-MIG-004
+  title: 删除旧的非受管接口及兼容路径
+  target: process/migration.yaml
+  status: pending
+  scope: universal
+  action: merge
+  old_ids:
+  - T-06
+  - V-10
+- id: R-MIG-005
+  title: v1.20.3开发完成后迁移到新版本规范，每个项目重新跑`tf-init`；旧项目、旧数据的迁移方案和窗口后续单独讨论；
+  target: process/migration.yaml
+  status: pending
+  scope: universal
+  action: merge
+  old_ids:
+  - T-12
+  - V-12
+- id: R-MIG-006
+  title: v1.20.2来源迁移映射
+  target: process/migration.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - V-13
+- id: R-CONV-001
+  title: 每张表只有一个完成判据字段；不另设"状态"字段，避免同一问题两个真相
+  target: platform/conventions.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-32
+- id: R-CONV-002
+  title: 未关联任何行时"就绪"为真，含义是"本版无此类工作"，不是"已验证"
+  target: platform/conventions.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-33
+- id: R-CONV-003
+  title: '{"count": "空集落库数字0（整数）", "sum": "空集落库0.0（浮点，带decimals的sum按浮点'
+  target: platform/conventions.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-34
+- id: R-CONV-004
+  title: 契约只存"总数"与"就绪"；需要分子时再加一个 count 字段（判定已单字段化，可算）
+  target: platform/conventions.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - B5-35
+- id: R-CB-001
+  title: 每个项目有且只有一套持久契约绑定；新项目默认 board@6/protocol@3，已有项目默认 board@5/pro
+  target: platform/contract-binding.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - B6-01
+- id: R-CB-002
+  title: 未迁移项目继续按 board@5/protocol@2 读、写、验收和发布；新约不得改变其既有行为
+  target: platform/contract-binding.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - B6-02
+- id: R-CB-003
+  title: 同一项目、同一交付不能同时依据新旧两套规则取得发布资格
+  target: platform/contract-binding.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - B6-03
+- id: R-CB-004
+  title: 协议按项目选择
+  target: platform/contract-binding.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-01
+- id: R-CB-005
+  title: 070项目/版本初始化、演练和078项目配置在本轮沿用既有受管路径，仍受项目契约绑定和密钥范围约束；078管理配置例外不
+  target: platform/contract-binding.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-20
+- id: R-ID-001
+  title: 项目配置仅管理口令；Agent Key显式scope且不能改项目名册
+  target: platform/identity.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P34
+- id: R-ID-002
+  title: 配置拒绝留审计/隔离声明白名单/凭据不落报告/受管run角色与批写归属/scope矩阵
+  target: platform/identity.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P37
+- id: R-ID-003
+  title: board@6 项目的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、 未绑
+  target: platform/identity.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - B6-04
+  - P3-03
+  - P3-21
+- id: R-ID-004
+  title: 人侧业务数据继续只读；078 的项目级配置管理例外不扩展为业务数据写入口
+  target: platform/identity.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - B6-14
+- id: R-ID-005
+  title: 新契约项目的受管对象只能经受管命令写；通用`/api/agent/tables/`行写、字段/表修改、导入、删除必须检查
+  target: platform/identity.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-23
+- id: R-ID-006
+  title: A/B职责隔离
+  target: platform/identity.yaml
+  status: active
+  scope: universal
+  action: keep
+  old_ids:
+  - V-14
+- id: R-WRITE-001
+  title: 受管写带稳定 operation_id、请求指纹与预期修订；同 id 同指纹返回原回执，同 id 异指纹冲突，过期修订拒
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - B6-10
+  - P3-11
+- id: R-WRITE-002
+  title: 受管领域命令与原通用写共用写服务的事务、业务变更和审计口径；失败审计同样落盘
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: merge
+  old_ids:
+  - B6-11
+  - P3-10
+- id: R-WRITE-003
+  title: 每个受管写命令解析调用者的项目绑定、密钥、职责和当前契约；请求不能自行指定或降级契约
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-02
+- id: R-WRITE-004
+  title: 是协议入口，返回当前契约、协议、契约修订/摘要、项目模式、可用动作和错误码版本；未知契约不得按旧版处理
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-04
+- id: R-WRITE-005
+  title: 所有受管命令使用同一外层信封
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-05
+- id: R-WRITE-006
+  title: 表示事务已提交、仍需回读验证业务事实；`failed`表示明确拒绝或业务规则不成立；`unknown`表示结果不确定
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-06
+- id: R-WRITE-007
+  title: 超时、连接失败、存储不可用和未收到回执的5xx统一归为`unknown`；客户端先按同一授权查原操作，再决定是否用同一
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-07
+- id: R-WRITE-008
+  title: 错误码使用协议约定集合（`auth_required`、`forbidden`、`contract_mismatch`、
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-08
+- id: R-WRITE-009
+  title: HTTP状态只表达类别；业务处理只能依赖`result`、`error_code`、`data`，不得依赖`detail
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-09
+- id: R-WRITE-010
+  title: 领取、交付、发布、验收必须原子推进自身状态和关联对象，不得靠客户端分步拼出通过
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-12
+- id: R-WRITE-011
+  title: 证据、尝试、回执、事件等只追加事实不得被重跑覆盖；后一次尝试不得抹去前一次失败
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-13
+- id: R-WRITE-012
+  title: 操作查询`GET /api/agent/v3/projects/{project_id}/operations/{ope
+  target: platform/write-protocol.yaml
+  status: active
+  scope: new
+  action: keep
+  old_ids:
+  - P3-14
+- id: R-LEG-001
+  title: 协议标识为`protocol@2`，与`board@3`配套；标识写入文档，不通过请求头协商
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-001
+- id: R-LEG-002
+  title: 兼容规则
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-002
+- id: R-LEG-003
+  title: 写操作必须走`/api/agent/*`；`/api/*`人侧路径只有GET
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-003
+- id: R-LEG-004
+  title: '请求与响应均为UTF-8 JSON；写请求必须带`Content-Type: application/json'
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-004
+- id: R-LEG-005
+  title: 服务端时间统一ISO8601、`+08:00`、秒级；客户端不得用本地时钟判断先后
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-005
+- id: R-LEG-006
+  title: '所有响应带`Cache-Control: no-store`，读侧不缓存'
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-006
+- id: R-LEG-007
+  title: 读表一次返回全部字段与行，无分页；变更记录有`limit`（1–200，默认50，按id倒序）
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-007
+- id: R-LEG-008
+  title: 读接口无鉴权，协议假定可信网络；暴露到不可信网络必须由网关前置鉴权
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-008
+- id: R-LEG-009
+  title: 身份头优先级
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-009
+- id: R-LEG-010
+  title: 出示无效或已吊销的key必须`401 failed`，不得回退到`X-Agent-Id
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-010
+- id: R-LEG-011
+  title: 可选，取值`agent`/`human-request`/`seed`，缺省`agent`；非法值`400 failed
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-011
+- id: R-LEG-012
+  title: 审计身份只由服务端解析，客户端不得在请求体中提交`agent_id`/`key_id`/审计行
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-012
+- id: R-LEG-013
+  title: 012与013分工
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-013
+- id: R-LEG-014
+  title: 行写路径为`/api/agent/tables/{table_id}/rows/{row_id}`；`row_id`是业
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-014
+- id: R-LEG-015
+  title: 的键必须是该表字段id；未知键`400 failed`；`type=computed`只读；enum字段的值必须在枚举内
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-015
+- id: R-LEG-016
+  title: PATCH为合并语义
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-016
+- id: R-LEG-017
+  title: '覆盖计算字段用`overrides: {field_id: {value, reason}}`；`reason`必填；'
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-017
+- id: R-LEG-018
+  title: 删除为硬删除；表被relation引用时`400`并列出引用字段；删行不级联清理引用方，悬空由计算侧判未就绪
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-018
+- id: R-LEG-019
+  title: 通用行写不提供批量写，一次请求只写一个资源；唯一例外是`tf-register`确认后的登记批提交`POST /api/
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-019
+- id: R-LEG-020
+  title: 成功
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-020
+- id: R-LEG-021
+  title: 失败
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-021
+- id: R-LEG-022
+  title: 未知（保留）
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-022
+- id: R-LEG-023
+  title: 非信封响应
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-023
+- id: R-LEG-024
+  title: 三态判定按序
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-024
+- id: R-LEG-025
+  title: 重试矩阵
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-025
+- id: R-LEG-026
+  title: 错误文本只供人读；机器判定只用HTTP状态+`result`；服务端未提供`error_code`（G5）
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-026
+- id: R-LEG-027
+  title: 响应不带请求标识；客户端必须把`Idempotency-Key`、时间、路径记入本地日志，作为对账线索（G6）
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-027
+- id: R-LEG-028
+  title: 客户端为每个"意图"生成`Idempotency-Key`（1–64字符，建议UUIDv7/ULID）；同一意图的所有重
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-028
+- id: R-LEG-029
+  title: 服务端语义（目标）
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-029
+- id: R-LEG-030
+  title: 服务端缺口清单
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-030
+- id: R-LEG-031
+  title: 过渡配方（建资源）
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-031
+- id: R-LEG-032
+  title: 过渡配方（改/删/重算）
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-032
+- id: R-LEG-033
+  title: 审计需记录幂等键以便对账（目标
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-033
+- id: R-LEG-034
+  title: 幂等键只覆盖逻辑写，不改变资源语义
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-034
+- id: R-LEG-035
+  title: 客户端串行化
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-035
+- id: R-LEG-036
+  title: 跨资源写顺序
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-036
+- id: R-LEG-037
+  title: 读改写必须自检
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-037
+- id: R-LEG-038
+  title: 服务端并发现状
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-038
+- id: R-LEG-039
+  title: 锁冲突处理
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-039
+- id: R-LEG-040
+  title: 禁止多客户端并发发布流程
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-040
+- id: R-LEG-041
+  title: 记的时机与原子性
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-043
+- id: R-LEG-042
+  title: 不得包含key明文或任何凭据；客户端不得把密钥写进请求体
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-044
+- id: R-LEG-043
+  title: 字段与触发
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-045
+- id: R-LEG-044
+  title: 查询契约
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-046
+- id: R-LEG-045
+  title: 审计不可变
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-047
+- id: R-LEG-046
+  title: 与013的字段约定
+  target: legacy/protocol@2.md
+  status: legacy
+  scope: legacy
+  action: freeze_legacy
+  old_ids:
+  - P2-048
+- id: R-DEP-001
+  title: 取消的规格从版本关联摘除或删行，不用验收状态表达"不做"，否则就绪被永久卡住
+  target: docs/rules/deprecated.yaml
+  status: deprecated
+  scope: universal
+  action: deprecate
+  old_ids:
+  - B5-31
