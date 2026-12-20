@@ -1,0 +1,171 @@
+- id: R-VER-001
+  title: 已记录验收结论不可被后续版本改写
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B6-08, B5-61]
+  tests:
+    - backend/tests/test_test_accept_036.py
+  statement: |
+    已记录验收结论不可被后续版本改写；当前资格与历史结论分开，读取按当前事实复算。
+    版本测试验收结论一经记录，不因后续版本修复同一缺陷而改变；重新验收必须在本版本内
+    补齐证据后进行，并保留前后两次结论与证据。
+  check: |
+    recorded_acceptance ⇒ 后续版本不可改写
+    ∧ 当前资格按当前事实复算 ∧ 历史结论与证据保留
+
+- id: R-VER-002
+  title: 版本表结构识别 fail-closed
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-09, P3-25]
+  tests:
+    - backend/tests/test_stage_schema_115.py
+  statement: |
+    版本表身份由表 id 的 -ver 约定、发布状态字段或至少两个节点候选识别；节点按契约字段
+    标签或字段 id 的 stage-* 语义段识别。标记为版本表时，缺少节点、重复节点、类型或
+    值域不符、存在未归属六节点的同值域枚举字段，一律拒绝节点推进与发布写入，并返回
+    stage_schema_invalid。不得按字段数量或「碰巧同为四态」猜结构。
+  check: |
+    版本表标识 ⇒ 节点齐全、唯一、类型与值域合法、无未归属同值域枚举字段
+    ；否则拒绝并返回 stage_schema_invalid
+  counterexample: |
+    按字段数量或同值域枚举数量猜版本表结构；缺失/重复节点仍推进节点或发布。
+
+- id: R-VER-003
+  title: 用例是否全部执行
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-36]
+  tests:
+    - backend/tests/test_version_stage_025.py
+  statement: |
+    用例是否全部执行 = ver.runs 中全部 state == done（rollup all）；空集为真。
+  check: |
+    ver.runs 中全部 state == done（空集为真）
+
+- id: R-VER-004
+  title: 版本用例三字段只管理测试进度
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-37]
+  tests:
+    - backend/tests/test_version_stage_025.py
+  statement: |
+    版本表的用例三字段只管理测试进度（总数/已完成数/是否完成），不展示通过率；
+    质量结论留在 run.result。但「测试验收」节点会读取执行结果（见测试验收规则）——
+    两者不矛盾：进度字段不掺质量，质量由节点闸门单独判定。
+  check: |
+    版本用例字段只表达进度，不含通过率；质量结论在 run.result
+
+- id: R-VER-005
+  title: 关联的已知bug 集合的含义
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-47]
+  tests:
+    - backend/tests/test_known_bugs_scope_068.py
+  statement: |
+    版本表的「关联的已知bug」集合是「本版本需要清零的既有缺陷」。默认取发现于上一版本的
+    缺陷（bug.found_version 早于本版本），不强求来源；发现版本等于本版本的缺陷不进此集合，
+    它们由 ver.found 表达，避免同一缺陷被两个集合重复计入。判定只看集合内成员的 status。
+  check: |
+    ver.bugs ⊆ {bug | found_version < target} ∧ ver.found = {bug | found_version == target}
+
+- id: R-VER-006
+  title: 上一版本的判定
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-48]
+  tests:
+    - backend/tests/test_known_bugs_scope_068.py
+  statement: |
+    版本 vX 的「上一版本」= 版本号按 v<主>.<次>.<修> 语义序严格小于 vX 的最大版本；
+    不看发布时间、不看发布状态；无上一版本或版本号无法解析时集合为空。
+  check: |
+    prev(vX) = max{v | key(v) < key(vX)}；无候选 ⇒ 空集
+
+- id: R-VER-007
+  title: 版本待清缺陷两列由计算字段表达
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-49]
+  tests:
+    - backend/tests/test_known_bugs_scope_068.py
+  statement: |
+    版本表的待清缺陷两列由 ver.bug_ratio = ratio(ver.bugs, bug.status == closed) 与
+    ver.bug_clear = rollup(ver.bugs, bug.status, all == closed) 表达，集合成员限本版
+    需要清零的既有缺陷；不单独存总数与未解决数，避免同一问题两个真相。两者都是展示字段，
+    不直接参与发布条件。
+  check: |
+    ver.bug_ratio = ratio(ver.bugs, bug.status == closed)
+    ∧ ver.bug_clear = rollup(ver.bugs, bug.status, all == closed)
+
+- id: R-VER-008
+  title: 交付范围与测试范围分离
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-52]
+  tests:
+    - backend/tests/test_delivery_033.py
+  statement: |
+    交付范围与测试范围分离。版本内的用例可以来自未挂在本版本的独立需求；
+    「独立需求管理」只记录本版新增/修改/补齐的交付工作，不因复测而追加。复测历史能力时
+    只纳入用例（ver.测试用例），不重复挂载需求。055 起复测仍须有一条测试专用需求界定版本范围。
+  check: |
+    测试用例来源不要求挂在版本；独立需求管理只记录本版交付工作；复测须有测试专用需求
+
+- id: R-VER-009
+  title: 版本两个关联字段各自只表达一件事
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-53]
+  tests:
+    - backend/tests/test_delivery_033.py
+  statement: |
+    版本的两个关联字段各自只表达一件事：独立需求管理与依赖需求管理记录本版交付工作；
+    测试用例记录本版要验证的能力集合。两者不得互相推导。
+  check: |
+    交付工作字段 ⇏ 由测试用例推导；测试用例字段 ⇏ 由交付工作推导
+
+- id: R-VER-010
+  title: 版本表缺陷分两列展示
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-71]
+  tests:
+    - backend/tests/test_known_bugs_scope_068.py
+  statement: |
+    版本表的缺陷在界面上分两列。新增bug = 发现版本等于本版的缺陷（ver.found），由系统按
+    缺陷的发现版本自动维护，不需要人工挂载；关联的已知bug = 人工挂载的待清集合（ver.bugs），
+    只收本版需要清零的既有缺陷，本版发现的缺陷不进这一列。发布条件只由六节点全部完成与
+    本版发现数为 0 决定；挂载缺陷是否全部关闭属测试验收旁证，不单独参与发布条件。
+  check: |
+    ver.found 按发现版本自动维护；ver.bugs 为人工挂载待清集合；
+    发布条件不看挂载缺陷关闭数
+
+- id: R-VER-011
+  title: 本版发现的缺陷不得挂入待清集合
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-72]
+  tests:
+    - backend/tests/test_known_bugs_scope_068.py
+  statement: |
+    写入期校验，把缺陷挂入版本表的待清集合（ver.bugs）时，逐条读该缺陷的发现版本；
+    发现版本等于目标版本的一律拒绝并返回 400，说明该缺陷已由本版发现表达。
+    这条防的是同一缺陷在两个集合里重复计入，导致已修复比与是否清空失真。
+  check: |
+    挂入 ver.bugs ∧ bug.found_version == target ⇒ 拒绝并返回 400
+  counterexample: |
+    把本版发现的缺陷再人工挂入关联的已知bug。
