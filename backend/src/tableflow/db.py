@@ -140,6 +140,33 @@ CREATE TABLE IF NOT EXISTS project_inits (
 );
 
 -- 070：收件演练（A→B→A 演示件回执，不点灯、不占版本号；事件表保留历史作者）。
+
+-- 111-AR：项目内开发/测试 Agent 目标模型（无设备/入口绑定）。
+CREATE TABLE IF NOT EXISTS project_agents (
+    id         TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    role       TEXT NOT NULL CHECK (role IN ('dev', 'test')),
+    status     TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
+    created_at TEXT NOT NULL,
+    UNIQUE (project_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_project_agents_project
+    ON project_agents(project_id, role);
+
+-- 113-AR：首次调用自动连通性记录（按项目/Agent/Key 留痕）。
+CREATE TABLE IF NOT EXISTS agent_connectivity_checks (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    agent_id   TEXT NOT NULL,
+    key_id     TEXT NOT NULL,
+    action     TEXT NOT NULL,
+    target     TEXT NOT NULL DEFAULT '',
+    checked_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_connectivity_project
+    ON agent_connectivity_checks(project_id, agent_id, key_id);
+
 CREATE TABLE IF NOT EXISTS init_drills (
     id             TEXT PRIMARY KEY,
     project_id     TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

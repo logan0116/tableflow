@@ -1,0 +1,519 @@
+"""111/113：项目双 Agent 身份模型、角色权限与首次调用连通性记录。"""
+
+from __future__ import annotations
+
+import secrets
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from . import admin, auth, contract_binding
+from .errors import WriteError
+
+TZ = timezone(timedelta(hours=8))
+AGENT_KEY_SCOPES = ["init", "work", "delivery"]
+ROLE_LABELS = {"dev": "开发", "test": "测试"}
+DEFAULT_AGENT_SPECS = [
+    {"name": "开发 Agent", "role": "dev"},
+    {"name": "测试 Agent", "role": "test"},
+]
+DEV_ONLY_ACTIONS = {
+    "version.create",
+    "version.scope.append",
+    "version.spec.unlink",
+    "version.release.preflight",
+    "version.release",
+    "version.bug_found.effect",
+    "project.delete",
+    "table.create",
+    "table.update",
+    "table.delete",
+    "field.create",
+    "field.update",
+    "field.delete",
+}
+TEST_ONLY_ACTIONS = {
+    "version.test_agent.select",
+    "version.test_runs.materialize",
+}
+STAGE_FIELD_ROLES = {
+    "版本需求设计": "dev",
+    "测试设计": "test",
+    "开发": "dev",
+    "开发验收": "dev",
+    "测试": "test",
+    "测试验收": "test",
+}
+
+
+def _now() -> str:
+    return datetime.now(TZ).isoformat(timespec="seconds")
+
+
+def _agent_id(conn: sqlite3.Connection) -> str:
+    while True:
+        candidate = "agent-" + secrets.token_hex(4)
+        if conn.execute("SELECT 1 FROM project_agents WHERE id = ?", (candidate,)).fetchone() is None:
+            return candidate
+
+
+def _project_exists(conn: sqlite3.Connection, project_id: str) -> bool:
+    return conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is not None
+
+
+def _agent_row(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "project_id": row["project_id"],
+        "name": row["name"],
+        "role": row["role"],
+        "status": row["status"],
+        "created_at": row["created_at"],
+    }
+
+
+def list_agents(conn: sqlite3.Connection, project_id: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT * FROM project_agents WHERE project_id = ? ORDER BY created_at, id",
+        (project_id,),
+    ).fetchall()
+    return [_agent_row(row) for row in rows]
+
+
+def get_agent(conn: sqlite3.Connection, project_id: str, agent_id: str) -> dict[str, Any] | None:
+    row = conn.execute(
+        "SELECT * FROM project_agents WHERE project_id = ? AND id = ?",
+        (project_id, agent_id),
+    ).fetchone()
+    return _agent_row(row) if row is not None else None
+
+
+def default_test_agent(conn: sqlite3.Connection, project_id: str) -> dict[str, Any] | None:
+    row = conn.execute(
+        "SELECT * FROM project_agents WHERE project_id = ? AND role = 'test' AND status = 'active'"
+        " ORDER BY created_at, id LIMIT 1",
+        (project_id,),
+    ).fetchone()
+    return _agent_row(row) if row is not None else None
+
+
+def init_identity_project(conn: sqlite3.Connection, project_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    """创建/绑定目标身份项目，登记开发/测试 Agent 与独立 Key，不创建设备/入口/联测记录。"""
+    if not isinstance(body, dict):
+        raise WriteError("请求体必须是对象")
+    unknown = sorted(set(body) - {"name", "agents", "operation_id"})
+    if unknown:
+        raise WriteError(f"请求体含未知顶层键：{unknown}")
+    contract_binding.assert_not_frozen(conn, project_id)
+    if not _project_exists(conn, project_id):
+        name = body.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise WriteError("项目不存在时必须提供 name（非空字符串）")
+        conn.execute("INSERT INTO projects (id, name) VALUES (?, ?)", (project_id, name.strip()))
+    raw_agents = body.get("agents")
+    if raw_agents is None:
+        specs = [dict(item) for item in DEFAULT_AGENT_SPECS]
+    else:
+        if not isinstance(raw_agents, list) or not raw_agents:
+            raise WriteError("agents 必须是非空数组")
+        specs = []
+        for item in raw_agents:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"].strip():
+                raise WriteError("每个 Agent 需要非空 name")
+            role = item.get("role")
+            if role not in ("dev", "test"):
+                raise WriteError("Agent role 只能是 dev 或 test")
+            specs.append({"name": item["name"].strip(), "role": role})
+    roles = {item["role"] for item in specs}
+    if not {"dev", "test"} <= roles:
+        raise WriteError("项目初始化至少需要一个开发 Agent 和一个测试 Agent")
+    names = [item["name"] for item in specs]
+    if len(names) != len(set(names)):
+        raise WriteError("Agent 名称不能重复")
+    for role in ("dev", "test"):
+        if sum(1 for item in specs if item["role"] == role) != 1:
+            raise WriteError("目标身份模型默认固定一个开发 Agent 和一个测试 Agent")
+
+    contract_binding.bind_identity_project(conn, project_id)
+    token = admin.admin_token()
+    result_agents: list[dict[str, Any]] = []
+    result_keys: list[dict[str, Any]] = []
+    for spec in specs:
+        existing = conn.execute(
+            "SELECT * FROM project_agents WHERE project_id = ? AND name = ?",
+            (project_id, spec["name"]),
+        ).fetchone()
+        if existing is not None:
+            if existing["role"] != spec["role"]:
+                raise WriteError(
+                    f"同名 Agent {spec['name']} 角色冲突：已有 {existing['role']}，请求 {spec['role']}"
+                )
+            agent = _agent_row(existing)
+        else:
+            agent_id = _agent_id(conn)
+            conn.execute(
+                "INSERT INTO project_agents (id, project_id, name, role, status, created_at)"
+                " VALUES (?, ?, ?, ?, 'active', ?)",
+                (agent_id, project_id, spec["name"], spec["role"], _now()),
+            )
+            agent = {
+                "id": agent_id,
+                "project_id": project_id,
+                "name": spec["name"],
+                "role": spec["role"],
+                "status": "active",
+                "created_at": _now(),
+            }
+        result_agents.append(agent)
+        key_row = conn.execute(
+            "SELECT id, label, subject_id, project_id, scope, created_at, revoked_at"
+            " FROM api_keys WHERE project_id = ? AND subject_id = ? AND revoked_at IS NULL"
+            " ORDER BY created_at LIMIT 1",
+            (project_id, agent["id"]),
+        ).fetchone()
+        if key_row is None:
+            record, raw = auth.issue_key(
+                conn,
+                agent["name"],
+                note="身份模型初始化签发",
+                subject_id=agent["id"],
+                project_id=project_id,
+                scope=list(AGENT_KEY_SCOPES),
+                by="admin",
+                commit=False,
+                origin="human-request",
+                vault_token=token,
+            )
+            result_keys.append({
+                "id": record["id"],
+                "label": record["label"],
+                "agent_id": agent["id"],
+                "project_id": project_id,
+                "role": agent["role"],
+                "status": "active",
+                "api_key": raw,
+            })
+        else:
+            result_keys.append({
+                "id": key_row["id"],
+                "label": key_row["label"],
+                "agent_id": agent["id"],
+                "project_id": project_id,
+                "role": agent["role"],
+                "status": "active",
+                "api_key": None,
+            })
+    conn.execute(
+        "INSERT INTO write_audit (agent_id, key_id, origin, action, target, payload, result, error, created_at)"
+        " VALUES (?, NULL, 'human-request', 'identity.init', ?, NULL, 'success', NULL, ?)",
+        ("admin", f"{project_id}/identity", _now()),
+    )
+    conn.commit()
+    return {
+        "project_id": project_id,
+        "contract": contract_binding.IDENTITY_CONTRACT,
+        "agents": result_agents,
+        "keys": result_keys,
+    }
+
+
+def reissue_agent_key(conn: sqlite3.Connection, project_id: str, agent_id: str) -> dict[str, Any]:
+    contract_binding.assert_not_frozen(conn, project_id)
+    agent = get_agent(conn, project_id, agent_id)
+    if agent is None:
+        raise WriteError(f"Agent 不存在：{agent_id}", status=404)
+    if agent["status"] != "active":
+        raise WriteError(f"Agent 已停用：{agent_id}", status=409)
+    conn.execute(
+        "UPDATE api_keys SET revoked_at = ?, revoked_by = 'admin'"
+        " WHERE project_id = ? AND subject_id = ? AND revoked_at IS NULL",
+        (_now(), project_id, agent_id),
+    )
+    record, raw = auth.issue_key(
+        conn,
+        agent["name"],
+        note="身份模型换发",
+        subject_id=agent_id,
+        project_id=project_id,
+        scope=list(AGENT_KEY_SCOPES),
+        by="admin",
+        commit=False,
+        origin="human-request",
+        vault_token=admin.admin_token(),
+    )
+    conn.commit()
+    return {
+        "agent": agent,
+        "key": {
+            "id": record["id"],
+            "label": record["label"],
+            "agent_id": agent_id,
+            "project_id": project_id,
+            "role": agent["role"],
+            "status": "active",
+            "api_key": raw,
+        },
+    }
+
+
+def _connectivity_rows(conn: sqlite3.Connection, project_id: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT c.id, c.project_id, c.agent_id, c.key_id, c.action, c.target, c.checked_at,"
+        " k.revoked_at, a.status AS agent_status"
+        " FROM agent_connectivity_checks c"
+        " LEFT JOIN api_keys k ON k.id = c.key_id"
+        " LEFT JOIN project_agents a ON a.id = c.agent_id AND a.project_id = c.project_id"
+        " WHERE c.project_id = ? ORDER BY c.id",
+        (project_id,),
+    ).fetchall()
+    out = []
+    for row in rows:
+        item = {
+            "id": row["id"],
+            "project_id": row["project_id"],
+            "agent_id": row["agent_id"],
+            "key_id": row["key_id"],
+            "action": row["action"],
+            "target": row["target"],
+            "checked_at": row["checked_at"],
+        }
+        item["valid"] = bool(row["revoked_at"] is None and row["agent_status"] == "active")
+        out.append(item)
+    return out
+
+
+def identity_view(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
+    current = contract_binding.binding(conn, project_id)
+    agents = list_agents(conn, project_id)
+    keys_rows = auth.list_keys(conn, project_id=project_id)
+    role_by_agent = {item["id"]: item["role"] for item in agents}
+    keys = [
+        {
+            "id": item["id"],
+            "label": item["label"],
+            "project_id": item["project_id"],
+            "agent_id": item["subject_id"],
+            "role": role_by_agent.get(item["subject_id"]),
+            "scope": item["scope"],
+            "status": "revoked" if item.get("revoked_at") else "active",
+            "created_at": item.get("created_at"),
+            "revoked_at": item.get("revoked_at"),
+        }
+        for item in keys_rows
+    ]
+    return {
+        "project_id": project_id,
+        "contract": current["contract"],
+        "identity_model": current["contract"] == contract_binding.IDENTITY_CONTRACT,
+        "agents": agents,
+        "keys": keys,
+        "connectivity_checks": _connectivity_rows(conn, project_id),
+    }
+
+
+def resolve_agent(conn: sqlite3.Connection, caller: Any, project_id: str) -> dict[str, Any]:
+    if getattr(caller, "auth_mode", None) != "key" or not getattr(caller, "key_id", None):
+        raise WriteError("新身份项目只接受有效 API Key", status=403, code="auth_required")
+    if getattr(caller, "project_id", None) != project_id:
+        raise WriteError(f"该 API Key 未绑定项目 {project_id}", status=403, code="forbidden")
+    agent = get_agent(conn, project_id, getattr(caller, "subject_id", None) or "")
+    if agent is None:
+        raise WriteError("API Key 未绑定项目内有效 Agent", status=403, code="forbidden")
+    if agent["status"] != "active":
+        raise WriteError(f"Agent 已停用：{agent['id']}", status=403, code="forbidden")
+    return agent
+
+
+def _table_project(conn: sqlite3.Connection, table_id: str) -> str | None:
+    row = conn.execute("SELECT project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+    return row["project_id"] if row is not None else None
+
+
+def _field_project(conn: sqlite3.Connection, field_id: str) -> str | None:
+    row = conn.execute(
+        "SELECT t.project_id FROM fields f JOIN tables t ON t.id = f.table_id WHERE f.id = ?",
+        (field_id,),
+    ).fetchone()
+    return row["project_id"] if row is not None else None
+
+
+def _target_project(conn: sqlite3.Connection, action: str, target: str) -> str | None:
+    if action == "project.create" or not target or target == "-":
+        return None
+    head = target.split("/", 1)[0]
+    if action.startswith("row."):
+        return _table_project(conn, head)
+    if action in ("table.create", "table.update", "table.delete", "table.recompute"):
+        return _table_project(conn, head)
+    if action.startswith("field."):
+        return _field_project(conn, head)
+    if action.startswith("version."):
+        return head
+    if action.startswith("init."):
+        return head
+    if action.startswith("work."):
+        return head
+    return head if _project_exists(conn, head) else None
+
+
+def enforce_action(conn: sqlite3.Connection, caller: Any, action: str, target: str) -> None:
+    project_id = _target_project(conn, action, target)
+    if not project_id:
+        return
+    current = contract_binding.binding(conn, project_id)
+    if current["contract"] != contract_binding.IDENTITY_CONTRACT:
+        return
+    agent = resolve_agent(conn, caller, project_id)
+    role = agent["role"]
+    if action in DEV_ONLY_ACTIONS and role != "dev":
+        raise WriteError(
+            f"角色 {role} 无权执行开发专属动作 {action}（仅开发 Agent）",
+            status=403, code="forbidden",
+        )
+    if action in TEST_ONLY_ACTIONS and role != "test":
+        raise WriteError(
+            f"角色 {role} 无权执行测试专属动作 {action}（仅测试 Agent）",
+            status=403, code="forbidden",
+        )
+    if action in ("table.recompute",):
+        return
+    if action.startswith("row."):
+        table_id = target.split("/", 1)[0]
+        row = conn.execute("SELECT name FROM tables WHERE id = ?", (table_id,)).fetchone()
+        name = row["name"] if row is not None else ""
+        if name in ("测试用例", "用例执行情况") and role != "test":
+            raise WriteError(
+                f"角色 {role} 对 {name} 只读；仅测试 Agent 可写用例/执行记录",
+                status=403, code="forbidden",
+            )
+
+
+def _table_names(conn: sqlite3.Connection, table_id: str) -> tuple[str, dict[str, str]]:
+    row = conn.execute("SELECT name, project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+    if row is None:
+        return "", {}
+    fields = {
+        item["name"]: item["id"]
+        for item in conn.execute(
+            "SELECT id, name FROM fields WHERE table_id = ?", (table_id,)
+        ).fetchall()
+    }
+    return row["name"], fields
+
+
+def validate_row_write(
+    conn: sqlite3.Connection,
+    table_id: str,
+    fields: dict[str, Any],
+    *,
+    merged: dict[str, Any],
+    previous: dict[str, Any],
+    key_id: str | None,
+    subject: str | None,
+    creating: bool,
+) -> None:
+    row = conn.execute("SELECT name, project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+    if row is None:
+        return
+    project_id = row["project_id"]
+    if contract_binding.binding(conn, project_id)["contract"] != contract_binding.IDENTITY_CONTRACT:
+        return
+    if not key_id:
+        raise WriteError("新身份项目写入必须使用有效 API Key", status=403, code="auth_required")
+    key_row = conn.execute(
+        "SELECT id, subject_id, project_id FROM api_keys WHERE id = ?", (key_id,)
+    ).fetchone()
+    if key_row is None or key_row["project_id"] != project_id:
+        raise WriteError("API Key 无效或不属于当前项目", status=403, code="forbidden")
+    agent = get_agent(conn, project_id, (subject or key_row["subject_id"]) or "")
+    if agent is None or agent["status"] != "active":
+        raise WriteError("API Key 未绑定有效 Agent", status=403, code="forbidden")
+    role = agent["role"]
+    table_name = row["name"]
+    # 六灯字段按责任人校验
+    if table_name == "版本管理":
+        if creating:
+            return
+        name_to_id = {}
+        for fid, field in fields.items():
+            try:
+                fname = field["name"]
+            except Exception:
+                fname = getattr(field, "get", lambda _k, _d=None: None)("name")
+            if fname:
+                name_to_id[fname] = fid
+        for name, owner in STAGE_FIELD_ROLES.items():
+            fid = name_to_id.get(name)
+            if fid and merged.get(fid) != previous.get(fid) and role != owner:
+                raise WriteError(
+                    f"灯位「{name}」仅{ROLE_LABELS[owner]} Agent 可写；当前角色 {ROLE_LABELS[role]}",
+                    status=403, code="forbidden",
+                )
+        return
+    if table_name == "测试用例" or table_name == "用例执行情况":
+        if role != "test":
+            raise WriteError(
+                f"角色 {role} 对 {table_name} 只读；仅测试 Agent 可写用例/执行记录",
+                status=403, code="forbidden",
+            )
+        return
+    if table_name in ("独立规格需求", "依赖变更需求"):
+        if not creating and role != "dev":
+            raise WriteError(
+                f"角色 {role} 不能修改 {table_name} 的开发状态；仅开发 Agent 可写",
+                status=403, code="forbidden",
+            )
+        return
+    if table_name == "缺陷":
+        # 开发可登记/修复，但不能把状态置为 closed；只有测试 Agent 能关闭。
+        name_to_id = {}
+        for fid, field in fields.items():
+            try:
+                fname = field["name"]
+            except Exception:
+                fname = getattr(field, "get", lambda _k, _d=None: None)("name")
+            if fname:
+                name_to_id[fname] = fid
+        status_fid = name_to_id.get("状态")
+        if status_fid and merged.get(status_fid) != previous.get(status_fid):
+            new_status = merged.get(status_fid)
+            if role == "dev" and new_status == "closed":
+                raise WriteError(
+                    "缺陷只能由测试 Agent 关闭；开发 Agent 只能标记修复/待验",
+                    status=403, code="forbidden",
+                )
+        if role == "test" and creating:
+            return
+        return
+
+
+def record_successful_call(
+    conn: sqlite3.Connection, *, key_id: str | None, action: str, target: str
+) -> None:
+    if not key_id:
+        return
+    row = conn.execute(
+        "SELECT k.project_id, k.subject_id FROM api_keys k WHERE k.id = ? AND k.revoked_at IS NULL",
+        (key_id,),
+    ).fetchone()
+    if row is None or not row["project_id"]:
+        return
+    project_id = row["project_id"]
+    if contract_binding.binding(conn, project_id)["contract"] != contract_binding.IDENTITY_CONTRACT:
+        return
+    agent = get_agent(conn, project_id, row["subject_id"] or "")
+    if agent is None or agent["status"] != "active":
+        return
+    exists = conn.execute(
+        "SELECT 1 FROM agent_connectivity_checks"
+        " WHERE project_id = ? AND agent_id = ? AND key_id = ? LIMIT 1",
+        (project_id, agent["id"], key_id),
+    ).fetchone()
+    if exists is not None:
+        return
+    conn.execute(
+        "INSERT INTO agent_connectivity_checks"
+        " (project_id, agent_id, key_id, action, target, checked_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (project_id, agent["id"], key_id, action, target, _now()),
+    )

@@ -18,10 +18,13 @@ PREVIOUS_NEW_CONTRACT = "board@6/protocol@3"
 NEW_CONTRACT = "board@7/protocol@4"
 NEW_BOARD = "board@7"
 NEW_PROTOCOL = "protocol@4"
+IDENTITY_CONTRACT = "board@8/protocol@5"
+IDENTITY_BOARD = "board@8"
+IDENTITY_PROTOCOL = "protocol@5"
 LEGACY_BOARD = "board@5"
 LEGACY_PROTOCOL = "protocol@2"
-NEW_BOARDS = {"board@6", "board@7"}
-NEW_CONTRACTS = {PREVIOUS_NEW_CONTRACT, NEW_CONTRACT}
+NEW_BOARDS = {"board@6", "board@7", "board@8"}
+NEW_CONTRACTS = {PREVIOUS_NEW_CONTRACT, NEW_CONTRACT, IDENTITY_CONTRACT}
 NEW_ACTIONS = ["init", "work", "delivery", "release"]
 CAPABILITY_ERROR_CODES = [
     "auth_required",
@@ -62,6 +65,7 @@ def is_new_contract(board: str, protocol: str) -> bool:
     return (
         (board == "board@6" and protocol == "protocol@3")
         or (board == NEW_BOARD and protocol == NEW_PROTOCOL)
+        or (board == IDENTITY_BOARD and protocol == IDENTITY_PROTOCOL)
     )
 
 
@@ -73,6 +77,28 @@ def bind_new_project(conn: sqlite3.Connection, project_id: str) -> None:
         " VALUES (?, ?, 1, '', ?, NULL)",
         (project_id, NEW_CONTRACT, _now()),
     )
+
+
+def bind_identity_project(conn: sqlite3.Connection, project_id: str) -> None:
+    """把项目绑定到 111-AR 目标身份契约 board@8/protocol@5（不再依赖设备入口）。"""
+    now = _now()
+    existing = conn.execute(
+        "SELECT 1 FROM project_contracts WHERE project_id = ?", (project_id,)
+    ).fetchone()
+    if existing is None:
+        conn.execute(
+            "INSERT INTO project_contracts"
+            " (project_id, contract, contract_revision, contract_digest, bound_at, migration_id, write_epoch)"
+            " VALUES (?, ?, 1, '', ?, NULL, 0)",
+            (project_id, IDENTITY_CONTRACT, now),
+        )
+    else:
+        conn.execute(
+            "UPDATE project_contracts SET contract = ?, contract_revision = 1,"
+            " contract_digest = '', bound_at = ?, migration_id = NULL, write_epoch = 0"
+            " WHERE project_id = ?",
+            (IDENTITY_CONTRACT, now, project_id),
+        )
 
 
 def binding(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
@@ -238,6 +264,10 @@ def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: st
             status=403,
             code="forbidden",
         )
+    if current["contract"] == IDENTITY_CONTRACT:
+        from . import identity
+
+        identity.enforce_action(conn, caller, action, target)
     record_write(conn, project_id)
 
 

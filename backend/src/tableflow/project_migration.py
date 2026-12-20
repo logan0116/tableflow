@@ -20,10 +20,12 @@ from .errors import WriteError
 
 TARGET = contract_binding.NEW_CONTRACT
 SOURCE = contract_binding.LEGACY_CONTRACT
+TARGETS = {contract_binding.NEW_CONTRACT, contract_binding.IDENTITY_CONTRACT}
 MIGRATABLE_SOURCES = {
     contract_binding.LEGACY_CONTRACT,
     contract_binding.PREVIOUS_NEW_CONTRACT,
 }
+IDENTITY_SOURCES = MIGRATABLE_SOURCES | {contract_binding.NEW_CONTRACT}
 
 
 def now() -> str:
@@ -49,14 +51,15 @@ def preflight(
     current = contract_binding.binding(conn, project_id)
     if current["contract"] == target:
         raise WriteError(f"项目 {project_id} 已经绑定 {target}，无需迁移", status=409)
-    if current["contract"] not in MIGRATABLE_SOURCES:
+    if target not in TARGETS:
+        raise WriteError(f"不支持的迁移目标契约：{target}；允许 {sorted(TARGETS)}", status=409)
+    allowed_sources = IDENTITY_SOURCES if target == contract_binding.IDENTITY_CONTRACT else MIGRATABLE_SOURCES
+    if current["contract"] not in allowed_sources:
         raise WriteError(
-            f"只支持从 {sorted(MIGRATABLE_SOURCES)} 迁移到 {TARGET}；"
+            f"只支持从 {sorted(allowed_sources)} 迁移到 {target}；"
             f"当前为 {current['contract']}",
             status=409,
         )
-    if target != TARGET:
-        raise WriteError(f"本版只允许目标契约 {TARGET}", status=409)
     active = conn.execute(
         "SELECT id FROM project_migrations"
         " WHERE project_id = ? AND state = 'frozen' ORDER BY created_at DESC LIMIT 1",
@@ -89,6 +92,28 @@ def preflight(
             "SELECT version, name, applied_at FROM schema_migrations ORDER BY version"
         ).fetchall()
     ]
+    identity_agents: list[dict[str, Any]] = []
+    if target == contract_binding.IDENTITY_CONTRACT:
+        from . import init_flow
+
+        state = init_flow._load_state(conn, project_id)
+        problems: list[str] = []
+        for agent in state.get("agents") or []:
+            role = agent.get("role")
+            if role not in ("dev", "test"):
+                roles = agent.get("capabilities") or []
+                role = next((r for r in roles if r in ("dev", "test")), None)
+            if role not in ("dev", "test"):
+                problems.append(f"Agent {agent.get('id')} 缺少可识别角色")
+            elif not agent.get("id"):
+                problems.append("存在缺少 id 的 Agent")
+            else:
+                identity_agents.append({"id": agent["id"], "name": agent.get("name") or agent["id"], "role": role})
+        if problems:
+            raise WriteError(
+                "迁移到身份契约预检失败，未自动伪造默认 Agent：" + "；".join(problems),
+                status=409,
+            )
     return {
         "project": {"id": project["id"], "name": project["name"]},
         "from_contract": current["contract"],
@@ -96,6 +121,7 @@ def preflight(
         "write_epoch": current["write_epoch"],
         "counts": counts,
         "schema_versions": schema,
+        "identity_agents": identity_agents,
         "checked_at": now(),
     }
 
@@ -156,6 +182,25 @@ def apply_migration(
             " VALUES (?, ?, 1, '', ?, ?, 0)",
             (project_id, row["to_contract"], timestamp, migration_id),
         )
+    if row["to_contract"] == contract_binding.IDENTITY_CONTRACT:
+        from . import init_flow
+
+        state = init_flow._load_state(conn, project_id)
+        for agent in state.get("agents") or []:
+            role = agent.get("role")
+            if role not in ("dev", "test"):
+                roles = agent.get("capabilities") or []
+                role = next((r for r in roles if r in ("dev", "test")), None)
+            if role not in ("dev", "test") or not agent.get("id"):
+                raise WriteError(
+                    f"迁移到身份契约失败：Agent {agent.get('id')} 角色不明确", status=409
+                )
+            conn.execute(
+                "INSERT OR IGNORE INTO project_agents"
+                " (id, project_id, name, role, status, created_at)"
+                " VALUES (?, ?, ?, ?, 'active', ?)",
+                (agent["id"], project_id, agent.get("name") or agent["id"], role, timestamp),
+            )
     conn.execute(
         "UPDATE project_migrations SET state = 'applied', applied_at = ?,"
         " backup_path = ?, write_epoch = 0 WHERE id = ?",
@@ -213,6 +258,8 @@ def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str,
             code="migration_new_writes",
         )
     timestamp = now()
+    if current["contract"] == contract_binding.IDENTITY_CONTRACT:
+        conn.execute("DELETE FROM project_agents WHERE project_id = ?", (project_id,))
     if row["from_contract"] == SOURCE:
         conn.execute("DELETE FROM project_contracts WHERE project_id = ?", (project_id,))
     else:

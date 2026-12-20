@@ -32,15 +32,17 @@ from . import (
     contract_binding,
     db,
     delivery_flow,
+    identity,
     init_flow,
     journey_flow,
     lifecycle_flow,
     management_flow,
-    successor_flow,
     overview,
+    project_migration,
     repository,
     spec_lifecycle,
     stage_evidence,
+    successor_flow,
     version_bug_flow,
     version_create,
     version_release,
@@ -1581,6 +1583,168 @@ def agent_delivery_deployment(
         ),
     )
 
+
+
+# ---------- 111/113 项目身份模型与角色边界 ----------
+
+@app.get("/api/projects/{project_id}/identity")
+def get_project_identity(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
+    if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+        return JSONResponse(status_code=404, content={"result": "failed", "error": f"项目不存在：{project_id}"})
+    return identity.identity_view(conn, project_id)
+
+
+def _identity_admin_init(conn: sqlite3.Connection, project_id: str, body: dict[str, Any], x_admin_token: str | None, origin: str):
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return JSONResponse(status_code=503, content={"result": "failed", "error": str(exc)})
+    except admin.AdminError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        result = identity.init_identity_project(conn, project_id, body)
+    except write_service.WriteError as exc:
+        conn.rollback()
+        write_service.record_auth_failure(
+            conn, agent_id="admin", origin=origin, action="identity.init",
+            target=project_id, payload=write_service._payload_text(body), error=str(exc),
+        )
+        status = 503 if getattr(exc, "unknown", False) else getattr(exc, "status", 400)
+        content = {"result": "failed", "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=status, content=content)
+    return {"result": "success", **result}
+
+
+@app.post("/api/admin/projects/{project_id}/identity/init")
+def admin_identity_init(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _identity_admin_init(conn, project_id, body, x_admin_token, origin)
+
+
+@app.post("/api/agent/projects/{project_id}/identity/init")
+def agent_identity_init(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    return _identity_admin_init(conn, project_id, body, x_admin_token, origin)
+
+
+@app.post("/api/admin/projects/{project_id}/agents/{agent_id}/reissue-key")
+def admin_reissue_identity_key(
+    project_id: str,
+    agent_id: str,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return JSONResponse(status_code=503, content={"result": "failed", "error": str(exc)})
+    except admin.AdminError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        result = identity.reissue_agent_key(conn, project_id, agent_id)
+    except write_service.WriteError as exc:
+        conn.rollback()
+        status = 503 if getattr(exc, "unknown", False) else getattr(exc, "status", 400)
+        return JSONResponse(status_code=status, content={"result": "failed", "error": str(exc)})
+    return {"result": "success", **result}
+
+
+@app.post("/api/admin/projects/{project_id}/contract-migration/preflight")
+def admin_migration_preflight(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return JSONResponse(status_code=503, content={"result": "failed", "error": str(exc)})
+    except admin.AdminError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        target = body.get("target") or contract_binding.IDENTITY_CONTRACT
+        result = project_migration.preflight(conn, project_id, target)
+    except write_service.WriteError as exc:
+        return JSONResponse(status_code=getattr(exc, "status", 400), content={"result": "failed", "error": str(exc)})
+    return {"result": "success", **result}
+
+
+@app.post("/api/admin/projects/{project_id}/contract-migration/begin")
+def admin_migration_begin(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return JSONResponse(status_code=503, content={"result": "failed", "error": str(exc)})
+    except admin.AdminError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        target = body.get("target") or contract_binding.IDENTITY_CONTRACT
+        result = project_migration.begin_migration(conn, project_id, target)
+    except write_service.WriteError as exc:
+        return JSONResponse(status_code=getattr(exc, "status", 400), content={"result": "failed", "error": str(exc)})
+    return {"result": "success", **result}
+
+
+@app.post("/api/admin/projects/{project_id}/contract-migration/{migration_id}/apply")
+def admin_migration_apply(
+    project_id: str,
+    migration_id: str,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return JSONResponse(status_code=503, content={"result": "failed", "error": str(exc)})
+    except admin.AdminError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        result = project_migration.apply_migration(conn, migration_id)
+        if result.get("project_id") != project_id:
+            raise write_service.WriteError("迁移不属于当前项目", status=404)
+    except write_service.WriteError as exc:
+        return JSONResponse(status_code=getattr(exc, "status", 400), content={"result": "failed", "error": str(exc)})
+    return {"result": "success", **result}
+
+
+@app.post("/api/admin/projects/{project_id}/contract-migration/{migration_id}/rollback")
+def admin_migration_rollback(
+    project_id: str,
+    migration_id: str,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return JSONResponse(status_code=503, content={"result": "failed", "error": str(exc)})
+    except admin.AdminError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        result = project_migration.rollback_migration(conn, migration_id)
+        if result.get("project_id") != project_id:
+            raise write_service.WriteError("迁移不属于当前项目", status=404)
+    except write_service.WriteError as exc:
+        return JSONResponse(status_code=getattr(exc, "status", 400), content={"result": "failed", "error": str(exc)})
+    return {"result": "success", **result}
 
 # 生产部署：前端构建产物挂在根路径，前后端同端口（开发时不设该变量，走 vite）。
 # 必须放在所有 API 路由注册之后，否则 Mount("/") 会遮蔽 /api/**（BUG-104）。

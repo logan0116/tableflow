@@ -11,7 +11,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import init_flow, version_numbering, version_stage, write_service
+from . import contract_binding, identity, init_flow, version_numbering, version_stage, write_service
 from .errors import WriteError
 
 _BODY_KEYS = frozenset({"version", "requirements", "bugs", "note"})
@@ -95,32 +95,49 @@ def create_version(
         raise WriteError("版本创建必须使用有效的项目 API Key", status=401, code="auth_required")
     if getattr(caller, "project_id", None) and caller.project_id != project_id:
         raise WriteError(f"该 API Key 未绑定项目 {project_id}", status=403, code="forbidden")
-    state = init_flow._load_state(conn, project_id)
-    if not state["exists"] or not state["managed_pilot"]:
-        raise WriteError("项目未启用受管试点，不能创建版本", status=403)
-    subject = caller.subject_id or caller.actor
-    agent = next((item for item in state["agents"] if item.get("id") == subject), None)
-    if agent is None:
-        raise WriteError(f"执行主体 {subject} 不在项目名册内", status=403)
-    if agent.get("role") != "dev":
-        raise WriteError(f"只有开发 Agent 可以创建版本；{subject} 不是开发 Agent", status=403)
-    active_entries = [
-        entry for entry in state["entries"]
-        if entry.get("agent_id") == subject and entry.get("active", True)
-    ]
-    if len(active_entries) != 1:
-        raise WriteError(
-            f"开发 Agent {subject} 必须有且只有一个有效入口（当前 {len(active_entries)} 个）",
-            status=400,
-        )
-    entry_id = active_entries[0]["id"]
-    if not init_flow._agent_has_connectivity_proof(
-        conn, project_id, state, subject, include_legacy_drills=False
-    ):
-        raise WriteError(
-            "P5：当前开发 Agent 未完成到 TF 平台的连通性校验，不得创建版本",
-            status=400,
-        )
+    identity_mode = (
+        contract_binding.binding(conn, project_id)["contract"]
+        == contract_binding.IDENTITY_CONTRACT
+    )
+    if identity_mode:
+        agent_record = identity.resolve_agent(conn, caller, project_id)
+        if agent_record["role"] != "dev":
+            raise WriteError(
+                f"只有开发 Agent 可以创建版本；{agent_record['id']} 角色为 {agent_record['role']}",
+                status=403, code="forbidden",
+            )
+        subject = agent_record["id"]
+        test_agent_id = (identity.default_test_agent(conn, project_id) or {}).get("id")
+        entry_id = None
+        state = {"config_revision": 0}
+    else:
+        state = init_flow._load_state(conn, project_id)
+        if not state["exists"] or not state["managed_pilot"]:
+            raise WriteError("项目未启用受管试点，不能创建版本", status=403)
+        subject = caller.subject_id or caller.actor
+        agent = next((item for item in state["agents"] if item.get("id") == subject), None)
+        if agent is None:
+            raise WriteError(f"执行主体 {subject} 不在项目名册内", status=403)
+        if agent.get("role") != "dev":
+            raise WriteError(f"只有开发 Agent 可以创建版本；{subject} 不是开发 Agent", status=403)
+        active_entries = [
+            entry for entry in state["entries"]
+            if entry.get("agent_id") == subject and entry.get("active", True)
+        ]
+        if len(active_entries) != 1:
+            raise WriteError(
+                f"开发 Agent {subject} 必须有且只有一个有效入口（当前 {len(active_entries)} 个）",
+                status=400,
+            )
+        entry_id = active_entries[0]["id"]
+        if not init_flow._agent_has_connectivity_proof(
+            conn, project_id, state, subject, include_legacy_drills=False
+        ):
+            raise WriteError(
+                "P5：当前开发 Agent 未完成到 TF 平台的连通性校验，不得创建版本",
+                status=400,
+            )
+        test_agent_id = None
 
     version_table_id = _table_id(conn, project_id, "版本管理")
     version_fields = write_service._fields_map(conn, version_table_id)
@@ -199,9 +216,10 @@ def create_version(
         "INSERT INTO version_delegations"
         " (project_id, version_id, revision, dev_agent, dev_entry, test_agent, test_entry,"
         "  project_revision, source, status, created_at, created_by)"
-        " VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, 'creator', 'dev_ready', ?, ?)",
-        (project_id, version_id, revision, subject, entry_id,
-         state["config_revision"], init_flow._now(), caller.actor),
+        " VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'creator', ?, ?, ?)",
+        (project_id, version_id, revision, subject, entry_id, test_agent_id,
+         state["config_revision"], "effective" if identity_mode and test_agent_id else "dev_ready",
+         init_flow._now(), caller.actor),
     )
     return {
         "version": version_id,

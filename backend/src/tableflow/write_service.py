@@ -51,6 +51,7 @@ from . import (
     contract_binding,
     delivery_flow,
     evidence_integrity,
+    identity,
     init_flow,
     run_protocol,
     spec_lifecycle,
@@ -174,6 +175,9 @@ def run_write(
 
     try:
         result = operation()
+        identity.record_successful_call(
+            conn, key_id=key_id, action=action, target=target
+        )
         _audit_row(conn, agent_id, origin, action, target, payload, "success", key_id=key_id)
     except WriteError as exc:
         conn.rollback()
@@ -1515,6 +1519,11 @@ def create_row(
     _validate_values(conn, table_id, fields, values)
     values = {**values, **_missing_defaults(fields, values)}
     if not internal:
+        identity.validate_row_write(
+            conn, table_id, fields, merged=values, previous={},
+            key_id=key_id, subject=subject, creating=True,
+        )
+    if not internal:
         contract_binding.reject_generic_release(conn, table_id, fields, values)
         _reject_system_maintained(fields, values)
     declared_bug = _check_case_ownership(
@@ -1690,6 +1699,11 @@ def update_row(
     if defaults:
         values.update(defaults)
         merged.update(defaults)
+    if not internal:
+        identity.validate_row_write(
+            conn, table_id, fields, merged=merged, previous=old_values,
+            key_id=key_id, subject=subject, creating=False,
+        )
     declared_bug = (
         _check_case_ownership(conn, table_id, fields, merged, body.get("link_bug"))
         if _table_kind(table_id) == "case"
