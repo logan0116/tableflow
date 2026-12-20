@@ -142,7 +142,7 @@
 
 ## 9. 提交证据与未验证项
 
-- 基线提交：`9d9636b`（v1.22.10 修复完成提交）；本版收口提交：`SELF_COMMIT_SHA`。
+- 基线提交：`9d9636b`（v1.22.10 修复完成提交）；本版收口提交：`ccd6381`。
 - 已验证项：后端全量 pytest、ruff、check_contracts、check_contract_drift（board@7/board@8）、check_rules、build_rules_doc --check、check_skill_fields --strict、前端 npm test/build。
 - 未验证/独立验收项：测试 Agent 对 `v1.22.11` 的独立复测与发布前成品实测尚未执行；旧契约项目在生产环境的迁移/退出操作未在本仓库测试范围内执行；独立验收结论以协调端看板为准。不把本地回归当作独立验收通过。
 
