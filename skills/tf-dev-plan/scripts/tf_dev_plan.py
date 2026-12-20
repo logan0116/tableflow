@@ -434,9 +434,9 @@ def _plan_main(args, report) -> None:  # P36：等待确认即停/需求类型�
 
     indep = client.table("indep")
     dep = client.table("dep")
-    indep.require(["编号", "条款", "规格目录", "场景数", "验收状态", "宪法版本",
+    indep.require(["编号", "条款", "规格目录", "场景数", "宪法版本",
                    *STAGE_FIELDS.values()])
-    dep.require(["编号", "条款", "关联的独立规格需求", "回归状态"])
+    dep.require(["编号", "条款", "关联的独立规格需求"])
 
     constant_version = indep.value(specs[0], "宪法版本") if specs else None
     stage_plan: dict[str, dict[str, str]] = {}

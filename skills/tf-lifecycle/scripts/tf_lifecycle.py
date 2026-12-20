@@ -44,6 +44,24 @@ ACTIONS = ("drop", "split", "unlink", "cleanup")
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
 
+
+def _has_dev_field(table) -> bool:
+    getter = getattr(table, "field", None)
+    return callable(getter) and getter("开发状态") is not None
+
+
+def _dev_field(table, legacy: str) -> str:
+    return "开发状态" if _has_dev_field(table) else legacy
+
+
+def _dev_done(table, legacy_done: str) -> str:
+    return "done" if _has_dev_field(table) else legacy_done
+
+
+def _is_dual(table) -> bool:
+    return _has_dev_field(table)
+
+
 def build_parser():
     parser = base_parser("执行独立需求的生命周期动作：拆分 / 放弃 / 历史清理")
     parser.add_argument("--action", required=True, choices=ACTIONS)
@@ -122,8 +140,10 @@ def do_drop(args, report, client, ver, indep) -> None:  # P28：drop活动版本
         raise SkillFailure("drop 需要一个存在的 --spec")
     if not args.reason:
         raise SkillFailure("drop 必须给 --reason：放弃要留下理由（L2）")
-    state = indep.value(spec_id, "验收状态")
-    report.check("当前验收状态", True, f"{spec_id}={state}")
+    status_field = _dev_field(indep, "验收状态")
+    dropped_value = "dropped"
+    state = indep.value(spec_id, status_field)
+    report.check("当前开发状态" if _is_dual(indep) else "当前验收状态", True, f"{spec_id}={state}")
 
     holding = holders(ver, spec_id)
     report.note("holders", holding)
@@ -131,7 +151,7 @@ def do_drop(args, report, client, ver, indep) -> None:  # P28：drop活动版本
 
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     if not will_write(args):
-        report.write(f"indep/{spec_id}", "验收状态", "dropped", "skipped", error="dry-run：未写")
+        report.write(f"indep/{spec_id}", status_field, dropped_value, "skipped", error="dry-run：未写")
         report.finish("success")
         return
 
@@ -148,7 +168,7 @@ def do_drop(args, report, client, ver, indep) -> None:  # P28：drop活动版本
     payload = resp.get("payload") or {}
     detached = payload.get("versions") or []
     report.write(
-        f"indep/{spec_id}", "验收状态", "dropped", "success", resp.get("http"),
+        f"indep/{spec_id}", status_field, dropped_value, "success", resp.get("http"),
         error=None,
     )
     report.note("detached_versions", detached)
@@ -178,9 +198,11 @@ def do_split(args, report, client, ver, indep) -> None:  # P29：确认单+原�
         raise SkillFailure("split 必须给 --to（承接方编号）")
     if indep.row_exists(target):
         raise SkillFailure(f"承接方 {target} 已存在，拆分不会复用既有行")
-    state = indep.value(spec_id, "验收状态")
-    report.check("原需求未验收", state != "accepted", f"{spec_id}={state}")
-    if state == "accepted":
+    status_field = _dev_field(indep, "验收状态")
+    accepted_value = _dev_done(indep, "accepted")
+    state = indep.value(spec_id, status_field)
+    report.check("原需求未验收", state != accepted_value, f"{spec_id}={state}")
+    if state == accepted_value:
         raise SkillFailure(
             f"{spec_id} 已验收通过，范围变化请开依赖需求，不要拆分（L6）"
         )
@@ -337,7 +359,7 @@ def main(args, report) -> None:
     ver = client.table("ver")
     ver.require(["版本号", "独立需求管理"])
     indep = client.table("indep")
-    indep.require(["编号", "条款", "验收状态"])
+    indep.require(["编号", "条款", _dev_field(indep, "验收状态")])
 
     if args.action == "drop":
         do_drop(args, report, client, ver, indep)

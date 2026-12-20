@@ -231,38 +231,58 @@ def run_tests(repo_root: Path, cmd: str | None, timeout: int) -> tuple[bool, str
     return proc.returncode == 0, command, tail
 
 
+def _has_dev_field(table) -> bool:
+    getter = getattr(table, "field", None)
+    return callable(getter) and getter("开发状态") is not None
+
+
+def _dev_field(table, legacy: str) -> str:
+    """按表实际字段选择旧契约字段或 board@8 开发状态字段。"""
+    return "开发状态" if _has_dev_field(table) else legacy
+
+
+def _dev_done(table, legacy_done: str) -> str:
+    return "done" if _has_dev_field(table) else legacy_done
+
+
+def _is_dual(table) -> bool:
+    return _has_dev_field(table)
+
+
 def _development_status_problems(client, *, dep_ids: list[str], bug_ids: list[str]) -> list[str]:  # P36：先收集全部缺项
     """R07：先收集全部缺项，再决定是否写三类状态；项目级单测通过不能覆盖单项失败。"""
     problems: list[str] = []
     if dep_ids:
         dep = client.table("dep")
-        dep.require(["编号", "回归状态"])
+        dep_field = _dev_field(dep, "回归状态")
+        dep.require(["编号", dep_field])
         ev_fid = dep.fid("证据", required=False)
         for dep_id in dep_ids:
             if hasattr(dep, "row_exists") and not dep.row_exists(dep_id):
                 problems.append(f"变更单 {dep_id} 不存在")
                 continue
-            state = dep.value(dep_id, "回归状态")
-            if state == "passed":
+            state = dep.value(dep_id, dep_field)
+            if state == _dev_done(dep, "passed"):
                 continue
-            if state == "failed":
+            if not _is_dual(dep) and state == "failed":
                 problems.append(f"变更单 {dep_id} 回归未通过（failed）")
                 continue
             if ev_fid is not None and not str(dep.value(dep_id, "证据", default="") or "").strip():
                 problems.append(f"变更单 {dep_id} 缺少回归证据")
     if bug_ids:
         bug = client.table("bug")
-        bug.require(["编号", "状态"])
+        bug_field = _dev_field(bug, "状态")
+        bug.require(["编号", bug_field])
         unit_fid = bug.fid("单测结果", required=False)
         rest_fid = bug.fid("剩余事项", required=False)
         for bug_id in bug_ids:
             if hasattr(bug, "row_exists") and not bug.row_exists(bug_id):
                 problems.append(f"缺陷 {bug_id} 不存在")
                 continue
-            status = bug.value(bug_id, "状态")
+            status = bug.value(bug_id, bug_field)
             unit = bug.value(bug_id, "单测结果", default="") if unit_fid is not None else ""
             rest = str(bug.value(bug_id, "剩余事项", default="") or "").strip() if rest_fid is not None else ""
-            if status == "closed" and unit != "fail" and not rest:
+            if status == _dev_done(bug, "closed") and unit != "fail" and not rest:
                 continue
             if unit_fid is not None:
                 if unit == "fail":
@@ -294,62 +314,68 @@ def _write_development_statuses(  # P20/P36：开发收口写三类状态
     written = 0
     if spec_ids:
         indep = client.table("indep")
-        indep.require(["编号", "验收状态"])
+        indep_field = _dev_field(indep, "验收状态")
+        indep_done = _dev_done(indep, "accepted")
+        indep.require(["编号", indep_field])
         for spec_id in spec_ids:
             if hasattr(indep, "row_exists") and not indep.row_exists(spec_id):
-                raise SkillFailure(f"规格 {spec_id} 不存在，无法写验收状态")
-            if indep.value(spec_id, "验收状态") == "accepted":
-                report.check(f"规格 {spec_id} 验收状态", True, "已是 accepted，跳过写入")
+                raise SkillFailure(f"规格 {spec_id} 不存在，无法写{indep_field}")
+            if indep.value(spec_id, indep_field) == indep_done:
+                report.check(f"规格 {spec_id} {indep_field}", True, f"已是 {indep_done}，跳过写入")
                 continue
             if args.dry_run:
-                report.write(f"indep/{spec_id}", "验收状态", "accepted", "skipped", error="dry-run：未写")
+                report.write(f"indep/{spec_id}", indep_field, indep_done, "skipped", error="dry-run：未写")
                 continue
             detail = client.write_verified(
                 "update", "indep", spec_id,
-                {indep.fid("验收状态"): "accepted"}, {"验收状态": "accepted"},
+                {indep.fid(indep_field): indep_done}, {indep_field: indep_done},
             )
-            report.write(f"indep/{spec_id}", "验收状态", "accepted",
+            report.write(f"indep/{spec_id}", indep_field, indep_done,
                          detail["state"], detail.get("http"), detail.get("error"))
             if detail["state"] != "success":
                 raise SkillFailure(
-                    f"写规格 {spec_id} 验收状态失败：{detail.get('error') or '回读不一致'}",
+                    f"写规格 {spec_id} {indep_field}失败：{detail.get('error') or '回读不一致'}",
                     state=detail["state"],
                 )
             written += 1
     if dep_ids:
         dep = client.table("dep")
-        dep.require(["编号", "回归状态"])
+        dep_field = _dev_field(dep, "回归状态")
+        dep_done = _dev_done(dep, "passed")
+        dep.require(["编号", dep_field])
         for dep_id in dep_ids:
             if hasattr(dep, "row_exists") and not dep.row_exists(dep_id):
-                raise SkillFailure(f"依赖需求 {dep_id} 不存在，无法写回归状态")
-            if dep.value(dep_id, "回归状态") == "passed":
-                report.check(f"依赖需求 {dep_id} 回归状态", True, "已是 passed，跳过写入")
+                raise SkillFailure(f"依赖需求 {dep_id} 不存在，无法写{dep_field}")
+            if dep.value(dep_id, dep_field) == dep_done:
+                report.check(f"依赖需求 {dep_id} {dep_field}", True, f"已是 {dep_done}，跳过写入")
                 continue
             if args.dry_run:
-                report.write(f"dep/{dep_id}", "回归状态", "passed", "skipped", error="dry-run：未写")
+                report.write(f"dep/{dep_id}", dep_field, dep_done, "skipped", error="dry-run：未写")
                 continue
             detail = client.write_verified(
                 "update", "dep", dep_id,
-                {dep.fid("回归状态"): "passed"}, {"回归状态": "passed"},
+                {dep.fid(dep_field): dep_done}, {dep_field: dep_done},
             )
-            report.write(f"dep/{dep_id}", "回归状态", "passed",
+            report.write(f"dep/{dep_id}", dep_field, dep_done,
                          detail["state"], detail.get("http"), detail.get("error"))
             if detail["state"] != "success":
                 raise SkillFailure(
-                    f"写依赖需求 {dep_id} 回归状态失败：{detail.get('error') or '回读不一致'}",
+                    f"写依赖需求 {dep_id} {dep_field}失败：{detail.get('error') or '回读不一致'}",
                     state=detail["state"],
                 )
             written += 1
     if bug_ids:
         bug = client.table("bug")
-        bug.require(["编号", "状态"])
+        bug_field = _dev_field(bug, "状态")
+        bug_done = _dev_done(bug, "closed")
+        bug.require(["编号", bug_field])
         fixed_fid = bug.fid("解决版本号", required=False)
         rest_fid = bug.fid("剩余事项", required=False)
         unit_fid = bug.fid("单测结果", required=False)
         for bug_id in bug_ids:
             if hasattr(bug, "row_exists") and not bug.row_exists(bug_id):
                 raise SkillFailure(f"缺陷 {bug_id} 不存在，无法写状态")
-            status = bug.value(bug_id, "状态")
+            status = bug.value(bug_id, bug_field)
             old_fixed = bug.value(bug_id, "解决版本号", default=[]) or []
             old_rest = bug.value(bug_id, "剩余事项", default="") or ""
             old_unit = bug.value(bug_id, "单测结果", default="") or ""
@@ -357,12 +383,12 @@ def _write_development_statuses(  # P20/P36：开发收口写三类状态
             fixed_ok = fixed_fid is None or sorted(old_fixed if isinstance(old_fixed, list) else [old_fixed]) == [version]
             rest_ok = rest_fid is None or (bool(str(old_rest).strip()) if na_close else not str(old_rest).strip())
             unit_ok = unit_fid is None or old_unit in ("pass", "na")
-            if status == "closed" and fixed_ok and rest_ok and unit_ok:
-                report.check(f"缺陷 {bug_id} 状态", True,
-                             "已是 closed 且解决版本号/剩余事项/单测结果就绪，跳过写入")
+            if status == bug_done and fixed_ok and rest_ok and unit_ok:
+                report.check(f"缺陷 {bug_id} {bug_field}", True,
+                             f"已是 {bug_done} 且解决版本号/剩余事项/单测结果就绪，跳过写入")
                 continue
-            values: dict = {bug.fid("状态"): "closed"}
-            expected: dict = {"状态": "closed"}
+            values: dict = {bug.fid(bug_field): bug_done}
+            expected: dict = {bug_field: bug_done}
             if fixed_fid is not None and not fixed_ok:
                 values[fixed_fid] = [version]
                 expected["解决版本号"] = [version]
@@ -373,14 +399,14 @@ def _write_development_statuses(  # P20/P36：开发收口写三类状态
                 values[unit_fid] = "pass"
                 expected["单测结果"] = "pass"
             if args.dry_run:
-                report.write(f"bug/{bug_id}", "状态", sorted(expected), "skipped", error="dry-run：未写")
+                report.write(f"bug/{bug_id}", bug_field, sorted(expected), "skipped", error="dry-run：未写")
                 continue
             detail = client.write_verified("update", "bug", bug_id, values, expected)
-            report.write(f"bug/{bug_id}", "状态", sorted(expected),
+            report.write(f"bug/{bug_id}", bug_field, sorted(expected),
                          detail["state"], detail.get("http"), detail.get("error"))
             if detail["state"] != "success":
                 raise SkillFailure(
-                    f"写缺陷 {bug_id} 状态失败：{detail.get('error') or '回读不一致'}",
+                    f"写缺陷 {bug_id} {bug_field}失败：{detail.get('error') or '回读不一致'}",
                     state=detail["state"],
                 )
             written += 1
@@ -410,10 +436,12 @@ def _close_fix_version(
 
     if bug_ids:
         bug = client.table("bug")
-        bug.require(["编号", "状态"])
+        bug_field = _dev_field(bug, "状态")
+        bug.require(["编号", bug_field])
+        allowed = {"doing", "done", "rejected", "dropped"} if _is_dual(bug) else {"fixing", "verifying", "closed"}
         pending = [
             bug_id for bug_id in bug_ids
-            if bug.value(bug_id, "状态") not in ("fixing", "verifying", "closed")
+            if bug.value(bug_id, bug_field) not in allowed
         ]
         report.check(
             "本版缺陷已进入修复",
@@ -476,14 +504,23 @@ def _close_fix_version(
 
     # 047：开发节点是「本版开发工作收口」，先自检本版的缺陷与变更单，别等服务端 400
     dep_table = client.table("dep")
-    dep_table.require(["编号", "回归状态"])
+    dep_field = _dev_field(dep_table, "回归状态")
+    dep_table.require(["编号", dep_field])
     bug_table = client.table("bug")
-    bug_table.require(["编号", "状态"])
+    bug_field = _dev_field(bug_table, "状态")
+    bug_table.require(["编号", bug_field])
 
-    bug_open = [b for b in bug_ids if bug_table.value(b, "状态") == "open"]
+    bug_open = [
+        b for b in bug_ids
+        if bug_table.value(b, bug_field) == ("pending" if _is_dual(bug_table) else "open")
+    ]
     dep_todo = [
         d for d in dep_ids
-        if dep_table.value(d, "回归状态") in ("todo", "failed")
+        if (
+            dep_table.value(d, dep_field) == "pending"
+            if _is_dual(dep_table)
+            else dep_table.value(d, dep_field) in ("todo", "failed")
+        )
     ]
     report.check(
         "本版缺陷已进入修复",
@@ -554,7 +591,7 @@ def main(args, report) -> None:
             raise SkillFailure(f"规格 {spec_id} 未挂到版本 {args.version}，不能推进其开发状态")
 
     indep = client.table("indep")
-    indep.require(["编号", "条款", "规格目录", PLAN_FIELD, TASK_FIELD, IMPLEMENT_FIELD, "验收状态"])
+    indep.require(["编号", "条款", "规格目录", PLAN_FIELD, TASK_FIELD, IMPLEMENT_FIELD, _dev_field(indep, "验收状态")])
 
     stage_updates: dict[str, dict[str, str]] = {}
     implement_blocked: list[str] = []

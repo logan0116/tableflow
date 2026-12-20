@@ -39,6 +39,24 @@ from _tf_common import (
 ALLOWED = ("ver", "indep", "dep", "bug", "case")
 
 
+
+def _has_dev_field(table) -> bool:
+    getter = getattr(table, "field", None)
+    return callable(getter) and getter("开发状态") is not None
+
+
+def _dev_field(table, legacy: str) -> str:
+    return "开发状态" if _has_dev_field(table) else legacy
+
+
+def _dev_done(table, legacy_done: str) -> str:
+    return "done" if _has_dev_field(table) else legacy_done
+
+
+def _is_dual(table) -> bool:
+    return _has_dev_field(table)
+
+
 def _bug_link_case_script() -> Path:
     """定位独立skill tf-bug-link-case 的脚本；tf-register 内部调用它，不 import。"""
     candidates: list[Path] = []
@@ -158,7 +176,7 @@ def _invoke_create_case(client, bug_id: str, title: str, evidence: str) -> dict:
 
 
 KINDS = ("in_place", "change", "cross", "new_spec", "out_of_board")
-REQUIREMENT_FIELDS = ("编号", "条款", "验收状态")
+REQUIREMENT_FIELDS = ("编号", "条款")
 BUG_REQUIRED = ("标题", "严重度", "来源", "发现版本号", "证据")
 TABLE_LABEL = {"indep": "独立需求", "dep": "依赖需求", "bug": "缺陷"}
 NEW_SPEC_STAGES = (
@@ -446,8 +464,8 @@ def _classify_requirement(specs: list[str], indep, forced: str | None) -> str:
         return "new_spec"
     if len(specs) > 1:
         return "cross"
-    state = indep.value(specs[0], "验收状态")
-    return "change" if state == "accepted" else "in_place"
+    state = indep.value(specs[0], _dev_field(indep, "验收状态"))
+    return "change" if state == _dev_done(indep, "accepted") else "in_place"
 
 
 def classify(indep, specs: list[str], forced: str | None) -> str:
@@ -485,11 +503,12 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
 
     if kind in ("change", "cross"):
         for spec_id in specs:
-            state = indep.value(spec_id, "验收状态")
-            if state != "accepted":
+            state_field = _dev_field(indep, "验收状态")
+            state = indep.value(spec_id, state_field)
+            if state != _dev_done(indep, "accepted"):
                 raise SkillFailure(
-                    f"规格「{spec_id}」尚未验收（验收状态={state}），不能登记依赖需求；"
-                    "未验收时按 in_place 直接改规格"
+                    f"规格「{spec_id}」尚未完成（{state_field}={state}），不能登记依赖需求；"
+                    "未完成时按 in_place 直接改规格"
                 )
         if not target_id:
             raise SkillFailure("依赖需求必须指定 id（形如 DEP-07-BR）")
@@ -503,13 +522,17 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
             raise SkillFailure("依赖需求必须给出 impact（影响面）")
         if not affected:
             raise SkillFailure("依赖需求必须给出 affected（受影响条款）")
+        dep_field = _dev_field(dep, "回归状态")
+        dep_default = "pending" if _is_dual(dep) else "todo"
         values = {
             dep.fid("编号"): target_id,
             dep.fid("条款"): clause,
             dep.fid("关联的独立规格需求"): specs,
             dep.fid("影响面"): impact,
-            dep.fid("回归状态"): "todo",
+            dep.fid(dep_field): dep_default,
         }
+        if _is_dual(dep) and dep.fid("测试状态", required=False):
+            values[dep.fid("测试状态")] = "pending"
         affected_id = dep.fid("受影响条款", required=False)
         if affected_id:
             values[affected_id] = affected
@@ -519,7 +542,7 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
             "条款": clause,
             "关联的独立规格需求": specs,
             "影响面": impact,
-            "回归状态": "todo",
+            dep_field: dep_default,
         }
         return {
             "item": index,
@@ -559,11 +582,14 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
         dir_id = indep.fid("规格目录", required=False)
         if dir_id and _text(item, "dir"):
             values[dir_id] = _text(item, "dir")
-        acceptance_id = indep.fid("验收状态", required=False)
+        dev_field = _dev_field(indep, "验收状态")
+        acceptance_id = indep.fid(dev_field, required=False)
         if acceptance_id:
             values[acceptance_id] = "pending"
+        if _is_dual(indep) and indep.fid("测试状态", required=False):
+            values[indep.fid("测试状态")] = "pending"
         reserved.add(("indep", target_id))
-        expected = {"编号": target_id, "条款": clause, "验收状态": "pending"}
+        expected = {"编号": target_id, "条款": clause, dev_field: "pending"}
         return {
             "item": index,
             "type": "requirement",
@@ -584,8 +610,9 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
     if len(specs) != 1:
         raise SkillFailure("in_place 必须且只能给一份 --spec")
     spec_id = specs[0]
-    state = indep.value(spec_id, "验收状态")
-    if state == "accepted":
+    state_field = _dev_field(indep, "验收状态")
+    state = indep.value(spec_id, state_field)
+    if state == _dev_done(indep, "accepted"):
         raise SkillFailure(
             f"规格「{spec_id}」已验收，改条款应登记依赖需求（change），不能 in_place 修改已验收规格"
         )
@@ -804,8 +831,9 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
         raise SkillFailure(f"P9：发现版本「{found_version}」不存在；请先确认版本号")
     effect = _version_bug_effect(ver, found_version)
     input_status = _text(item, "status")
-    if input_status and input_status != "open":
-        raise SkillFailure("P9：新登记bug的状态只能是 open")
+    expected_open = "pending" if _is_dual(bug) else "open"
+    if input_status and input_status != expected_open:
+        raise SkillFailure(f"P9：新登记bug的状态只能是 {expected_open}")
     explicit_id = _text(item, "id")
     bug_id = explicit_id or _next_bug_id(bug, found_version, reserved)
     cases = list(dict.fromkeys(_as_list(item.get("cases"))))
@@ -815,17 +843,21 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
         if missing_specs:
             raise SkillFailure("关联规格不存在：" + "、".join(missing_specs))
     _validate_bug_cases(tables, cases)
+    bug_field = _dev_field(bug, "状态")
+    bug_initial = "pending" if _is_dual(bug) else "open"
     values = {
         bug.fid("编号"): bug_id,
         bug.fid("标题"): title,
-        bug.fid("状态"): "open",
+        bug.fid(bug_field): bug_initial,
         bug.fid("严重度"): severity,
         bug.fid("来源"): source,
         bug.fid("发现版本号"): _field_value(bug, "发现版本号", found_version),
         bug.fid("证据"): evidence,
     }
+    if _is_dual(bug) and bug.fid("测试状态", required=False):
+        values[bug.fid("测试状态")] = "pending"
     expected: dict[str, object] = {
-        "编号": bug_id, "标题": title, "状态": "open",
+        "编号": bug_id, "标题": title, bug_field: bug_initial,
         "严重度": severity, "来源": source,
         "发现版本号": _field_value(bug, "发现版本号", found_version),
         "证据": evidence,
@@ -939,8 +971,8 @@ def build_plan(client, raw_items: list[dict]) -> dict:  # P36：确认单绑定�
         tables["case"] = client.table("case")
     except SkillFailure:
         tables["case"] = None
-    tables["indep"].require(["编号", "条款", "验收状态"])
-    tables["bug"].require(["编号", "标题", "状态", "严重度", "来源", "发现版本号", "证据"])
+    tables["indep"].require(["编号", "条款", _dev_field(tables["indep"], "验收状态")])
+    tables["bug"].require(["编号", "标题", _dev_field(tables["bug"], "状态"), "严重度", "来源", "发现版本号", "证据"])
     reserved: set[tuple[str, str]] = set()
     planned: list[dict] = []
     errors: list[str] = []

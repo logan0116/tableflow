@@ -50,7 +50,7 @@ from _tf_common import (
 ALLOWED = ("ver", "indep", "dep", "bug", "case")
 NODE = "开发验收"
 IMPLEMENT_FIELD = "speckit-implement状态"
-ACCEPT_FIELD = "验收状态"
+ACCEPT_FIELD = "验收状态"  # 旧契约默认；board@8 运行时按字段自适应
 
 # 049-AR：开发验收审查 speckit 流程完备，八个阶段字段全部要看到。
 # `implement` 是「实现+单测成立」的落点，必须 done；其余阶段允许 na（未启用）。
@@ -72,6 +72,25 @@ FR_RE = re.compile(r"^\s*[-*]\s+\*\*FR-\d+\*\*")
 BULLET_RE = re.compile(r"^\s*[-*]\s+\S")
 FR_SECTION_TITLES = ("functional requirements", "功能需求", "需求")
 EDGE_SECTION_TITLES = ("edge cases", "边界情况", "边界")
+
+
+
+def _has_dev_field(table) -> bool:
+    getter = getattr(table, "field", None)
+    return callable(getter) and getter("开发状态") is not None
+
+
+def _dev_field(table, legacy: str) -> str:
+    """按表实际字段选择旧契约字段或 board@8 开发状态字段。"""
+    return "开发状态" if _has_dev_field(table) else legacy
+
+
+def _dev_done(table, legacy_done: str) -> str:
+    return "done" if _has_dev_field(table) else legacy_done
+
+
+def _is_dual(table) -> bool:
+    return _has_dev_field(table)
 
 
 def structure_numbers(path: Path) -> dict:
@@ -505,7 +524,9 @@ def main(args, report) -> None:
 
     try:
         indep = client.table("indep")
-        indep.require(["编号", ACCEPT_FIELD, "规格目录", *STAGE_FIELDS.values()])
+        accept_field = _dev_field(indep, ACCEPT_FIELD)
+        accept_done = _dev_done(indep, "accepted")
+        indep.require(["编号", accept_field, "规格目录", *STAGE_FIELDS.values()])
         specs = ver.relation(args.version, "独立需求管理")
         report.check("版本已关联规格", True, f"{len(specs)} 份：{'、'.join(specs) or '无（空集语义）'}")
 
@@ -518,8 +539,8 @@ def main(args, report) -> None:
                 statuses[spec_id] = {"存在": False}
                 continue
             implement = indep.value(spec_id, IMPLEMENT_FIELD)
-            acceptance = indep.value(spec_id, ACCEPT_FIELD)
-            statuses[spec_id] = {IMPLEMENT_FIELD: implement, ACCEPT_FIELD: acceptance}
+            acceptance = indep.value(spec_id, accept_field)
+            statuses[spec_id] = {IMPLEMENT_FIELD: implement, accept_field: acceptance}
             # 049：先审 speckit 流程完备（八阶段），再审产物与结构；不跑单测。
             stage_issues = stage_problems(indep, spec_id, report)
             artifact_issues = artifact_problems(repo_root, indep, spec_id, report)
@@ -527,17 +548,21 @@ def main(args, report) -> None:
                 blockers.extend(stage_issues)
                 blockers.extend(artifact_issues)
                 continue
-            if acceptance != "accepted":
+            if acceptance != accept_done:
                 blockers.append(
-                    f"{spec_id} 验收状态不是 accepted（当前 {acceptance or '空'}）；"
+                    f"{spec_id} {accept_field}不是 {accept_done}（当前 {acceptance or '空'}）；"
                     "开发实施（tf-dev-implement）收口时写入"
                 )
 
         # 依赖需求与缺陷：开发验收同时要求本版变更单全部 passed、缺陷全部 closed
         dep_table = client.table("dep")
-        dep_table.require(["编号", "回归状态"])
+        dep_field = _dev_field(dep_table, "回归状态")
+        dep_done = _dev_done(dep_table, "passed")
+        dep_table.require(["编号", dep_field])
         bug_table = client.table("bug")
-        bug_table.require(["编号", "状态"])
+        bug_field = _dev_field(bug_table, "状态")
+        bug_done = _dev_done(bug_table, "closed")
+        bug_table.require(["编号", bug_field])
 
         changes = (
             ver.relation(args.version, "依赖需求管理")
@@ -551,26 +576,26 @@ def main(args, report) -> None:
         )
         report.check(
             "本版依赖需求已回归",
-            not changes or all(dep_table.value(cid, "回归状态") == "passed" for cid in changes),
+            not changes or all(dep_table.value(cid, dep_field) == dep_done for cid in changes),
             f"{len(changes)} 条：" + "、".join(
-                f"{cid}={dep_table.value(cid, '回归状态')}" for cid in changes
+                f"{cid}={dep_table.value(cid, dep_field)}" for cid in changes
             ) if changes else "0 条（空集）",
         )
         report.check(
             "本版缺陷已清零",
-            not bugs or all(bug_table.value(bid, "状态") == "closed" for bid in bugs),
+            not bugs or all(bug_table.value(bid, bug_field) == bug_done for bid in bugs),
             f"{len(bugs)} 条：" + "、".join(
-                f"{bid}={bug_table.value(bid, '状态')}" for bid in bugs
+                f"{bid}={bug_table.value(bid, bug_field)}" for bid in bugs
             ) if bugs else "0 条（空集）",
         )
         for change_id in changes:
-            state = dep_table.value(change_id, "回归状态")
-            if state != "passed":
-                blockers.append(f"变更单 {change_id} 回归未通过（回归状态={state}）")
+            state = dep_table.value(change_id, dep_field)
+            if state != dep_done:
+                blockers.append(f"变更单 {change_id} 未完成（{dep_field}={state}）")
         for bug_id in bugs:
-            state = bug_table.value(bug_id, "状态")
-            if state != "closed":
-                blockers.append(f"缺陷 {bug_id} 未关闭（状态={state}）")
+            state = bug_table.value(bug_id, bug_field)
+            if state != bug_done:
+                blockers.append(f"缺陷 {bug_id} 未完成（{bug_field}={state}）")
 
         report.readback(f"indep#status/{args.version}", statuses)
         if blockers:
@@ -591,7 +616,7 @@ def main(args, report) -> None:
     report.check(
         "全部规格已验收",
         not blockers,
-        f"{len(specs)} 份全部 accepted（由开发实施写入）" if not blockers else "存在未完成项",
+        f"{len(specs)} 份全部完成（由开发实施写入）" if not blockers else "存在未完成项",
     )
     report.note("spec_acceptance", statuses)
 
