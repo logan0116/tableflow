@@ -36,8 +36,6 @@
 
 | 编号 | 规则 |
 |---|---|
-| B6-10 `operation_idempotency` | 受管写带稳定 operation_id、请求指纹与预期修订；同 id 同指纹返回原回执，同 id 异指纹冲突，过期修订拒绝。 |
-| B6-11 `command_audit` | 受管领域命令与原通用写共用写服务的事务、业务变更和审计口径；失败审计同样落盘。 |
 
 #### 4.2 board@5 基础规则
 
@@ -57,18 +55,6 @@
 
 | 编号 | 章节 | 规则 |
 |---|---|---|
-| P3-02 | §1 | 每个受管写命令解析调用者的项目绑定、密钥、职责和当前契约；请求不能自行指定或降级契约。 |
-| P3-04 | §1 | `GET /api/agent/v3/projects/{project_id}/capabilities`是协议入口，返回当前契约、协议、契约修订/摘要、项目模式、可用动作和错误码版本；未知契约不得按旧版处理。 |
-| P3-05 | §2 | 所有受管命令使用同一外层信封：`result`为`success`/`failed`/`unknown`，并带`data`、`error`、`error_code`、`operation_id`。 |
-| P3-06 | §2 | `success`表示事务已提交、仍需回读验证业务事实；`failed`表示明确拒绝或业务规则不成立；`unknown`表示结果不确定。 |
-| P3-07 | §2 | 超时、连接失败、存储不可用和未收到回执的5xx统一归为`unknown`；客户端先按同一授权查原操作，再决定是否用同一`operation_id`有限重试。 |
-| P3-08 | §2 | 错误码使用协议约定集合（`auth_required`、`forbidden`、`contract_mismatch`、`old_write_rejected`、`invalid_request`、`not_found`、`revision_conflict`、`operation_conflict`、`release_ineligible`、`release_immutable`、`stage_schema_invalid`、`migration_frozen`、`migration_new_writes`、`storage_unavailable`），新错误码先更新协议。 |
-| P3-09 | §2 | HTTP状态只表达类别；业务处理只能依赖`result`、`error_code`、`data`，不得依赖`detail`或错误文本；读写都使用稳定信封。 |
-| P3-10 | §2 | 错误不得把失败说成成功；失败的发布、验收或资格重算不得留下部分成功事实；同事务回执与审计要么都写入，要么都不写入。 |
-| P3-11 | §3 | 受管写携带稳定`operation_id`、请求指纹和适用时的`expected_revision`；同项目同主体同`operation_id`：同指纹返回原回执且不重复写业务变化，异指纹返回`operation_conflict`，过期修订返回`revision_conflict`。 |
-| P3-12 | §3 | 领取、交付、发布、验收必须原子推进自身状态和关联对象，不得靠客户端分步拼出通过。 |
-| P3-13 | §3 | 证据、尝试、回执、事件等只追加事实不得被重跑覆盖；后一次尝试不得抹去前一次失败。 |
-| P3-14 | §3 | 操作查询`GET /api/agent/v3/projects/{project_id}/operations/{operation_id}`必须无副作用，并且可恢复原操作回执。 |
 
 #### 5.2 protocol@2（旧项目过渡）
 

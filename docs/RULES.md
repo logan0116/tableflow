@@ -2908,6 +2908,254 @@ scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令�
 
 开发 Agent 代填实测结果、签测试验收或生成测试证据；同主体换会话/换 Key 验收本版。
 
+#### R-WRITE-001　受管写幂等标识与预期修订
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`B6-10`, `P3-11`
+- 校验测试：`backend/tests/test_run_protocol_020.py`
+
+**规则**
+
+受管写带稳定 operation_id、请求指纹和适用时的 expected_revision；同项目同主体同 operation_id：
+同指纹返回原回执且不重复写业务变化，异指纹返回 operation_conflict，过期修订返回
+revision_conflict。同号同内容返回原回执，同号不同内容或修订过期则拒绝。
+
+**判定**
+
+受管写 ⇒ 稳定 operation_id ∧ 请求指纹 ∧ 预期修订（适用时）
+；同号同指纹 ⇒ 原回执且不重复写；同号异指纹 ⇒ operation_conflict；过期修订 ⇒ revision_conflict
+
+**反例**
+
+同操作号改内容重复提交被当新写；过期 expected_revision 仍写入；重试产生重复业务变更。
+
+#### R-WRITE-002　写服务事务、业务变更与审计同口径
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`B6-11`, `P3-10`
+- 校验测试：`backend/tests/test_release_guard_115.py`
+
+**规则**
+
+受管领域命令与原通用写共用写服务的事务、业务变更和审计口径；失败审计同样落盘。
+错误不得把失败说成成功；失败的发布、验收或资格重算不得留下部分成功事实；
+同事务回执与审计要么都写入，要么都不写入。成功写入与审计一同提交，失败回滚并留失败审计；
+凭据不进入日志和报告。
+
+**判定**
+
+受管命令/通用写 ⇒ 同一事务 ∧ business_changes ∧ write_audit
+；失败 ⇒ 回滚 ∧ 留脱敏失败审计；同事务回执与审计同成败
+
+**反例**
+
+领域命令绕过写服务不留审计；失败发布留下部分成功事实；凭据写入日志或失败审计。
+
+#### R-WRITE-003　受管写解析调用者契约与权限
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-02`
+- 校验测试：`backend/tests/test_contract_046.py`
+
+**规则**
+
+每个受管写命令解析调用者的项目绑定、密钥、职责和当前契约；请求不能自行指定或降级契约。
+
+**判定**
+
+受管写 ⇒ 由服务端解析 project binding/key/subject/contract；请求不得指定或降级契约
+
+**反例**
+
+请求体/请求头指定契约或降级到旧契约仍被接受。
+
+#### R-WRITE-004　协议能力入口
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-04`
+- 校验测试：`backend/tests/test_contract_046.py`
+
+**规则**
+
+GET /api/agent/v3/projects/{project_id}/capabilities 是协议入口，返回当前契约、协议、
+契约修订/摘要、项目模式、可用动作和错误码版本；未知契约不得按旧版处理。
+
+**判定**
+
+capabilities 返回 contract/protocol/revision/digest/project_mode/actions/error_code_version
+；未知契约 ⇒ 拒绝，不按旧版处理
+
+**反例**
+
+未知契约按旧版协议放行；capabilities 缺契约修订或错误码版本。
+
+#### R-WRITE-005　受管命令统一外层信封
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-05`
+- 校验测试：`backend/tests/test_run_protocol_020.py`
+
+**规则**
+
+所有受管命令使用同一外层信封：result 为 success/failed/unknown，并带 data、error、
+error_code、operation_id。
+
+**判定**
+
+所有受管命令响应含 result ∈ {success,failed,unknown} ∧ data ∧ error
+∧ error_code ∧ operation_id
+
+**反例**
+
+受管命令返回非信封响应或缺少 operation_id/error_code。
+
+#### R-WRITE-006　三态结果语义
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-06`
+- 校验测试：`backend/tests/test_run_protocol_020.py`
+
+**规则**
+
+success 表示事务已提交、仍需回读验证业务事实；failed 表示明确拒绝或业务规则不成立；
+unknown 表示结果不确定。
+
+**判定**
+
+success ⇒ 事务已提交 ∧ 需回读；failed ⇒ 明确拒绝/规则不成立；unknown ⇒ 结果不确定
+
+**反例**
+
+事务未提交返回 success；未收到回执却返回 failed 或 success。
+
+#### R-WRITE-007　未知结果归类、查原操作与有限重试
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-07`
+- 校验测试：`backend/tests/test_run_protocol_020.py`
+
+**规则**
+
+超时、连接失败、存储不可用和未收到回执的 5xx 统一归为 unknown；客户端先按同一授权
+查原操作，再决定是否用同一 operation_id 有限重试。
+
+**判定**
+
+超时/连接失败/存储不可用/无回执5xx ⇒ unknown
+；客户端先查原操作，再以同一 operation_id 有限重试
+
+**反例**
+
+超时直接换新 operation_id 盲重试；未查原操作即判失败。
+
+#### R-WRITE-008　协议错误码集合
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-08`
+- 校验测试：`backend/tests/test_run_protocol_020.py`
+
+**规则**
+
+错误码使用协议约定集合：auth_required、forbidden、contract_mismatch、old_write_rejected、
+invalid_request、not_found、revision_conflict、operation_conflict、release_ineligible、
+release_immutable、stage_schema_invalid、migration_frozen、migration_new_writes、
+storage_unavailable；新错误码先更新协议。
+
+**判定**
+
+error_code ∈ 约定集合；新增错误码先更新协议
+
+**反例**
+
+返回集合之外的临时错误码且未更新协议。
+
+#### R-WRITE-009　HTTP 状态与业务判定解耦
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-09`
+- 校验测试：`backend/tests/test_run_protocol_020.py`
+
+**规则**
+
+HTTP 状态只表达类别；业务处理只能依赖 result、error_code、data，不得依赖 detail 或
+错误文本；读写都使用稳定信封。
+
+**判定**
+
+业务判定只看 result/error_code/data，不依赖 detail/错误文本；读写均为稳定信封
+
+**反例**
+
+客户端按 error 文本或 HTTP 状态细分业务分支。
+
+#### R-WRITE-010　状态推进的原子性
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-12`
+- 校验测试：`backend/tests/test_bugfix_103.py`
+
+**规则**
+
+领取、交付、发布、验收必须原子推进自身状态和关联对象，不得靠客户端分步拼出通过；
+跨表联动由服务端保证一致。
+
+**判定**
+
+领取/交付/发布/验收 ⇒ 服务端原子推进自身状态与关联对象
+
+**反例**
+
+客户端分步写多表拼出通过；中途失败留下半完成状态。
+
+#### R-WRITE-011　只追加事实不得被重跑覆盖
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-13`
+- 校验测试：`backend/tests/test_bugfix_103.py`
+
+**规则**
+
+证据、尝试、回执、事件等只追加事实不得被重跑覆盖；后一次尝试不得抹去前一次失败。
+
+**判定**
+
+证据/尝试/回执/事件只追加；重跑不覆盖历史失败
+
+**反例**
+
+重跑 pass 覆盖此前失败尝试或删除失败证据。
+
+#### R-WRITE-012　操作查询接口无副作用
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/write-protocol.yaml`
+- 旧编号：`P3-14`
+- 校验测试：`backend/tests/test_run_protocol_020.py`
+
+**规则**
+
+操作查询 GET /api/agent/v3/projects/{project_id}/operations/{operation_id} 必须无副作用，
+并且可恢复原操作回执。
+
+**判定**
+
+operation query ⇒ 无副作用 ∧ 恢复原操作回执
+
+**反例**
+
+操作查询重复执行业务写或返回空回执无法对账。
+
 ## 待生效规则
 
 #### R-MIG-004　旧接口清退
@@ -2989,8 +3237,6 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 
 | 编号 | 规则 |
 |---|---|
-| B6-10 `operation_idempotency` | 受管写带稳定 operation_id、请求指纹与预期修订；同 id 同指纹返回原回执，同 id 异指纹冲突，过期修订拒绝。 |
-| B6-11 `command_audit` | 受管领域命令与原通用写共用写服务的事务、业务变更和审计口径；失败审计同样落盘。 |
 
 #### 4.2 board@5 基础规则
 
@@ -3010,18 +3256,6 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 
 | 编号 | 章节 | 规则 |
 |---|---|---|
-| P3-02 | §1 | 每个受管写命令解析调用者的项目绑定、密钥、职责和当前契约；请求不能自行指定或降级契约。 |
-| P3-04 | §1 | `GET /api/agent/v3/projects/{project_id}/capabilities`是协议入口，返回当前契约、协议、契约修订/摘要、项目模式、可用动作和错误码版本；未知契约不得按旧版处理。 |
-| P3-05 | §2 | 所有受管命令使用同一外层信封：`result`为`success`/`failed`/`unknown`，并带`data`、`error`、`error_code`、`operation_id`。 |
-| P3-06 | §2 | `success`表示事务已提交、仍需回读验证业务事实；`failed`表示明确拒绝或业务规则不成立；`unknown`表示结果不确定。 |
-| P3-07 | §2 | 超时、连接失败、存储不可用和未收到回执的5xx统一归为`unknown`；客户端先按同一授权查原操作，再决定是否用同一`operation_id`有限重试。 |
-| P3-08 | §2 | 错误码使用协议约定集合（`auth_required`、`forbidden`、`contract_mismatch`、`old_write_rejected`、`invalid_request`、`not_found`、`revision_conflict`、`operation_conflict`、`release_ineligible`、`release_immutable`、`stage_schema_invalid`、`migration_frozen`、`migration_new_writes`、`storage_unavailable`），新错误码先更新协议。 |
-| P3-09 | §2 | HTTP状态只表达类别；业务处理只能依赖`result`、`error_code`、`data`，不得依赖`detail`或错误文本；读写都使用稳定信封。 |
-| P3-10 | §2 | 错误不得把失败说成成功；失败的发布、验收或资格重算不得留下部分成功事实；同事务回执与审计要么都写入，要么都不写入。 |
-| P3-11 | §3 | 受管写携带稳定`operation_id`、请求指纹和适用时的`expected_revision`；同项目同主体同`operation_id`：同指纹返回原回执且不重复写业务变化，异指纹返回`operation_conflict`，过期修订返回`revision_conflict`。 |
-| P3-12 | §3 | 领取、交付、发布、验收必须原子推进自身状态和关联对象，不得靠客户端分步拼出通过。 |
-| P3-13 | §3 | 证据、尝试、回执、事件等只追加事实不得被重跑覆盖；后一次尝试不得抹去前一次失败。 |
-| P3-14 | §3 | 操作查询`GET /api/agent/v3/projects/{project_id}/operations/{operation_id}`必须无副作用，并且可恢复原操作回执。 |
 
 #### 5.2 protocol@2（旧项目过渡）
 
