@@ -25,20 +25,8 @@
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
-| C1 | **独立需求跨版本唯一**：同一独立需求在所有版本的「独立需求管理」中最多出现一次。 | `count({ver \| spec_id ∈ ver.specs}) ≤ 1` | engine | `board_rules._validate_version_row / _check_once` | 026-AR 已属 v0.7.1，再把它加入 v0.8.0 的独立需求管理 |
-| C2 | **依赖需求跨版本唯一**：同一依赖需求在所有版本的「依赖需求管理」中最多出现一次。 | `count({ver \| dep_id ∈ ver.changes}) ≤ 1` | engine | `board_rules._validate_version_row / _check_once` | DEP-06-BR 已属 v0.7.3，再把它加入另一个版本 |
-| C3 | **依赖需求不早于其独立需求**：依赖需求所在版本不得早于其关联的任一独立需求所在版本；允许同版本。 | `ver(dep) ≥ max(ver(indep) \| indep ∈ dep.specs)` | engine | `board_rules._check_dep_after_spec` | 026-AR 交付于 v0.7.1，把关联它的依赖需求挂到 v0.7.0 |
-| C4 | **依赖需求只关联已验收的规格**：依赖需求的前提是目标规格已 accepted；未验收时按 in_place 直接改规格。 | `∀spec ∈ dep.specs: spec.acceptance == accepted` | engine | `spec_lifecycle._validate_dep` | 034-AR 仍是 pending，为它新开一条依赖需求 |
-| L1 | **dropped 是终态**：已放弃的独立需求不得改回 pending/accepted/rejected。 | `previous.acceptance == dropped ⇒ merged.acceptance == dropped` | engine | `spec_lifecycle._validate_indep` | 034-AR 已 dropped，再把它改成 accepted |
-| L2 | **放弃须写理由与时间**：置 dropped 时必须同时给出放弃理由与放弃时间。 | `merged.acceptance == dropped ⇒ 放弃理由 ≠ '' ∧ 放弃时间 ≠ null` | engine | `spec_lifecycle._validate_indep` | 只把验收状态改成 dropped，不给理由和时间 |
-| L3 | **放弃前须摘除版本关联**：仍在某个版本里的独立需求不能直接放弃。 | `merged.acceptance == dropped ⇒ {ver \| spec ∈ ver.specs} == ∅` | engine | `spec_lifecycle._versions_holding` | 034-AR 还挂在 v0.8.0，就直接置 dropped |
-| L4 | **已放弃的需求不得挂版本**：dropped 的独立需求不能再加入任何版本。 | `merged.acceptance == dropped ⇒ spec ∉ ver.specs` | engine | `spec_lifecycle._validate_version` | 把已 dropped 的 034-AR 加入 v0.8.0 |
-| L5 | **已放弃的规格不得新开依赖需求**：能力未建立时没有可修改的对象，要重做请新建独立需求。 | `∀spec ∈ dep.specs: spec.acceptance ≠ dropped` | engine | `spec_lifecycle._validate_dep` | 为已 dropped 的 034-AR 新建 DEP-09-BR |
-| L6 | **拆分只在未验收时允许**：已 accepted 的需求不接受拆分，范围变化走依赖需求。 | `拆分记录 ≠ '' ∧ previous ≠ '' ⇒ merged.acceptance ≠ accepted` | engine | `spec_lifecycle._validate_indep` | 036-AR 已 accepted，还给它写拆分记录 |
 | S1 | **阶段置 done 须有证据**：阶段状态从非 done 变为 done 时，阶段证据必须有对应的非空行。 | `merged.stage[k] == done ∧ previous.stage[k] ≠ done ⇒ evidence[k] ≠ ''` | engine | `stage_evidence.validate_row_write` | speckit-plan状态 从 todo 改为 done，阶段证据里没有 plan= 开头的行 |
 | S2 | **复用产物的来源版本必须有效**：复用既有产物时，证据必须写明来源版本，且来源版本必须等于当前宪法版本；不存在重新确认豁免。 | `evidence[k].startswith('reused:') ⇒ @<version> == 宪法版本` | engine | `stage_evidence._check_reuse` | 宪法版本已升到 v2，证据仍写 reused:.specify/memory/constitution.md@v1 |
-| D1 | **回归置 passed 须完成完整变更**：受影响条款、一致性检查、集成验收三项都必须非空。 | `merged.regress == passed ∧ previous.regress ≠ passed ⇒ 三项均非空` | engine | `change_flow.validate_row_write` | DEP-A 从 doing 改成 passed，三项流程字段全空 |
-| D2 | **规格修订 not_needed 须写判定依据**：声明本次改动不产生规格内容变化时，必须写明依据。 | `merged.spec_revision == not_needed ∧ previous ≠ not_needed ⇒ 证据 ≠ ''` | engine | `change_flow.validate_row_write` | 规格修订选 not_needed，证据为空 |
 | P1 | **Agent必须有设备归属**：项目层每个Agent必须归属一台存在的设备，不能悬空。 | `∀agent ∈ project.agents: agent.device_id ∈ project.devices` | engine | `init_flow.save_project_init` | 保存 agent-a 时省略 device_id |
 | P2 | **受管试点创建阶段不要求项目默认对或联测**：新项目开启受管试点时，不再把项目默认开发/验收对、默认路径联测作为前提；这些条件留给版本层。 | `initialize(managed_pilot=true) ⇒ 不要求 defaults.dev/test ∧ 不要求 acknowledged drill` | engine | `init_flow.save_project_init` | 空项目没有项目默认对和联测记录，开启受管试点被拒 |
 | P3 | **新项目onboard必须开启受管试点**：新项目通过onboard初始化团队后，项目必须处于受管试点模式。 | `onboard(project) ⇒ managed_pilot=true` | skill | `tf-init.cmd_onboard` | onboard 创建项目后 managed_pilot=false |
@@ -101,36 +89,11 @@
 
 | 编号 | 规则 |
 |---|---|
-| B5-01 `spec_done` | spec.acceptance == accepted |
-| B5-02 `change_done` | change.regress == passed |
-| B5-03 `change_flow` | todo(未合入) → doing(已合入待验) → passed / failed；没有 na |
-| B5-04 `change_evidence` | passed 必须能指到证据（提交号/构建/截图/用例号）；确认不受影响也记 passed，理由写进证据 |
-| B5-05 `spec_done_precondition` | 只有 implement == done 时才允许置 accepted（写入期校验，后续需求实现） |
-| B5-06 `spec_done_frozen` | 置 accepted 后冻结的是该次交付记录（范围、结论、证据不再改写），规格内容不冻结；再改动一律开变更单（dep）并形成新修订，原独立需求不重新打开 |
-| B5-07 `spec_delivery_once`（同C1） | C1 写入期校验：同一独立需求在所有版本的独立需求管理中出现次数不得超过 1。违规返回 400，并指出已占用的版本号与该需求编号。 |
-| B5-08 `change_delivery_once`（同C2） | C2 写入期校验：同一依赖需求在所有版本的依赖需求管理中出现次数不得超过 1。违规返回 400，并指出已占用的版本号。 |
-| B5-09 `change_not_before_spec`（同C3） | C3 写入期校验：依赖需求所在版本不得早于其关联的任一独立需求所在版本；允许同版本。关联多份规格时，以其中最晚交付者作为比较基准。 |
-| B5-10 `change_requires_accepted`（同C4） | 依赖需求只能关联已 accepted 的规格；规格尚未 accepted 时按 classify.in_place 直接改规格与其独立需求行，不开依赖需求。 |
-| B5-11 `change_flow_full` | 037：依赖需求是一次完整变更，依次具备——增量说明、每份目标规格的基线修订与受影响条款、统一设计与任务、逐份一致性检查、各目标验证与跨规格集成验收、产出新修订。缺项不得置 passed。 |
-| B5-12 `change_regress_precondition`（同D1） | 回归状态置 passed 的写入期校验：受影响条款、一致性检查、集成验收三项都必须非空；缺任一项返回 400。补丁不因规模小免除流程，但可复用既有设计与宪法并记录来源。 |
-| B5-13 `change_revision_not_needed`（同D2） | 规格修订取 not_needed 时必须同时给出判定依据（证据字段非空），说明为什么本次改动不产生规格内容变化。 |
-| B5-14 `change_revision_tag` | 依赖需求产出的规格修订标识 = `<依赖需求编号>@<所在版本>`；规格的当前生效修订据此推导（见 rules.spec_current_revision 与 `GET /api/projects/<项目>/delivery`）。 |
-| B5-15 `change_no_increment` | 没有实际增量（无受影响条款）的关联不构成依赖需求；仅仅把几份规格连起来不产生交付工作，应使用规格之间的关联而不是依赖需求。 |
-| B5-16 `spec_structure_floor` | 039：每份规格必须具备 User Scenarios & Testing、Functional Requirements、Edge Cases 三个章节，且 User Story ≥2、验收场景 ≥5、功能需求 ≥6、边界情况 ≥3。低于下限或缺章节不得置 speckit-specify状态=done，也不得推进版本需求设计节点。 |
-| B5-17 `spec_scenario_form` | 验收场景必须写成 `1. **Given** … **When** … **Then** …` 的可判定形式；缺任一要素的场景不会被派生为用例，属于静默丢失，必须作为缺陷修正，不得忽略。 |
-| B5-18 `spec_traceability` | 039：功能需求与验收场景应建立可追溯引用——场景行内标 `（FR-001）`，或需求行列出覆盖它的场景号。存量规格大多未建立引用，当前在结构报告里呈现为缺口而不是门禁；新规格应从正文起就带引用。 |
 | B5-19 `stage_artifact_matrix` | 每个阶段的产物与验证方式：constitution→项目宪法（复用则记来源版本）；specify→spec.md（结构下限见 039）；plan→plan.md（回链场景号）；task→tasks.md（回链计划项或场景号）；implement→代码与单测（单测通过）；clarify→spec 的 Clarifications 小节；analyze→一致性检查结论；checklist→检查清单。没有产物的阶段取 na 并写明理由，不得置 done。 |
 | B5-20 `stage_done_needs_evidence`（同S1） | 阶段置 done 的写入期校验：`阶段证据` 必须含该阶段对应的 `<阶段>=...>` 行且值非空。只校验状态发生变化的那一刻，历史已 done 的行不因缺证据而被改写（视为「无法证明」，见 rules.stage_unprovable）。 |
 | B5-21 `stage_unprovable` | 历史记录中阶段为空、或已 done 但无证据行，一律呈现为「无法证明」；不得批量补写为 done，也不得据此推断已完成或未完成。 |
 | B5-22 `stage_backfill` | 事后补做某阶段时必须记录补做时间与操作者，与当时完成区分（写在阶段证据的该行内，格式 `<阶段>=<产物>（补做 <时间> <操作者>）`）。 |
 | B5-23 `stage_reuse` | 复用既有产物必须写明来源路径与版本；来源版本已被取代时须重新确认适用性，确认结论写进该证据行。 |
-| B5-24 `spec_current_revision` | 规格的当前生效修订 = 最近一条「回归状态=passed 且 规格修订=done」的依赖需求。没有任何此类依赖需求时，当前修订为首次修订，来源指向它的独立需求。 |
-| B5-25 `delivery_conclusion_scope` | 原独立需求的验收结论只覆盖它当时交付的范围，不得用于证明后续修订已通过；后续修订的验证结论由产生它的依赖需求自带。 |
-| B5-26 `spec_terminal_states` | 独立需求的终态只有两个：accepted（完成）与 dropped（放弃）；pending 与 rejected 都是过程态，不得当作终态使用。 |
-| B5-27 `spec_drop` | 放弃（034）：置 dropped 时必须同时给出放弃理由与放弃时间；必须先摘除该需求与所有版本的关联，仍在版本里的需求不得直接放弃；放弃保留当时的阶段状态与未完成结论，不得回写为 accepted。 |
-| B5-28 `spec_drop_immutable` | dropped 是终态，不得改回 pending/accepted/rejected；该需求对应的规格不得再新开依赖需求（能力未建立，没有可修改的对象）。 |
-| B5-29 `spec_split` | 拆分（034）：仅当独立需求尚未 accepted 时允许。把部分条款或场景移交给一条新建的关联需求，原需求保留其余部分继续交付；原需求必须记录拆分时间、移交条目与承接方编号，承接方必须反向指回原需求。被移交条目从原需求移出，不得两处同时生效。 |
-| B5-30 `spec_split_not_terminal` | 拆分不是终态，是范围调整动作；原需求继续存在，最终按其保留范围判定 accepted 或 dropped。 |
 | B5-31 `spec_cancel` | 取消的规格从版本关联摘除或删行，不用验收状态表达"不做"，否则就绪被永久卡住 |
 | B5-32 `single_source` | 每张表只有一个完成判据字段；不另设"状态"字段，避免同一问题两个真相 |
 | B5-33 `empty_set` | 未关联任何行时"就绪"为真，含义是"本版无此类工作"，不是"已验证" |

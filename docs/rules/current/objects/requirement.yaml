@@ -1,0 +1,399 @@
+- id: R-REQ-001
+  title: 独立需求跨版本唯一
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [C1, B5-07]
+  tests:
+    - backend/tests/test_board_rules_033.py
+  statement: |
+    同一独立需求在所有版本的「独立需求管理」中最多出现一次。
+    写入期校验：违规返回 400，并指出已占用的版本号与该需求编号。
+  check: |
+    count({ver | spec_id ∈ ver.specs}) ≤ 1
+  counterexample: |
+    026-AR 已属 v0.7.1，再把它加入 v0.8.0 的独立需求管理。
+
+- id: R-REQ-002
+  title: 依赖需求跨版本唯一
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [C2, B5-08]
+  tests:
+    - backend/tests/test_board_rules_033.py
+  statement: |
+    同一依赖需求在所有版本的「依赖需求管理」中最多出现一次。
+    写入期校验：违规返回 400，并指出已占用的版本号。
+  check: |
+    count({ver | dep_id ∈ ver.changes}) ≤ 1
+  counterexample: |
+    DEP-06-BR 已属 v0.7.3，再把它加入另一个版本。
+
+- id: R-REQ-003
+  title: 依赖需求不早于其独立需求
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [C3, B5-09]
+  tests:
+    - backend/tests/test_board_rules_033.py
+  statement: |
+    依赖需求所在版本不得早于其关联的任一独立需求所在版本；允许同版本。
+    关联多份规格时，以其中最晚交付者作为比较基准。
+  check: |
+    ver(dep) ≥ max(ver(indep) | indep ∈ dep.specs)
+  counterexample: |
+    026-AR 交付于 v0.7.1，把关联它的依赖需求挂到 v0.7.0。
+
+- id: R-REQ-004
+  title: 依赖需求只关联已验收的规格
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [C4, B5-10]
+  tests:
+    - backend/tests/test_spec_lifecycle_034.py
+  statement: |
+    依赖需求的前提是目标规格已 accepted；规格尚未 accepted 时按 classify.in_place
+    直接改规格与其独立需求行，不开依赖需求。
+  check: |
+    ∀spec ∈ dep.specs: spec.acceptance == accepted
+  counterexample: |
+    034-AR 仍是 pending，为它新开一条依赖需求。
+
+- id: R-REQ-005
+  title: dropped 是终态
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [L1, B5-28]
+  tests:
+    - backend/tests/test_spec_lifecycle_034.py
+  statement: |
+    已放弃的独立需求不得改回 pending/accepted/rejected。
+  check: |
+    previous.acceptance == dropped ⇒ merged.acceptance == dropped
+  counterexample: |
+    034-AR 已 dropped，再把它改成 accepted。
+
+- id: R-REQ-006
+  title: 已放弃的需求不得挂版本
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [L4]
+  tests:
+    - backend/tests/test_spec_lifecycle_034.py
+  statement: |
+    dropped 的独立需求不能再加入任何版本。
+  check: |
+    merged.acceptance == dropped ⇒ spec ∉ ver.specs
+  counterexample: |
+    把已 dropped 的 034-AR 加入 v0.8.0。
+
+- id: R-REQ-007
+  title: 已放弃的规格不得新开依赖需求
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [L5]
+  tests:
+    - backend/tests/test_spec_lifecycle_034.py
+  statement: |
+    已放弃的规格不得新开依赖需求：能力未建立时没有可修改的对象，要重做请新建独立需求。
+  check: |
+    ∀spec ∈ dep.specs: spec.acceptance ≠ dropped
+  counterexample: |
+    为已 dropped 的 034-AR 新建 DEP-09-BR。
+
+- id: R-REQ-008
+  title: 回归置 passed 须完成完整变更
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [D1, B5-12]
+  tests:
+    - backend/tests/test_change_flow_037.py
+  statement: |
+    受影响条款、一致性检查、集成验收三项都必须非空；缺任一项返回 400。
+    补丁不因规模小免除流程，但可复用既有设计与宪法并记录来源。
+  check: |
+    merged.regress == passed ∧ previous.regress ≠ passed ⇒ 三项均非空
+  counterexample: |
+    DEP-A 从 doing 改成 passed，三项流程字段全空。
+
+- id: R-REQ-009
+  title: 规格修订 not_needed 须写判定依据
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [D2, B5-13]
+  tests:
+    - backend/tests/test_change_flow_037.py
+  statement: |
+    规格修订取 not_needed 时必须同时给出判定依据（证据字段非空），
+    说明为什么本次改动不产生规格内容变化。
+  check: |
+    merged.spec_revision == not_needed ∧ previous ≠ not_needed ⇒ 证据 ≠ ''
+  counterexample: |
+    规格修订选 not_needed，证据为空。
+
+- id: R-REQ-010
+  title: 独立需求完成判据
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-01]
+  tests:
+    - backend/tests/test_board_rules_033.py
+  statement: |
+    spec.acceptance == accepted。
+  check: |
+    spec.acceptance == accepted
+
+- id: R-REQ-011
+  title: 依赖需求完成判据
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-02]
+  tests:
+    - backend/tests/test_change_flow_037.py
+  statement: |
+    change.regress == passed。
+  check: |
+    change.regress == passed
+
+- id: R-REQ-012
+  title: 依赖需求状态流转
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-03]
+  tests:
+    - backend/tests/test_change_flow_037.py
+  statement: |
+    todo（未合入）→ doing（已合入待验）→ passed / failed；没有 na。
+  check: |
+    todo → doing → passed / failed；无 na
+
+- id: R-REQ-013
+  title: 依赖需求通过须能指向证据
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-04]
+  tests:
+    - backend/tests/test_change_flow_037.py
+  statement: |
+    passed 必须能指到证据（提交号/构建/截图/用例号）；确认不受影响也记 passed，
+    理由写进证据。
+  check: |
+    passed ⇒ 证据可指向提交号/构建/截图/用例号
+
+- id: R-REQ-014
+  title: 独立需求进入 accepted 的前置条件
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-05]
+  tests:
+    - backend/tests/test_spec_lifecycle_034.py
+  statement: |
+    只有 implement == done 时才允许置 accepted（写入期校验）。
+  check: |
+    acceptance == accepted ⇒ implement == done
+
+- id: R-REQ-015
+  title: 置 accepted 后交付记录冻结
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-06]
+  tests:
+    - backend/tests/test_spec_lifecycle_034.py
+  statement: |
+    置 accepted 后冻结的是该次交付记录（范围、结论、证据不再改写），规格内容不冻结；
+    再改动一律开变更单（dep）并形成新修订，原独立需求不重新打开。
+  check: |
+    accepted ⇒ 交付记录冻结；规格内容可经依赖需求修订
+
+- id: R-REQ-016
+  title: 依赖需求是一次完整变更
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-11]
+  tests:
+    - backend/tests/test_change_flow_037.py
+  statement: |
+    037：依赖需求是一次完整变更，依次具备——增量说明、每份目标规格的基线修订与受影响条款、
+    统一设计与任务、逐份一致性检查、各目标验证与跨规格集成验收、产出新修订。
+    缺项不得置 passed。
+  check: |
+    完整变更六项齐全；缺项不得置 passed
+
+- id: R-REQ-017
+  title: 依赖需求产出的规格修订标识
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-14]
+  tests:
+    - backend/tests/test_per_spec_revision_037.py
+  statement: |
+    依赖需求产出的规格修订标识 = <依赖需求编号>@<所在版本>；
+    规格的当前生效修订据此推导。
+  check: |
+    修订标识 = <依赖需求编号>@<所在版本>
+
+- id: R-REQ-018
+  title: 无实际增量的关联不构成依赖需求
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-15]
+  tests:
+    - backend/tests/test_change_flow_037.py
+  statement: |
+    没有实际增量（无受影响条款）的关联不构成依赖需求；仅仅把几份规格连起来不产生交付工作，
+    应使用规格之间的关联而不是依赖需求。
+  check: |
+    无受影响条款 ⇒ 不构成依赖需求
+
+- id: R-REQ-019
+  title: 规格结构下限
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-16]
+  tests:
+    - backend/tests/test_spec_structure_039.py
+  statement: |
+    039：每份规格必须具备 User Scenarios & Testing、Functional Requirements、Edge Cases
+    三个章节，且 User Story ≥2、验收场景 ≥5、功能需求 ≥6、边界情况 ≥3。低于下限或缺章节
+    不得置 speckit-specify 状态=done，也不得推进版本需求设计节点。
+  check: |
+    三个章节齐全 ∧ US≥2 ∧ 场景≥5 ∧ FR≥6 ∧ 边界≥3
+
+- id: R-REQ-020
+  title: 验收场景必须写成 Given/When/Then 形式
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-17]
+  tests:
+    - backend/tests/test_spec_structure_039.py
+  statement: |
+    验收场景必须写成 `1. **Given** … **When** … **Then** …` 的可判定形式；
+    缺任一要素的场景不会被派生为用例，属于静默丢失，必须作为缺陷修正，不得忽略。
+  check: |
+    场景行含 Given ∧ When ∧ Then
+
+- id: R-REQ-021
+  title: 功能需求与验收场景应建立可追溯引用
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-18]
+  tests:
+    - backend/tests/test_spec_structure_039.py
+  statement: |
+    039：功能需求与验收场景应建立可追溯引用——场景行内标（FR-001），
+    或需求行列出覆盖它的场景号。存量规格大多未建立引用，当前在结构报告里呈现为缺口
+    而不是门禁；新规格应从正文起就带引用。
+  check: |
+    场景行内标（FR-xxx）∨ 需求行列出覆盖场景号
+
+- id: R-REQ-022
+  title: 规格当前生效修订的判定
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-24]
+  tests:
+    - backend/tests/test_per_spec_revision_037.py
+  statement: |
+    规格的当前生效修订 = 最近一条「回归状态=passed 且 规格修订=done」的依赖需求。
+    没有任何此类依赖需求时，当前修订为首次修订，来源指向它的独立需求。
+  check: |
+    current_revision = 最近 passed ∧ 修订 done 的依赖需求；否则首次修订
+
+- id: R-REQ-023
+  title: 原独立需求验收结论只覆盖当时交付范围
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-25]
+  tests:
+    - backend/tests/test_per_spec_revision_037.py
+  statement: |
+    原独立需求的验收结论只覆盖它当时交付的范围，不得用于证明后续修订已通过；
+    后续修订的验证结论由产生它的依赖需求自带。
+  check: |
+    原需求 accepted ⇏ 后续修订通过；后续修订结论取自其依赖需求
+
+- id: R-REQ-024
+  title: 独立需求终态只有 accepted 与 dropped
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-26]
+  tests:
+    - backend/tests/test_spec_lifecycle_034.py
+  statement: |
+    独立需求的终态只有两个：accepted（完成）与 dropped（放弃）；
+    pending 与 rejected 都是过程态，不得当作终态使用。
+  check: |
+    terminal ∈ {accepted, dropped}；pending/rejected 为过程态
+
+- id: R-REQ-025
+  title: 放弃独立需求的记录与前置条件
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [L2, L3, B5-27]
+  tests:
+    - backend/tests/test_spec_lifecycle_034.py
+  statement: |
+    置 dropped 时必须同时给出放弃理由与放弃时间；必须先摘除该需求与所有版本的关联，
+    仍在版本里的需求不得直接放弃；放弃保留当时的阶段状态与未完成结论，
+    不得回写为 accepted。
+  check: |
+    merged.acceptance == dropped ⇒ 放弃理由 ≠ '' ∧ 放弃时间 ≠ null
+    ∧ {ver | spec ∈ ver.specs} == ∅ ∧ 不回写 accepted
+  counterexample: |
+    只把验收状态改成 dropped，不给理由和时间；或还挂在版本就直接置 dropped。
+
+- id: R-REQ-026
+  title: 拆分独立需求的记录与条件
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [L6, B5-29]
+  tests:
+    - backend/tests/test_split_034.py
+  statement: |
+    拆分（034）：仅当独立需求尚未 accepted 时允许；已 accepted 的需求不接受拆分，
+    范围变化走依赖需求。把部分条款或场景移交给一条新建的关联需求，原需求保留其余部分
+    继续交付；原需求必须记录拆分时间、移交条目与承接方编号，承接方必须反向指回原需求。
+    被移交条目从原需求移出，不得两处同时生效。
+  check: |
+    拆分记录 ≠ '' ∧ previous ≠ '' ⇒ merged.acceptance ≠ accepted
+    ∧ 记录拆分时间/移交条目/承接方编号 ∧ 承接方反向引用 ∧ 条目不得两处生效
+  counterexample: |
+    036-AR 已 accepted，还给它写拆分记录。
+
+- id: R-REQ-027
+  title: 拆分不是终态
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-30]
+  tests:
+    - backend/tests/test_split_034.py
+  statement: |
+    拆分不是终态，是范围调整动作；原需求继续存在，最终按其保留范围判定 accepted 或 dropped。
+  check: |
+    拆分 ⇏ 终态；原需求继续存在并按保留范围判定终态
