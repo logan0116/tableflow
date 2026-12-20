@@ -92,13 +92,20 @@ def bind_identity_project(conn: sqlite3.Connection, project_id: str) -> None:
             " VALUES (?, ?, 1, '', ?, NULL, 0)",
             (project_id, IDENTITY_CONTRACT, now),
         )
-    else:
-        conn.execute(
-            "UPDATE project_contracts SET contract = ?, contract_revision = 1,"
-            " contract_digest = '', bound_at = ?, migration_id = NULL, write_epoch = 0"
-            " WHERE project_id = ?",
-            (IDENTITY_CONTRACT, now, project_id),
-        )
+        return
+    row = conn.execute(
+        "SELECT contract FROM project_contracts WHERE project_id = ?", (project_id,)
+    ).fetchone()
+    if row is not None and row["contract"] == IDENTITY_CONTRACT:
+        # 同契约重复初始化只读复用既有绑定，保留迁移身份与写入代次
+        return
+    from .errors import WriteError
+
+    raise WriteError(
+        f"项目已绑定其他契约，不能静默改绑为 {IDENTITY_CONTRACT}；请走显式契约迁移",
+        status=409,
+        code="contract_mismatch",
+    )
 
 
 def binding(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:

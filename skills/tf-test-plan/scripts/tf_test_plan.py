@@ -173,7 +173,37 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
     client = make_client(args, ALLOWED)
     if getattr(args, "select", False):
         ver = client.table("ver")
+        ver.require(["版本号", "发布状态", "测试设计", "测试", "测试验收"])
         require_version(ver, args.version, report, require_planned=False)
+        # 身份模型项目：先只读确认调用方是测试 Agent（开发 Key 预览必须拒绝，不能伪装成功）
+        cap_resp = client._request(
+            "GET", f"/api/agent/v3/projects/{client.project}/capabilities"
+        )
+        if cap_resp.get("state") == "success":
+            cap_payload = cap_resp.get("payload") or {}
+            cap_data = cap_payload.get("data") if isinstance(cap_payload.get("data"), dict) else {}
+            caller_role = cap_data.get("caller_role")
+            if caller_role is not None and caller_role != "test":
+                raise SkillFailure(
+                    f"只有测试 Agent 可以选择测试责任；当前角色 {caller_role}",
+                    state="failed",
+                )
+        if getattr(args, "dry_run", False):
+            status = ver.value(args.version, "发布状态")
+            nodes = {name: ver.value(args.version, name) for name in ("测试", "测试验收")}
+            if status != "planned":
+                raise SkillFailure(f"版本 {args.version} 发布状态是 {status}，只有 planned 版本可以选版")
+            if nodes["测试"] != "todo" or nodes["测试验收"] != "todo":
+                raise SkillFailure(
+                    f"版本 {args.version} 测试阶段已推进（{nodes}），不能选版"
+                )
+            report.check(
+                "测试Agent选版预演", True,
+                f"版本 {args.version}；dry-run：不写委派/修订/灯位/清单",
+            )
+            report.note("planned", {"version": args.version, "action": "select_test_agent"})
+            report.finish("success")
+            return
         resp = client._request(
             "POST",
             f"/api/agent/projects/{client.project}/versions/{args.version}/test-agent",

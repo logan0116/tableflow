@@ -581,6 +581,12 @@ def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str,
         raise WriteError(
             f"项目契约已不是这次迁移的目标：{current['contract']}", status=409
         )
+    if str(current.get("migration_id") or "") != str(migration_id):
+        raise WriteError(
+            f"项目绑定迁移身份与回退目标不一致：当前 {current.get('migration_id')}，请求 {migration_id}",
+            status=409,
+            code="migration_identity_mismatch",
+        )
     if int(current["write_epoch"]) != int(row["write_epoch"]):
         raise WriteError(
             f"项目迁移后已有新写入（epoch {current['write_epoch']}）："

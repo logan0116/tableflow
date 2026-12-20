@@ -596,17 +596,25 @@ def agent_capabilities(
             status_code=404,
             content={"result": "failed", "error": f"项目不存在：{project_id}", "error_code": "not_found"},
         )
+    cap_data = contract_binding.capabilities(conn, project_id)
     if (
         contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT
         and caller.key_id
     ):
+        agent_row = conn.execute(
+            "SELECT role, id FROM project_agents WHERE project_id = ? AND id = ? AND status = 'active'",
+            (project_id, caller.subject_id or ""),
+        ).fetchone()
+        if agent_row is not None:
+            cap_data["caller_role"] = agent_row["role"]
+            cap_data["caller_agent_id"] = agent_row["id"]
         identity.record_successful_call(
             conn, key_id=caller.key_id, action="capabilities", target=project_id
         )
         conn.commit()
     return {
         "result": "success",
-        "data": contract_binding.capabilities(conn, project_id),
+        "data": cap_data,
     }
 
 
