@@ -117,6 +117,6 @@ TABLEFLOW_AUTH_MODE=enforced bash scripts/dev.sh --no-seed
 (cd frontend && npm test && npm run build)
 ```
 
-完整检查见 [CI](.github/workflows/ci.yml)。修改契约、模板、技能或发布行为之前，先读[项目宪法](.specify/memory/constitution.md)和[现行规则](docs/RULES.md)。版本进度见[系列台账](docs/v1.20.x/README.md)，业务流程见 [14 个场景](docs/v1.20.x/14-scenarios.md)。
+完整检查见 [CI](.github/workflows/ci.yml)。修改契约、模板、技能或发布行为之前，先读[项目宪法](.specify/memory/constitution.md)和[现行规则](docs/RULES.md)。版本进度以协调端看板为准；规则与文档入口见 [docs/README.md](docs/README.md)，规则源见 [docs/rules/README.md](docs/rules/README.md)，历史场景见[归档](docs/archive/rules-scenarios.md)。
 
 [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [安全策略](SECURITY.md) · [MIT 许可证](LICENSE)

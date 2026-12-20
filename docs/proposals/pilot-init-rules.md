@@ -1,7 +1,7 @@
 # 流程试点：项目初始化与联测（RULES_v2 §2.1）
 
 **状态**：试点完成 · 2026-12-20  
-**设计来源**：`RULES_v2.md@2bb5a06` §2.1（L100–143）；历史讨论见 `docs/sessions/2026-12-16-session-94fc1482.md`（git/备份包中）。  
+**设计来源**：`RULES_v2.md@2bb5a06` §2.1（L100–143）；历史讨论见 `git show 2bb5a06:docs/sessions/2026-12-16-session-94fc1482.md`（原文件已备份归档）。  
 **注意**：本轮 12-20 改造需求中的“移除拓扑/设备、改四步启动”仍在 `docs/product/next/2026-12-20-redesign-requirements.md` 待定，不进入本次规则正文。
 
 ## 设计拆解与结果

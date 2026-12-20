@@ -5,9 +5,9 @@
 ## 开始任务
 
 1. **确认任务和现场。** 查看用户指令、`git status --short` 和相关文件的差异。区分本次任务、已有改动和其他 Agent 正在处理的内容。保留并发工作，发现同一文件有新修改时先重新读取。
-2. **确定规则。** [宪法](.specify/memory/constitution.md)是最高约束，[docs/RULES.md](docs/RULES.md) 是现行规则标准。`docs/RULES_v2.md` 是评审稿，正式切换前按现行标准执行。待讨论和待生效事项不直接作为实现依据。
-3. **核对目标。** 涉及版本或业务写入时，先读协调端的项目、版本、分工、范围、六节点、封版与发布状态。对照[系列台账](docs/v1.20.x/README.md)、[场景记录](docs/v1.20.x/14-scenarios.md)和对应 `specs/<编号>-*/` 下的规格、计划与任务。读不到看板时说明未核实的内容，不猜版本号或状态。
-4. **确定变更范围。** [产品计划](docs/product/next/README.md)和[遗留问题](docs/v1.20.x/open-issues.md)提供背景。草案须登记并经用户确认后实施。遇到未定的业务口径、优先级或产品取舍，列出影响并询问用户。评审和文档任务不自行扩展为登记、推进、发布或部署。
+2. **确定规则。** [宪法](.specify/memory/constitution.md)是最高约束，[docs/RULES.md](docs/RULES.md) 是现行规则标准（由 [docs/rules/](docs/rules/README.md) 规则源生成）。评审稿与待讨论事项见 [docs/proposals/](docs/proposals/rules-migration-plan.md)，不直接作为实现依据。
+3. **核对目标。** 涉及版本或业务写入时，先读协调端的项目、版本、分工、范围、六节点、封版与发布状态。对照对应 `specs/<编号>-*/` 下的规格、计划与任务；历史场景记录见[归档](docs/archive/rules-scenarios.md)，文档入口见[docs/README.md](docs/README.md)。读不到看板时说明未核实的内容，不猜版本号或状态。
+4. **确定变更范围。** [改造需求清单](docs/product/next/2026-12-20-redesign-requirements.md)和 [docs/proposals/](docs/proposals/rules-migration-plan.md)提供背景；历史台账已备份归档。草案须登记并经用户确认后实施。遇到未定的业务口径、优先级或产品取舍，列出影响并询问用户。评审和文档任务不自行扩展为登记、推进、发布或部署。
 
 ## 环境与身份
 
@@ -16,7 +16,7 @@
 | `http://192.168.1.117:8090` | 协调端，读取版本事实并通过授权技能记录进度。v1.20.4 起的系列工作记录在 `tableflow2`，旧项目 `tableflow` 保留历史，操作前按版本核对 |
 | `http://192.168.1.117:8091` | 被测端。核对健康状态、构建提交与交付身份，B 从成品真实入口实测 |
 | 118 | B 的独立验收工作区。A 不改其配置、数据或凭据，不在该环境代跑验收 |
-| 155 | 生产环境。未经用户明确指令不得访问、修改或部署。项目映射见[生产迁移记录](docs/v1.20.x/prod-155-migration-plan.md)。同名项目须同时核对实例和项目 ID |
+| 155 | 生产环境。未经用户明确指令不得访问、修改或部署。历史生产迁移记录已随旧 docs 备份归档。同名项目须同时核对实例和项目 ID |
 | 本地自动化测试 | 使用临时 SQLite、临时制品目录和本机环回服务。不得连接协调端、被测端或生产库 |
 
 - 显式核对 `TF_BASE`、`TF_PROJECT`、`TF_AGENT`、`TF_ORIGIN`。技能的默认项目可能是 `tableflow`。写入前按目标项目指定，不能仅凭默认值选库。来源按实际取 `agent`、`human-request` 或 `seed`。
