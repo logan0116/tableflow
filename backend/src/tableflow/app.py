@@ -562,13 +562,13 @@ def agent_materialize_test_runs(
 @app.get("/api/agent/v3/projects/{project_id}/capabilities")
 def agent_capabilities(
     project_id: str,
-    identity: tuple[str | None, str | None] = Depends(caller_headers),
-    conn: sqlite3.Connection = Depends(get_conn),
+    credential: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_write_conn),
 ):
     """协议入口：返回当前项目契约及其允许的受管动作，不把未知契约当旧版。"""
     try:
         caller = auth.resolve_caller(
-            conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+            conn, api_key=credential[1], agent_id=credential[0], allow_legacy=False
         )
     except auth.AuthError as exc:
         return JSONResponse(
@@ -594,6 +594,14 @@ def agent_capabilities(
             status_code=404,
             content={"result": "failed", "error": f"项目不存在：{project_id}", "error_code": "not_found"},
         )
+    if (
+        contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT
+        and caller.key_id
+    ):
+        identity.record_successful_call(
+            conn, key_id=caller.key_id, action="capabilities", target=project_id
+        )
+        conn.commit()
     return {
         "result": "success",
         "data": contract_binding.capabilities(conn, project_id),

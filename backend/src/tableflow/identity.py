@@ -105,7 +105,25 @@ def init_identity_project(conn: sqlite3.Connection, project_id: str, body: dict[
     if unknown:
         raise WriteError(f"请求体含未知顶层键：{unknown}")
     contract_binding.assert_not_frozen(conn, project_id)
-    if not _project_exists(conn, project_id):
+    existed = _project_exists(conn, project_id)
+    if existed:
+        current = contract_binding.binding(conn, project_id)
+        if current["contract"] != contract_binding.IDENTITY_CONTRACT:
+            if current["explicit"]:
+                raise WriteError(
+                    f"项目已绑定 {current['contract']}，未迁移到 {contract_binding.IDENTITY_CONTRACT}；"
+                    "identity/init 不会静默改绑，请先执行显式契约迁移",
+                    status=409, code="contract_mismatch",
+                )
+            if conn.execute(
+                "SELECT 1 FROM project_inits WHERE project_id = ?", (project_id,)
+            ).fetchone() is not None:
+                raise WriteError(
+                    f"旧项目仍使用拓扑初始化数据（未绑定 {contract_binding.IDENTITY_CONTRACT}）；"
+                    "请先执行显式契约迁移，identity/init 不会静默改绑",
+                    status=409, code="contract_mismatch",
+                )
+    if not existed:
         name = body.get("name")
         if not isinstance(name, str) or not name.strip():
             raise WriteError("项目不存在时必须提供 name（非空字符串）")

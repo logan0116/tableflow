@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -229,6 +230,20 @@ def test_identity_first_call_connectivity_reissue_and_no_key_leak(env):
     dev = next(a for a in data["agents"] if a["role"] == "dev")
     view = client.get(f"/api/projects/{PROJECT}/identity").json()
     assert view["connectivity_checks"] == []
+    # 首次成功调用身份/能力读接口也必须自动记录连通性
+    caps = client.get(
+        f"/api/agent/v3/projects/{PROJECT}/capabilities",
+        headers=_key_headers(keys["dev"]),
+    )
+    assert caps.status_code == 200, caps.text
+    view = client.get(f"/api/projects/{PROJECT}/identity").json()
+    checks = view["connectivity_checks"]
+    assert len(checks) == 1
+    assert checks[0]["project_id"] == PROJECT
+    assert checks[0]["agent_id"] == dev["id"]
+    assert checks[0]["key_id"]
+    assert checks[0]["action"] == "capabilities" and checks[0]["checked_at"]
+    assert checks[0]["valid"] is True
     fid = _field_ids(client, "t-bug")
     payload = {"values": {fid["编号"]: "BUG-C1", fid["标题"]: "连通性", fid["状态"]: "open"}}
     first = client.post(
@@ -236,14 +251,8 @@ def test_identity_first_call_connectivity_reissue_and_no_key_leak(env):
         json=payload, headers=_key_headers(keys["dev"]),
     )
     assert first.status_code == 200, first.text
-    view = client.get(f"/api/projects/{PROJECT}/identity").json()
-    checks = view["connectivity_checks"]
-    assert len(checks) == 1
-    assert checks[0]["project_id"] == PROJECT
-    assert checks[0]["agent_id"] == dev["id"]
-    assert checks[0]["key_id"]
-    assert checks[0]["action"] == "row.create" and checks[0]["checked_at"]
-    assert checks[0]["valid"] is True
+    # 同一 Agent/Key 后续写入不重复追加首调记录
+    assert len(client.get(f"/api/projects/{PROJECT}/identity").json()["connectivity_checks"]) == 1
     # 换发 Key：旧 Key 失效、旧连通性记录 invalid，新 Key 首次调用重建记录
     reissued = client.post(
         f"/api/admin/projects/{PROJECT}/agents/{dev['id']}/reissue-key",
@@ -336,3 +345,51 @@ def test_identity_legacy_migration_and_rollback(tmp_path):
             raise AssertionError("迁移后有新写入应拒绝回退")
     finally:
         conn.close()
+
+
+def test_identity_init_rejects_unmigrated_contract_and_docs_exist(tmp_path, monkeypatch):
+    db = tmp_path / "unmigrated.db"
+    write_seed(db, skill_board())
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute(
+            "INSERT INTO project_contracts"
+            " (project_id, contract, contract_revision, contract_digest, bound_at, migration_id, write_epoch)"
+            " VALUES (?, 'board@6/protocol@3', 1, '', '2026-12-20T00:00:00+08:00', NULL, 0)",
+            (PROJECT,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    monkeypatch.setenv("TABLEFLOW_DB", str(db))
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
+    with TestClient(app) as client:
+        resp = client.post(
+            f"/api/admin/projects/{PROJECT}/identity/init",
+            json={}, headers=_admin_headers(),
+        )
+        assert resp.status_code == 409, resp.text
+        assert resp.json().get("error_code") == "contract_mismatch"
+        conn = sqlite3.connect(db)
+        try:
+            contract = conn.execute(
+                "SELECT contract, write_epoch FROM project_contracts WHERE project_id=?",
+                (PROJECT,),
+            ).fetchone()
+            ledgers = conn.execute(
+                "SELECT COUNT(*) FROM project_migrations WHERE project_id=?", (PROJECT,)
+            ).fetchone()[0]
+            agents = conn.execute(
+                "SELECT COUNT(*) FROM project_agents WHERE project_id=?", (PROJECT,)
+            ).fetchone()[0]
+        finally:
+            conn.close()
+        assert contract == ("board@6/protocol@3", 0)
+        assert ledgers == 0 and agents == 0
+    # board@8/protocol@5 契约、协议与模板文件已落盘
+    for rel in (
+        "docs/rules/contracts/board@8.yaml",
+        "docs/rules/contracts/protocol@5.md",
+        "data/template_board8.py",
+    ):
+        assert (Path(__file__).resolve().parents[2] / rel).is_file(), rel
