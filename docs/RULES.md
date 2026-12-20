@@ -1270,6 +1270,121 @@ split_apply ⇒ 确认单含承接需求+拆分记录 ∧ confirm 匹配
 split 绕过 tf-register/确认单直接写；两段写入非原子；确认号不匹配仍写；
 split 自动改版本关联。
 
+#### R-REG-001　需求登记不挂版本
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill
+- 来源文件：`docs/rules/current/process/register.yaml`
+- 旧编号：`P7`
+- 校验测试：`backend/tests/test_skill_tf_register_082.py`
+
+**规则**
+
+tf-register 只登记独立需求或依赖需求本身；目标版本归属留给开发过程，登记动作不改版本关系。
+
+**判定**
+
+register_requirement ⇒ 不接收版本字段 ∧ 不写 ver
+
+**反例**
+
+登记新需求时给 version 字段或把需求挂到版本。
+
+#### R-REG-002　登记前先出确认单，确认后写入
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/process/register.yaml`
+- 旧编号：`P8`, `V-06`
+- 校验测试：`backend/tests/test_skill_tf_register_082.py`
+
+**规则**
+
+用户直接登记或其他 Skill 发起登记时由 tf-register 统一出单，用户确认后写入；独立需求、
+依赖需求和缺陷可混在同一批，只出一张确认单。确认单列出登记内容，新 Bug 还要列出发现版本、
+选择依据和对版本的影响；用例不另行确认。任何登记写入都必须基于用户确认过的确认单；
+用户修改输入或看板状态变化后旧确认单/确认号失效，必须重新预览。不得无确认号写入，
+写入必须 --apply --confirm <id>；提交前重新核对确认号；编号、必填项或关联有误时整批
+不写；一批一次确认、一次写入，任一项失败不得写入任何项（原子性）。重复 bug 指定已有
+bug 编号时只追加证据/关联，不新建行，不改标题、来源、严重度、状态和首次发现版本。
+用例关联和版本处置在登记提交后分别执行。
+
+**判定**
+
+registration_write ⇒ confirmation_id == build_plan(items).confirmation_id
+∧ 同批同事务 ∧ 失败整批零写入；用例关联/版本处置登记后分别执行
+
+**反例**
+
+不带预览确认号直接 --apply 写入；旧确认号覆盖已改条款；同批同目标重复写入；
+确认单展示用例或新增 new_cases 输入。
+
+#### R-REG-003　bug 登记字段完整且来源只有两值
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill
+- 来源文件：`docs/rules/current/process/register.yaml`
+- 旧编号：`P9`
+- 校验测试：`backend/tests/test_skill_tf_register_082.py`
+
+**规则**
+
+新登记 bug 必须填标题、状态 open、严重度、来源、发现版本、证据；来源只能是测试发现 test
+或手工登记 manual。可填关联规格和负责人；省略编号时按发现版本生成，编号不得重复。
+登记不填 bug.解决版本号，也不写修复版的 ver.关联的已知bug。新建缺陷后系统按发现版本
+重算 ver.本版发现、本版发现数、发布条件。
+
+**判定**
+
+bug.create ⇒ title≠'' ∧ status=open ∧ severity∈枚举 ∧ source∈{test,manual}
+∧ found_version存在 ∧ evidence≠''；编号不重复；重算本版发现与发布条件
+
+**反例**
+
+bug 缺证据，或来源写成 review；登记时填写解决版本号。
+
+#### R-REG-004　重复 bug 只追加证据
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill
+- 来源文件：`docs/rules/current/process/register.yaml`
+- 旧编号：`P10`
+- 校验测试：`backend/tests/test_skill_tf_register_082.py`
+
+**规则**
+
+指定已有 bug 编号时只追加证据和可选关联，不新建行，不改标题、来源、严重度、状态和首次
+发现版本。必须提供原编号和追加证据，可合并关联规格；原编号不存在时拒绝，不转为新建。
+追加已有 Bug 的证据或关联不新增缺陷、不重选发现版本、不触发版本转红或废弃。
+
+**判定**
+
+append_bug(existing) ⇒ 不创建新行 ∧ found_version 保持不变；原编号不存在拒绝
+
+**反例**
+
+用已有 bug 编号创建新行，或顺手改掉首次发现版本。
+
+#### R-REG-005　bug 登记内部调用用例能力，不直接写 bug.关联用例
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill
+- 来源文件：`docs/rules/current/process/register.yaml`
+- 旧编号：`P17`
+- 校验测试：`backend/tests/test_skill_tf_register_086.py`
+
+**规则**
+
+tf-register 的 bug 登记/追加不直接写 bug.关联用例；已有 cases 由内部调用
+tf-bug-link-case 写入；manual 来源 bug 按 tf-create-case 创建来源 bug 验证用例后再经
+tf-bug-link-case 关联；test 来源 bug 只复用已有用例、不创建；确认单不展示用例、
+不新增 new_cases 输入；不写目标版本。传入规格或已有用例时核对 indep.编号或 case.用例号；
+用例不列入确认单，登记脚本写入并回读后调用 tf-bug-link-case 关联已有用例。
+
+**判定**
+
+register_bug ⇒ 不直接写 bug.关联用例 ∧ 已有用例→bug_link_case
+∧ manual→create_case(source=bug)+bug_link_case ∧ test→只 bug_link_case ∧ 确认单无 cases
+
+**反例**
+
+tf-register 直接拼写关联用例，或 test bug 创建新用例，或确认单展示用例。
+
 #### R-REG-006　bug 默认发现版本选择与确认展示
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
@@ -1278,18 +1393,115 @@ split 自动改版本关联。
 
 **规则**
 
-tf-register 新建 Bug 未指定发现版本时，取最新已完成版本：前五灯 done、最后一灯
-done 或 failed，按版本号语义序取最大，不按发布状态过滤；无候选时拒绝并要求显式给出
-发现版本。确认单展示 found_version_source 与 version_effect。
+新建 Bug 未指定发现版本时，取最新已完成版本：前五灯 done、最后一灯 done 或 failed，
+按版本号语义序取最大，不按发布状态过滤（已发布、已废弃也可入选）；无候选时暂停登记，
+要求用 --found-version 指定。显式 --found-version 优先，但版本不存在就停止，不改用默认值；
+tf-test-check 发现 bug 时先把⑥写为 failed，再显式传入当前被测版本。确认单展示
+found_version、found_version_source（explicit/default_latest_completed）与 version_effect；
+确认号绑定上述内容，发现版本或预计影响变化时旧确认号失效。
 
 **判定**
 
 found_version 缺省 ⇒ 最新已完成版本（前五灯 done ∧ 最后一灯 done/failed，版本号最大）
-；无候选 ⇒ 拒绝；确认单展示 found_version_source 与 version_effect
+；显式指定不存在 ⇒ 停止；无候选 ⇒ 拒绝；确认单展示来源与版本影响
 
 **反例**
 
-默认发现版本按发布状态过滤；无候选仍自动选版；确认单不展示版本影响。
+默认发现版本按发布状态过滤；显式指定不存在却回退默认；确认单不展示来源与版本影响。
+
+#### R-REG-007　登记域与分类
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/process/register.yaml`
+- 旧编号：`T-10`, `V-05`
+- 校验测试：`backend/tests/test_skill_tf_register_082.py`
+
+**规则**
+
+tf-register 是所有需求与 bug 登记的唯一入口；需求分为独立需求、依赖需求，bug 独立于
+需求分类树；用户可说明类别，Agent 也要能判断意外（bug）、新点子（独立需求）、现有
+状况的改进或补丁（依赖需求）。所有登记（用户直接、dev-plan、lifecycle、test-check 调用）
+都走 tf-register；tf-register 只做登记，不做 bug 修复；需求登记不挂版本；bug 必填字段
+与来源见 bug 登记规则；发现版本记录实际发现它的版本，目标修复版本不由 tf-register 决定。
+dev-plan、lifecycle split、test-check 通过 tf-register 子函数调用，同一需求只审一次；
+lifecycle 只有 split 涉及新增承接需求；test-check 调用时来源为 test；split 保留原子性，
+承接需求登记与拆分记录作为一张确认单。
+
+**判定**
+
+所有登记 ⇒ tf-register 统一入口；分类为独立需求/依赖需求/bug；发现版本≠修复版本
+
+**反例**
+
+绕过 tf-register 直接写需求或 bug；同一需求重复审；lifecycle 非 split 新建承接需求。
+
+#### R-REG-008　注册独立需求与原地修订
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill
+- 来源文件：`docs/rules/current/process/register.yaml`
+- 校验测试：`backend/tests/test_skill_tf_register_082.py`
+
+**规则**
+
+tf-register 根据已有规格区分新需求、条款修订和依赖变更，三种处理共用确认流程，登记时
+都不挂版本。查重及分类读取 indep 的编号、条款、验收状态并结合原规格判断是否覆盖。
+新增写编号、条款，可填规格目录；验收状态=pending，八个 speckit-*状态初始化为 todo。
+原地修订只更新可修订的 indep.条款，不新建交付、不改已验收记录、不重开已放弃需求。
+
+**判定**
+
+独立需求新增 ⇒ acceptance=pending ∧ 8 个 speckit 状态=todo ∧ 不挂版本
+；原地修订 ⇒ 只改 indep.条款 ∧ 不新建交付 ∧ 不改已验收记录 ∧ 不重开 dropped
+
+**反例**
+
+原地修订新建交付或重开 dropped 需求；新增独立需求时挂入版本。
+
+#### R-REG-009　注册依赖需求
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/process/register.yaml`
+- 校验测试：`backend/tests/test_skill_tf_register_082.py`
+
+**规则**
+
+改动涉及一份或多份已验收规格时登记一条依赖需求，逐份说明改动。读取 indep 编号与验收
+状态，每个目标均须为 accepted；目标缺失或尚未验收时停止登记并列出问题规格；读 dep.编号
+查重。新增写 dep 的编号、条款、关联的独立规格需求、影响面、受影响条款、回归状态=todo。
+原 indep 的验收结论和交付范围不变；挂入版本时再校验交付先后关系。
+
+**判定**
+
+每个符合的 indep.acceptance == accepted；缺目标/未验收 ⇒ 停止并列出；
+新增回归状态=todo；保留原 indep 验收结论与交付范围
+
+**反例**
+
+为 pending 规格登记依赖需求；登记时改原 indep 验收结论或交付范围。
+
+#### R-REG-010　创建用例的字段、编号与预检
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill
+- 来源文件：`docs/rules/current/process/register.yaml`
+- 校验测试：`backend/tests/test_skill_tf_case_085.py`
+
+**规则**
+
+Agent 读规格用户故事、验收场景或缺陷复现说明设计可执行步骤和可观察预期。创建用例不要求
+来源已挂版、不检查版本灯位。按来源读 indep/dep/bug 编号，核对已有 case.用例号与三个
+来源字段；写用例号、用例名、前置条件、操作步骤、预期结果、优先级，三个来源只填一个。
+用例名、操作步骤、预期结果必填；前置条件可空，优先级默认 P1；省略用例号时生成
+来源号-Cnn，更新同编号同来源时沿用原号。来源缺失、来源不唯一、同号来源冲突或批内重号
+时预检失败、整批不写。不修改 spec.md，不写版本清单/测试用例/run，不推进六灯。
+
+**判定**
+
+来源唯一且存在；必填字段齐全；省略用例号 ⇒ 来源号-Cnn；同号冲突/批内重号 ⇒ 零写入
+；不修改 spec.md / ver.用例清单 / ver.测试用例 / run
+
+**反例**
+
+来源缺失或同号来源冲突仍写入；批内重号部分写入；创建用例时推进六灯。
 
 #### R-REL-001　发布、关闭过程稿与自动清理
 
@@ -1561,14 +1773,9 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 |---|---|---|---|---|---|
 | S1 | **阶段置 done 须有证据**：阶段状态从非 done 变为 done 时，阶段证据必须有对应的非空行。 | `merged.stage[k] == done ∧ previous.stage[k] ≠ done ⇒ evidence[k] ≠ ''` | engine | `stage_evidence.validate_row_write` | speckit-plan状态 从 todo 改为 done，阶段证据里没有 plan= 开头的行 |
 | S2 | **复用产物的来源版本必须有效**：复用既有产物时，证据必须写明来源版本，且来源版本必须等于当前宪法版本；不存在重新确认豁免。 | `evidence[k].startswith('reused:') ⇒ @<version> == 宪法版本` | engine | `stage_evidence._check_reuse` | 宪法版本已升到 v2，证据仍写 reused:.specify/memory/constitution.md@v1 |
-| P7 | **需求登记不挂版本**：tf-register只登记独立需求或依赖需求本身；目标版本归属留给开发过程，登记动作不改版本关系。 | `register_requirement ⇒ 不接收版本字段 ∧ 不写 ver` | skill | `tf_register._normalize_item / _requirement_plan` | 登记新需求时给 version 字段或把需求挂到版本 |
-| P8 | **登记前先出确认单，确认后写入**：任何登记写入都必须基于用户确认过的确认单；用户修改输入或看板状态变化后必须重新预览。 | `registration_write ⇒ confirmation_id == build_plan(items).confirmation_id` | skill | `tf_register.apply_plan / main` | 不带预览确认号直接 --apply 写入 |
-| P9 | **bug登记字段完整且来源只有两值**：新登记bug必须填标题、状态open、严重度、来源、发现版本、证据；来源只能是测试发现(test)或手工登记(manual)。 | `bug.create ⇒ title≠'' ∧ status=open ∧ severity∈枚举 ∧ source∈{test,manual} ∧ found_version存在 ∧ evidence≠''` | skill | `tf_register._bug_plan` | bug缺证据，或来源写成 review |
-| P10 | **重复bug只追加证据**：指定已有bug编号时只追加证据和可选关联，不新建行，不改标题、来源、严重度、状态和首次发现版本。 | `append_bug(existing) ⇒ 不创建新行 ∧ found_version 保持不变` | skill | `tf_register._bug_plan` | 用已有bug编号创建新行，或顺手改掉首次发现版本 |
 | P11 | **版本范围追加只允许在测试阶段前**：已有版本只在发布状态planned、开发验收未通过、测试/测试验收均为todo且未封版时可以追加需求/历史bug；开发验收failed允许重置。 | `append_scope(version) ⇒ planned ∧ dev_accept∈{todo,doing,failed} ∧ test=todo ∧ test_accept=todo ∧ 未封版` | engine | `version_scope.append_scope` | 版本已进入测试阶段，或开发验收done/已封版/已发布，仍尝试追加需求/bug |
 | P12 | **追加有新增时退回第一灯并保留用例**：追加产生实际新增需求/bug时，版本需求设计、测试设计、开发、开发验收重置为todo，测试用例与run记录保留；同一次tf-dev-plan调用重推第一灯。 | `append_scope(added≠∅) ⇒ 前四灯=todo ∧ 测试用例/run不清空 ∧ 同次tf-dev-plan重推第一灯` | engine | `version_scope.append_scope` | 追加后不退回第一灯，或清空已有用例/run记录 |
 | P13 | **追加bug只允许历史open/fixing缺陷**：追加到版本的bug必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，状态只允许open/fixing；不修改bug任何字段。 | `append_bug ⇒ found_version存在 ∧ found_version<target ∧ bug.status∈{open,fixing} ∧ bug字段不变` | engine | `version_scope.append_scope` | 把发现版本为目标/未来版本或已关闭的bug挂到当前版本 |
-| P17 | **bug登记内部调用用例能力，不直接写bug.关联用例**：tf-register的bug登记/追加不直接写bug.关联用例；已有cases由内部调用tf-bug-link-case写入；manual来源bug按tf-create-case创建来源bug验证用例后再经tf-bug-link-case关联；test来源bug只复用已有用例、不创建；确认单不展示用例、不新增new_cases输入；不写目标版本。 | `register_bug ⇒ 不直接写bug.关联用例 ∧ 已有用例→bug_link_case ∧ manual→create_case(source=bug)+bug_link_case ∧ test→只bug_link_case ∧ 确认单无cases` | skill | `tf_register` | tf-register直接拼写关联用例，或test bug创建新用例，或确认单展示用例/新增new_cases字段 |
 | P18 | **版本用例清单显式承载，第四灯通过即闭合**：版本表以`用例清单`(→case)记录设计阶段用例、`测试用例`(→run)记录测试实施；tf-test-plan内部调用tf-create-case并只写`用例清单`，不建run；第四灯`开发验收=done`后拒绝追加，四灯前追加保持第二灯done、第三/四灯退回todo；tf-dev-check第四灯发布测试版本并闭合校验（规格有来源用例、已知bug全部关联用例入清单）。 | `test_plan ⇒ 写ver.用例清单 ∧ 不写run/测试用例 ∧ (dev_accept=done ⇒ 不新增case) ∧ (dev_accept≠done ∧ 新增 ⇒ 测试设计保持done ∧ 开发/开发验收=todo)` | skill | `tf_test_plan` | 第四灯绿后继续向版本追加用例；或测试设计阶段直接创建run；或版本无显式用例清单 |
 | P19 | **存量用例字段迁移幂等且保留值**：存量项目迁移旧来源规格→来源独立需求（合并桥接后移除）、补来源依赖需求/来源bug/版本用例清单；旧清单从run回填且不覆盖已有清单；重复执行无新增动作；支持dry-run/apply/备份。 | `migrate ⇒ 幂等 ∧ 保留旧来源值 ∧ 补依赖/bug/用例清单字段 ∧ 移除来源规格桥接(默认) ∧ 已有用例清单不被覆盖` | skill | `migrate_case_fields_088` | 重复迁移重复加字段/改桥接值；或run回填覆盖已有用例清单；或丢失旧来源值 |
 | P20 | **三类状态由开发实施写，开发验收只校验并发布测试包**：tf-dev-implement开发收口写独立需求验收状态=accepted、依赖需求回归状态=passed、已知bug状态=closed+解决版本号=本版；tf-dev-check只校验不再代写，仍负责发布测试版本并校验/闭合版本用例清单；发布链路不再代关bug。 | `dev_implement收口 ⇒ 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version；dev_check ⇒ 只校验/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关bug` | skill | `tf_dev_implement` | dev-check代写验收状态；发布链路关闭bug；dev-implement不写三类状态 |
@@ -1728,7 +1935,6 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 | T-06 | 删除旧的非受管接口及兼容路径：旧的`tf-init project`/`version`/`drill`、旧`X-Agent-Id`回退、`managed_pilot=false`绕过、通用写接口直接创建版本、旧默认开发/验收对、旧演练证明；`tf-init connect`只允许受管项目；不保留旧项目旧数据兼容。v1.20.3开发完成后各项目重新跑`tf-init`，数据迁移另行讨论。 |
 | T-08 | `tf-dev-implement`写独立需求验收状态、依赖需求回归状态、bug状态；`tf-dev-check`只检查未完成项并发布测试包，不写这些状态；`tf-test-check`只看测试工作与完成未通过用例。 |
 | T-09 | `tf-test-check`先写测试验收`failed`，再把完成但未通过的用例交用户确认后由`tf-register`登记（来源`test`）；不再读取变更/缺陷旁证，不再自动登记“变更回归未通过”bug。 |
-| T-10 | 所有登记走`tf-register`子函数；`tf-dev-plan`、`tf-test-check`、`tf-lifecycle split`共用；同一需求只审一次。`lifecycle`只有`split`新增承接需求；`split`保留原子性，承接需求登记与拆分记录作为一张确认单。 |
 | T-11 | 测试Agent选择版本的条件：版本前四灯完成，且测试Agent已完成联测；归属`test implement`场景。 |
 | T-12 | v1.20.3开发完成后迁移到新版本规范，每个项目重新跑`tf-init`；旧项目、旧数据的迁移方案和窗口后续单独讨论；迁移前的旧项目不属于新标准覆盖范围，也不得据此扩展旧接口。 |
 
@@ -1785,8 +1991,6 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 | 编号 | 规则 |
 |---|---|
 | V-04 | **版本创建与测试选择**：版本由已完成联测、拥有唯一有效受管入口的开发Agent创建，创建者成为该版本唯一开发责任；测试Agent不是由版本预先选定，而是后续自行选择版本测试；选择条件为版本前四灯完成且测试Agent已完成联测；测试Agent选择归属`test implement`场景；同一测试Agent可测试多个版本。 |
-| V-05 | **登记域与分类**：`tf-register`是所有需求与bug登记的唯一入口；需求分为独立需求、依赖需求，bug独立于需求分类树；用户可说明类别，Agent也要能判断意外（bug）、新点子（独立需求）、现有状况的改进或补丁（依赖需求）；所有登记（用户直接、`dev-plan`、`lifecycle`、`test-check`调用）都走`tf-register`；`tf-register`只做登记，不做bug修复；需求登记不挂版本；bug必填标题、状态（新登记为`open`）、严重度、来源（仅`test`/`manual`）、发现版本、证据，去掉MS用例号；发现版本记录实际发现它的版本，目标修复版本不由`tf-register`决定；`dev-plan`、`lifecycle split`、`test-check`通过`tf-register`子函数调用，同一需求只审一次；`lifecycle`只有`split`涉及新增承接需求；`test-check`调用时来源为`test`。 |
-| V-06 | **确认单、批写与重复bug**：所有登记内容先整理成列表供用户确认一次，用户有修改机会；用户修改输入或看板状态变化后原确认单/确认号失效，必须重新预览；不得无确认号写入，写入必须`--apply --confirm <id>`；一批一次确认，不用拆分；确认后一次写入；批写入任一项失败不得写入任何项（原子性）；重复bug指定已有bug编号时只追加证据/关联，不新建行，不改标题、来源、严重度、状态和首次发现版本；登记核心`build_plan`/`apply_plan`可被其他技能作为子函数调用。 |
 | V-07 | **版本创建、追加与退回**：`tf-init`只负责项目，不创建版本；版本只能由`tf-dev-plan`创建；`tf-dev-plan（版本）`只创建空版本并返回，空版本到`tf-test-plan`报错、不能推进；`tf-dev-plan（版本，需求/bug列表）`创建版本、挂接并推进第一灯；创建时新需求先经`tf-register`登记，列表入口形态（已登记ID或新需求原文）待O-015确认；bug列表只挂已登记的历史版本bug，不新建；版本创建后、`tf-dev-check`通过前可以增加需求/bug，加入后退回第一灯，并由同一次`tf-dev-plan`调用重推第一灯，第二灯起重跑；已有用例保留，尚无执行记录；需求与bug适用同一规则；用户未指定版本号时向用户提问，不自动编号。 |
 | V-08 | **状态写入与验收职责**：独立需求验收状态、依赖需求回归状态、bug状态由`tf-dev-implement`写；`tf-dev-check`只检查未完成项并发布测试包，不写三类状态；`tf-test-check`只看测试工作是否完成、是否存在未通过用例；依赖需求（变更回归）指本版依赖需求（变更单）的回归状态，不是测试用例；依赖需求回归状态和bug的回归状态在dev-check域处理，不由test-check处理；当前代码和旧规范中的旧分工按此迁移。 |
 | V-09 | **测试检查**：`tf-test-check`先写测试验收`failed`，再把完成但未通过的用例交用户确认后由`tf-register`登记（来源`test`）；不再读取变更/缺陷旁证，不再自动登记“变更回归未通过”bug；test-check始终在版本上下文中运行，不存在无版本登记场景；当前旧代码直接写bug的方式待清理。 |

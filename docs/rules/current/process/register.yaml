@@ -1,3 +1,103 @@
+- id: R-REG-001
+  title: 需求登记不挂版本
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P7]
+  tests:
+    - backend/tests/test_skill_tf_register_082.py
+  design_refs: [RULES_v2.md@2bb5a06#2.2.2]
+  statement: |
+    tf-register 只登记独立需求或依赖需求本身；目标版本归属留给开发过程，登记动作不改版本关系。
+  check: |
+    register_requirement ⇒ 不接收版本字段 ∧ 不写 ver
+  counterexample: |
+    登记新需求时给 version 字段或把需求挂到版本。
+
+- id: R-REG-002
+  title: 登记前先出确认单，确认后写入
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [P8, V-06]
+  tests:
+    - backend/tests/test_skill_tf_register_082.py
+  design_refs: [RULES_v2.md@2bb5a06#2.2.1]
+  statement: |
+    用户直接登记或其他 Skill 发起登记时由 tf-register 统一出单，用户确认后写入；独立需求、
+    依赖需求和缺陷可混在同一批，只出一张确认单。确认单列出登记内容，新 Bug 还要列出发现版本、
+    选择依据和对版本的影响；用例不另行确认。任何登记写入都必须基于用户确认过的确认单；
+    用户修改输入或看板状态变化后旧确认单/确认号失效，必须重新预览。不得无确认号写入，
+    写入必须 --apply --confirm <id>；提交前重新核对确认号；编号、必填项或关联有误时整批
+    不写；一批一次确认、一次写入，任一项失败不得写入任何项（原子性）。重复 bug 指定已有
+    bug 编号时只追加证据/关联，不新建行，不改标题、来源、严重度、状态和首次发现版本。
+    用例关联和版本处置在登记提交后分别执行。
+  check: |
+    registration_write ⇒ confirmation_id == build_plan(items).confirmation_id
+    ∧ 同批同事务 ∧ 失败整批零写入；用例关联/版本处置登记后分别执行
+  counterexample: |
+    不带预览确认号直接 --apply 写入；旧确认号覆盖已改条款；同批同目标重复写入；
+    确认单展示用例或新增 new_cases 输入。
+
+- id: R-REG-003
+  title: bug 登记字段完整且来源只有两值
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P9]
+  tests:
+    - backend/tests/test_skill_tf_register_082.py
+  design_refs: [RULES_v2.md@2bb5a06#2.2.4]
+  statement: |
+    新登记 bug 必须填标题、状态 open、严重度、来源、发现版本、证据；来源只能是测试发现 test
+    或手工登记 manual。可填关联规格和负责人；省略编号时按发现版本生成，编号不得重复。
+    登记不填 bug.解决版本号，也不写修复版的 ver.关联的已知bug。新建缺陷后系统按发现版本
+    重算 ver.本版发现、本版发现数、发布条件。
+  check: |
+    bug.create ⇒ title≠'' ∧ status=open ∧ severity∈枚举 ∧ source∈{test,manual}
+    ∧ found_version存在 ∧ evidence≠''；编号不重复；重算本版发现与发布条件
+  counterexample: |
+    bug 缺证据，或来源写成 review；登记时填写解决版本号。
+
+- id: R-REG-004
+  title: 重复 bug 只追加证据
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P10]
+  tests:
+    - backend/tests/test_skill_tf_register_082.py
+  design_refs: [RULES_v2.md@2bb5a06#2.2.4]
+  statement: |
+    指定已有 bug 编号时只追加证据和可选关联，不新建行，不改标题、来源、严重度、状态和首次
+    发现版本。必须提供原编号和追加证据，可合并关联规格；原编号不存在时拒绝，不转为新建。
+    追加已有 Bug 的证据或关联不新增缺陷、不重选发现版本、不触发版本转红或废弃。
+  check: |
+    append_bug(existing) ⇒ 不创建新行 ∧ found_version 保持不变；原编号不存在拒绝
+  counterexample: |
+    用已有 bug 编号创建新行，或顺手改掉首次发现版本。
+
+- id: R-REG-005
+  title: bug 登记内部调用用例能力，不直接写 bug.关联用例
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P17]
+  tests:
+    - backend/tests/test_skill_tf_register_086.py
+  design_refs: [RULES_v2.md@2bb5a06#2.2.4]
+  statement: |
+    tf-register 的 bug 登记/追加不直接写 bug.关联用例；已有 cases 由内部调用
+    tf-bug-link-case 写入；manual 来源 bug 按 tf-create-case 创建来源 bug 验证用例后再经
+    tf-bug-link-case 关联；test 来源 bug 只复用已有用例、不创建；确认单不展示用例、
+    不新增 new_cases 输入；不写目标版本。传入规格或已有用例时核对 indep.编号或 case.用例号；
+    用例不列入确认单，登记脚本写入并回读后调用 tf-bug-link-case 关联已有用例。
+  check: |
+    register_bug ⇒ 不直接写 bug.关联用例 ∧ 已有用例→bug_link_case
+    ∧ manual→create_case(source=bug)+bug_link_case ∧ test→只 bug_link_case ∧ 确认单无 cases
+  counterexample: |
+    tf-register 直接拼写关联用例，或 test bug 创建新用例，或确认单展示用例。
+
 - id: R-REG-006
   title: bug 默认发现版本选择与确认展示
   status: active
@@ -6,14 +106,99 @@
   tests:
     - backend/tests/test_skill_register_bug_default_094.py
   design_refs:
+    - RULES_v2.md@2bb5a06#2.2.4
     - RULES_v2.md@2bb5a06#2.6.3
-    - docs/RULES.md@P30（默认发现版本与确认单展示部分）
   statement: |
-    tf-register 新建 Bug 未指定发现版本时，取最新已完成版本：前五灯 done、最后一灯
-    done 或 failed，按版本号语义序取最大，不按发布状态过滤；无候选时拒绝并要求显式给出
-    发现版本。确认单展示 found_version_source 与 version_effect。
+    新建 Bug 未指定发现版本时，取最新已完成版本：前五灯 done、最后一灯 done 或 failed，
+    按版本号语义序取最大，不按发布状态过滤（已发布、已废弃也可入选）；无候选时暂停登记，
+    要求用 --found-version 指定。显式 --found-version 优先，但版本不存在就停止，不改用默认值；
+    tf-test-check 发现 bug 时先把⑥写为 failed，再显式传入当前被测版本。确认单展示
+    found_version、found_version_source（explicit/default_latest_completed）与 version_effect；
+    确认号绑定上述内容，发现版本或预计影响变化时旧确认号失效。
   check: |
     found_version 缺省 ⇒ 最新已完成版本（前五灯 done ∧ 最后一灯 done/failed，版本号最大）
-    ；无候选 ⇒ 拒绝；确认单展示 found_version_source 与 version_effect
+    ；显式指定不存在 ⇒ 停止；无候选 ⇒ 拒绝；确认单展示来源与版本影响
   counterexample: |
-    默认发现版本按发布状态过滤；无候选仍自动选版；确认单不展示版本影响。
+    默认发现版本按发布状态过滤；显式指定不存在却回退默认；确认单不展示来源与版本影响。
+
+- id: R-REG-007
+  title: 登记域与分类
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: [T-10, V-05]
+  tests:
+    - backend/tests/test_skill_tf_register_082.py
+  design_refs: [RULES_v2.md@2bb5a06#2.2.2]
+  statement: |
+    tf-register 是所有需求与 bug 登记的唯一入口；需求分为独立需求、依赖需求，bug 独立于
+    需求分类树；用户可说明类别，Agent 也要能判断意外（bug）、新点子（独立需求）、现有
+    状况的改进或补丁（依赖需求）。所有登记（用户直接、dev-plan、lifecycle、test-check 调用）
+    都走 tf-register；tf-register 只做登记，不做 bug 修复；需求登记不挂版本；bug 必填字段
+    与来源见 bug 登记规则；发现版本记录实际发现它的版本，目标修复版本不由 tf-register 决定。
+    dev-plan、lifecycle split、test-check 通过 tf-register 子函数调用，同一需求只审一次；
+    lifecycle 只有 split 涉及新增承接需求；test-check 调用时来源为 test；split 保留原子性，
+    承接需求登记与拆分记录作为一张确认单。
+  check: |
+    所有登记 ⇒ tf-register 统一入口；分类为独立需求/依赖需求/bug；发现版本≠修复版本
+  counterexample: |
+    绕过 tf-register 直接写需求或 bug；同一需求重复审；lifecycle 非 split 新建承接需求。
+
+- id: R-REG-008
+  title: 注册独立需求与原地修订
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_tf_register_082.py
+  design_refs: [RULES_v2.md@2bb5a06#2.2.2]
+  statement: |
+    tf-register 根据已有规格区分新需求、条款修订和依赖变更，三种处理共用确认流程，登记时
+    都不挂版本。查重及分类读取 indep 的编号、条款、验收状态并结合原规格判断是否覆盖。
+    新增写编号、条款，可填规格目录；验收状态=pending，八个 speckit-*状态初始化为 todo。
+    原地修订只更新可修订的 indep.条款，不新建交付、不改已验收记录、不重开已放弃需求。
+  check: |
+    独立需求新增 ⇒ acceptance=pending ∧ 8 个 speckit 状态=todo ∧ 不挂版本
+    ；原地修订 ⇒ 只改 indep.条款 ∧ 不新建交付 ∧ 不改已验收记录 ∧ 不重开 dropped
+  counterexample: |
+    原地修订新建交付或重开 dropped 需求；新增独立需求时挂入版本。
+
+- id: R-REG-009
+  title: 注册依赖需求
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  tests:
+    - backend/tests/test_skill_tf_register_082.py
+  design_refs: [RULES_v2.md@2bb5a06#2.2.3]
+  statement: |
+    改动涉及一份或多份已验收规格时登记一条依赖需求，逐份说明改动。读取 indep 编号与验收
+    状态，每个目标均须为 accepted；目标缺失或尚未验收时停止登记并列出问题规格；读 dep.编号
+    查重。新增写 dep 的编号、条款、关联的独立规格需求、影响面、受影响条款、回归状态=todo。
+    原 indep 的验收结论和交付范围不变；挂入版本时再校验交付先后关系。
+  check: |
+    每个符合的 indep.acceptance == accepted；缺目标/未验收 ⇒ 停止并列出；
+    新增回归状态=todo；保留原 indep 验收结论与交付范围
+  counterexample: |
+    为 pending 规格登记依赖需求；登记时改原 indep 验收结论或交付范围。
+
+- id: R-REG-010
+  title: 创建用例的字段、编号与预检
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_tf_case_085.py
+  design_refs: [RULES_v2.md@2bb5a06#2.2.5]
+  statement: |
+    Agent 读规格用户故事、验收场景或缺陷复现说明设计可执行步骤和可观察预期。创建用例不要求
+    来源已挂版、不检查版本灯位。按来源读 indep/dep/bug 编号，核对已有 case.用例号与三个
+    来源字段；写用例号、用例名、前置条件、操作步骤、预期结果、优先级，三个来源只填一个。
+    用例名、操作步骤、预期结果必填；前置条件可空，优先级默认 P1；省略用例号时生成
+    来源号-Cnn，更新同编号同来源时沿用原号。来源缺失、来源不唯一、同号来源冲突或批内重号
+    时预检失败、整批不写。不修改 spec.md，不写版本清单/测试用例/run，不推进六灯。
+  check: |
+    来源唯一且存在；必填字段齐全；省略用例号 ⇒ 来源号-Cnn；同号冲突/批内重号 ⇒ 零写入
+    ；不修改 spec.md / ver.用例清单 / ver.测试用例 / run
+  counterexample: |
+    来源缺失或同号来源冲突仍写入；批内重号部分写入；创建用例时推进六灯。

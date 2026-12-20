@@ -44,16 +44,16 @@ decisions:
   D12: V-13、V-14 内容独立保留，编号统一为新 R-*，旧号做别名
 summary:
   total_old_ids: 236
-  total_new_rules: 193
+  total_new_rules: 196
   by_action:
     merge: 38
     keep: 103
     split: 1
     freeze_legacy: 46
     deprecate: 1
-    new: 4
+    new: 7
   by_status:
-    active: 143
+    active: 146
     pending: 3
     legacy: 46
     deprecated: 1
@@ -76,7 +76,7 @@ summary:
     process/lifecycle.yaml: 2
     process/migration.yaml: 6
     process/plan.yaml: 7
-    process/register.yaml: 7
+    process/register.yaml: 10
     process/release.yaml: 10
     process/stages.yaml: 16
     process/test.yaml: 5
@@ -642,6 +642,8 @@ rules:
   action: keep
   old_ids:
   - P7
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.2.2
 - id: R-REG-002
   title: 登记前先出确认单，确认后写入
   target: process/register.yaml
@@ -651,6 +653,8 @@ rules:
   old_ids:
   - P8
   - V-06
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.2.1
 - id: R-REG-003
   title: bug登记字段完整且来源只有两值
   target: process/register.yaml
@@ -659,6 +663,8 @@ rules:
   action: keep
   old_ids:
   - P9
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.2.4
 - id: R-REG-004
   title: 重复bug只追加证据
   target: process/register.yaml
@@ -667,6 +673,8 @@ rules:
   action: keep
   old_ids:
   - P10
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.2.4
 - id: R-REG-005
   title: bug登记内部调用用例能力，不直接写bug.关联用例
   target: process/register.yaml
@@ -675,6 +683,8 @@ rules:
   action: keep
   old_ids:
   - P17
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.2.4
 - id: R-REG-006
   title: bug 默认发现版本选择与确认展示
   target: process/register.yaml
@@ -683,8 +693,8 @@ rules:
   action: split
   old_ids: []
   design_refs:
+  - RULES_v2.md@2bb5a06#2.2.4
   - RULES_v2.md@2bb5a06#2.6.3
-  - docs/RULES.md@P30（默认发现版本与确认单展示部分）
 - id: R-REG-007
   title: 登记域与分类
   target: process/register.yaml
@@ -694,6 +704,8 @@ rules:
   old_ids:
   - T-10
   - V-05
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.2.2
 - id: R-PLAN-001
   title: 版本范围追加只允许在测试阶段前
   target: process/plan.yaml
@@ -1705,3 +1717,30 @@ rules:
   old_ids: []
   design_refs:
   - RULES_v2.md@2bb5a06#2.1.2
+- id: R-REG-008
+  title: 注册独立需求与原地修订
+  target: process/register.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.2.2
+- id: R-REG-009
+  title: 注册依赖需求
+  target: process/register.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.2.3
+- id: R-REG-010
+  title: 创建用例的字段、编号与预检
+  target: process/register.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.2.5
