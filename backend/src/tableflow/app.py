@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sqlite3
@@ -1177,10 +1178,33 @@ def admin_reveal_project_key(
             conn, key_id, token or "", project_id=project_id
         )
     except write_service.WriteError as exc:
+        conn.execute(
+            "INSERT INTO write_audit"
+            " (agent_id, key_id, origin, action, target, payload, result, error, created_at)"
+            " VALUES ('admin', NULL, 'human-request', 'key.reveal', ?, ?, 'failed', ?, ?)",
+            (
+                key_id,
+                json.dumps({"project_id": project_id, "key_id": key_id}, ensure_ascii=False),
+                str(exc)[:400],
+                auth._now(),
+            ),
+        )
+        conn.commit()
         return JSONResponse(
             status_code=404 if "不存在" in str(exc) or "不属于" in str(exc) else 400,
             content={"result": "failed", "error": str(exc)},
         )
+    conn.execute(
+        "INSERT INTO write_audit"
+        " (agent_id, key_id, origin, action, target, payload, result, error, created_at)"
+        " VALUES ('admin', NULL, 'human-request', 'key.reveal', ?, ?, 'success', NULL, ?)",
+        (
+            key_id,
+            json.dumps({"project_id": project_id, "key_id": key_id}, ensure_ascii=False),
+            auth._now(),
+        ),
+    )
+    conn.commit()
     return {"result": "success", "secret": secret}
 
 

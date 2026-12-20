@@ -120,3 +120,58 @@ def test_tf_init_recovers_partial_identity_without_rotating_existing_key(tmp_pat
         assert dev_key["key_id"] == record["id"]
         assert dev_key["api_key"] == plaintext
         assert len(view["keys"]) == 2
+
+
+def test_key_reveal_records_audit_without_plaintext(tmp_path, monkeypatch):
+    """112-AR-C05：授权取回单把 Key 明文必须记录 write_audit 且不泄露明文。"""
+    monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
+    cred_dir = tmp_path / "credentials-reveal"
+    with running_board(skill_board(), tmp_path) as (base, db):
+        import urllib.request
+        import urllib.error
+
+        code, report, raw = _run_init(base, "init", "--credential-dir", str(cred_dir), "--apply")
+        assert code == 0, raw
+        identity = _identity(None, base)
+        dev_key = next(k for k in identity["keys"] if k["role"] == "dev")
+        conn = connect_write(db)
+        try:
+            before = conn.execute(
+                "SELECT COUNT(*) FROM write_audit WHERE action='key.reveal' AND target=?",
+                (dev_key["id"],),
+            ).fetchone()[0]
+        finally:
+            conn.close()
+        # 未授权：不返回明文，写失败审计
+        req = urllib.request.Request(
+            f"{base}/api/admin/projects/{PROJECT}/keys/{dev_key['id']}/secret"
+        )
+        try:
+            urllib.request.urlopen(req, timeout=10)
+            raise AssertionError("未授权取回应失败")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 401
+        # 授权：返回该单把 Key 明文并写成功审计，审计不含明文
+        req = urllib.request.Request(
+            f"{base}/api/admin/projects/{PROJECT}/keys/{dev_key['id']}/secret"
+        )
+        req.add_header("X-Admin-Token", ADMIN)
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            secret = json.loads(resp.read().decode())["secret"]
+        assert secret.startswith("tfk_")
+        conn = connect_write(db)
+        try:
+            rows = conn.execute(
+                "SELECT action, target, result, payload, error FROM write_audit"
+                " WHERE action='key.reveal' AND target=? ORDER BY id",
+                (dev_key["id"],),
+            ).fetchall()
+            after = len(rows)
+            assert after >= before + 1
+            assert any(r["result"] == "success" for r in rows)
+            blob = " ".join(
+                f"{r['payload'] or ''} {r['error'] or ''}" for r in rows
+            )
+            assert secret not in blob
+        finally:
+            conn.close()
