@@ -37,6 +37,14 @@ def _rule_yaml(rule_id: str, status: str, extra: str = "") -> str:
     )
 
 
+def _id_map(rules: list[tuple[str, list[str]]]) -> str:
+    lines = ["rules:"]
+    for new_id, old_ids in rules:
+        lines.append(f"- id: {new_id}")
+        lines.append(f"  old_ids: [{', '.join(old_ids)}]")
+    return "\n".join(lines) + "\n"
+
+
 def test_valid_catalog_passes(tmp_path: Path) -> None:
     _write(
         tmp_path,
@@ -125,3 +133,77 @@ def test_missing_test_file_rejected(tmp_path: Path) -> None:
     proc = _run(tmp_path)
     assert proc.returncode == 1
     assert "测试文件不存在" in proc.stderr
+
+
+def test_legacy_alias_overlap_rejected(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "docs/rules/current/process/a.yaml",
+        _rule_yaml("R-PROC-001", "active", "  aliases: [P25]\n"),
+    )
+    _write(
+        tmp_path,
+        "docs/rules/legacy/unmigrated-sections.md",
+        "### 旧段\n\n| P25 | 旧规则正文 |\n",
+    )
+    proc = _run(tmp_path)
+    assert proc.returncode == 1
+    assert "过渡旧段" in proc.stderr
+
+
+def test_id_map_alias_mismatch_rejected(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "docs/rules/current/process/a.yaml",
+        _rule_yaml("R-PROC-001", "active", "  aliases: [P26]\n"),
+    )
+    _write(
+        tmp_path,
+        "docs/proposals/rules-id-map.yaml",
+        _id_map([("R-PROC-001", ["P25"])]),
+    )
+    proc = _run(tmp_path)
+    assert proc.returncode == 1
+    assert "与映射表 old_ids" in proc.stderr
+
+
+def test_unmapped_new_rule_rejected(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "docs/rules/current/process/a.yaml",
+        _rule_yaml("R-PROC-001", "active"),
+    )
+    _write(
+        tmp_path,
+        "docs/proposals/rules-id-map.yaml",
+        _id_map([("R-PROC-002", ["P25"])]),
+    )
+    _write(
+        tmp_path,
+        "docs/rules/legacy/unmigrated-sections.md",
+        "### 旧段\n\n| P25 | 旧规则正文 |\n",
+    )
+    proc = _run(tmp_path)
+    assert proc.returncode == 1
+    assert "未登记在映射表" in proc.stderr
+
+
+def test_id_map_valid_mapping_passes(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "docs/rules/current/process/a.yaml",
+        _rule_yaml("R-PROC-001", "active", "  aliases: [P25]\n"),
+    )
+    _write(
+        tmp_path,
+        "docs/proposals/rules-id-map.yaml",
+        _id_map([("R-PROC-001", ["P25"]), ("R-PROC-002", ["P26"])]),
+    )
+    _write(
+        tmp_path,
+        "docs/rules/legacy/unmigrated-sections.md",
+        "### 旧段\n\n| P26 | 旧规则正文 |\n",
+    )
+    proc = _run(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert "migrated=1/2" in proc.stdout

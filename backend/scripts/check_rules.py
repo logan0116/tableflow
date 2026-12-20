@@ -19,6 +19,9 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+LEGACY_ID_RE = re.compile(
+    r"^(?:B[56]-\d+|P[23]-\d+|T-\d+|V-\d+|[CLSDP]\d+)$"
+)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SCOPES = {"universal", "new", "legacy"}
 ENFORCERS = {"engine", "skill", "human"}
@@ -66,6 +69,79 @@ def _load_yaml_list(path: Path, issues: list[str]) -> list[object]:
         issues.append(f"{path}: 顶层必须是规则列表")
         return []
     return data
+
+
+def _legacy_ids(path: Path, issues: list[str]) -> set[str]:
+    """读取过渡旧段表格中的旧编号。"""
+    if not path.exists():
+        return set()
+    ids: set[str] = set()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        issues.append(f"{path}: 无法读取：{exc}")
+        return ids
+    for lineno, line in enumerate(lines, 1):
+        if not line.startswith("|"):
+            continue
+        cells = line.strip().strip("|").split("|")
+        if not cells:
+            continue
+        tokens = cells[0].strip().strip("`").split()
+        if not tokens or not LEGACY_ID_RE.match(tokens[0]):
+            continue
+        old_id = tokens[0]
+        if old_id in ids:
+            issues.append(f"{path}:{lineno}: 旧编号重复出现：{old_id}")
+        ids.add(old_id)
+    return ids
+
+
+def _load_id_map(
+    root: Path, issues: list[str]
+) -> tuple[dict[str, set[str]], set[str]] | None:
+    """读取新旧编号映射表；不存在时跳过映射校验。"""
+    path = root / "docs" / "proposals" / "rules-id-map.yaml"
+    if not path.exists():
+        return None
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        issues.append(f"{path}: 无法解析映射表：{exc}")
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
+        issues.append(f"{path}: 缺少 rules 列表")
+        return None
+    mapping: dict[str, set[str]] = {}
+    old_owner: dict[str, str] = {}
+    for record in data["rules"]:
+        if not isinstance(record, dict):
+            issues.append(f"{path}: 规则记录必须是对象")
+            continue
+        new_id = record.get("id")
+        old_ids = record.get("old_ids")
+        if not _non_empty_str(new_id):
+            issues.append(f"{path}: 规则缺少 id")
+            continue
+        if new_id in mapping:
+            issues.append(f"{path}: 新编号重复：{new_id}")
+            continue
+        if not isinstance(old_ids, list) or not old_ids or not all(
+            _non_empty_str(item) for item in old_ids
+        ):
+            issues.append(f"{path}:{new_id}: old_ids 必须是非空字符串列表")
+            mapping[new_id] = set()
+            continue
+        for old_id in old_ids:
+            if old_id in old_owner:
+                issues.append(
+                    f"{path}: 旧编号 {old_id} 同时属于 "
+                    f"{old_owner[old_id]} 与 {new_id}"
+                )
+            else:
+                old_owner[old_id] = new_id
+        mapping[new_id] = set(old_ids)
+    return mapping, set(old_owner)
 
 
 def _validate_rule(
@@ -180,11 +256,19 @@ def _register_id(
 def check_rules(root: Path) -> tuple[list[str], dict[str, int]]:
     rules_dir = root / "docs" / "rules"
     issues: list[str] = []
-    counts = {"current": 0, "pending": 0, "deprecated": 0}
+    counts = {
+        "current": 0,
+        "pending": 0,
+        "deprecated": 0,
+        "legacy": 0,
+        "migrated": 0,
+        "mapped": 0,
+    }
     if not rules_dir.is_dir():
         return [f"{rules_dir}: 规则目录不存在"], counts
 
     seen: dict[str, str] = {}
+    present: dict[str, list[str]] = {}
     for subdir, expected in (("current", "active"), ("pending", "pending")):
         base = rules_dir / subdir
         if not base.is_dir():
@@ -200,6 +284,7 @@ def check_rules(root: Path) -> tuple[list[str], dict[str, int]]:
                 if rule_id:
                     _register_id(rule_id, aliases, f"{rel}:{rule_id}", seen, issues)
                     counts[subdir] += 1
+                    present[rule_id] = aliases
 
     deprecated_path = rules_dir / "deprecated.yaml"
     if deprecated_path.exists():
@@ -209,8 +294,46 @@ def check_rules(root: Path) -> tuple[list[str], dict[str, int]]:
             if rule_id:
                 _register_id(rule_id, aliases, f"{rel}:{rule_id}", seen, issues)
                 counts["deprecated"] += 1
+                present[rule_id] = aliases
 
-    # 所有引用到已废止编号不属于本脚本范围；引用检查在后续步骤加入。
+    legacy_path = rules_dir / "legacy" / "unmigrated-sections.md"
+    legacy_ids = _legacy_ids(legacy_path, issues)
+    counts["legacy"] = len(legacy_ids)
+    for old_id in sorted(legacy_ids & set(seen)):
+        issues.append(
+            f"{legacy_path}: 旧编号 {old_id} 同时出现在规则目录（{seen[old_id]}）"
+            "与过渡旧段，存在双份正文"
+        )
+
+    loaded_map = _load_id_map(root, issues)
+    if loaded_map is not None:
+        mapping, all_old_ids = loaded_map
+        counts["mapped"] = len(mapping)
+        counts["migrated"] = len(set(present) & set(mapping))
+        for rule_id, aliases in present.items():
+            if rule_id not in mapping:
+                issues.append(f"{rule_id}: 新编号未登记在映射表")
+                continue
+            if set(aliases) != mapping[rule_id]:
+                issues.append(
+                    f"{rule_id}: aliases {sorted(aliases)} 与映射表 old_ids "
+                    f"{sorted(mapping[rule_id])} 不一致"
+                )
+        unknown_legacy = legacy_ids - all_old_ids
+        for old_id in sorted(unknown_legacy):
+            issues.append(f"{legacy_path}: 旧编号 {old_id} 未登记在映射表")
+        migrated_old = {
+            old_id
+            for rule_id, aliases in present.items()
+            if rule_id in mapping
+            for old_id in aliases
+        }
+        missing = all_old_ids - legacy_ids - migrated_old
+        for old_id in sorted(missing):
+            issues.append(
+                f"映射表旧编号 {old_id} 既不在规则目录 aliases，也不在过渡旧段"
+            )
+
     return issues, counts
 
 
@@ -232,7 +355,8 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "规则目录校验通过："
         f"current={counts['current']} pending={counts['pending']} "
-        f"deprecated={counts['deprecated']}"
+        f"deprecated={counts['deprecated']} legacy={counts['legacy']} "
+        f"migrated={counts['migrated']}/{counts['mapped']}"
     )
     return 0
 

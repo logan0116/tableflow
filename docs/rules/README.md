@@ -64,6 +64,7 @@ python3 backend/scripts/check_rules.py
 ```
 
 校验内容：YAML 结构、字段与取值范围、目录与状态一致、主编号/别名全局唯一、测试文件存在。CI 会一并执行。
+存在 `docs/proposals/rules-id-map.yaml` 时，还会校验：新编号已登记映射表、aliases 与 old_ids 一致、过渡旧段中的旧编号未与新规则别名重复、映射表旧编号没有丢失。
 
 ## 生成规则总集
 
@@ -76,3 +77,10 @@ python3 backend/scripts/build_rules_doc.py --check   # 检查是否最新（CI �
 
 迁移过渡期，尚未迁移的旧规则段落保存在 `docs/rules/legacy/unmigrated-sections.md`，
 生成时附在总集末尾；每迁移一个域就从该文件移除对应段落。
+
+## 域迁移完成标准
+
+1. 该域全部新编号已写入 `current/` 对应文件，旧编号写入 `aliases`，字段完整。
+2. 该域全部 `old_ids` 已从过渡旧段移除（含跨 §3/§4/§6/§9 的合并编号），`check_rules.py` 无重复、无遗漏。
+3. 合并规则逐条对照旧文，正文未丢失约束；`status`、`scope`、`enforced_by`、`tests` 已按实现复核。
+4. 已重新生成 `docs/RULES.md`，`build_rules_doc.py --check` 与相关测试通过。
