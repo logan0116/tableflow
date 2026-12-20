@@ -1,0 +1,159 @@
+- id: R-INIT-001
+  title: 项目与版本分层及 Agent 设备归属
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [P1, V-01]
+  tests:
+    - backend/tests/test_init_070.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.1.1
+  statement: |
+    项目层每个 Agent 必须且只能归属一台存在的设备，不能悬空；设备可以没有任何 Agent。
+    项目可有多台设备、多个 Agent；开发 Agent 与测试 Agent 不必结对，项目层不设置默认
+    开发/验收对。版本有且仅有一个开发 Agent 和一个测试 Agent，不允许一个版本由多个 Agent
+    开发或测试；不同版本可共用同一个测试 Agent。
+  check: |
+    ∀agent ∈ project.agents: agent.device_id ∈ project.devices
+    ∧ 一个版本仅一名开发、一名测试；项目层不设默认配对
+  counterexample: |
+    保存 agent-a 时省略 device_id；一个版本挂多个开发/测试 Agent。
+
+- id: R-INIT-002
+  title: 受管试点创建阶段不要求项目默认对或联测
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [P2]
+  tests:
+    - backend/tests/test_init_070.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.1.1
+  statement: |
+    新项目开启受管试点时，不再把项目默认开发/验收对、默认路径联测作为前提；
+    这些条件留给版本层。
+  check: |
+    initialize(managed_pilot=true) ⇒ 不要求 defaults.dev/test ∧ 不要求 acknowledged drill
+  counterexample: |
+    空项目没有项目默认对和联测记录，开启受管试点被拒。
+
+- id: R-INIT-003
+  title: 新项目 onboard 必须开启受管试点
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P3]
+  tests:
+    - backend/tests/test_skill_tf_init_070.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.1.1
+  statement: |
+    新项目通过 onboard 初始化团队后，项目必须处于受管试点模式。
+  check: |
+    onboard(project) ⇒ managed_pilot=true
+  counterexample: |
+    onboard 创建项目后 managed_pilot=false。
+
+- id: R-INIT-004
+  title: 新项目至少一个开发 Agent 和一个测试 Agent
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [P4, V-02]
+  tests:
+    - backend/tests/test_skill_tf_init_070.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.1.1
+  statement: |
+    新项目团队必须同时具备开发角色和测试角色，至少各一个。tf-init onboard 在空项目上
+    创建设备、Agent、入口和独立 Key；每个 Agent 绑定一台设备；创建即 managed_pilot=true；
+    创建阶段不要求项目默认开发/验收对、不执行联测、不创建版本。旧项目重新初始化按迁移规则处理。
+  check: |
+    onboard(project) ⇒ count(devAgents) ≥ 1 ∧ count(testAgents) ≥ 1
+    ∧ 每 Agent 绑定一台设备 ∧ managed_pilot=true ∧ 不联测/不建版本
+  counterexample: |
+    名册只有开发 Agent 没有测试 Agent；onboard 自动执行联测或创建版本。
+
+- id: R-INIT-005
+  title: 未联测 Agent 不得创建版本
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [P5, T-02]
+  tests:
+    - backend/tests/test_audit_p0_099.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.1.2
+  statement: |
+    受管项目的版本创建者必须是具有唯一有效受管入口、且已完成当前有效 Agent 到平台连通性
+    校验的开发 Agent；创建者即该版本唯一开发责任；一个版本只能有一个开发 Agent 和一个测试
+    Agent；测试 Agent 后续再选择版本。旧收发演练兼容已清退。
+  check: |
+    managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent)
+    ∧ 唯一有效入口 ∧ 开发角色；创建者=唯一开发责任
+  counterexample: |
+    新项目 Agent 没有连通性记录直接创建版本；用旧标签或另一 Agent 代发联测。
+
+- id: R-INIT-006
+  title: 联测必须由 Agent 自己的项目 Key 发起
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [P6, V-03]
+  tests:
+    - backend/tests/test_agent_api.py
+    - backend/tests/test_audit_p0_099.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.1.2
+  statement: |
+    校验对象是 Agent 与 TF 平台的连通性，不要求 A/B 成对或直接交互；必须由 Agent 用自己的
+    项目 Key 发起，管理员、其他 Agent 和旧 X-Agent-Id 均不能代发；平台不主动连接 Agent；
+    Agent 之间只通过平台交互；记录项目、Agent、Key、入口、设备和检查时间；Key 吊销、入口
+    停用、设备或凭据换绑后旧记录失效；未联测 Agent 不得创建版本，但不要求项目全部 Agent
+    联测，不阻塞其他 Agent。旧 A→B→A 演练兼容按旧接口清退规则删除。
+  check: |
+    connectivity_check ⇒ key.auth_mode=key ∧ key.project_id=project
+    ∧ key.subject_id ∈ project.agents ∧ entry.credential_ref=key.id
+    ；Key 吊销/入口停用/换绑 ⇒ 旧记录失效
+  counterexample: |
+    用另一 Agent 的 Key 或旧 X-Agent-Id 标签记录连通性校验；平台主动连接 Agent。
+
+- id: R-INIT-007
+  title: onboard 的执行边界、授权与中断恢复
+  status: active
+  scope: new
+  enforced_by: [skill, engine]
+  tests:
+    - backend/tests/test_skill_tf_init_070.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.1.1
+  statement: |
+    tf-init onboard 只对未受管的空项目执行；默认预览，核对设备 IP 和角色后使用管理口令授权
+    写入；创建设备、创建 Agent 和启用受管分步提交，中断后先回读已建项，避免重复创建；
+    完成后为每个 Agent 生成独立的启动提示。初始化不建业务表、不创建版本、不点灯。
+  check: |
+    onboard ⇒ 空项目 ∧ 未受管 ∧ 默认预览 ∧ 管理口令授权写入
+    ∧ 分步提交且中断先回读已建项 ∧ 每个 Agent 生成独立启动提示
+  counterexample: |
+    对已受管或非空项目执行 onboard；未授权直接写入；中断后重复创建；单份提示混用双 Key。
+
+- id: R-INIT-008
+  title: 联测记录的写入、失败留痕与失效
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  tests:
+    - backend/tests/test_audit_p0_099.py
+    - backend/tests/test_skill_tf_init_070.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.1.2
+  statement: |
+    联测成功向 init_connectivity_checks 追加记录，至少包含项目、Agent、Key、入口、设备与
+    检查时间；联测失败在 write_audit 记录 action、target、result、error，不写成功证明。
+    入口停用、凭据吊销或换绑后原证明失效，修复绑定后需重新联测。参与开发的主体不能负责
+    本版独立测试验收；同机运行也须核验凭据、进程和数据隔离。
+  check: |
+    联测成功 ⇒ 追加 init_connectivity_checks（项目/Agent/Key/入口/设备/时间）
+    ；失败 ⇒ write_audit 且无成功证明；停用/吊销/换绑 ⇒ 旧证明失效
+  counterexample: |
+    联测失败仍写成功证明；凭据吊销/换绑后沿用旧联测记录。

@@ -27,12 +27,6 @@
 |---|---|---|---|---|---|
 | S1 | **阶段置 done 须有证据**：阶段状态从非 done 变为 done 时，阶段证据必须有对应的非空行。 | `merged.stage[k] == done ∧ previous.stage[k] ≠ done ⇒ evidence[k] ≠ ''` | engine | `stage_evidence.validate_row_write` | speckit-plan状态 从 todo 改为 done，阶段证据里没有 plan= 开头的行 |
 | S2 | **复用产物的来源版本必须有效**：复用既有产物时，证据必须写明来源版本，且来源版本必须等于当前宪法版本；不存在重新确认豁免。 | `evidence[k].startswith('reused:') ⇒ @<version> == 宪法版本` | engine | `stage_evidence._check_reuse` | 宪法版本已升到 v2，证据仍写 reused:.specify/memory/constitution.md@v1 |
-| P1 | **Agent必须有设备归属**：项目层每个Agent必须归属一台存在的设备，不能悬空。 | `∀agent ∈ project.agents: agent.device_id ∈ project.devices` | engine | `init_flow.save_project_init` | 保存 agent-a 时省略 device_id |
-| P2 | **受管试点创建阶段不要求项目默认对或联测**：新项目开启受管试点时，不再把项目默认开发/验收对、默认路径联测作为前提；这些条件留给版本层。 | `initialize(managed_pilot=true) ⇒ 不要求 defaults.dev/test ∧ 不要求 acknowledged drill` | engine | `init_flow.save_project_init` | 空项目没有项目默认对和联测记录，开启受管试点被拒 |
-| P3 | **新项目onboard必须开启受管试点**：新项目通过onboard初始化团队后，项目必须处于受管试点模式。 | `onboard(project) ⇒ managed_pilot=true` | skill | `tf-init.cmd_onboard` | onboard 创建项目后 managed_pilot=false |
-| P4 | **新项目至少一个开发Agent和一个测试Agent**：新项目团队必须同时具备开发角色和测试角色，才能进入后续版本流程。 | `onboard(project) ⇒ count(devAgents) ≥ 1 ∧ count(testAgents) ≥ 1` | skill | `tf-init._onboard_roster` | 名册只有开发Agent，没有测试Agent |
-| P5 | **未联测Agent不得创建版本**：受管项目的版本创建者必须已有当前有效的Agent到平台连通性证明；旧收发演练兼容已清退。 | `managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent)` | engine | `version_create.create_version` | 新项目Agent没有连通性记录，直接创建版本 |
-| P6 | **联测必须由Agent自己的项目Key发起**：连通性校验由项目Key识别Agent和入口，不能由管理员、另一个Agent或旧X-Agent-Id标签代发。 | `connectivity_check ⇒ key.auth_mode=key ∧ key.project_id=project ∧ key.subject_id ∈ project.agents ∧ entry.credential_ref=key.id` | engine | `init_flow.record_connectivity_check` | 用另一Agent的Key或旧X-Agent-Id标签记录连通性校验 |
 | P7 | **需求登记不挂版本**：tf-register只登记独立需求或依赖需求本身；目标版本归属留给开发过程，登记动作不改版本关系。 | `register_requirement ⇒ 不接收版本字段 ∧ 不写 ver` | skill | `tf_register._normalize_item / _requirement_plan` | 登记新需求时给 version 字段或把需求挂到版本 |
 | P8 | **登记前先出确认单，确认后写入**：任何登记写入都必须基于用户确认过的确认单；用户修改输入或看板状态变化后必须重新预览。 | `registration_write ⇒ confirmation_id == build_plan(items).confirmation_id` | skill | `tf_register.apply_plan / main` | 不带预览确认号直接 --apply 写入 |
 | P9 | **bug登记字段完整且来源只有两值**：新登记bug必须填标题、状态open、严重度、来源、发现版本、证据；来源只能是测试发现(test)或手工登记(manual)。 | `bug.create ⇒ title≠'' ∧ status=open ∧ severity∈枚举 ∧ source∈{test,manual} ∧ found_version存在 ∧ evidence≠''` | skill | `tf_register._bug_plan` | bug缺证据，或来源写成 review |
@@ -194,7 +188,6 @@
 | 编号 | 规则 |
 |---|---|
 | T-01 | 版本只能由`tf-dev-plan`创建；`tf-init`只负责项目，不再提供`version`/`project`/`drill`等旧版本/旧配置入口；`tf-init version`及相关旧成对委派入口删除。 |
-| T-02 | 版本创建者必须是具有唯一有效受管入口、且已完成连通性校验的开发Agent；创建者即该版本唯一开发责任；一个版本只能有一个开发Agent和一个测试Agent；测试Agent后续再选择版本。 |
 | T-03 | 版本号由用户给出；用户未指定时由Agent向用户提问；不自动编号。 |
 | T-04 | 允许创建空版本；`tf-dev-plan（版本）`只创建版本并返回；空版本到`tf-test-plan`报错、不能向后推进；`tf-dev-plan（版本，需求/bug列表）`创建版本、挂接并推进第一灯。 |
 | T-05 | 创建版本后、`tf-dev-check`通过之前，可以增加需求/bug；加入后退回第一灯，并由同一次`tf-dev-plan`调用重推第一灯，第二灯起重新跑；已有用例保留（未到测试域，没有执行记录）。加bug只把**已登记的、发现版本为历史版本的bug**挂到当前版本的`关联的已知bug`，不新建bug、不改其发现版本/来源/状态；需求的新增也先经`tf-register`登记确认。 |
@@ -257,9 +250,6 @@
 
 | 编号 | 规则 |
 |---|---|
-| V-01 | **项目与版本分层**：项目可有多台设备、多个Agent；设备可以没有任何Agent；每个Agent必须且只能归属一台存在的设备；开发Agent与测试Agent不必结对；项目层不设置默认开发/验收对；版本有且仅有一个开发Agent和一个测试Agent，不允许一个版本由多个Agent开发或测试；不同版本可共用同一个测试Agent（例：5个开发Agent各自开发，1个测试服务器上的测试Agent负责全部测试）。 |
-| V-02 | **新项目初始化**：`tf-init onboard`在空项目上创建设备、Agent、入口和独立Key；每个Agent绑定一台设备；至少创建1个开发Agent和1个测试Agent；创建即`managed_pilot=true`；创建阶段不要求项目默认开发/验收对、不执行联测、不创建版本。旧项目重新初始化按T-12处理。 |
-| V-03 | **Agent连通性**：校验对象是Agent与TF平台的连通性，不要求A/B成对或直接交互；必须由Agent用自己的项目Key发起，管理员、其他Agent和旧`X-Agent-Id`均不能代发；平台不主动连接Agent；Agent之间只通过平台交互；记录项目、Agent、Key、入口、设备和检查时间；Key吊销、入口停用、设备或凭据换绑后旧记录失效；未联测Agent不得创建版本，但不要求项目全部Agent联测，不阻塞其他Agent。旧A→B→A演练兼容按T-06删除。 |
 | V-04 | **版本创建与测试选择**：版本由已完成联测、拥有唯一有效受管入口的开发Agent创建，创建者成为该版本唯一开发责任；测试Agent不是由版本预先选定，而是后续自行选择版本测试；选择条件为版本前四灯完成且测试Agent已完成联测；测试Agent选择归属`test implement`场景；同一测试Agent可测试多个版本。 |
 | V-05 | **登记域与分类**：`tf-register`是所有需求与bug登记的唯一入口；需求分为独立需求、依赖需求，bug独立于需求分类树；用户可说明类别，Agent也要能判断意外（bug）、新点子（独立需求）、现有状况的改进或补丁（依赖需求）；所有登记（用户直接、`dev-plan`、`lifecycle`、`test-check`调用）都走`tf-register`；`tf-register`只做登记，不做bug修复；需求登记不挂版本；bug必填标题、状态（新登记为`open`）、严重度、来源（仅`test`/`manual`）、发现版本、证据，去掉MS用例号；发现版本记录实际发现它的版本，目标修复版本不由`tf-register`决定；`dev-plan`、`lifecycle split`、`test-check`通过`tf-register`子函数调用，同一需求只审一次；`lifecycle`只有`split`涉及新增承接需求；`test-check`调用时来源为`test`。 |
 | V-06 | **确认单、批写与重复bug**：所有登记内容先整理成列表供用户确认一次，用户有修改机会；用户修改输入或看板状态变化后原确认单/确认号失效，必须重新预览；不得无确认号写入，写入必须`--apply --confirm <id>`；一批一次确认，不用拆分；确认后一次写入；批写入任一项失败不得写入任何项（原子性）；重复bug指定已有bug编号时只追加证据/关联，不新建行，不改标题、来源、严重度、状态和首次发现版本；登记核心`build_plan`/`apply_plan`可被其他技能作为子函数调用。 |

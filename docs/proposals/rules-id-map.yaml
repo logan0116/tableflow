@@ -44,16 +44,16 @@ decisions:
   D12: V-13、V-14 内容独立保留，编号统一为新 R-*，旧号做别名
 summary:
   total_old_ids: 236
-  total_new_rules: 191
+  total_new_rules: 193
   by_action:
     merge: 38
     keep: 103
     split: 1
     freeze_legacy: 46
     deprecate: 1
-    new: 2
+    new: 4
   by_status:
-    active: 141
+    active: 143
     pending: 3
     legacy: 46
     deprecated: 1
@@ -72,7 +72,7 @@ summary:
     platform/conventions.yaml: 4
     platform/identity.yaml: 6
     platform/write-protocol.yaml: 12
-    process/init.yaml: 6
+    process/init.yaml: 8
     process/lifecycle.yaml: 2
     process/migration.yaml: 6
     process/plan.yaml: 7
@@ -578,6 +578,8 @@ rules:
   old_ids:
   - P1
   - V-01
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.1.1
 - id: R-INIT-002
   title: 受管试点创建阶段不要求项目默认对或联测
   target: process/init.yaml
@@ -586,6 +588,8 @@ rules:
   action: keep
   old_ids:
   - P2
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.1.1
 - id: R-INIT-003
   title: 新项目onboard必须开启受管试点
   target: process/init.yaml
@@ -594,6 +598,8 @@ rules:
   action: keep
   old_ids:
   - P3
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.1.1
 - id: R-INIT-004
   title: 新项目至少一个开发Agent和一个测试Agent
   target: process/init.yaml
@@ -603,6 +609,8 @@ rules:
   old_ids:
   - P4
   - V-02
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.1.1
 - id: R-INIT-005
   title: 未联测Agent不得创建版本
   target: process/init.yaml
@@ -612,6 +620,9 @@ rules:
   old_ids:
   - P5
   - T-02
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.1.2
+  - docs/RULES.md@P5/T-02
 - id: R-INIT-006
   title: 联测必须由Agent自己的项目Key发起
   target: process/init.yaml
@@ -621,6 +632,8 @@ rules:
   old_ids:
   - P6
   - V-03
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.1.2
 - id: R-REG-001
   title: 需求登记不挂版本
   target: process/register.yaml
@@ -1674,3 +1687,21 @@ rules:
   old_ids: []
   design_refs:
   - RULES_v2.md@2bb5a06#2.6.3
+- id: R-INIT-007
+  title: onboard 的执行边界、授权与中断恢复
+  target: process/init.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.1.1
+- id: R-INIT-008
+  title: 联测记录的写入、失败留痕与失效
+  target: process/init.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.1.2
