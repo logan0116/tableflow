@@ -1,0 +1,177 @@
+- id: R-PLAN-001
+  title: 版本范围追加只允许在测试阶段前
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: [P11, T-05]
+  tests:
+    - backend/tests/test_version_scope_append_084.py
+  design_refs: [RULES_v2.md@2bb5a06#2.3.2]
+  statement: |
+    已有版本只在发布状态 planned、开发验收未通过、测试/测试验收均为 todo 且未封版时可以追加
+    需求/历史 bug；开发验收 failed 允许重置。由本版开发责任人操作；不允许追加或新增项不合规时，
+    原范围和灯位不变；全部已挂接时只重验第一灯，不重置后续灯位。创建版本后、tf-dev-check
+    通过之前可以增加需求/bug；加入后退回第一灯，并由同一次 tf-dev-plan 调用重推第一灯，
+    第二灯起重新跑；已有用例保留（未到测试域，没有执行记录）。加 bug 只把已登记的、发现版本
+    为历史版本的 bug 挂到当前版本的「关联的已知bug」，不新建 bug、不改其发现版本/来源/状态；
+    需求的新增也先经 tf-register 登记确认。
+  check: |
+    append_scope(version) ⇒ planned ∧ dev_accept∈{todo,doing,failed}
+    ∧ test=todo ∧ test_accept=todo ∧ 未封版 ∧ 本版开发责任人
+  counterexample: |
+    版本已进入测试阶段、开发验收 done、已封版或已发布仍追加需求/bug。
+
+- id: R-PLAN-002
+  title: 追加有新增时退回第一灯并保留用例
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [P12]
+  tests:
+    - backend/tests/test_version_scope_append_084.py
+  design_refs: [RULES_v2.md@2bb5a06#2.3.2]
+  statement: |
+    追加产生实际新增需求/bug 时，版本需求设计、测试设计、开发、开发验收重置为 todo，
+    测试用例与 run 记录保留；同一次 tf-dev-plan 调用重推第一灯，第二灯起重新跑。
+    三类范围关联与四灯在同一事务更新，保留 ver.用例清单、ver.测试用例和已有 run，
+    不改 bug 字段。只在用例库建用例或给缺陷补关联不退灯。
+  check: |
+    append_scope(added≠∅) ⇒ 前四灯=todo ∧ 用例/清单/run 不清空
+    ∧ 同次 tf-dev-plan 重推第一灯；无新增 ⇒ 不重置后续灯位
+  counterexample: |
+    追加后不退回第一灯，或清空已有用例/run 记录；只在用例库补用例却退灯。
+
+- id: R-PLAN-003
+  title: 追加 bug 只允许历史 open/fixing 缺陷
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: [P13]
+  tests:
+    - backend/tests/test_version_scope_append_084.py
+  design_refs: [RULES_v2.md@2bb5a06#2.3.2]
+  statement: |
+    追加到版本的 bug 必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，
+    状态只允许 open/fixing；不修改 bug 任何字段。发现版本仍保留首次登记时的版本。
+  check: |
+    append_bug ⇒ found_version 存在 ∧ found_version < target
+    ∧ bug.status ∈ {open,fixing} ∧ bug 字段不变
+  counterexample: |
+    把发现版本为目标/未来版本或已关闭的 bug 挂到当前版本。
+
+- id: R-PLAN-004
+  title: tf-dev-plan 执行 2/4 灯内部编排前四灯
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P21]
+  tests:
+    - backend/tests/test_skill_tf_dev_plan_083.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.3.1
+    - RULES_v2.md@2bb5a06#2.3.3
+  statement: |
+    默认完成①后停止。tf-dev-plan --to 2 在第1灯成功后内部调用 tf-test-plan；--to 4 依次内部
+    调用 tf-test-plan→tf-dev-implement→tf-dev-check；同一开发主体/Key；失败即停；
+    --dry-run 不调用；--no-stage 拒绝且不能与 --to 2 或 --to 4 同用。空版本没有交付范围不能连跑；
+    已完成的后续灯跳过；④业务验收失败按失败回退规则退回③；--to 4 可将单测命令传给③，
+    将构建回执、制品摘要和封版参数传给④；⑤⑥由测试 Agent 独立执行。
+  check: |
+    dev_plan(has_list/append)成功 ∧ --to=2 ⇒ 内部 tf_test_plan
+    ；--to=4 ⇒ 再加 tf_dev_implement+tf_dev_check；失败即停；no_stage+to>1 ⇒ 拒绝
+    ；空版本不能连跑；已完成的灯跳过；dry-run 不调用
+  counterexample: |
+    --to 4 跳过某灯；用测试 Agent 身份/Key 执行前四灯；失败后继续后续灯位；
+    --dry-run 仍调用后续技能；空版本 --to 2。
+
+- id: R-PLAN-005
+  title: 等待确认即停、确认单绑定行基线、同批同目标不重复、混合版逐项证据预检
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [P36]
+  tests:
+    - backend/tests/test_audit_p0_101.py
+  design_refs: [RULES_v2.md@2bb5a06#2.3.1]
+  statement: |
+    tf-dev-plan 新需求预览等待用户确认时明确 awaiting_confirmation 并立即结束，--to 2/4 不得
+    执行内部技能或改灯位/清单；--new-requirement 只接受需求类型，bug 输入拒绝并提示
+    --bug/tf-register。tf-register 对 in_place 需求与追加 bug 把预览时目标行原值摘要写入确认单，
+    目标行变化或确认号不匹配时旧确认失效、保留中间值；同一批多次更新同一目标在预览预检拒绝
+    并零写入。tf-dev-plan 对所有含缺陷的版本逐条查复现证据；tf-dev-implement 在写三类状态前
+    统一收集缺陷/变更缺项（单测 fail、na 无剩余事项依据、剩余事项未清、变更未 passed/缺回归
+    证据）并零写失败；有依据的 na 保留理由关闭；④旧约 verifying 例外仅限旧契约。
+  check: |
+    dev_plan 预览等待 ⇒ awaiting_confirmation ∧ 不执行 --to 内部技能
+    ；new_requirement.type=bug ⇒ 拒绝；register.update 基线变化 ⇒ 拒绝 ∧ 中间值保留
+    ；同批同目标重复 ⇒ 预览拒绝零写入；混合版缺缺陷证据 ⇒ ①拒绝
+  counterexample: |
+    预览后 --to 2 继续推进②；--new-requirement 塞 bug；旧确认覆盖已改条款；
+    同批追加同 bug 丢 A；混合版跳过缺陷证据；项目级测试成功覆盖 bug fail 清剩余事项。
+
+- id: R-PLAN-006
+  title: 版本范围必须由需求或缺陷界定
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-54]
+  tests:
+    - backend/tests/test_version_stage_025.py
+  design_refs: [RULES_v2.md@2bb5a06#2.3.1]
+  statement: |
+    055：版本范围必须由需求（独立需求或变更单）或缺陷界定，执行记录（ver.runs）不单独构成范围。
+    只为复测而建的版本同样要先建一条测试专用需求并挂到版本，通过需求把用例纳进来。
+    推进第1节点时校验，四项关联里只有需求、变更单、缺陷三项有效。
+  check: |
+    plan.done ⇒ 范围由独立需求/依赖需求/历史缺陷界定；ver.runs 不单独构成范围
+  counterexample: |
+    只建版本和 run 不挂任何需求或缺陷就推进第1节点。
+
+- id: R-PLAN-007
+  title: 版本只能由 tf-dev-plan 创建与版本号/空版本规则
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [T-01, T-03, T-04, V-07]
+  tests:
+    - backend/tests/test_version_create_083.py
+    - backend/tests/test_skill_tf_dev_plan_083.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.3.1
+    - RULES_v2.md@2bb5a06#2.3.2
+  statement: |
+    版本只能由 tf-dev-plan 创建；tf-init 只负责项目，不再提供 version/project/drill 等旧版本/
+    旧配置入口；tf-init version 及相关旧成对委派入口删除。版本号由用户给出，未指定时由 Agent
+    向用户提问，不自动编号。允许创建空版本：tf-dev-plan（版本）只创建版本并返回；空版本到
+    tf-test-plan 报错、不能向后推进；tf-dev-plan（版本，需求/bug 列表）创建版本、挂接并推进
+    第一灯；空版本只创建不点灯，无范围不能进入测试设计。新需求先经 tf-register 登记确认，
+    未确认或登记失败不建版、不改已有版本；已登记需求和历史缺陷按编号挂接。新 Bug 先登记再挂版，
+    例如在发现版登记后该版⑥转红/发布状态 dropped，再挂到后续版本，发现版本不变。
+  check: |
+    create_version 仅 tf-dev-plan；版本号缺失先询问；空版本允许创建但不点灯
+    ；空版本到 tf-test-plan 拒绝；新需求先 tf-register 确认；新 bug 先登记再挂版
+  counterexample: |
+    tf-init 创建版本或自动编号；空版本被推进测试设计；未确认登记失败仍建版。
+
+- id: R-PLAN-008
+  title: 建版资格、开发责任与建版事务
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  tests:
+    - backend/tests/test_version_create_083.py
+  design_refs: [RULES_v2.md@2bb5a06#2.3.1]
+  statement: |
+    只有已联测、具有唯一有效受管入口的开发 Agent 能通过 tf-dev-plan 建版。读 project_inits.agents、
+    entries、managed_pilot，api_keys 与 init_connectivity_checks 核对当前主体为开发角色且联测有效；
+    读 ver.版本号、indep.编号、dep.编号、bug.编号与发现版本号，不得重复分配需求或挂入本版发现的
+    缺陷。建版本写 ver 版本号、发布状态=planned、六灯 todo，并按类型写独立需求管理、依赖需求管理、
+    关联的已知bug；version_delegations 写 project_id、version_id、revision、project_revision、
+    dev_agent、dev_entry、source=creator、status=dev_ready，test_agent/test_entry 暂空。
+    建版事务失败时，版本行、责任和关联一起回滚；此前已成功登记的需求仍可用原编号挂接。
+  check: |
+    create_version ⇒ caller.role=dev ∧ connectivity ∧ 唯一有效入口
+    ∧ ver 写 planned+六灯 todo ∧ version_delegations 写 creator/dev_ready/test 空
+    ∧ 失败整体回滚；不得重复分配需求/挂入本版发现缺陷
+  counterexample: |
+    未联测或测试 Agent 建版；建版失败留下版本行或责任行；把本版发现缺陷挂入关联的已知bug。

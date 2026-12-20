@@ -1270,6 +1270,203 @@ split_apply ⇒ 确认单含承接需求+拆分记录 ∧ confirm 匹配
 split 绕过 tf-register/确认单直接写；两段写入非原子；确认号不匹配仍写；
 split 自动改版本关联。
 
+#### R-PLAN-001　版本范围追加只允许在测试阶段前
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/plan.yaml`
+- 旧编号：`P11`, `T-05`
+- 校验测试：`backend/tests/test_version_scope_append_084.py`
+
+**规则**
+
+已有版本只在发布状态 planned、开发验收未通过、测试/测试验收均为 todo 且未封版时可以追加
+需求/历史 bug；开发验收 failed 允许重置。由本版开发责任人操作；不允许追加或新增项不合规时，
+原范围和灯位不变；全部已挂接时只重验第一灯，不重置后续灯位。创建版本后、tf-dev-check
+通过之前可以增加需求/bug；加入后退回第一灯，并由同一次 tf-dev-plan 调用重推第一灯，
+第二灯起重新跑；已有用例保留（未到测试域，没有执行记录）。加 bug 只把已登记的、发现版本
+为历史版本的 bug 挂到当前版本的「关联的已知bug」，不新建 bug、不改其发现版本/来源/状态；
+需求的新增也先经 tf-register 登记确认。
+
+**判定**
+
+append_scope(version) ⇒ planned ∧ dev_accept∈{todo,doing,failed}
+∧ test=todo ∧ test_accept=todo ∧ 未封版 ∧ 本版开发责任人
+
+**反例**
+
+版本已进入测试阶段、开发验收 done、已封版或已发布仍追加需求/bug。
+
+#### R-PLAN-002　追加有新增时退回第一灯并保留用例
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/process/plan.yaml`
+- 旧编号：`P12`
+- 校验测试：`backend/tests/test_version_scope_append_084.py`
+
+**规则**
+
+追加产生实际新增需求/bug 时，版本需求设计、测试设计、开发、开发验收重置为 todo，
+测试用例与 run 记录保留；同一次 tf-dev-plan 调用重推第一灯，第二灯起重新跑。
+三类范围关联与四灯在同一事务更新，保留 ver.用例清单、ver.测试用例和已有 run，
+不改 bug 字段。只在用例库建用例或给缺陷补关联不退灯。
+
+**判定**
+
+append_scope(added≠∅) ⇒ 前四灯=todo ∧ 用例/清单/run 不清空
+∧ 同次 tf-dev-plan 重推第一灯；无新增 ⇒ 不重置后续灯位
+
+**反例**
+
+追加后不退回第一灯，或清空已有用例/run 记录；只在用例库补用例却退灯。
+
+#### R-PLAN-003　追加 bug 只允许历史 open/fixing 缺陷
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/plan.yaml`
+- 旧编号：`P13`
+- 校验测试：`backend/tests/test_version_scope_append_084.py`
+
+**规则**
+
+追加到版本的 bug 必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，
+状态只允许 open/fixing；不修改 bug 任何字段。发现版本仍保留首次登记时的版本。
+
+**判定**
+
+append_bug ⇒ found_version 存在 ∧ found_version < target
+∧ bug.status ∈ {open,fixing} ∧ bug 字段不变
+
+**反例**
+
+把发现版本为目标/未来版本或已关闭的 bug 挂到当前版本。
+
+#### R-PLAN-004　tf-dev-plan 执行 2/4 灯内部编排前四灯
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill
+- 来源文件：`docs/rules/current/process/plan.yaml`
+- 旧编号：`P21`
+- 校验测试：`backend/tests/test_skill_tf_dev_plan_083.py`
+
+**规则**
+
+默认完成①后停止。tf-dev-plan --to 2 在第1灯成功后内部调用 tf-test-plan；--to 4 依次内部
+调用 tf-test-plan→tf-dev-implement→tf-dev-check；同一开发主体/Key；失败即停；
+--dry-run 不调用；--no-stage 拒绝且不能与 --to 2 或 --to 4 同用。空版本没有交付范围不能连跑；
+已完成的后续灯跳过；④业务验收失败按失败回退规则退回③；--to 4 可将单测命令传给③，
+将构建回执、制品摘要和封版参数传给④；⑤⑥由测试 Agent 独立执行。
+
+**判定**
+
+dev_plan(has_list/append)成功 ∧ --to=2 ⇒ 内部 tf_test_plan
+；--to=4 ⇒ 再加 tf_dev_implement+tf_dev_check；失败即停；no_stage+to>1 ⇒ 拒绝
+；空版本不能连跑；已完成的灯跳过；dry-run 不调用
+
+**反例**
+
+--to 4 跳过某灯；用测试 Agent 身份/Key 执行前四灯；失败后继续后续灯位；
+--dry-run 仍调用后续技能；空版本 --to 2。
+
+#### R-PLAN-005　等待确认即停、确认单绑定行基线、同批同目标不重复、混合版逐项证据预检
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/process/plan.yaml`
+- 旧编号：`P36`
+- 校验测试：`backend/tests/test_audit_p0_101.py`
+
+**规则**
+
+tf-dev-plan 新需求预览等待用户确认时明确 awaiting_confirmation 并立即结束，--to 2/4 不得
+执行内部技能或改灯位/清单；--new-requirement 只接受需求类型，bug 输入拒绝并提示
+--bug/tf-register。tf-register 对 in_place 需求与追加 bug 把预览时目标行原值摘要写入确认单，
+目标行变化或确认号不匹配时旧确认失效、保留中间值；同一批多次更新同一目标在预览预检拒绝
+并零写入。tf-dev-plan 对所有含缺陷的版本逐条查复现证据；tf-dev-implement 在写三类状态前
+统一收集缺陷/变更缺项（单测 fail、na 无剩余事项依据、剩余事项未清、变更未 passed/缺回归
+证据）并零写失败；有依据的 na 保留理由关闭；④旧约 verifying 例外仅限旧契约。
+
+**判定**
+
+dev_plan 预览等待 ⇒ awaiting_confirmation ∧ 不执行 --to 内部技能
+；new_requirement.type=bug ⇒ 拒绝；register.update 基线变化 ⇒ 拒绝 ∧ 中间值保留
+；同批同目标重复 ⇒ 预览拒绝零写入；混合版缺缺陷证据 ⇒ ①拒绝
+
+**反例**
+
+预览后 --to 2 继续推进②；--new-requirement 塞 bug；旧确认覆盖已改条款；
+同批追加同 bug 丢 A；混合版跳过缺陷证据；项目级测试成功覆盖 bug fail 清剩余事项。
+
+#### R-PLAN-006　版本范围必须由需求或缺陷界定
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/process/plan.yaml`
+- 旧编号：`B5-54`
+- 校验测试：`backend/tests/test_version_stage_025.py`
+
+**规则**
+
+055：版本范围必须由需求（独立需求或变更单）或缺陷界定，执行记录（ver.runs）不单独构成范围。
+只为复测而建的版本同样要先建一条测试专用需求并挂到版本，通过需求把用例纳进来。
+推进第1节点时校验，四项关联里只有需求、变更单、缺陷三项有效。
+
+**判定**
+
+plan.done ⇒ 范围由独立需求/依赖需求/历史缺陷界定；ver.runs 不单独构成范围
+
+**反例**
+
+只建版本和 run 不挂任何需求或缺陷就推进第1节点。
+
+#### R-PLAN-007　版本只能由 tf-dev-plan 创建与版本号/空版本规则
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/process/plan.yaml`
+- 旧编号：`T-01`, `T-03`, `T-04`, `V-07`
+- 校验测试：`backend/tests/test_version_create_083.py`, `backend/tests/test_skill_tf_dev_plan_083.py`
+
+**规则**
+
+版本只能由 tf-dev-plan 创建；tf-init 只负责项目，不再提供 version/project/drill 等旧版本/
+旧配置入口；tf-init version 及相关旧成对委派入口删除。版本号由用户给出，未指定时由 Agent
+向用户提问，不自动编号。允许创建空版本：tf-dev-plan（版本）只创建版本并返回；空版本到
+tf-test-plan 报错、不能向后推进；tf-dev-plan（版本，需求/bug 列表）创建版本、挂接并推进
+第一灯；空版本只创建不点灯，无范围不能进入测试设计。新需求先经 tf-register 登记确认，
+未确认或登记失败不建版、不改已有版本；已登记需求和历史缺陷按编号挂接。新 Bug 先登记再挂版，
+例如在发现版登记后该版⑥转红/发布状态 dropped，再挂到后续版本，发现版本不变。
+
+**判定**
+
+create_version 仅 tf-dev-plan；版本号缺失先询问；空版本允许创建但不点灯
+；空版本到 tf-test-plan 拒绝；新需求先 tf-register 确认；新 bug 先登记再挂版
+
+**反例**
+
+tf-init 创建版本或自动编号；空版本被推进测试设计；未确认登记失败仍建版。
+
+#### R-PLAN-008　建版资格、开发责任与建版事务
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/plan.yaml`
+- 校验测试：`backend/tests/test_version_create_083.py`
+
+**规则**
+
+只有已联测、具有唯一有效受管入口的开发 Agent 能通过 tf-dev-plan 建版。读 project_inits.agents、
+entries、managed_pilot，api_keys 与 init_connectivity_checks 核对当前主体为开发角色且联测有效；
+读 ver.版本号、indep.编号、dep.编号、bug.编号与发现版本号，不得重复分配需求或挂入本版发现的
+缺陷。建版本写 ver 版本号、发布状态=planned、六灯 todo，并按类型写独立需求管理、依赖需求管理、
+关联的已知bug；version_delegations 写 project_id、version_id、revision、project_revision、
+dev_agent、dev_entry、source=creator、status=dev_ready，test_agent/test_entry 暂空。
+建版事务失败时，版本行、责任和关联一起回滚；此前已成功登记的需求仍可用原编号挂接。
+
+**判定**
+
+create_version ⇒ caller.role=dev ∧ connectivity ∧ 唯一有效入口
+∧ ver 写 planned+六灯 todo ∧ version_delegations 写 creator/dev_ready/test 空
+∧ 失败整体回滚；不得重复分配需求/挂入本版发现缺陷
+
+**反例**
+
+未联测或测试 Agent 建版；建版失败留下版本行或责任行；把本版发现缺陷挂入关联的已知bug。
+
 #### R-REG-001　需求登记不挂版本
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill
@@ -1773,13 +1970,9 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 |---|---|---|---|---|---|
 | S1 | **阶段置 done 须有证据**：阶段状态从非 done 变为 done 时，阶段证据必须有对应的非空行。 | `merged.stage[k] == done ∧ previous.stage[k] ≠ done ⇒ evidence[k] ≠ ''` | engine | `stage_evidence.validate_row_write` | speckit-plan状态 从 todo 改为 done，阶段证据里没有 plan= 开头的行 |
 | S2 | **复用产物的来源版本必须有效**：复用既有产物时，证据必须写明来源版本，且来源版本必须等于当前宪法版本；不存在重新确认豁免。 | `evidence[k].startswith('reused:') ⇒ @<version> == 宪法版本` | engine | `stage_evidence._check_reuse` | 宪法版本已升到 v2，证据仍写 reused:.specify/memory/constitution.md@v1 |
-| P11 | **版本范围追加只允许在测试阶段前**：已有版本只在发布状态planned、开发验收未通过、测试/测试验收均为todo且未封版时可以追加需求/历史bug；开发验收failed允许重置。 | `append_scope(version) ⇒ planned ∧ dev_accept∈{todo,doing,failed} ∧ test=todo ∧ test_accept=todo ∧ 未封版` | engine | `version_scope.append_scope` | 版本已进入测试阶段，或开发验收done/已封版/已发布，仍尝试追加需求/bug |
-| P12 | **追加有新增时退回第一灯并保留用例**：追加产生实际新增需求/bug时，版本需求设计、测试设计、开发、开发验收重置为todo，测试用例与run记录保留；同一次tf-dev-plan调用重推第一灯。 | `append_scope(added≠∅) ⇒ 前四灯=todo ∧ 测试用例/run不清空 ∧ 同次tf-dev-plan重推第一灯` | engine | `version_scope.append_scope` | 追加后不退回第一灯，或清空已有用例/run记录 |
-| P13 | **追加bug只允许历史open/fixing缺陷**：追加到版本的bug必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，状态只允许open/fixing；不修改bug任何字段。 | `append_bug ⇒ found_version存在 ∧ found_version<target ∧ bug.status∈{open,fixing} ∧ bug字段不变` | engine | `version_scope.append_scope` | 把发现版本为目标/未来版本或已关闭的bug挂到当前版本 |
 | P18 | **版本用例清单显式承载，第四灯通过即闭合**：版本表以`用例清单`(→case)记录设计阶段用例、`测试用例`(→run)记录测试实施；tf-test-plan内部调用tf-create-case并只写`用例清单`，不建run；第四灯`开发验收=done`后拒绝追加，四灯前追加保持第二灯done、第三/四灯退回todo；tf-dev-check第四灯发布测试版本并闭合校验（规格有来源用例、已知bug全部关联用例入清单）。 | `test_plan ⇒ 写ver.用例清单 ∧ 不写run/测试用例 ∧ (dev_accept=done ⇒ 不新增case) ∧ (dev_accept≠done ∧ 新增 ⇒ 测试设计保持done ∧ 开发/开发验收=todo)` | skill | `tf_test_plan` | 第四灯绿后继续向版本追加用例；或测试设计阶段直接创建run；或版本无显式用例清单 |
 | P19 | **存量用例字段迁移幂等且保留值**：存量项目迁移旧来源规格→来源独立需求（合并桥接后移除）、补来源依赖需求/来源bug/版本用例清单；旧清单从run回填且不覆盖已有清单；重复执行无新增动作；支持dry-run/apply/备份。 | `migrate ⇒ 幂等 ∧ 保留旧来源值 ∧ 补依赖/bug/用例清单字段 ∧ 移除来源规格桥接(默认) ∧ 已有用例清单不被覆盖` | skill | `migrate_case_fields_088` | 重复迁移重复加字段/改桥接值；或run回填覆盖已有用例清单；或丢失旧来源值 |
 | P20 | **三类状态由开发实施写，开发验收只校验并发布测试包**：tf-dev-implement开发收口写独立需求验收状态=accepted、依赖需求回归状态=passed、已知bug状态=closed+解决版本号=本版；tf-dev-check只校验不再代写，仍负责发布测试版本并校验/闭合版本用例清单；发布链路不再代关bug。 | `dev_implement收口 ⇒ 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version；dev_check ⇒ 只校验/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关bug` | skill | `tf_dev_implement` | dev-check代写验收状态；发布链路关闭bug；dev-implement不写三类状态 |
-| P21 | **tf-dev-plan执行2/4灯内部编排前四灯**：tf-dev-plan --to 2在第1灯成功后内部调用tf-test-plan；--to 4依次内部调用tf-test-plan→tf-dev-implement→tf-dev-check；同一开发主体/Key；失败即停；--dry-run不调用；--no-stage拒绝；前四灯归开发主体。 | `dev_plan(has_list/append)成功 ∧ --to=2 ⇒ 内部tf_test_plan；--to=4 ⇒ 再加tf_dev_implement+tf_dev_check；失败即停；no_stage+to>1 ⇒ 拒绝` | skill | `tf_dev_plan` | --to 4跳过某灯；或用测试Agent身份/Key执行前四灯；或失败后继续后续灯位 |
 | P22 | **开发验收业务失败退回开发且不回滚三类状态**：tf-dev-check业务校验不通过时写开发验收=failed，后端联动开发=doing；dry-run/no-stage/已done/非planned/封版预检失败不写failed；不回滚独立需求验收/依赖回归/已知bug状态；--to 4失败即停。 | `dev_check业务失败 ∧ planned ∧ ¬done ∧ ¬dry_run ∧ ¬no_stage ∧ ¬seal_preflight失败 ⇒ dev_accept=failed ∧ dev=doing；三类状态不变` | skill | `tf_dev_check` | dev-check失败只报错不写failed；或把验收/回归/bug状态一起回滚；或封版预检失败也写failed |
 | P23 | **测试Agent选版建立唯一测试责任，不封版不写节点**：tf-test-implement --select由测试Agent选版：前四灯done、版本planned、尚未选测试Agent、测试Agent有效入口+联测通过、非开发主体/贡献者；只写测试责任委派，不写节点、不封版、不改测试版本号；同一Agent幂等，换人拒绝。 | `select_test_agent ⇒ caller.role=test ∧ connectivity ∧ version.planned ∧ 前四灯done ∧ 未封存 ∧ 无既有test_agent；只写委派` | skill | `tf_test_implement` | 开发Agent选版；测试Agent参与开发后自测；选版时改节点/封版/改测试版本号；换人覆盖测试责任 |
 | P24 | **测试实施从闭合用例清单生成run，不封版**：受管版本测试实施前由已选测试Agent调用test-runs从闭合版本.用例清单补齐run（<版本>--<用例>，todo）并追加版本.测试用例；幂等；不派生case、不改清单；测试实施不封版。未选测试Agent拒绝。 | `test_implement执行 ⇒ 已选测试Agent ∧ test_runs从ver.用例清单补齐run ∧ 幂等 ∧ 不封版；未选⇒拒绝` | skill | `tf_test_implement` | 未选测试Agent就生成run/执行；测试阶段从spec派生case；测试实施自动封版；重复生成重复run |
@@ -1787,7 +1980,6 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 | P26 | **tf-test-implement --to 2 两灯编排**：tf-test-implement默认--to 1只做测试实施；--to 2（--execute-until 2）在第5灯done后内部调用tf-test-check完成测试验收；测试验收失败时停止并返回失败用例bug确认信息（不写bug）；测试灯未done不调用测试验收；dry-run不调用；--select不与--to 2同用。 | `test_implement(--to=2) ∧ 测试灯done ⇒ 内部tf_test_check；失败⇒停并带bug_confirmation；测试未done⇒不调用；dry_run⇒不调用` | skill | `tf_test_implement` | 测试实施未done仍推进测试验收；两灯失败自动登记bug；dry-run调用测试验收；--select与--to 2同用 |
 | P32 | **③开发闸门closed/passed、⑤⑥空清单限制与发布缺字段fail-closed**：开发节点置done时本版缺陷必须全部closed、变更单必须全部passed（097收紧，不再接受fixing/verifying/doing）；测试/测试验收置done时，若本版独立需求管理或关联的已知bug非空且无run执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/回归）允许空清单；未封版版本⑥按run判据、已封版版本仍校验必测用户旅程；tf-release缺本版发现数字段直接拒绝发布，不退化只看六节点。 | `dev.done ⇒ bug全部closed ∧ dep全部passed；test/test_accept.done ∧ 空run ∧ (有规格∨有已知bug) ⇒ 拒绝；缺found_count ⇒ release拒绝；未封版⑥ ⇒ 不要求journey；封版⑥ ⇒ journey门禁` | engine | `version_stage` | fixing/verifying/doing时③点绿；有规格或已知bug但空清单把⑤⑥点绿；缺本版发现数字段仍发布；未封版版本被误要求journey或封版版本跳过journey |
 | P34 | **项目配置仅管理口令；Agent Key显式scope且不能改项目名册**：项目配置（名册/设备/入口/隔离/受管开关）写入仅接受管理口令/管理会话：/init/project只认有效X-Admin-Token，内部管理路由以admin身份调用save_project_init；任意Agent API Key（含scope含init或scope=None）一律403且零写入；未配置管理口令fail-closed 503、错误口令401；create_agent签发Agent Key显式scope=[init,work,delivery]，不再产生scope=None新Key；配置写权限不由Agent scope授予；tf-init onboard保存配置使用管理口令。 | `POST /init/project ⇒ 有效X-Admin-Token ∧ caller.auth_mode=admin；AgentKey ⇒ 403零写入；create_agent.key.scope≠None ∧ ⊇{init,work,delivery}；onboard.save ⇒ admin_token` | engine | `init_flow` | Agent Key改名册/隔离；scope=None或scope=init越权写配置；create_agent签发scope=None；onboard拿Agent Key保存配置；无/错管理口令放行 |
-| P36 | **等待确认即停、确认单绑定行基线、同批同目标不重复、混合版逐项证据预检**：tf-dev-plan新需求预览等待用户确认时明确awaiting_confirmation并立即结束，--to 2/4不得执行内部技能或改灯位/清单；--new-requirement只接受需求类型，bug输入拒绝并提示--bug/tf-register。tf-register对in_place需求与追加bug把预览时目标行原值摘要写入确认单，目标行变化或确认号不匹配时旧确认失效、保留中间值；同一批多次更新同一目标在预览预检拒绝并零写入。tf-dev-plan对所有含缺陷的版本逐条查复现证据；tf-dev-implement在写三类状态前统一收集缺陷/变更缺项（单测fail、na无剩余事项依据、剩余事项未清、变更未passed/缺回归证据）并零写失败；有依据的na保留理由关闭；④旧约verifying例外仅限旧契约。 | `dev_plan预览等待 ⇒ awaiting_confirmation ∧ 不执行--to内部技能；new_requirement.type=bug ⇒ 拒绝；register.update基线变化 ⇒ 拒绝 ∧ 中间值保留；同批同目标重复 ⇒ 预览拒绝零写入；混合版缺缺陷证据 ⇒ ①拒绝；dev_implement缺项 ⇒ 零写状态；旧约verifying例外 ⇏ board@6` | skill | `tf_dev_plan` | 预览后--to 2继续推进②；--new-requirement塞bug；旧确认覆盖已改条款；同批追加同bug丢A；混合版跳过缺陷证据；项目级测试成功覆盖bug fail清剩余事项 |
 | P37 | **配置拒绝留审计/隔离声明白名单/凭据不落报告/受管run角色与批写归属/scope矩阵**：R08：/init/project拒绝路径（Agent Key 403/AdminDisabled 503/AdminError 401）写脱敏失败审计；成功路径做冻结检查与写入代次；管理写isolation只接受entry_id/credential/process/data/basis声明字段，拒绝unknown与verified结论，independent_proven只由联测/实测计算；defaults非空拒绝且管理写不覆盖既有分工；tf-init onboard报告/stdout/错误/审计不含API Key明文，明文只写0600一次性凭据文件，报告仅主体/凭据引用/文件路径。R09：受管项目run写入（非internal）仅本版最新有效测试责任Agent且版本测试验收=todo可写，撤权/重派/退灯/开发贡献冲突按最新事实判定；节点failed迁移与doing/done同等角色校验；批写先统一核对目标表同项目且与凭据项目一致，跨项目整批零写入；board@6动作scope矩阵补version.*需init/work/delivery之一。 | `/init/project拒绝 ⇒ 1条脱敏write_audit；isolation管理写 ⇒ 白名单∧非verified；onboard明文 ⇏ stdout/report/audit ∧ 0600文件；受管run写 ⇒ 最新effective test_agent=subject ∧ ⑥=todo ∧ 非internal；节点failed ⇒ 角色校验；batch ⇒ 同项目∧匹配key项目；version.* ⇒ scope∈{init,work,delivery}` | engine | `init_flow` | 配置403无审计；管理口令写verified隔离结论/independent_proven；onboard报告打印API Key；开发Key改run/置⑥failed；批写跨项目；无scope Key调用version动作 |
 | P38 | **版本号比较统一与历史缺陷校验；①②当前范围/覆盖服务端门禁**：R11版本创建、追加、默认发现版、关闭与发布共用同一版本号定义（支持`v主.次.修`、四段与后缀，按数字段元组比较）；创建/追加共用历史缺陷校验（存在、open/fixing、发现版本非空且存在且严格早于目标），失败零写入、重复追加幂等。R14在API Key/受管写路径补①②门禁：①当前三类范围非空且本版缺陷有复现证据；②重查范围非空并核对独立需求来源用例/已知缺陷关联用例纳入清单；退灯/拆分/追加后按当前范围重判，纯变更非空允许空清单，无变化重放不触发；旧`X-Agent-Id`兼容和缺清单旧契约保持旧行为。 | `version_key支持三段+/四段/后缀；create/append⇒exists∧open/fixing∧found exists∧key(found)<key(target)；plan done(key)⇒range≠∅∧evidence；test_design done(key)⇒range≠∅∧spec covered∧bug cases⊆manifest；legacy X-Agent-Id⇒旧行为` | engine | `version_stage` | 未来/同版/关闭/未知发现版可挂；1.10.0误判小于1.9.0；空版本/退灯空范围直接推进①②；缺来源/缺陷用例仍完成② |
 
@@ -1827,7 +2019,6 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 | B5-33 `empty_set` | 未关联任何行时"就绪"为真，含义是"本版无此类工作"，不是"已验证" |
 | B5-34 `empty_set_numbers` | {"count": "空集落库数字0（整数）", "sum": "空集落库0.0（浮点，带decimals的sum按浮点舍入后落库）；不要按整数0比对", "percent": "空集落null（不是0）", "rollup": "空集all/none为真、any为假"} |
 | B5-35 `ratio` | 契约只存"总数"与"就绪"；需要分子时再加一个 count 字段（判定已单字段化，可算） |
-| B5-54 `version_scope_requires_work` | 055：版本范围必须由需求（独立需求或变更单）或缺陷界定，执行记录（ver.runs）不单独构成范围。只为复测而建的版本同样要先建一条测试专用需求并挂到版本，通过需求把用例纳进来。推进第1节点时校验，四项关联里只有需求、变更单、缺陷三项有效。 |
 | B5-59 `run_result_judgement` | 测试验收以本版本每条执行记录的 执行结果 为准：只有 pass 算通过；fail/blocked/skip 一律视为未通过，必须有放行标记才能推进测试验收。缺陷关闭状态只作旁证，不得替代执行结果。 |
 | B5-62 `test_accept_gate` | 052：ver.stage.test_accept 置 done 要求本版执行记录全部 执行状态=done，且每条 执行结果=pass 或带有效放行标记。本版变更单与缺陷状态只作旁证，不阻断测试验收（缺陷的验证已由用例承载）。任一执行项不满足返回 400。 |
 | B5-63 `version_stage_serial` | 六节点串行推进：ver.stage.plan → ver.stage.test_design → ver.stage.dev → ver.stage.dev_accept → ver.stage.test → ver.stage.test_accept。后一节点不得早于前一节点到达 done（写入期校验）；前一节点处于 failed 时，后一节点不得推进。 |
@@ -1928,10 +2119,6 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 
 | 编号 | 规则 |
 |---|---|
-| T-01 | 版本只能由`tf-dev-plan`创建；`tf-init`只负责项目，不再提供`version`/`project`/`drill`等旧版本/旧配置入口；`tf-init version`及相关旧成对委派入口删除。 |
-| T-03 | 版本号由用户给出；用户未指定时由Agent向用户提问；不自动编号。 |
-| T-04 | 允许创建空版本；`tf-dev-plan（版本）`只创建版本并返回；空版本到`tf-test-plan`报错、不能向后推进；`tf-dev-plan（版本，需求/bug列表）`创建版本、挂接并推进第一灯。 |
-| T-05 | 创建版本后、`tf-dev-check`通过之前，可以增加需求/bug；加入后退回第一灯，并由同一次`tf-dev-plan`调用重推第一灯，第二灯起重新跑；已有用例保留（未到测试域，没有执行记录）。加bug只把**已登记的、发现版本为历史版本的bug**挂到当前版本的`关联的已知bug`，不新建bug、不改其发现版本/来源/状态；需求的新增也先经`tf-register`登记确认。 |
 | T-06 | 删除旧的非受管接口及兼容路径：旧的`tf-init project`/`version`/`drill`、旧`X-Agent-Id`回退、`managed_pilot=false`绕过、通用写接口直接创建版本、旧默认开发/验收对、旧演练证明；`tf-init connect`只允许受管项目；不保留旧项目旧数据兼容。v1.20.3开发完成后各项目重新跑`tf-init`，数据迁移另行讨论。 |
 | T-08 | `tf-dev-implement`写独立需求验收状态、依赖需求回归状态、bug状态；`tf-dev-check`只检查未完成项并发布测试包，不写这些状态；`tf-test-check`只看测试工作与完成未通过用例。 |
 | T-09 | `tf-test-check`先写测试验收`failed`，再把完成但未通过的用例交用户确认后由`tf-register`登记（来源`test`）；不再读取变更/缺陷旁证，不再自动登记“变更回归未通过”bug。 |
@@ -1991,7 +2178,6 @@ version_effects 回执及版本当前状态，只补未完成的步骤；后续�
 | 编号 | 规则 |
 |---|---|
 | V-04 | **版本创建与测试选择**：版本由已完成联测、拥有唯一有效受管入口的开发Agent创建，创建者成为该版本唯一开发责任；测试Agent不是由版本预先选定，而是后续自行选择版本测试；选择条件为版本前四灯完成且测试Agent已完成联测；测试Agent选择归属`test implement`场景；同一测试Agent可测试多个版本。 |
-| V-07 | **版本创建、追加与退回**：`tf-init`只负责项目，不创建版本；版本只能由`tf-dev-plan`创建；`tf-dev-plan（版本）`只创建空版本并返回，空版本到`tf-test-plan`报错、不能推进；`tf-dev-plan（版本，需求/bug列表）`创建版本、挂接并推进第一灯；创建时新需求先经`tf-register`登记，列表入口形态（已登记ID或新需求原文）待O-015确认；bug列表只挂已登记的历史版本bug，不新建；版本创建后、`tf-dev-check`通过前可以增加需求/bug，加入后退回第一灯，并由同一次`tf-dev-plan`调用重推第一灯，第二灯起重跑；已有用例保留，尚无执行记录；需求与bug适用同一规则；用户未指定版本号时向用户提问，不自动编号。 |
 | V-08 | **状态写入与验收职责**：独立需求验收状态、依赖需求回归状态、bug状态由`tf-dev-implement`写；`tf-dev-check`只检查未完成项并发布测试包，不写三类状态；`tf-test-check`只看测试工作是否完成、是否存在未通过用例；依赖需求（变更回归）指本版依赖需求（变更单）的回归状态，不是测试用例；依赖需求回归状态和bug的回归状态在dev-check域处理，不由test-check处理；当前代码和旧规范中的旧分工按此迁移。 |
 | V-09 | **测试检查**：`tf-test-check`先写测试验收`failed`，再把完成但未通过的用例交用户确认后由`tf-register`登记（来源`test`）；不再读取变更/缺陷旁证，不再自动登记“变更回归未通过”bug；test-check始终在版本上下文中运行，不存在无版本登记场景；当前旧代码直接写bug的方式待清理。 |
 | V-10 | **受管入口与旧接口清退**：当前规范的入口和协议全部受管；规定之外的旧入口全部删除，不做保留。`tf-init`只保留项目创建`onboard`和Agent连通性`connect`（connect只允许受管项目）；删除旧`project`/`version`/`drill`及旧演练兼容；旧版本创建、旧`X-Agent-Id`回退、`managed_pilot=false`绕过、通用写接口直接创建版本、旧默认开发/验收对全部删除；新项目/新版本不得使用旧接口；旧项目按T-12迁移窗口处理，项目重新`tf-init`，数据迁移另行讨论。 |

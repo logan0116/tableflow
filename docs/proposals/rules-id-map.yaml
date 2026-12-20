@@ -44,17 +44,17 @@ decisions:
   D12: V-13、V-14 内容独立保留，编号统一为新 R-*，旧号做别名
 summary:
   total_old_ids: 236
-  total_new_rules: 196
+  total_new_rules: 197
   by_action:
     merge: 38
     keep: 103
     split: 1
     freeze_legacy: 46
     deprecate: 1
-    new: 7
+    new: 8
   by_status:
-    active: 146
-    pending: 3
+    active: 148
+    pending: 2
     legacy: 46
     deprecated: 1
   by_target:
@@ -75,7 +75,7 @@ summary:
     process/init.yaml: 8
     process/lifecycle.yaml: 2
     process/migration.yaml: 6
-    process/plan.yaml: 7
+    process/plan.yaml: 8
     process/register.yaml: 10
     process/release.yaml: 10
     process/stages.yaml: 16
@@ -715,6 +715,9 @@ rules:
   old_ids:
   - P11
   - T-05
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.3.1
+  - RULES_v2.md@2bb5a06#2.3.2
 - id: R-PLAN-002
   title: 追加有新增时退回第一灯并保留用例
   target: process/plan.yaml
@@ -723,6 +726,9 @@ rules:
   action: keep
   old_ids:
   - P12
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.3.1
+  - RULES_v2.md@2bb5a06#2.3.2
 - id: R-PLAN-003
   title: 追加bug只允许历史open/fixing缺陷
   target: process/plan.yaml
@@ -731,6 +737,9 @@ rules:
   action: keep
   old_ids:
   - P13
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.3.1
+  - RULES_v2.md@2bb5a06#2.3.2
 - id: R-PLAN-004
   title: tf-dev-plan执行2/4灯内部编排前四灯
   target: process/plan.yaml
@@ -739,6 +748,8 @@ rules:
   action: keep
   old_ids:
   - P21
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.3.3
 - id: R-PLAN-005
   title: 等待确认即停、确认单绑定行基线、同批同目标不重复、混合版逐项证据预检
   target: process/plan.yaml
@@ -747,6 +758,9 @@ rules:
   action: keep
   old_ids:
   - P36
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.3.1
+  - RULES_v2.md@2bb5a06#2.3.2
 - id: R-PLAN-006
   title: '055'
   target: process/plan.yaml
@@ -755,10 +769,13 @@ rules:
   action: keep
   old_ids:
   - B5-54
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.3.1
+  - RULES_v2.md@2bb5a06#2.3.2
 - id: R-PLAN-007
   title: 版本只能由`tf-dev-plan`创建；`tf-init`只负责项目，不再提供`version`/`project`/
   target: process/plan.yaml
-  status: pending
+  status: active
   scope: universal
   action: merge
   old_ids:
@@ -766,6 +783,9 @@ rules:
   - T-03
   - T-04
   - V-07
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.3.1
+  - RULES_v2.md@2bb5a06#2.3.2
 - id: R-LIFE-001
   title: 范围调整退回第2灯且保留用例与状态
   target: process/lifecycle.yaml
@@ -1744,3 +1764,12 @@ rules:
   old_ids: []
   design_refs:
   - RULES_v2.md@2bb5a06#2.2.5
+- id: R-PLAN-008
+  title: 建版资格、开发责任与建版事务
+  target: process/plan.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.3.1
