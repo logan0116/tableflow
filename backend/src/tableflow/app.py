@@ -39,7 +39,6 @@ from . import (
     successor_flow,
     overview,
     repository,
-    rules,
     spec_lifecycle,
     stage_evidence,
     version_bug_flow,
@@ -339,13 +338,6 @@ def get_spec_lifecycle(
             status_code=404, content={"detail": "项目、规格或独立需求表不存在"}
         )
     return data
-
-
-@app.get("/api/rules")
-def get_rules(prefix: str | None = None):
-    """兼容旧客户端的规则目录查询。"""
-    items = rules.as_dicts(prefix)
-    return {"rules": items, "total": len(items)}
 
 
 @app.get("/api/projects/{project_id}/stages")

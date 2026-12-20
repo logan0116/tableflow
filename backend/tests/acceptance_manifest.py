@@ -96,7 +96,7 @@ COVERED: dict[str, tuple[str, ...]] = {
     "040-US1-AS1": ("test_board_rules_033.py::test_040_us1_as1_direct_api_write_is_rejected",),
     "040-US1-AS2": ("test_spec_lifecycle_034.py::test_drop_requires_reason_and_time",),
     "040-US1-AS3": ("test_board_rules_033.py::test_c3_allows_same_version",),
-    "040-US3-AS3": ("test_rules_040.py::test_rule_doc_is_in_sync",),
+    "040-US3-AS3": ("test_build_rules_doc.py::test_generate_and_check",),
     # ---------- 041 看板操作技能重构 ----------
     "041-US1-AS1": ("test_skills_041.py::test_classify_in_place_when_spec_not_accepted",),
     "041-US1-AS2": ("test_skills_041.py::test_classify_change_when_spec_accepted",),
