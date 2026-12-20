@@ -3,11 +3,11 @@
 
 【历史·已废弃（2026-11-19）】本脚本按 board@2 建表：缺陷的「发现版本」是 tf-ver 关系、
 另有「修复版本」关系，且 relation 状态列指向 speckit-implement状态。board@3
-（specs/017-bug-relation/board@3.yaml）已把发现版本号改为文本、去掉两个版本关系、状态列改为
+（docs/archive/contracts/board@3.yaml）已把发现版本号改为文本、去掉两个版本关系、状态列改为
 验收状态。重跑本脚本会造出与 board@3 不一致的表，不得再用；建表口径一律以 board@3 为准。
 （BUG-03：状态列指向同一个坑，已在 data/migrate_relation_display.py 修正）
 
-契约唯一来源：specs/011-bug-table/board@2.yaml的tables.bug（12字段）。
+契约唯一来源：docs/archive/contracts/board@2.yaml的tables.bug（12字段）。
 本脚本只做一件事：确保线上存在tf-bug表与其12个字段，建后回读逐字段核对。
 
 性质：
@@ -20,7 +20,7 @@
     python3 backend/scripts/create_bug_table.py --dry-run       # 只打印计划，0次写
     python3 backend/scripts/create_bug_table.py                 # 建表建字段并回读核对
     python3 backend/scripts/create_bug_table.py --base http://127.0.0.1:8000
-    python3 backend/scripts/create_bug_table.py --contract specs/011-bug-table/board@2.yaml
+    python3 backend/scripts/create_bug_table.py --contract docs/archive/contracts/board@2.yaml
 
 退出码：0=全部就绪（含"本来就一致"）；1=存在冲突、创建失败或回读不一致。
 """
@@ -43,7 +43,7 @@ AGENT_ID = "agent-tf-doc"
 ORIGIN = "human-request"
 DEFAULT_CONTRACT = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "specs/011-bug-table/board@2.yaml",
+    "docs/archive/contracts/board@2.yaml",
 )
 
 ENUM_STATUS = [

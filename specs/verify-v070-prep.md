@@ -3,7 +3,7 @@
 - 编写：reviewer（T9，attempt 1）；初稿 17:18；按队长多轮裁决更新（冲突裁决 → T4 口径 → 评审基准 → 低观察处置 → 影响面澄清）。时间：2026-11-22 17:37（Asia/Shanghai）
 - 状态：**准备工作**。T1–T8 尚未完成，本文只做「27 条场景 → 证据清单」「board@4↔board@3 差异」「023 依赖」三件事，**不含任何通过/未通过结论**。
 - 正式评审在队长通知「T1–T8 全部 completed」后执行，产出 `specs/verify-v070.md`。
-- 基线：HEAD `fd4b841`；**裁决后** `specs/019-test-contract/spec.md` sha256 `f48bdf22…02b5`、`board@4.yaml` sha256 `2e499bdb…47da`、`board@3.yaml` sha256 `621e63c5…713c`（`env/env.json` 同时保留裁决前 hash）。
+- 基线：HEAD `fd4b841`；**裁决后** `docs/archive/019-test-contract-spec.md` sha256 `f48bdf22…02b5`、`board@4.yaml` sha256 `2e499bdb…47da`、`board@3.yaml` sha256 `621e63c5…713c`（`env/env.json` 同时保留裁决前 hash）。
 - 证据目录：`.tmp-shots/review-v070/`（`env/` 基线、`snapshot/` 数据库、`us1…us6/`、`ui/`、`skills/`、`scripts/`、`logs/`）。
 
 ## 0. 已捕获的环境基线（可复现，均为只读）
@@ -22,7 +22,7 @@
 | 迁移前结构 | 每项目 4 表（ver 15 / indep 16 / dep 9 / bug 11 字段）；`kind` 字段**不存在**（接口未暴露） | 同上 |
 | 旧表行数（迁移比对基线） | tableflow 13/25/5/5、demo 4/1/3/9、demo-im 9/22/36/0、demo-cloud 12/18/9/0、demo-edge 8/12/1/0、demo-cnc 2/14/0/0、demo-bench 1/9/0/0、demo-screen 5/19/0/3（ver/indep/dep/bug） | `env/structure-before-migration.json` 的 `row_count` |
 | board@3 门禁（现行） | `check_board.py` 默认契约 → **0 差异，exit 0**；模板产物同样 0 | `env/board3-gate.json`、`env/board3-gate-template.json` |
-| board@4 门禁（迁移前） | `--contract specs/019-test-contract/board@4.yaml` → **exit 1，24 条差异**（每项目：ver 缺 13 字段/多 2 旧名；`独立需求是否完成`、`依赖需求是否完成` 线上仍打 gate:true） | `env/board4-gate-before.json` |
+| board@4 门禁（迁移前） | `--contract docs/archive/contracts/board@4.yaml` → **exit 1，24 条差异**（每项目：ver 缺 13 字段/多 2 旧名；`独立需求是否完成`、`依赖需求是否完成` 线上仍打 gate:true） | `env/board4-gate-before.json` |
 | board@4 门禁（模板产物，迁移前） | `--template --contract board@4` → **exit 1**，模板仍按 board@3 建表（字段名不符 + 闸门标记） | `env/board4-gate-template-before.json` |
 | 裁决后的规格/契约 | 019 spec：US5-AS1「十一个字段」+ 两处「八个项目」；board@4：dep 名=`依赖变更需求`、`stage_done=and(六节点==done)`、`gate=and(ver.stage_done == true)`、删去「中间布尔字段」说法；`tables.kind` 已落库并返回 | `env/env.json.hashes`、本次复核输出 |
 | T1 完成态（本次复核） | 8 项目 × 6 表（48 张表 / 624 个字段实例）；`tables.kind` 已落库（8 个 run=detail、8 个 case=board，48 张全有值）；ver **25** 字段（缺 `六节点是否全部完成`、Bug 两字段仍旧名、gate 仍旧规则——待 T4 A 方案补到 26）；四张老表行数不变、case/run 均为 0 行 | `env/structure-after-t1.json`、`env/us5-rowcount-after-t1.json`、远程 DB 查询 |
@@ -41,7 +41,7 @@ cd /path/to/tableflow
 python3 .tmp-shots/review-v070/scripts/snapshot_board.py \
   --base http://localhost:8090 --out .tmp-shots/review-v070/env/structure-before-migration.json
 python3 backend/scripts/check_board.py --base http://localhost:8090 --json > env/board3-gate.json   # exit 0
-python3 backend/scripts/check_board.py --contract specs/019-test-contract/board@4.yaml \
+python3 backend/scripts/check_board.py --contract docs/archive/contracts/board@4.yaml \
   --base http://localhost:8090 --json > env/board4-gate-before.json                                  # exit 1（迁移前预期）
 ```
 

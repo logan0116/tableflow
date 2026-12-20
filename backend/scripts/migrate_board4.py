@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """board@4（019）六表建表与存量迁移：给 board@3 项目补 case/run 两表与版本表字段。
 
-契约唯一来源：`specs/019-test-contract/board@4.yaml`
+契约唯一来源：`docs/archive/contracts/board@4.yaml`
 - tables.case / tables.run（步骤 1-9）；
 - tables.ver 新增六个四态节点、`ver.runs` 与三个用例字段（不建 plan 表）。
 
@@ -742,7 +742,7 @@ def migrate(
             artifact_doc = {
                 "generated_at": _now(),
                 "db": str(db_path),
-                "contract": "specs/019-test-contract/board@4.yaml",
+                "contract": "docs/archive/contracts/board@4.yaml",
                 "scope": "board@3 项目的 case/run 建表与版本表六节点/用例字段迁移",
                 "comparison_scope": (
                     "四张老表逐行比对，只比较迁移前已存在的字段；"

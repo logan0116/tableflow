@@ -41,7 +41,7 @@ def _load(path: Path, name: str):
 
 
 GATE = _load(SCRIPTS_DIR / "check_board.py", "check_board_board4")
-CONTRACT = GATE.load_contract(REPO_ROOT / "specs/019-test-contract/board@4.yaml")
+CONTRACT = GATE.load_contract(REPO_ROOT / "docs/archive/contracts/board@4.yaml")
 
 
 def _board3_template():

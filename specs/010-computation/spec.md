@@ -13,7 +13,7 @@
 | 现状 | 证据 | 后果 |
 |---|---|---|
 | 悬空引用被静默忽略 | `backend/src/tableflow/calculation.py`的`_selected_target_rows`（第414–441行）跳过目标表已不存在的行；`specs/003-calculated-fields/spec.md`场景3与第236–237行写明"悬空引用被忽略" | 删除被关联行后，只要现存行都达标，`rollup all`就为真；"就绪"在无法核验的集合上被放行 |
-| 闸门没有数据层落点 | `specs/008-board-contract/board@1.yaml`第117/131/146/151行给四个字段标`gate: true`，但`fields.options`里没有对应键；`calculation.py`的`apply_overrides`只看`allow_override` | 闸门字段一旦开了`allow_override`就能被人工改成真，发布资格可被伪造 |
+| 闸门没有数据层落点 | `docs/archive/contracts/board@1.yaml`第117/131/146/151行给四个字段标`gate: true`，但`fields.options`里没有对应键；`calculation.py`的`apply_overrides`只看`allow_override` | 闸门字段一旦开了`allow_override`就能被人工改成真，发布资格可被伪造 |
 | 空集语义只靠代码隐含 | `calculation.py`中`count`返回`len(matched)`、`percent`在`total==0`返回`None`、`rollup all`走`all([])` | 语义没有用例锁定，后续改动容易回退 |
 | 写后重算缺少回归用例 | `write_service.py`第758/807/853行在行写后调用`recompute_for_write`，但现有用例只覆盖部分路径 | 下游重算被改坏时没有警报 |
 

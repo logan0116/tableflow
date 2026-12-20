@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: 需求 023-AR。`board@4` 把版本发布闸门收到六个四态枚举节点上（`specs/019-test-contract/board@4.yaml` 第142–143、244–255行）：`ver.stage_done = and(六个节点 == done)`、`ver.gate = and(ver.stage_done)`。`and` 的条件项取值规则从未写成契约，配置期只校验"equals 非空"，取值类型写错（`枚举 == 5`、`枚举 == "Done"`）照样 200 落库、之后永远算假。本规格把 `and(字段 == 取值)` 固化为封闭、类型安全的条件表达式，作为六节点闸门落地的前提。
+**Input**: 需求 023-AR。`board@4` 把版本发布闸门收到六个四态枚举节点上（`docs/archive/contracts/board@4.yaml` 第142–143、244–255行）：`ver.stage_done = and(六个节点 == done)`、`ver.gate = and(ver.stage_done)`。`and` 的条件项取值规则从未写成契约，配置期只校验"equals 非空"，取值类型写错（`枚举 == 5`、`枚举 == "Done"`）照样 200 落库、之后永远算假。本规格把 `and(字段 == 取值)` 固化为封闭、类型安全的条件表达式，作为六节点闸门落地的前提。
 
 ## 背景与问题证据
 

@@ -63,7 +63,7 @@
 
 **Acceptance Scenarios**:
 
-1. **Given** `specs/017-bug-relation/board@3.yaml`，**When** 校验全部项目的四表字段名、类型、顺序与每张表的单元选项集合（枚举取值，不比显示顺序），**Then** 差异为 0，任何不符都按项目/表/字段列出。
+1. **Given** `docs/archive/contracts/board@3.yaml`，**When** 校验全部项目的四表字段名、类型、顺序与每张表的单元选项集合（枚举取值，不比显示顺序），**Then** 差异为 0，任何不符都按项目/表/字段列出。
 2. **Given** 全部 relation 字段，**When** 校验 `display_field` 与 `status_field`，**Then** 状态列指向该表的完成判据字段（indep→验收状态、dep→回归状态、bug→状态），无一处缺失或指错。
 3. **Given** 版本表的三个闸门布尔与`发布条件`，**When** 校验计算口径，**Then** 三者都是 `gate=true`、`发布条件`是它们的`and`，且数量类字段没有被打标。
 4. **Given** 模板脚本 `data/template_board5.py` 的产物，**When** 用同一门禁校验，**Then** 与 `board@3` 差异为 0。

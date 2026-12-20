@@ -20,8 +20,8 @@
 
 | 项 | 值 |
 |---|---|
-| `specs/008-board-contract/board@1.yaml`（rev3） | `142ccf067ab372858a2cb898e78506f7a6dcc8adeb86a1e16210d6d507930537` |
-| `specs/011-bug-table/board@2.yaml`（rev2） | `d45d159f149497e3269ee4d5445e11fef808ba3683c66b99b4688fa9b4b088a1` |
+| `docs/archive/contracts/board@1.yaml`（rev3） | `142ccf067ab372858a2cb898e78506f7a6dcc8adeb86a1e16210d6d507930537` |
+| `docs/archive/contracts/board@2.yaml`（rev2） | `d45d159f149497e3269ee4d5445e11fef808ba3683c66b99b4688fa9b4b088a1` |
 | `backend/src/tableflow/calculation.py` | `f22191bdb0f71e8f2fdc75496dc57db29c29c11adfc47e72d110c766306ec5b9` |
 | `backend/src/tableflow/write_service.py` | `39b0b1029ae85d2a4b002fa8b99529107fd2e7ed18d3fdda00f087fff498bc7e` |
 | `skills/tableflow-board/SKILL.md` | `40d8dac50270e45cc7409a679ce93eb7e59403ecef91f62f035cac3d97782175` |

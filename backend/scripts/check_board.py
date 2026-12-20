@@ -19,7 +19,7 @@ board@4（019）新增比对项：
     python3 backend/scripts/check_board.py --base http://host:8090
     python3 backend/scripts/check_board.py --template            # 只校验模板脚本产物
     python3 backend/scripts/check_board.py --json                # 机器可读
-    python3 backend/scripts/check_board.py --contract specs/017-bug-relation/board@3.yaml
+    python3 backend/scripts/check_board.py --contract docs/archive/contracts/board@3.yaml
 
 退出码：0=无差异；1=有差异或执行失败。
 """
@@ -39,7 +39,7 @@ from typing import Any
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CONTRACT = ROOT / "specs/019-test-contract/board@4.yaml"
+DEFAULT_CONTRACT = ROOT / "docs/archive/contracts/board@4.yaml"
 
 # 关联弹层第三列：指向目标表的完成判据字段（board@4 conventions.relation_status_column）。
 # case 是指向「用例」的关系不给状态列——用例是资产，没有完成判据。

@@ -508,8 +508,8 @@
      "ok": true
     },
     "前置条件": {
-     "expect": "`specs/019-test-contract/board@4.yaml`，",
-     "actual": "`specs/019-test-contract/board@4.yaml`，",
+     "expect": "`docs/archive/contracts/board@4.yaml`，",
+     "actual": "`docs/archive/contracts/board@4.yaml`，",
      "ok": true
     },
     "操作步骤": {

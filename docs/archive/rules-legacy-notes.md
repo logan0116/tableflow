@@ -20,6 +20,6 @@
 | 通用写接口直接创建版本/绕过受管对象 | `tf-dev-plan`创建版本；通用写拒绝受管对象；见T-01/T-06 |
 | `tf-test-check`自动登记“变更回归未通过”bug | test-check只验测试，未通过用例经`tf-register`登记；见T-08/T-09 |
 | `specs/044-auto-bug-registration`的旧自动登记规则 | 由T-08/T-09取代 |
-| `specs/019-test-contract/spec.md`（board@4）FR-011旧测试验收规则 | 本文件B5-62及052后的测试验收口径 |
+| `docs/archive/019-test-contract-spec.md`（board@4）FR-011旧测试验收规则 | 本文件B5-62及052后的测试验收口径 |
 | `specs/025-version-stage/spec.md`旧的测试验收/不自动回退规则 | 以本文件B5规则和T-05/T-07/T-08为准 |
 | `AGENTS.md`、`README.md`、`docs/roadmap.md`中的旧阶段/旧契约/旧规则表述 | 以本文件与`docs/v1.20.x`台账为准；待回接 |

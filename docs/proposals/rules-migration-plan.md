@@ -55,8 +55,8 @@ backend/scripts/check_rules.py   # 规则目录校验
 | P2 盘点与去重映射 | 抽取全部规则编号，产出 `docs/proposals/rules-id-map.yaml`，确认主编号/别名/目标文件 | 完成（用户已确认合并与编号决策） |
 | P3 双试点 | `process/lifecycle.yaml` 与 `objects/bug.yaml` 跑通全链路（YAML、生成文档、引用、测试） | 完成 |
 | P4 分域迁移 | 对象 → 流程 → 平台 → 协议，每个域一个提交，同步移除旧段与重复文件 | 完成（201/201，含 legacy 冻结与废止条目） |
-| P5 统一引用 | 更新 `AGENTS.md`、`README.md`、`CONTRIBUTING.md`、技能、测试引用；处理 `/api/rules` 与 `rules.py` 兼容路径 | 进行中（旧规则目录接口已移除） |
-| P6 收尾 | `docs/RULES.md` 完全生成；旧材料归档；旧契约退出条件登记 | 进行中（契约机器定义已迁入 docs/rules/contracts） |
+| P5 统一引用 | 更新 `AGENTS.md`、`README.md`、`CONTRIBUTING.md`、技能、测试引用；处理 `/api/rules` 与 `rules.py` 兼容路径 | 完成 |
+| P6 收尾 | `docs/RULES.md` 完全生成；旧材料归档；旧契约退出条件登记 | 完成（契约/协议定义迁入 docs/rules/contracts，历史快照归档 docs/archive/） |
 
 ## 过渡期规则
 

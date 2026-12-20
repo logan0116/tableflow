@@ -36,7 +36,7 @@
 
 ### User Story 1 - 契约文件可被机器读取 (Priority: P1)
 
-任何人或Agent打开`specs/008-board-contract/board@1.yaml`，能读到三张表的每个字段：语义键、名称、类型、枚举、必填、是否闸门，以及状态定义、完成判定、分类判定树。
+任何人或Agent打开`docs/archive/contracts/board@1.yaml`，能读到三张表的每个字段：语义键、名称、类型、枚举、必填、是否闸门，以及状态定义、完成判定、分类判定树。
 
 **Why this priority**: 这是后续009/010/011/015取口径的唯一来源；没有它，每条需求都会各自定义字段。
 
@@ -85,7 +85,7 @@
 
 ## Requirements *(mandatory)*
 
-- **FR-001**: 契约以YAML文件交付，位于`specs/008-board-contract/board@1.yaml`。
+- **FR-001**: 契约以YAML文件交付，位于`docs/archive/contracts/board@1.yaml`。
 - **FR-002**: `ver`表16字段，含`独立需求总数/就绪`、`依赖需求总数/就绪`、`上一版本Bug总数/未解决数/就绪`、`发布条件`。
 - **FR-003**: `indep`表16字段，`验收状态`为唯一完成判据，`implement`为进度记录与前置条件。
 - **FR-004**: `dep`表9字段，`回归状态`为唯一完成判据；`证据`/`剩余事项`/`规格修订`为记录字段。

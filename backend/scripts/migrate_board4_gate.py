@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """board@4（019）闸门数据迁移：字段改名 + stage_done + gate 改口径 + 去掉三布尔闸门标记。
 
-契约唯一来源：`specs/019-test-contract/board@4.yaml`。本脚本只做**数据层**收尾，
+契约唯一来源：`docs/archive/contracts/board@4.yaml`。本脚本只做**数据层**收尾，
 写侧串行/节点一致性校验仍归 025（T7），这里不新增任何写接口拒绝路径。
 
 做四件事（全部幂等，重跑不重复建字段、不覆盖已有行）：
@@ -460,7 +460,7 @@ def migrate(
             artifact_doc = {
                 "generated_at": _now(),
                 "db": str(db_path),
-                "contract": "specs/019-test-contract/board@4.yaml",
+                "contract": "docs/archive/contracts/board@4.yaml",
                 "scope": "board@4 闸门数据迁移：Bug 字段改名、stage_done、gate 改口径、三布尔摘闸门、重算",
                 "backup": str(backup_path) if backup_path else None,
                 "projects": actions,

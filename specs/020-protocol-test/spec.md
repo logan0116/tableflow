@@ -8,7 +8,7 @@
 
 **Input**: 需求 `020-AR`。board@4 新增 `case`（测试用例）与 `run`（用例执行情况）两表，给版本表加 `ver.runs`。三张表/字段的写入语义如果只靠契约文字，会出现四种事故：进度字段与结论字段各说各话、两步写入第二步失败后无人知道留下了一条悬空记录、同一用例被重复纳入导致进度分母翻倍、行 id 随手填导致"同版本同用例"根本无法识别。本文把这些写入协议写死，并落到 `backend/src/tableflow/run_protocol.py`。
 
-**协议对象**: `specs/019-test-contract/board@4.yaml` 的 `run` 表与 `ver.runs` 字段；信封与三态判定沿用 `docs/archive/protocol@2-spec.md`（protocol@2）。本文规则编号接 012 的 `P-048` 续编为 `P-049…P-068`（文中 `P-0xx` 小于 049 的一律指 012 的规则）；**不新增路径、不新增响应字段、不改 400/401/503 的判定**。012 的 Clarifications 已明确"新增表或字段不改变请求/响应形态，不需要升协议版本"，故本文仍属 protocol@2。
+**协议对象**: `docs/archive/contracts/board@4.yaml` 的 `run` 表与 `ver.runs` 字段；信封与三态判定沿用 `docs/archive/protocol@2-spec.md`（protocol@2）。本文规则编号接 012 的 `P-048` 续编为 `P-049…P-068`（文中 `P-0xx` 小于 049 的一律指 012 的规则）；**不新增路径、不新增响应字段、不改 400/401/503 的判定**。012 的 Clarifications 已明确"新增表或字段不改变请求/响应形态，不需要升协议版本"，故本文仍属 protocol@2。
 
 **基线**: `backend/` 当前实现（v0.6.5，含 010 计算口径、012 协议、013 用户管理）；`run` 表与 `ver.runs` 由 019 的迁移落库（`board@4.yaml` 的 `migrations.add-case-run` / `ver-add-stage-and-runs`）。所有写行为探针在临时库（`TABLEFLOW_DB` 指向临时文件）执行。
 
@@ -33,7 +33,7 @@
 | 现状 | 证据 | 后果 |
 |---|---|---|
 | 进度与结论是两个字段，写侧无一致性校验 | `write_service._validate_values` 只校验枚举值域；`board@4.yaml` 的 `rules.run_state_result_consistency` 要求"写入期校验"，此前只写在契约里 | 可以写出 `state=todo` + `result=pass`：版本表显示"未执行"，明细显示"通过"，两者都"合法" |
-| 019 把该场景写成验收场景但还没有实现落点 | `specs/019-test-contract/spec.md` US3-AS4："`state=todo` 时直接写 `result=pass` 返回 400，且两字段读回不变" | 规格与代码两张皮；门禁只查字段，查不出这类行为缺失 |
+| 019 把该场景写成验收场景但还没有实现落点 | `docs/archive/019-test-contract-spec.md` US3-AS4："`state=todo` 时直接写 `result=pass` 返回 400，且两字段读回不变" | 规格与代码两张皮；门禁只查字段，查不出这类行为缺失 |
 | 两步写入无失败语义 | `board@4.yaml` 的 `conventions.run_two_step_write` 只写"客户端必须回读"，没定义"第二步失败后第一次写入叫什么、怎么被看到" | 第二步失败时最自然的实现是"报失败、收工"，留下的悬空 run 行没有任何发现路径；且 `run` 表 `kind=detail` 不进导航（US1-AS3），界面也不会替人发现 |
 | 重复纳入无协议 | 020 落地前重复 `POST` 同一行 id 一律 `400 {"result":"failed","error":"行 id 已存在：…"}`（`write_service.create_row`），对执行记录无专门文案 | 客户端无法区分"已经纳入过（可继续）"与"id 写错（不能继续）"，于是二选一都会错：要么重复建第二条，要么误判失败 |
 | 新表行 id 无形状约束 | `_validate_row_id` 只要求 `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` | 行 id 可以叫 `RUN-1`、`x`、`v0.7.0_008-US1-AS1`；"同版本同用例只有一条记录"失去可判定的键 |

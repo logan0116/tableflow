@@ -3,7 +3,7 @@
 
 用法（在仓库根目录或backend目录执行）：
     python3 backend/scripts/check_contracts.py                 # 校验board@1与board@2
-    python3 backend/scripts/check_contracts.py --pre-write specs/011-bug-table/board@2.yaml \\
+    python3 backend/scripts/check_contracts.py --pre-write docs/archive/contracts/board@2.yaml \\
         < board@2.yaml.new                                    # 校验通过才原子替换
 
 退出码：0=通过；1=有解析/重复键/结构问题（且未写文件）。
@@ -28,8 +28,8 @@ from tableflow.contracts import (  # noqa: E402
 )
 
 DEFAULT_CONTRACTS = (
-    REPO_ROOT / "specs" / "008-board-contract" / "board@1.yaml",
-    REPO_ROOT / "specs" / "011-bug-table" / "board@2.yaml",
+    REPO_ROOT / "docs" / "archive" / "contracts" / "board@1.yaml",
+    REPO_ROOT / "docs" / "archive" / "contracts" / "board@2.yaml",
     REPO_ROOT / "docs" / "rules" / "contracts" / "board@5.yaml",
 )
 

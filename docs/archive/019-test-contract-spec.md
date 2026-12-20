@@ -41,7 +41,7 @@
 
 **Acceptance Scenarios**:
 
-1. **Given** `specs/019-test-contract/board@4.yaml`，**When** 按契约对一个项目建表，**Then** 存在 `ver`/`indep`/`dep`/`case`/`run`/`bug` 六张表，每张表的字段数、字段名、类型、顺序与契约一致。
+1. **Given** `docs/archive/contracts/board@4.yaml`，**When** 按契约对一个项目建表，**Then** 存在 `ver`/`indep`/`dep`/`case`/`run`/`bug` 六张表，每张表的字段数、字段名、类型、顺序与契约一致。
 2. **Given** 六张表已建，**When** 校验全部 relation 字段的 `target`，**Then** 得到 8 条边（ver→indep/dep/bug/run、run→case、case→indep、dep→indep、bug→indep），且任何一对表之间只有一条边。
 3. **Given** `run` 表，**When** 读取表元数据，**Then** 其 kind 为 `detail`，不进表导航，但仍可经接口按 id 读取单行。
 4. **Given** `case` 表的全部行，**When** 校验行 id 格式，**Then** 每条都匹配 `<规格号>-US<n>-AS<m>`，且能解析出对应的规格编号并在 `indep` 表中找到该行。
@@ -127,7 +127,7 @@
 
 ## Requirements *(mandatory)*
 
-- **FR-001**: 契约 MUST 以 `specs/019-test-contract/board@4.yaml` 为唯一来源，定义六表的字段名、类型、顺序、枚举、必填与闸门标记。
+- **FR-001**: 契约 MUST 以 `docs/archive/contracts/board@4.yaml` 为唯一来源，定义六表的字段名、类型、顺序、枚举、必填与闸门标记。
 - **FR-002**: relation 字段 MUST 单向且无环；任何一对表之间 MUST 只有一条边；`run` MUST NOT 存在指向版本的字段。
 - **FR-003**: `run` 表 MUST 标为 `detail`，不进表导航；`case`/`ver`/`indep`/`dep`/`bug` MUST 为 `board`。
 - **FR-004**: 用例 MUST 由规格验收场景派生，行 id MUST 为场景号；重复派生 MUST 幂等（新建 0 条）；源场景消失 MUST 被报告。

@@ -13,7 +13,7 @@
 | 问题 | 证据 | 影响 |
 |---|---|---|
 | 导航没有表级 kind | `frontend/src/types.ts` 的 `TableSummary` 只有 `id/name/order`；`frontend/src/App.tsx` 直接把表格接口返回灌进 `TableTabs` | `run` 表会以第六个页签出现，执行记录与用例资产混在一起 |
-| 表级可见性已在契约定义但读侧未消费 | `specs/019-test-contract/board@4.yaml` 的 `conventions.table_kind`：`run=detail` 不进导航，其余五表 `board` | 前端不读该标记，契约落不了地 |
+| 表级可见性已在契约定义但读侧未消费 | `docs/archive/contracts/board@4.yaml` 的 `conventions.table_kind`：`run=detail` 不进导航，其余五表 `board` | 前端不读该标记，契约落不了地 |
 | 执行清单靠临时拼 | 019 `conventions.display_of_run`：第一列 run 行 id、第二列 `display_field=run.case_no`、第三列 `status_field=run.state`；复用关系弹层 | 没有配置或没消费配置时，弹层只剩编号列，看不出用例号与是否执行 |
 | 进度与结论混在一起 | 019 `rules.case_progress_only`：版本表只消费 `run.state`，通过与否留在 `run.result` | 弹层必须能点进执行明细看结果，不能把 `result` 塞进第三列 |
 
