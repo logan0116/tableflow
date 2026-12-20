@@ -33,6 +33,7 @@ from _tf_common import (
     entry,
     error_text,
     make_client,
+    same_value,
 )
 
 ALLOWED = ("ver", "indep", "dep", "bug", "case")
@@ -804,11 +805,8 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
     input_status = _text(item, "status")
     if input_status and input_status != "open":
         raise SkillFailure("P9：新登记bug的状态只能是 open")
-    bug_id = _text(item, "id") or _next_bug_id(bug, found_version, reserved)
-    if bug.row_exists(bug_id):
-        raise SkillFailure(f"P9：缺陷「{bug_id}」已存在，登记不会复用既有行")
-    if ("bug", bug_id) in reserved:
-        raise SkillFailure(f"P9：本批登记里缺陷「{bug_id}」重复")
+    explicit_id = _text(item, "id")
+    bug_id = explicit_id or _next_bug_id(bug, found_version, reserved)
     cases = list(dict.fromkeys(_as_list(item.get("cases"))))
     specs = list(dict.fromkeys(_as_list(item.get("specs"))))
     if specs:
@@ -844,7 +842,61 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
     if owner and owner_id:
         values[owner_id] = owner
         expected["负责人"] = owner
+    # R-REL-010：未显式给编号的重试先按同内容查找已登记 Bug，避免重复登记。
+    if not explicit_id and not bug.row_exists(bug_id):
+        for existing_candidate in sorted(bug.rows):
+            if all(
+                label == "编号"
+                or same_value(bug.value(existing_candidate, label, default=None), desired)
+                for label, desired in expected.items()
+            ):
+                bug_id = existing_candidate
+                expected["编号"] = bug_id
+                values[bug.fid("编号")] = bug_id
+                break
+    if ("bug", bug_id) in reserved:
+        raise SkillFailure(f"P9：本批登记里缺陷「{bug_id}」重复")
     reserved.add(("bug", bug_id))
+    # R-REL-010：前次登记已写入 Bug 但后续用例关联/版本处置失败时，
+    # 按 Bug 编号回读并核对字段；一致则只补未完成步骤，不复用错行。
+    if bug.row_exists(bug_id):
+        mismatches = []
+        for label, desired in expected.items():
+            actual = bug.value(bug_id, label, default=None)
+            if not same_value(actual, desired):
+                mismatches.append(label)
+        if mismatches:
+            raise SkillFailure(
+                f"P9：缺陷「{bug_id}」已存在但字段不一致（{'、'.join(mismatches)}）；"
+                "如需追加证据请用 --existing-bug-id"
+            )
+        existing_cases = _as_list(bug.relation(bug_id, "关联用例")) if bug.fid("关联用例", required=False) else []
+        return {
+            "item": index,
+            "type": "bug",
+            "action": "reconcile",
+            "table": "bug",
+            "id": bug_id,
+            "reconcile": {"bug_id": bug_id, "existing_cases": existing_cases},
+            "confirmation": {
+                "type": "bug",
+                "action": "reconcile",
+                "target": f"缺陷/{bug_id}",
+                "title": title,
+                "severity": severity,
+                "source": source,
+                "found_version": found_version,
+                "found_version_source": found_source,
+                "version_effect": effect,
+                "evidence": evidence,
+                "specs": specs,
+                "owner": owner,
+                "note": "缺陷已登记且字段一致；按回执只补用例关联与版本处置未完成步骤",
+            },
+            "case_link": cases,
+            "version_effect": effect,
+            "write": None,
+        }
     return {
         "item": index,
         "type": "bug",
@@ -974,15 +1026,29 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
     # 086/095：bug.关联用例不在登记批写里直接写，统一内部调用独立skill。
     # manual来源新bug且未带已有cases时，先按tf-create-case创建来源bug验证用例，再关联。
     internal_calls: list[dict] = []
+    bug_table = client.table("bug", refresh=True) if any(
+        entry_.get("type") == "bug" for entry_ in plan["items"]
+    ) else None
     for entry_ in plan["items"]:
-        if entry_.get("type") != "bug" or entry_.get("action") != "create":
-            continue
-        conf = entry_.get("confirmation") or {}
-        if conf.get("source") != "manual" or (entry_.get("case_link") or []):
+        if entry_.get("type") != "bug":
             continue
         bug_id = entry_.get("id")
         if not bug_id:
             raise SkillFailure("内部错误：bug登记项缺少缺陷编号")
+        existing_cases = (
+            _as_list(bug_table.relation(bug_id, "关联用例"))
+            if bug_table is not None and bug_table.row_exists(bug_id)
+            and bug_table.fid("关联用例", required=False)
+            else []
+        )
+        if existing_cases:
+            # 中断恢复：回读 Bug 已关联用例，不重复创建/重复关联。
+            entry_["case_link"] = list(dict.fromkeys([*existing_cases, *(entry_.get("case_link") or [])]))
+        if entry_.get("action") == "reconcile":
+            continue
+        conf = entry_.get("confirmation") or {}
+        if conf.get("source") != "manual" or (entry_.get("case_link") or []):
+            continue
         created = _invoke_create_case(
             client, bug_id, str(conf.get("title") or ""), str(conf.get("evidence") or "")
         )
@@ -1004,25 +1070,75 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
         bug_id = entry_.get("id")
         if not bug_id:
             raise SkillFailure("内部错误：bug登记项缺少缺陷编号")
-        payload = _invoke_bug_link_case(client, bug_id, cases)
+        linked = (
+            _as_list(bug_table.relation(bug_id, "关联用例"))
+            if bug_table is not None and bug_table.row_exists(bug_id)
+            and bug_table.fid("关联用例", required=False)
+            else []
+        )
+        missing_cases = [case_id for case_id in cases if case_id not in linked]
+        if not missing_cases:
+            report.check(f"缺陷 {bug_id} 关联用例已存在", True, "回读一致，跳过重复关联")
+            continue
+        payload = _invoke_bug_link_case(client, bug_id, missing_cases)
         internal_calls.append({
-            "skill": "tf-bug-link-case", "bug": bug_id, "cases": cases,
+            "skill": "tf-bug-link-case", "bug": bug_id, "cases": missing_cases,
             "result": payload.get("result"), "counts": payload.get("counts"),
         })
     if internal_calls:
         report.note("internal_calls", internal_calls)
-    # 094：新bug登记后，发现版本最后一灯done→failed、版本dropped；调用tf-release执行。
+    # 094/095：新bug登记后，发现版本最后一灯done→failed、版本dropped；调用tf-release执行。
+    # R-REL-010：中途失败时保留已登记 Bug/关联用例，重试先回读版本回执只补未完成处置。
     version_effects: list[dict] = []
+    version_table = client.table("ver", refresh=True) if any(
+        entry_.get("type") == "bug" and entry_.get("action") in ("create", "reconcile")
+        for entry_ in plan["items"]
+    ) else None
     for entry_ in plan["items"]:
-        if entry_.get("type") != "bug" or entry_.get("action") != "create":
+        if entry_.get("type") != "bug" or entry_.get("action") not in ("create", "reconcile"):
             continue
         effect = entry_.get("version_effect")
         if not effect:
             continue
         bug_id = entry_.get("id") or "-"
+        current_status = (
+            version_table.value(effect["version"], "发布状态", default=None)
+            if version_table is not None else None
+        )
+        current_accept = (
+            version_table.value(effect["version"], "测试验收", default=None)
+            if version_table is not None else None
+        )
+        if current_status == "dropped" and current_accept == "failed":
+            version_effects.append({
+                "bug": bug_id, "version": effect["version"], "result": "success",
+                "changed": False, "reconciled": True,
+                "note": "版本已转红/废弃，回读一致，跳过重复处置",
+            })
+            report.write(
+                f"ver/{effect['version']}", "测试验收/发布状态", "failed/dropped",
+                "skipped", 200, None,
+            )
+            continue
         title = (entry_.get("confirmation") or {}).get("title") or ""
         reason = f"发现缺陷 {bug_id}：{title}；版本最后一灯转红并废弃"
-        payload = _invoke_release_drop_for_bug(client, effect["version"], reason)
+        try:
+            payload = _invoke_release_drop_for_bug(client, effect["version"], reason)
+        except SkillFailure as exc:
+            version_effects.append({
+                "bug": bug_id, "version": effect["version"], "result": "failed",
+                "pending_reconcile": True, "error": str(exc)[:500],
+            })
+            report.note("version_effects", version_effects)
+            report.check(
+                f"版本处置待对账 {effect['version']}", False,
+                f"缺陷 {bug_id} 已登记且用例关联已保留；重试按回执只补版本处置：{exc}",
+            )
+            raise SkillFailure(
+                f"缺陷 {bug_id} 已登记、用例关联已保留；版本 {effect['version']} 处置失败，"
+                f"重试会先回读回执只补未完成步骤：{exc}",
+                state=getattr(exc, "state", "failed"),
+            ) from exc
         effect_payload = payload.get("bug_found_effect") or {}
         version_effects.append({
             "bug": bug_id, "version": effect["version"],
@@ -1041,6 +1157,17 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
         write = entry_.get("write")
         cases = entry_.get("case_link") or []
         if not write:
+            if entry_.get("action") == "reconcile":
+                bug_id = entry_.get("id")
+                report.write(
+                    f"bug/{bug_id}", "reconcile", "已存在，按回执补未完成步骤",
+                    "success", 200, None,
+                )
+                results.append({
+                    "item": item_no, "target": f"bug/{bug_id}", "table": "bug",
+                    "row_id": bug_id, "action": "reconcile", "state": "success",
+                })
+                continue
             if cases:
                 bug_id = entry_.get("id")
                 report.write(f"bug/{bug_id}", "link_cases", "、".join(cases), "success", 200, None)

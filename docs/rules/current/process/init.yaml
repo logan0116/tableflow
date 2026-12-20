@@ -125,6 +125,7 @@
   enforced_by: [skill, engine]
   tests:
     - backend/tests/test_skill_tf_init_070.py
+    - backend/tests/test_bugfix_1213.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.1.1
   statement: |
@@ -136,7 +137,6 @@
     ∧ 分步提交且中断先回读已建项 ∧ 每个 Agent 生成独立启动提示
   counterexample: |
     对已受管或非空项目执行 onboard；未授权直接写入；中断后重复创建；单份提示混用双 Key。
-
 - id: R-INIT-008
   title: 联测记录的写入、失败留痕与失效
   status: active

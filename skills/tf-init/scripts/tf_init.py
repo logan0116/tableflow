@@ -214,18 +214,41 @@ def cmd_onboard(args) -> int:
         "name": "项目初始化只读视图", "ok": True,
         "detail": f"initialized={view['initialized']} revision={view['config_revision']}",
     })
-    if view["managed_pilot"] or view["agents"] or view["devices"] or view["entries"]:
-        raise InitFailure(
-            "项目已有拓扑或已启用受管试点，onboard 只用于空项目；"
-            "旧 project/version 动作已清退；请先创建新项目再 onboard",
-            state="failed",
-        )
+    existing_devices = list(view.get("devices") or [])
+    existing_agents = list(view.get("agents") or [])
+    existing_entries = list(view.get("entries") or [])
+    existing_versions = view.get("versions") or {}
+    defaults = view.get("defaults") or {}
+    resuming = bool(
+        existing_devices or existing_agents or existing_entries
+        or view.get("managed_pilot")
+    )
+    if resuming:
+        if existing_versions:
+            raise InitFailure(
+                "项目已有版本，不能通过 onboard 恢复；请只对无版本的部分初始化拓扑使用 onboard",
+                state="failed",
+            )
+        if defaults.get("dev") or defaults.get("test"):
+            raise InitFailure(
+                "项目已设置默认分工，不是 onboard 中断现场；拒绝覆盖既有拓扑",
+                state="failed",
+            )
+        report["checks"].append({
+            "name": "onboard 中断恢复",
+            "ok": True,
+            "detail": (
+                f"回读已建设备 {len(existing_devices)}、Agent {len(existing_agents)}、"
+                f"入口 {len(existing_entries)}；只补未建项，不重复创建"
+            ),
+        })
     if not args.apply or args.dry_run:
         report["mode"] = "preview"
         report["planned"] = {
             "devices": roster,
+            "resume": resuming,
             "managed_pilot": True,
-            "after_apply": "创建设备、Agent、独立Key与隔离披露；启用受管试点；不设置项目默认对，不执行联测",
+            "after_apply": "回读已建项并只补未建项；启用受管试点；不设置项目默认对，不执行联测",
         }
         report["checks"].append({
             "name": "预览不写业务", "ok": True,
@@ -235,21 +258,112 @@ def cmd_onboard(args) -> int:
 
     admin_token = _admin_token()
     report["mode"] = "apply"
-    devices: list[dict[str, Any]] = []
-    agents: list[dict[str, Any]] = []
+
+    # 1) 设备：已存在的按 IP/名称回读复用；缺失的才创建，避免重复。
+    devices_by_ip = {str(item.get("ip")): item for item in existing_devices}
+    devices_by_name = {str(item.get("name")): item for item in existing_devices}
+    all_devices = list(existing_devices)
+    roster_devices: list[tuple[dict[str, Any], str]] = []
     for item in roster:
-        device = _request(
-            "POST", f"/api/admin/projects/{project}/devices",
-            {"name": item["name"], "ip": item["ip"]}, admin_token=admin_token,
-        )
-        report["writes"].append({
-            "target": f"admin/{project}/devices/{item['name']}", "state": device["state"], "http": device["http"],
-        })
-        if device["state"] != "success":
-            return _finish(report, device["state"], device.get("error"))
-        device_id = device["payload"]["device"]["id"]
-        devices.append({"id": device_id, "name": item["name"], "ip": item["ip"]})
+        existing = devices_by_ip.get(item["ip"])
+        if existing is not None:
+            if str(existing.get("name")) != item["name"]:
+                raise InitFailure(
+                    f"设备 IP {item['ip']} 已被「{existing.get('name')}」占用，"
+                    f"与本次名册「{item['name']}」冲突",
+                    state="failed",
+                )
+            device_id = str(existing["id"])
+        else:
+            same_name = devices_by_name.get(item["name"])
+            if same_name is not None:
+                raise InitFailure(
+                    f"设备「{item['name']}」已存在但 IP 为 {same_name.get('ip')}，"
+                    f"与本次名册 {item['ip']} 不一致",
+                    state="failed",
+                )
+            created = _request(
+                "POST", f"/api/admin/projects/{project}/devices",
+                {"name": item["name"], "ip": item["ip"]}, admin_token=admin_token,
+            )
+            report["writes"].append({
+                "target": f"admin/{project}/devices/{item['name']}",
+                "state": created["state"], "http": created["http"],
+            })
+            if created["state"] != "success":
+                return _finish(report, created["state"], created.get("error"))
+            device = created["payload"]["device"]
+            device_id = device["id"]
+            all_devices.append(device)
+            devices_by_ip[item["ip"]] = device
+            devices_by_name[item["name"]] = device
+        roster_devices.append((item, device_id))
+
+    # 2) Agent/入口/Key：按名称+角色+设备回读复用；缺失的才创建。
+    all_agents = list(existing_agents)
+    all_entries = list(existing_entries)
+    selected_agents: list[dict[str, Any]] = []
+    for item, device_id in roster_devices:
         for agent_spec in item["agents"]:
+            matches = [
+                agent for agent in all_agents
+                if agent.get("name") == agent_spec["name"]
+                and agent.get("role") == agent_spec["role"]
+                and agent.get("device_id") == device_id
+            ]
+            if len(matches) > 1:
+                raise InitFailure(
+                    f"设备 {device_id} 上存在多个同名 Agent「{agent_spec['name']}」，无法确定恢复对象",
+                    state="failed",
+                )
+            if matches:
+                agent = matches[0]
+                entry = next(
+                    (e for e in all_entries if e.get("agent_id") == agent["id"]),
+                    None,
+                )
+                if entry is None:
+                    raise InitFailure(
+                        f"已有 Agent「{agent_spec['name']}」缺少入口，无法恢复凭据与提示",
+                        state="failed",
+                    )
+                key_id = entry.get("credential_ref")
+                if not key_id:
+                    raise InitFailure(
+                        f"已有 Agent「{agent_spec['name']}」入口缺少凭据引用",
+                        state="failed",
+                    )
+                revealed = _request(
+                    "GET",
+                    f"/api/admin/projects/{project}/keys/{key_id}/secret",
+                    admin_token=admin_token,
+                )
+                if revealed["state"] != "success":
+                    raise InitFailure(
+                        f"回读已有 Agent「{agent_spec['name']}」凭据失败：{revealed.get('error')}",
+                        state=revealed["state"],
+                    )
+                secret = revealed["payload"].get("secret")
+                if not secret:
+                    raise InitFailure(
+                        f"已有 Agent「{agent_spec['name']}」凭据内容为空，无法生成启动提示",
+                        state="failed",
+                    )
+                report["checks"].append({
+                    "name": f"回读已有 Agent {agent_spec['name']}",
+                    "ok": True,
+                    "detail": f"agent={agent['id']} entry={entry['id']} key={key_id}",
+                })
+                selected_agents.append({
+                    "role": agent_spec["role"],
+                    "label": _role_label(agent_spec["role"]),
+                    "device_id": device_id,
+                    "agent": agent,
+                    "entry": entry,
+                    "key": {"id": key_id},
+                    "plaintext": secret,
+                })
+                continue
             created = _request(
                 "POST", f"/api/admin/projects/{project}/agents",
                 {
@@ -266,14 +380,20 @@ def cmd_onboard(args) -> int:
             if created["state"] != "success":
                 return _finish(report, created["state"], created.get("error"))
             payload = created["payload"]
-            agents.append({
+            all_agents.append(payload["agent"])
+            all_entries.append(payload["entry"])
+            selected_agents.append({
                 "role": agent_spec["role"],
                 "label": _role_label(agent_spec["role"]),
                 "device_id": device_id,
                 **payload,
             })
 
+    # 3) 补齐隔离披露并启用受管试点；已有拓扑作为恢复现场保留。
     after_create = _get_view(project)
+    all_entries = list(after_create.get("entries") or all_entries)
+    all_devices = list(after_create.get("devices") or all_devices)
+    all_agents = list(after_create.get("agents") or all_agents)
     isolation = [
         {
             "entry_id": item["entry"]["id"],
@@ -282,7 +402,7 @@ def cmd_onboard(args) -> int:
             "data": "user_declared",
             "basis": "由 tf-init onboard 声明共享环境；可后续由用户更新",
         }
-        for item in agents
+        for item in selected_agents
     ]
     saved = _request(
         "POST", f"/api/agent/projects/{project}/init/project",
@@ -302,15 +422,23 @@ def cmd_onboard(args) -> int:
     after = _get_view(project)
     report["readback"] = {
         "config_revision": after["config_revision"],
-        "devices": devices,
-        "agents": [{"id": item["agent"]["id"], "name": item["agent"]["name"], "role": item["agent"]["role"]} for item in agents],
-        "entries": [
-            {"id": item["entry"]["id"], "agent_id": item["entry"]["agent_id"], "device_id": item["device_id"]}
-            for item in agents
+        "devices": [
+            {"id": item.get("id"), "name": item.get("name"), "ip": item.get("ip")}
+            for item in all_devices
         ],
+        "agents": [
+            {"id": item.get("id"), "name": item.get("name"), "role": item.get("role")}
+            for item in all_agents
+        ],
+        "entries": [
+            {"id": item.get("id"), "agent_id": item.get("agent_id"), "device_id": item.get("device_id")}
+            for item in all_entries
+        ],
+        "selected_agent_ids": [item["agent"]["id"] for item in selected_agents],
         "defaults": after.get("defaults"),
         "isolation": after.get("isolation"),
         "managed_pilot": after.get("managed_pilot"),
+        "resumed": resuming,
     }
     credential_records = [
         {
@@ -323,7 +451,7 @@ def cmd_onboard(args) -> int:
             "credential_ref": item["entry"].get("credential_ref"),
             "api_key": item["plaintext"],
         }
-        for item in agents
+        for item in selected_agents
     ]
     credential_file: Path
     if getattr(args, "credential_file", None):
@@ -355,7 +483,7 @@ def cmd_onboard(args) -> int:
                 (item.get("key") or {}).get("id"),
             ),
         }
-        for item in agents
+        for item in selected_agents
     ]
     report["checks"].append({
         "name": "联测未执行", "ok": True,
@@ -367,7 +495,6 @@ def cmd_onboard(args) -> int:
     })
     report["next_step"] = "把各 Agent 的启动 prompt 交给对应 Agent；联测按后续版本场景安排"
     return _finish(report, "success")
-
 
 def cmd_connect(args) -> int:
     project = _project_arg(args.project)

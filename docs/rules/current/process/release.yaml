@@ -217,6 +217,7 @@
   enforced_by: [skill, engine]
   tests:
     - backend/tests/test_skill_register_bug_default_094.py
+    - backend/tests/test_bugfix_1213.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.6.3
   statement: |

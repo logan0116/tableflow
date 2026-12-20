@@ -1192,7 +1192,7 @@ connectivity_check ⇒ key.auth_mode=key ∧ key.project_id=project
 
 - 状态：active ｜ 范围：new ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/init.yaml`
-- 校验测试：`backend/tests/test_skill_tf_init_070.py`
+- 校验测试：`backend/tests/test_skill_tf_init_070.py`, `backend/tests/test_bugfix_1213.py`
 
 **规则**
 
@@ -2040,7 +2040,7 @@ tag 同名同提交 ⇒ 继续；同名不同提交 ⇒ 停止
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/release.yaml`
-- 校验测试：`backend/tests/test_skill_register_bug_default_094.py`
+- 校验测试：`backend/tests/test_skill_register_bug_default_094.py`, `backend/tests/test_bugfix_1213.py`
 
 **规则**
 

@@ -1240,7 +1240,8 @@ rules:
   aliases: []
   tests:
   - backend/tests/test_skill_tf_init_070.py
-  test_functions: 3
+  - backend/tests/test_bugfix_1213.py
+  test_functions: 5
   test_alias_hits: 1
   evidence_level: test_alias_reference
 - id: R-INIT-008
@@ -1737,7 +1738,8 @@ rules:
   aliases: []
   tests:
   - backend/tests/test_skill_register_bug_default_094.py
-  test_functions: 3
+  - backend/tests/test_bugfix_1213.py
+  test_functions: 5
   test_alias_hits: 1
   evidence_level: test_alias_reference
 - id: R-STAGE-001
