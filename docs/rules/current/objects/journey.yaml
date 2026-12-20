@@ -1,0 +1,22 @@
+- id: R-JRN-001
+  title: 用户旅程失败只返回缺陷候选与确认信息
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [P33]
+  tests:
+    - backend/tests/test_journey_075.py
+  statement: |
+    旅程尝试 outcome=fail 时只记录失败尝试、run 失败事实、attempt 事件与 revision 递增，
+    不自动创建缺陷、派修待办、继任版本/链接或 delivery_vetoes；响应含 defect_candidate
+    （type=bug、标题/严重度/来源/发现版本/证据/用例/requires_confirmation/next_step）
+    与 requires_confirmation=true，defect_id/fix_work_id/successor 为 null、vetoed=false；
+    登记须用户经 tf-register 确认单+确认号后续执行；同操作重放返回同一尝试/候选；
+    重复失败只追加尝试；失败尝试继续阻断⑥；历史 veto 与后继只读接口兼容。
+  check: |
+    journey_fail ⇒ 记录 attempt ∧ 返回 defect_candidate ∧ requires_confirmation
+    ；不写 bug/work/successor/veto；重放同回执；⑥遇 failed attempt 拒绝
+    ；用户确认后 tf_register 登记
+  counterexample: |
+    旅程失败自动建 bug/派修/继任/永久否决；无确认号自动登记；
+    失败后 pass 改判⑥通过；重放重复写；删除历史 veto 兼容读取。

@@ -1,0 +1,16 @@
+- id: R-DLV-001
+  title: 交付状态枚举
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [P3-16]
+  tests:
+    - backend/tests/test_delivery_073.py
+  statement: |
+    交付状态为 sealed / released；尝试结果为 pass / fail；阻塞为 open / resolved；
+    后继为 bound / verified / released。
+  check: |
+    delivery.state ∈ {sealed, released}
+    ∧ attempt.result ∈ {pass, fail}
+    ∧ block.status ∈ {open, resolved}
+    ∧ successor.state ∈ {bound, verified, released}

@@ -1,0 +1,73 @@
+- id: R-RUN-001
+  title: run 状态与结果一致性
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-38]
+  tests:
+    - backend/tests/test_run_protocol_020.py
+  statement: |
+    写入期校验：run.state == todo 时 run.result 必须为空；run.state == done 时
+    run.result 必须非空。两者不一致返回 400。
+  check: |
+    run.state == todo ⇒ run.result 为空
+    ∧ run.state == done ⇒ run.result 非空
+  counterexample: |
+    todo 状态带 result，或 done 状态不带 result。
+
+- id: R-RUN-002
+  title: 执行记录只由版本表的 runs 持有
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-56]
+  tests:
+    - backend/tests/test_run_protocol_020.py
+  statement: |
+    执行记录只由版本表的 runs 持有；run 行不得再有指向版本的字段
+    （引擎禁双向，且会造成两个真相）。
+  check: |
+    run.版本字段不存在；版本.runs 是唯一持有关系
+
+- id: R-RUN-003
+  title: 每条执行记录必须指向一条用例
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-57]
+  tests:
+    - backend/tests/test_run_protocol_020.py
+  statement: |
+    每条执行记录必须指向一条用例（run.case 非空）；未纳入本版本的用例不建记录行。
+  check: |
+    run.case 非空；未纳入本版本的用例不建记录
+
+- id: R-RUN-004
+  title: 同一版本同一用例只允许一条执行记录
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-58]
+  tests:
+    - backend/tests/test_run_protocol_020.py
+  statement: |
+    同一版本内同一用例只允许一条执行记录；重跑就地更新该行（结果/证据/时间/执行人），
+    不新建。
+  check: |
+    count(run | version ∧ case) ≤ 1；重跑就地更新
+
+- id: R-RUN-005
+  title: 放行标记落在执行行上
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-60]
+  tests:
+    - backend/tests/test_test_accept_036.py
+  statement: |
+    放行标记落在执行行上：waived=waived 时必须同时给出批准人与理由；缺任一视为未放行。
+    执行结果重跑为 pass 后标记失效，不再计入放行清单。
+  check: |
+    waived=waived ⇒ 批准人非空 ∧ 理由非空；重跑为 pass ⇒ 标记失效
+  counterexample: |
+    只标 waived 没有批准人或理由仍视为放行；重跑 pass 后仍保留放行。

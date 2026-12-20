@@ -1,0 +1,14 @@
+- id: R-WORK-001
+  title: 工作状态与领取有效期
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [P3-15]
+  tests:
+    - backend/tests/test_work_071.py
+  statement: |
+    工作状态为 ready / claimed / waiting_answer / blocked / done；读取不认领，
+    领取写入有效期，超时或旧代次提交立即失效。
+  check: |
+    work.state ∈ {ready, claimed, waiting_answer, blocked, done}
+    ；读取不认领；领取写有效期；超时/旧代次提交失效

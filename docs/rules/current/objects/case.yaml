@@ -1,0 +1,35 @@
+- id: R-CASE-001
+  title: 用例必须有唯一来源且来源存在
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P14, B5-51]
+  tests:
+    - backend/tests/test_skill_tf_case_085.py
+  statement: |
+    create-case 创建的每条用例必须且只能带「来源独立需求」「来源依赖需求」「来源bug」之一；
+    来源目标行必须存在；不检查来源版本关联、发现版本或第四灯状态。
+    085 起用例来源为三选一，并保留「被缺陷关联用例引用」的复用归属；创建时校验归属。
+    用例资产与版本解耦。
+  check: |
+    create_case ⇒ source ∈ {来源独立需求, 来源依赖需求, 来源bug}
+    ∧ 来源存在 ∧ 不检查来源版本/发现版本/第四灯
+  counterexample: |
+    同一用例填多个来源/无来源，或来源行不存在仍创建用例。
+
+- id: R-CASE-002
+  title: 测试用例是规格验收场景的派生投影
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-50]
+  tests:
+    - backend/tests/test_skill_tf_case_085.py
+  statement: |
+    测试用例是规格验收场景的派生投影，不是真源。一条 Acceptance Scenario 对应一条用例，
+    行 id 即场景号（如 008-US1-AS1）；spec 改动后由同步脚本按场景号幂等更新，
+    禁止在看板上手工改写步骤与预期。085 起 tf-create-case 可按 spec 设计新增自定义场景用例
+    （<来源>-Cnn），仍不修改 spec；真源是 spec，用例是单向记录。
+  check: |
+    一条 Acceptance Scenario 对应一条用例；同步脚本按场景号幂等更新；
+    看板不得手工改写步骤与预期；自定义用例不修改 spec
