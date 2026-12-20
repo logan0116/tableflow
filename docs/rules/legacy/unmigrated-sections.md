@@ -25,15 +25,8 @@
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
-| S1 | **阶段置 done 须有证据**：阶段状态从非 done 变为 done 时，阶段证据必须有对应的非空行。 | `merged.stage[k] == done ∧ previous.stage[k] ≠ done ⇒ evidence[k] ≠ ''` | engine | `stage_evidence.validate_row_write` | speckit-plan状态 从 todo 改为 done，阶段证据里没有 plan= 开头的行 |
-| S2 | **复用产物的来源版本必须有效**：复用既有产物时，证据必须写明来源版本，且来源版本必须等于当前宪法版本；不存在重新确认豁免。 | `evidence[k].startswith('reused:') ⇒ @<version> == 宪法版本` | engine | `stage_evidence._check_reuse` | 宪法版本已升到 v2，证据仍写 reused:.specify/memory/constitution.md@v1 |
-| P18 | **版本用例清单显式承载，第四灯通过即闭合**：版本表以`用例清单`(→case)记录设计阶段用例、`测试用例`(→run)记录测试实施；tf-test-plan内部调用tf-create-case并只写`用例清单`，不建run；第四灯`开发验收=done`后拒绝追加，四灯前追加保持第二灯done、第三/四灯退回todo；tf-dev-check第四灯发布测试版本并闭合校验（规格有来源用例、已知bug全部关联用例入清单）。 | `test_plan ⇒ 写ver.用例清单 ∧ 不写run/测试用例 ∧ (dev_accept=done ⇒ 不新增case) ∧ (dev_accept≠done ∧ 新增 ⇒ 测试设计保持done ∧ 开发/开发验收=todo)` | skill | `tf_test_plan` | 第四灯绿后继续向版本追加用例；或测试设计阶段直接创建run；或版本无显式用例清单 |
-| P20 | **三类状态由开发实施写，开发验收只校验并发布测试包**：tf-dev-implement开发收口写独立需求验收状态=accepted、依赖需求回归状态=passed、已知bug状态=closed+解决版本号=本版；tf-dev-check只校验不再代写，仍负责发布测试版本并校验/闭合版本用例清单；发布链路不再代关bug。 | `dev_implement收口 ⇒ 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version；dev_check ⇒ 只校验/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关bug` | skill | `tf_dev_implement` | dev-check代写验收状态；发布链路关闭bug；dev-implement不写三类状态 |
-| P22 | **开发验收业务失败退回开发且不回滚三类状态**：tf-dev-check业务校验不通过时写开发验收=failed，后端联动开发=doing；dry-run/no-stage/已done/非planned/封版预检失败不写failed；不回滚独立需求验收/依赖回归/已知bug状态；--to 4失败即停。 | `dev_check业务失败 ∧ planned ∧ ¬done ∧ ¬dry_run ∧ ¬no_stage ∧ ¬seal_preflight失败 ⇒ dev_accept=failed ∧ dev=doing；三类状态不变` | skill | `tf_dev_check` | dev-check失败只报错不写failed；或把验收/回归/bug状态一起回滚；或封版预检失败也写failed |
-| P32 | **③开发闸门closed/passed、⑤⑥空清单限制与发布缺字段fail-closed**：开发节点置done时本版缺陷必须全部closed、变更单必须全部passed（097收紧，不再接受fixing/verifying/doing）；测试/测试验收置done时，若本版独立需求管理或关联的已知bug非空且无run执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/回归）允许空清单；未封版版本⑥按run判据、已封版版本仍校验必测用户旅程；tf-release缺本版发现数字段直接拒绝发布，不退化只看六节点。 | `dev.done ⇒ bug全部closed ∧ dep全部passed；test/test_accept.done ∧ 空run ∧ (有规格∨有已知bug) ⇒ 拒绝；缺found_count ⇒ release拒绝；未封版⑥ ⇒ 不要求journey；封版⑥ ⇒ journey门禁` | engine | `version_stage` | fixing/verifying/doing时③点绿；有规格或已知bug但空清单把⑤⑥点绿；缺本版发现数字段仍发布；未封版版本被误要求journey或封版版本跳过journey |
 | P34 | **项目配置仅管理口令；Agent Key显式scope且不能改项目名册**：项目配置（名册/设备/入口/隔离/受管开关）写入仅接受管理口令/管理会话：/init/project只认有效X-Admin-Token，内部管理路由以admin身份调用save_project_init；任意Agent API Key（含scope含init或scope=None）一律403且零写入；未配置管理口令fail-closed 503、错误口令401；create_agent签发Agent Key显式scope=[init,work,delivery]，不再产生scope=None新Key；配置写权限不由Agent scope授予；tf-init onboard保存配置使用管理口令。 | `POST /init/project ⇒ 有效X-Admin-Token ∧ caller.auth_mode=admin；AgentKey ⇒ 403零写入；create_agent.key.scope≠None ∧ ⊇{init,work,delivery}；onboard.save ⇒ admin_token` | engine | `init_flow` | Agent Key改名册/隔离；scope=None或scope=init越权写配置；create_agent签发scope=None；onboard拿Agent Key保存配置；无/错管理口令放行 |
 | P37 | **配置拒绝留审计/隔离声明白名单/凭据不落报告/受管run角色与批写归属/scope矩阵**：R08：/init/project拒绝路径（Agent Key 403/AdminDisabled 503/AdminError 401）写脱敏失败审计；成功路径做冻结检查与写入代次；管理写isolation只接受entry_id/credential/process/data/basis声明字段，拒绝unknown与verified结论，independent_proven只由联测/实测计算；defaults非空拒绝且管理写不覆盖既有分工；tf-init onboard报告/stdout/错误/审计不含API Key明文，明文只写0600一次性凭据文件，报告仅主体/凭据引用/文件路径。R09：受管项目run写入（非internal）仅本版最新有效测试责任Agent且版本测试验收=todo可写，撤权/重派/退灯/开发贡献冲突按最新事实判定；节点failed迁移与doing/done同等角色校验；批写先统一核对目标表同项目且与凭据项目一致，跨项目整批零写入；board@6动作scope矩阵补version.*需init/work/delivery之一。 | `/init/project拒绝 ⇒ 1条脱敏write_audit；isolation管理写 ⇒ 白名单∧非verified；onboard明文 ⇏ stdout/report/audit ∧ 0600文件；受管run写 ⇒ 最新effective test_agent=subject ∧ ⑥=todo ∧ 非internal；节点failed ⇒ 角色校验；batch ⇒ 同项目∧匹配key项目；version.* ⇒ scope∈{init,work,delivery}` | engine | `init_flow` | 配置403无审计；管理口令写verified隔离结论/independent_proven；onboard报告打印API Key；开发Key改run/置⑥failed；批写跨项目；无scope Key调用version动作 |
-| P38 | **版本号比较统一与历史缺陷校验；①②当前范围/覆盖服务端门禁**：R11版本创建、追加、默认发现版、关闭与发布共用同一版本号定义（支持`v主.次.修`、四段与后缀，按数字段元组比较）；创建/追加共用历史缺陷校验（存在、open/fixing、发现版本非空且存在且严格早于目标），失败零写入、重复追加幂等。R14在API Key/受管写路径补①②门禁：①当前三类范围非空且本版缺陷有复现证据；②重查范围非空并核对独立需求来源用例/已知缺陷关联用例纳入清单；退灯/拆分/追加后按当前范围重判，纯变更非空允许空清单，无变化重放不触发；旧`X-Agent-Id`兼容和缺清单旧契约保持旧行为。 | `version_key支持三段+/四段/后缀；create/append⇒exists∧open/fixing∧found exists∧key(found)<key(target)；plan done(key)⇒range≠∅∧evidence；test_design done(key)⇒range≠∅∧spec covered∧bug cases⊆manifest；legacy X-Agent-Id⇒旧行为` | engine | `version_stage` | 未来/同版/关闭/未知发现版可挂；1.10.0误判小于1.9.0；空版本/退灯空范围直接推进①②；缺来源/缺陷用例仍完成② |
 
 > 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则，`P28-P29`是v1.20.14规则，`P30`是v1.20.15规则，`P31`是v1.20.16规则（v1.20.18/096补发现数有效值校验），`P32`是v1.20.19规则，`P33`是v1.20.20规则，`P34`是v1.20.21规则，`P35`是v1.20.22规则，`P36`是v1.20.23规则，`P37`是v1.20.24规则，`P38`是v1.20.26规则。
 
@@ -59,22 +52,11 @@
 
 | 编号 | 规则 |
 |---|---|
-| B5-19 `stage_artifact_matrix` | 每个阶段的产物与验证方式：constitution→项目宪法（复用则记来源版本）；specify→spec.md（结构下限见 039）；plan→plan.md（回链场景号）；task→tasks.md（回链计划项或场景号）；implement→代码与单测（单测通过）；clarify→spec 的 Clarifications 小节；analyze→一致性检查结论；checklist→检查清单。没有产物的阶段取 na 并写明理由，不得置 done。 |
-| B5-20 `stage_done_needs_evidence`（同S1） | 阶段置 done 的写入期校验：`阶段证据` 必须含该阶段对应的 `<阶段>=...>` 行且值非空。只校验状态发生变化的那一刻，历史已 done 的行不因缺证据而被改写（视为「无法证明」，见 rules.stage_unprovable）。 |
-| B5-21 `stage_unprovable` | 历史记录中阶段为空、或已 done 但无证据行，一律呈现为「无法证明」；不得批量补写为 done，也不得据此推断已完成或未完成。 |
-| B5-22 `stage_backfill` | 事后补做某阶段时必须记录补做时间与操作者，与当时完成区分（写在阶段证据的该行内，格式 `<阶段>=<产物>（补做 <时间> <操作者>）`）。 |
-| B5-23 `stage_reuse` | 复用既有产物必须写明来源路径与版本；来源版本已被取代时须重新确认适用性，确认结论写进该证据行。 |
 | B5-31 `spec_cancel` | 取消的规格从版本关联摘除或删行，不用验收状态表达"不做"，否则就绪被永久卡住 |
 | B5-32 `single_source` | 每张表只有一个完成判据字段；不另设"状态"字段，避免同一问题两个真相 |
 | B5-33 `empty_set` | 未关联任何行时"就绪"为真，含义是"本版无此类工作"，不是"已验证" |
 | B5-34 `empty_set_numbers` | {"count": "空集落库数字0（整数）", "sum": "空集落库0.0（浮点，带decimals的sum按浮点舍入后落库）；不要按整数0比对", "percent": "空集落null（不是0）", "rollup": "空集all/none为真、any为假"} |
 | B5-35 `ratio` | 契约只存"总数"与"就绪"；需要分子时再加一个 count 字段（判定已单字段化，可算） |
-| B5-63 `version_stage_serial` | 六节点串行推进：ver.stage.plan → ver.stage.test_design → ver.stage.dev → ver.stage.dev_accept → ver.stage.test → ver.stage.test_accept。后一节点不得早于前一节点到达 done（写入期校验）；前一节点处于 failed 时，后一节点不得推进。 |
-| B5-64 `version_stage_failure` | 节点置 failed 后必须返工并改回 doing 再重新推进；不提供"跳过"取值。除 048 定义的开发验收回退外，失败影响哪个下游节点由人判断，契约不自动回退其他节点。 |
-| B5-65 `version_stage_rollback` | 048：开发验收失败自动回退到开发，一次写入完成联动。第4节点置 failed 且写前第3节点为 done 时，第3节点同时置 doing；回退态「第3节点=doing + 第4节点=failed」是合法组合，不受 version_stage_serial 的跳级限制。第3节点置 done 且写前第4节点为 failed 时，第4节点置 todo，可重新推进验收。调用方显式提交目标字段时不覆盖，已 released 版本不回改。 |
-| B5-66 `version_stage_completeness` | 049：开发验收审查 speckit 流程完备，不再只认 implement=done。每份规格八个阶段（constitution/specify/clarify/analyze/checklist/plan/task/implement）状态须为 done 或 na，其中 implement 必须 done；规格目录下 spec.md、plan.md、tasks.md 须存在且非空；tasks.md 未勾选任务为 0；结构满足 039 下限（US≥2、场景≥5、FR≥6、边界≥3）。开发验收不执行任何测试命令，单测证据由开发节点采集。任一不满足返回 400，并逐项指明缺哪个阶段、哪个文件、几条未勾选。 |
-| B5-67 `version_stage_gate_consistency` | 写入期校验，防止人工把六节点改成全 done 绕过自动判定：ver.stage.test 置 done 要求 ver.case_done 为真；ver.stage.test_accept 置 done 要求 ver.case_done 为真（v1.1.2 起缺陷与变更单降为旁证，不再要求 bug_clear/change_done）；ver.stage.dev 置 done 要求本版缺陷不得停留在 open、变更单不得停留在 todo/failed（v1.0.2 起）；ver.stage.dev_accept 置 done 要求 ver.spec_done、ver.change_done 与 ver.bug_clear 都为真（v1.0.1 起，开发验收同时覆盖回归与缺陷清零）。任一不满足返回 400。 |
-| B5-68 `version_stage_done` | ver.stage_done = 六节点全部 done 之与（闸门字段） |
 
 > board@6继承board@5；新旧项目共同的六表、字段、状态、关系与规则以本节为基础。旧项目兼容规则按T-06在新规范迁移后删除。
 
@@ -100,7 +82,6 @@
 | P3-12 | §3 | 领取、交付、发布、验收必须原子推进自身状态和关联对象，不得靠客户端分步拼出通过。 |
 | P3-13 | §3 | 证据、尝试、回执、事件等只追加事实不得被重跑覆盖；后一次尝试不得抹去前一次失败。 |
 | P3-14 | §3 | 操作查询`GET /api/agent/v3/projects/{project_id}/operations/{operation_id}`必须无副作用，并且可恢复原操作回执。 |
-| P3-19 | §4 | 环境阻塞不算产品失败，也不能让对应必验项通过。 |
 | P3-20 | §4 | 070项目/版本初始化、演练和078项目配置在本轮沿用既有受管路径，仍受项目契约绑定和密钥范围约束；078管理配置例外不作为业务数据写入口。 |
 | P3-21 | §5 | `board@6`项目的受管写必须使用绑定该项目的有效API Key；旧`X-Agent-Id`回退、无Key、未绑定项目或跨项目Key一律拒绝；通用表/字段/行写与项目删除要求`scope`含`init`，`scope`为空表示不受范围限制；项目创建是建立契约的入口，创建后立即受此约束。 |
 | P3-23 | §5 | 新契约项目的受管对象只能经受管命令写；通用`/api/agent/tables/**`行写、字段/表修改、导入、删除必须检查契约与对象归属，命中受管对象返回`old_write_rejected`/`forbidden`，业务不变。 |
@@ -166,7 +147,6 @@
 
 | 编号 | 规则 |
 |---|---|
-| T-08 | `tf-dev-implement`写独立需求验收状态、依赖需求回归状态、bug状态；`tf-dev-check`只检查未完成项并发布测试包，不写这些状态；`tf-test-check`只看测试工作与完成未通过用例。 |
 
 ### 7. 旧项目过渡与废止规则
 
@@ -220,5 +200,4 @@
 
 | 编号 | 规则 |
 |---|---|
-| V-08 | **状态写入与验收职责**：独立需求验收状态、依赖需求回归状态、bug状态由`tf-dev-implement`写；`tf-dev-check`只检查未完成项并发布测试包，不写三类状态；`tf-test-check`只看测试工作是否完成、是否存在未通过用例；依赖需求（变更回归）指本版依赖需求（变更单）的回归状态，不是测试用例；依赖需求回归状态和bug的回归状态在dev-check域处理，不由test-check处理；当前代码和旧规范中的旧分工按此迁移。 |
 | V-14 | **A/B职责隔离**：开发域A不代填实测、不签测试验收、不生成B的证据；测试域B从成品真实入口独立验收；开发Agent与测试Agent只通过平台交互，不做A↔B配对；同一次交付的开发主体不得验收该版本。 |

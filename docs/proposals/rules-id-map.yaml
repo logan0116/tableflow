@@ -44,16 +44,16 @@ decisions:
   D12: V-13、V-14 内容独立保留，编号统一为新 R-*，旧号做别名
 summary:
   total_old_ids: 236
-  total_new_rules: 199
+  total_new_rules: 201
   by_action:
     merge: 38
     keep: 103
     split: 1
     freeze_legacy: 46
     deprecate: 1
-    new: 10
+    new: 12
   by_status:
-    active: 150
+    active: 152
     pending: 2
     legacy: 46
     deprecated: 1
@@ -78,7 +78,7 @@ summary:
     process/plan.yaml: 8
     process/register.yaml: 10
     process/release.yaml: 10
-    process/stages.yaml: 16
+    process/stages.yaml: 18
     process/test.yaml: 6
 archive_sections:
 - section: docs/RULES.md §7 旧项目过渡与废止
@@ -811,6 +811,9 @@ rules:
   old_ids:
   - S1
   - B5-20
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-002
   title: 复用产物的来源版本必须有效
   target: process/stages.yaml
@@ -820,6 +823,9 @@ rules:
   old_ids:
   - S2
   - B5-23
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-003
   title: 版本用例清单显式承载，第四灯通过即闭合
   target: process/stages.yaml
@@ -828,6 +834,9 @@ rules:
   action: keep
   old_ids:
   - P18
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-004
   title: 三类状态由开发实施写，开发验收只校验并发布测试包
   target: process/stages.yaml
@@ -838,6 +847,9 @@ rules:
   - P20
   - T-08
   - V-08
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-005
   title: 开发验收业务失败退回开发且不回滚三类状态
   target: process/stages.yaml
@@ -846,6 +858,9 @@ rules:
   action: keep
   old_ids:
   - P22
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-006
   title: ③开发闸门closed/passed、⑤⑥空清单限制与发布缺字段fail-closed
   target: process/stages.yaml
@@ -855,6 +870,9 @@ rules:
   old_ids:
   - P32
   - B5-67
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-007
   title: 版本号比较统一与历史缺陷校验；①②当前范围/覆盖服务端门禁
   target: process/stages.yaml
@@ -863,6 +881,9 @@ rules:
   action: keep
   old_ids:
   - P38
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-008
   title: 每个阶段的产物与验证方式
   target: process/stages.yaml
@@ -871,6 +892,9 @@ rules:
   action: keep
   old_ids:
   - B5-19
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-009
   title: 历史记录中阶段为空、或已 done 但无证据行，一律呈现为「无法证明」；不得批量补写为 done，也不得据此推断已完成或
   target: process/stages.yaml
@@ -879,6 +903,9 @@ rules:
   action: keep
   old_ids:
   - B5-21
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-010
   title: 事后补做某阶段时必须记录补做时间与操作者，与当时完成区分（写在阶段证据的该行内，格式 `<阶段>=<产物>（补做 <时间
   target: process/stages.yaml
@@ -887,6 +914,9 @@ rules:
   action: keep
   old_ids:
   - B5-22
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-011
   title: 六节点串行推进
   target: process/stages.yaml
@@ -895,6 +925,9 @@ rules:
   action: keep
   old_ids:
   - B5-63
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-012
   title: 节点置 failed 后必须返工并改回 doing 再重新推进；不提供"跳过"取值
   target: process/stages.yaml
@@ -903,6 +936,9 @@ rules:
   action: keep
   old_ids:
   - B5-64
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-013
   title: 048
   target: process/stages.yaml
@@ -911,6 +947,9 @@ rules:
   action: keep
   old_ids:
   - B5-65
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-014
   title: 049
   target: process/stages.yaml
@@ -919,6 +958,9 @@ rules:
   action: keep
   old_ids:
   - B5-66
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-015
   title: ver.stage_done = 六节点全部 done 之与（闸门字段）
   target: process/stages.yaml
@@ -927,6 +969,9 @@ rules:
   action: keep
   old_ids:
   - B5-68
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-STAGE-016
   title: 环境阻塞不算产品失败，也不能让对应必验项通过
   target: process/stages.yaml
@@ -935,6 +980,9 @@ rules:
   action: keep
   old_ids:
   - P3-19
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4
+  - RULES_v2.md@2bb5a06#2.5
 - id: R-TEST-001
   title: 测试Agent选版建立唯一测试责任，不封版不写节点
   target: process/test.yaml
@@ -1815,3 +1863,21 @@ rules:
   old_ids: []
   design_refs:
   - RULES_v2.md@2bb5a06#2.7.1
+- id: R-STAGE-017
+  title: 第一灯进入条件、规格与缺陷证据检查
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4.1
+- id: R-STAGE-018
+  title: 第二灯用例清单选取与合并
+  target: process/stages.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.4.2
