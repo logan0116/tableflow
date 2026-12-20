@@ -45,8 +45,8 @@ def test_release_process_and_agents_docs_match_p0_decisions() -> None:
     assert "发布领域命令" in release_doc or "发布命令" in release_doc
     agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "board@6" in agents
-    assert "RULES_v2" in agents
+    assert "docs/rules" in agents
     assert "RULES.md" in agents
-    assert "契约文档待补全" in agents
+    assert "board@7" in agents
     skill = (REPO_ROOT / "skills" / "tf-test-check" / "SKILL.md").read_text(encoding="utf-8")
     assert "已封版" in skill and "未封版" in skill

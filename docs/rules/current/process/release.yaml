@@ -42,7 +42,7 @@
   design_refs:
     - RULES_v2.md@2bb5a06#2.6.1
   statement: |
-    board@6 项目的发布状态=released 只能由后端发布领域命令
+    新契约项目（board@6 及后续版本）的发布状态=released 只能由后端发布领域命令
     POST /api/agent/projects/{p}/versions/{v}/release 写入；tf-release --apply 校验门禁/
     版本号/干净树并打 tag、推送、创建 GitHub Release 后调用该命令；发布命令/封版发布必须按
     computed_values 有效值（override 优先）并同时检查本版发现关系，本版发现数非 0 或关系非空

@@ -1,6 +1,7 @@
 """项目契约迁移：冻结、备份、应用、回退账本（v1.15.0 / DEP-20-BR）。
 
-迁移只发生在 board@5/protocol@2 → board@6/protocol@3 的版本边界。CLI 在写入冻结
+迁移发生在旧契约 → board@7/protocol@4 的版本边界（来源支持 board@5/protocol@2 与
+board@6/protocol@3）。CLI 在写入冻结
 后备份并改绑；服务端写守卫在冻结窗口拒绝该项目写入。应用后的新写入会累加
 project_contracts.write_epoch；epoch 已变化时拒绝回退，只能用新的迁移向前修复。
 """
@@ -19,6 +20,10 @@ from .errors import WriteError
 
 TARGET = contract_binding.NEW_CONTRACT
 SOURCE = contract_binding.LEGACY_CONTRACT
+MIGRATABLE_SOURCES = {
+    contract_binding.LEGACY_CONTRACT,
+    contract_binding.PREVIOUS_NEW_CONTRACT,
+}
 
 
 def now() -> str:
@@ -44,9 +49,10 @@ def preflight(
     current = contract_binding.binding(conn, project_id)
     if current["contract"] == target:
         raise WriteError(f"项目 {project_id} 已经绑定 {target}，无需迁移", status=409)
-    if current["contract"] != SOURCE:
+    if current["contract"] not in MIGRATABLE_SOURCES:
         raise WriteError(
-            f"只支持从 {SOURCE} 迁移到 {TARGET}；当前为 {current['contract']}",
+            f"只支持从 {sorted(MIGRATABLE_SOURCES)} 迁移到 {TARGET}；"
+            f"当前为 {current['contract']}",
             status=409,
         )
     if target != TARGET:

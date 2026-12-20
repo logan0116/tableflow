@@ -1328,7 +1328,7 @@ migration ⇒ frozen 窗口 ⇒ 项目受管写/管理配置写拒绝（migratio
 
 **规则**
 
-board@6 项目的每次成功写入累加 project_contracts.write_epoch。迁移后可回退的前提是
+新契约项目（board@6 及后续版本）的每次成功写入累加 project_contracts.write_epoch。迁移后可回退的前提是
 epoch 未变化；有新写入时拒绝回退（migration_new_writes），只能停写、对账后向前修复。
 回退保留迁移账本，不抹去历史备份。
 
@@ -1852,7 +1852,7 @@ release_apply ⇒ gate ∧ 版本号一致 ∧ 干净树 ∧ tag+push ∧ GitHub
 
 **规则**
 
-board@6 项目的发布状态=released 只能由后端发布领域命令
+新契约项目（board@6 及后续版本）的发布状态=released 只能由后端发布领域命令
 POST /api/agent/projects/{p}/versions/{v}/release 写入；tf-release --apply 校验门禁/
 版本号/干净树并打 tag、推送、创建 GitHub Release 后调用该命令；发布命令/封版发布必须按
 computed_values 有效值（override 优先）并同时检查本版发现关系，本版发现数非 0 或关系非空
@@ -2608,12 +2608,12 @@ tf-test-check 预览失败用例时返回 bug_confirmation 和 bug_confirmation_
 
 **规则**
 
-每个项目有且只有一套持久契约绑定；新项目默认 board@6/protocol@3，
-已有项目默认 board@5/protocol@2。
+每个项目有且只有一套持久契约绑定；新项目默认 board@7/protocol@4，已有项目保持既有绑定：
+board@5/protocol@2 或 board@6/protocol@3。
 
 **判定**
 
-每个项目唯一绑定契约；新项目默认 board@6/protocol@3；旧项目默认 board@5/protocol@2
+每个项目唯一绑定契约；新项目默认 board@7/protocol@4；已有项目保持 board@5/protocol@2 或 board@6/protocol@3
 
 **反例**
 
@@ -2667,12 +2667,12 @@ tf-test-check 预览失败用例时返回 bug_confirmation 和 bug_confirmation_
 
 **规则**
 
-协议按项目选择：新项目默认 board@6/protocol@3；未迁移项目继续 protocol@2，
-旧路径和旧语义不变。
+协议按项目选择：新项目默认 board@7/protocol@4（路由前缀沿用 /api/agent/v3）；
+未迁移项目继续 protocol@2，已有 board@6 项目继续 protocol@3，旧路径和旧语义不变。
 
 **判定**
 
-新项目 ⇒ board@6/protocol@3；未迁移项目 ⇒ protocol@2 旧路径/旧语义
+新项目 ⇒ board@7/protocol@4；已有项目保持原协议：protocol@2 或 protocol@3
 
 **反例**
 
@@ -2807,7 +2807,7 @@ R08：/init/project 拒绝路径（Agent Key 403/AdminDisabled 503/AdminError 40
 0600 一次性凭据文件，报告仅主体/凭据引用/文件路径。R09：受管项目 run 写入（非 internal）
 仅本版最新有效测试责任 Agent 且版本测试验收=todo 可写，撤权/重派/退灯/开发贡献冲突按最新
 事实判定；节点 failed 迁移与 doing/done 同等角色校验；批写先统一核对目标表同项目且与凭据
-项目一致，跨项目整批零写入；board@6 动作 scope 矩阵补 version.* 需 init/work/delivery 之一。
+项目一致，跨项目整批零写入；新契约项目（board@6/board@7）动作 scope 矩阵补 version.* 需 init/work/delivery 之一。
 
 **判定**
 
@@ -2831,7 +2831,7 @@ R08：/init/project 拒绝路径（Agent Key 403/AdminDisabled 503/AdminError 40
 
 **规则**
 
-board@6 项目的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、
+新契约项目（board@6 及后续版本）的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、
 未绑定项目或跨项目的 Key 必须被拒绝；旧客户端、未绑定项目或跨项目密钥不能写新契约受管
 对象，拒绝发生在写业务数据之前，失败审计仍保留。通用表/字段/行写、项目删除与初始化要求
 scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令沿用其既有范围；
@@ -2844,7 +2844,7 @@ scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令�
 
 **反例**
 
-用旧 X-Agent-Id 标签或无 Key 写 board@6 项目；跨项目 Key 写受管对象；
+用旧 X-Agent-Id 标签或无 Key 写新契约项目；跨项目 Key 写受管对象；
 项目创建后不立即受契约约束。
 
 #### R-ID-004　人侧业务数据只读，管理配置例外不扩展为业务写入口

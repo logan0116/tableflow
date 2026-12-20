@@ -51,7 +51,7 @@
     - backend/tests/test_migration_board4.py
   design_refs: [RULES_v2.md@2bb5a06#2.7]
   statement: |
-    board@6 项目的每次成功写入累加 project_contracts.write_epoch。迁移后可回退的前提是
+    新契约项目（board@6 及后续版本）的每次成功写入累加 project_contracts.write_epoch。迁移后可回退的前提是
     epoch 未变化；有新写入时拒绝回退（migration_new_writes），只能停写、对账后向前修复。
     回退保留迁移账本，不抹去历史备份。
   check: |

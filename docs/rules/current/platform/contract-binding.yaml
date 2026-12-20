@@ -8,10 +8,10 @@
     - backend/tests/test_migration_board4.py
   design_refs: [RULES_v2.md@2bb5a06#2.7]
   statement: |
-    每个项目有且只有一套持久契约绑定；新项目默认 board@6/protocol@3，
-    已有项目默认 board@5/protocol@2。
+    每个项目有且只有一套持久契约绑定；新项目默认 board@7/protocol@4，已有项目保持既有绑定：
+    board@5/protocol@2 或 board@6/protocol@3。
   check: |
-    每个项目唯一绑定契约；新项目默认 board@6/protocol@3；旧项目默认 board@5/protocol@2
+    每个项目唯一绑定契约；新项目默认 board@7/protocol@4；已有项目保持 board@5/protocol@2 或 board@6/protocol@3
   counterexample: |
     同一项目同时绑定两套契约，或新项目默认走旧契约。
 
@@ -58,10 +58,10 @@
     - backend/tests/test_migration_board4.py
   design_refs: [RULES_v2.md@2bb5a06#2.7]
   statement: |
-    协议按项目选择：新项目默认 board@6/protocol@3；未迁移项目继续 protocol@2，
-    旧路径和旧语义不变。
+    协议按项目选择：新项目默认 board@7/protocol@4（路由前缀沿用 /api/agent/v3）；
+    未迁移项目继续 protocol@2，已有 board@6 项目继续 protocol@3，旧路径和旧语义不变。
   check: |
-    新项目 ⇒ board@6/protocol@3；未迁移项目 ⇒ protocol@2 旧路径/旧语义
+    新项目 ⇒ board@7/protocol@4；已有项目保持原协议：protocol@2 或 protocol@3
   counterexample: |
     新项目或未迁移项目按请求自行选择/降级协议。
 

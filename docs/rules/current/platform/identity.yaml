@@ -38,7 +38,7 @@
     0600 一次性凭据文件，报告仅主体/凭据引用/文件路径。R09：受管项目 run 写入（非 internal）
     仅本版最新有效测试责任 Agent 且版本测试验收=todo 可写，撤权/重派/退灯/开发贡献冲突按最新
     事实判定；节点 failed 迁移与 doing/done 同等角色校验；批写先统一核对目标表同项目且与凭据
-    项目一致，跨项目整批零写入；board@6 动作 scope 矩阵补 version.* 需 init/work/delivery 之一。
+    项目一致，跨项目整批零写入；新契约项目（board@6/board@7）动作 scope 矩阵补 version.* 需 init/work/delivery 之一。
   check: |
     /init/project 拒绝 ⇒ 1 条脱敏 write_audit；isolation 管理写 ⇒ 白名单∧非 verified
     ；onboard 明文 ⇏ stdout/report/audit ∧ 0600 文件
@@ -59,7 +59,7 @@
     - backend/tests/test_release_guard_115.py
   design_refs: [RULES_v2.md@2bb5a06#2.7]
   statement: |
-    board@6 项目的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、
+    新契约项目（board@6 及后续版本）的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、
     未绑定项目或跨项目的 Key 必须被拒绝；旧客户端、未绑定项目或跨项目密钥不能写新契约受管
     对象，拒绝发生在写业务数据之前，失败审计仍保留。通用表/字段/行写、项目删除与初始化要求
     scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令沿用其既有范围；
@@ -68,7 +68,7 @@
     受管写 ⇒ 有效 API Key ∧ 绑定该项目 ∧ 动作 scope 满足
     ；旧 X-Agent-Id 回退/无 Key/未绑定/跨项目 ⇒ 拒绝且业务不变，留失败审计
   counterexample: |
-    用旧 X-Agent-Id 标签或无 Key 写 board@6 项目；跨项目 Key 写受管对象；
+    用旧 X-Agent-Id 标签或无 Key 写新契约项目；跨项目 Key 写受管对象；
     项目创建后不立即受契约约束。
 
 - id: R-ID-004

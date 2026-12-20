@@ -195,7 +195,9 @@ def _linked_verifying_bugs(
     from . import contract_binding
 
     try:
-        if contract_binding.binding(conn, project_id)["board"] == contract_binding.NEW_BOARD:
+        if contract_binding.is_new_board(
+            contract_binding.binding(conn, project_id)["board"]
+        ):
             return set()
     except Exception:  # noqa: BLE001
         pass

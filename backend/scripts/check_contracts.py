@@ -31,13 +31,14 @@ DEFAULT_CONTRACTS = (
     REPO_ROOT / "docs" / "archive" / "contracts" / "board@1.yaml",
     REPO_ROOT / "docs" / "archive" / "contracts" / "board@2.yaml",
     REPO_ROOT / "docs" / "rules" / "contracts" / "board@5.yaml",
+    REPO_ROOT / "docs" / "rules" / "contracts" / "board@7.yaml",
 )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="校验契约YAML（解析/重复键/结构），可选原子写")
     parser.add_argument("--contracts", nargs="+", default=[str(p) for p in DEFAULT_CONTRACTS],
-                        help="要校验的契约路径（默认board@1、board@2与board@5）")
+                        help="要校验的契约路径（默认board@1、board@2、board@5与board@7）")
     parser.add_argument("--pre-write", metavar="TARGET",
                         help="从stdin读新内容，校验通过后原子替换TARGET；失败不写")
     args = parser.parse_args(argv)

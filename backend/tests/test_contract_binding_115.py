@@ -44,7 +44,7 @@ def _issue(env, label: str, *, project_id: str | None, scope=None) -> str:
         conn.close()
 
 
-def test_new_project_defaults_to_board6_and_old_project_stays_board5(env):
+def test_new_project_defaults_to_board7_and_old_project_stays_board5(env):
     with TestClient(app) as client:
         created = client.post(
             "/api/agent/projects",
@@ -60,7 +60,7 @@ def test_new_project_defaults_to_board6_and_old_project_stays_board5(env):
                 "SELECT contract, contract_revision FROM project_contracts WHERE project_id = ?",
                 ("p-new",),
             ).fetchone()
-            assert row["contract"] == "board@6/protocol@3"
+            assert row["contract"] == "board@7/protocol@4"
             assert row["contract_revision"] == 1
 
         new_caps = client.get(
@@ -68,8 +68,8 @@ def test_new_project_defaults_to_board6_and_old_project_stays_board5(env):
             headers=_headers(env["key"]),
         )
         assert new_caps.status_code == 200
-        assert new_caps.json()["data"]["contract"] == "board@6"
-        assert new_caps.json()["data"]["protocol"] == "protocol@3"
+        assert new_caps.json()["data"]["contract"] == "board@7"
+        assert new_caps.json()["data"]["protocol"] == "protocol@4"
         assert new_caps.json()["data"]["managed"] is True
         assert "work" in new_caps.json()["data"]["actions"]
 

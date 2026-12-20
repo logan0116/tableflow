@@ -1,7 +1,8 @@
-"""受管新约的项目契约绑定（v1.15.0 / DEP-20-BR）。
+"""受管新约的项目契约绑定。
 
-新项目默认 board@6/protocol@3；旧项目没有绑定行时按 board@5/protocol@2 读出，
-保持旧行为。绑定只在显式迁移时改变，不能由请求头或普通写接口降级。
+新项目默认 board@7/protocol@4；已有 board@6/protocol@3 项目保持受管新约行为，
+旧项目没有绑定行时按 board@5/protocol@2 读出。绑定只在显式迁移时改变，
+不能由请求头或普通写接口降级。
 """
 
 from __future__ import annotations
@@ -13,11 +14,14 @@ from typing import Any
 from .errors import WriteError
 
 LEGACY_CONTRACT = "board@5/protocol@2"
-NEW_CONTRACT = "board@6/protocol@3"
-NEW_BOARD = "board@6"
-NEW_PROTOCOL = "protocol@3"
+PREVIOUS_NEW_CONTRACT = "board@6/protocol@3"
+NEW_CONTRACT = "board@7/protocol@4"
+NEW_BOARD = "board@7"
+NEW_PROTOCOL = "protocol@4"
 LEGACY_BOARD = "board@5"
 LEGACY_PROTOCOL = "protocol@2"
+NEW_BOARDS = {"board@6", "board@7"}
+NEW_CONTRACTS = {PREVIOUS_NEW_CONTRACT, NEW_CONTRACT}
 NEW_ACTIONS = ["init", "work", "delivery", "release"]
 CAPABILITY_ERROR_CODES = [
     "auth_required",
@@ -42,11 +46,23 @@ def _now() -> str:
 
 
 def split_contract(value: str) -> tuple[str, str]:
-    """把 ``board@6/protocol@3`` 拆成 board 与 protocol 两部分。"""
+    """把 ``board@7/protocol@4`` 拆成 board 与 protocol 两部分。"""
     board, sep, protocol = value.partition("/")
     if not sep:
         return board, LEGACY_PROTOCOL
     return board, protocol
+
+
+def is_new_board(board: str) -> bool:
+    """board@6/protocol@3 与 board@7/protocol@4 同属受管新约。"""
+    return board in NEW_BOARDS
+
+
+def is_new_contract(board: str, protocol: str) -> bool:
+    return (
+        (board == "board@6" and protocol == "protocol@3")
+        or (board == NEW_BOARD and protocol == NEW_PROTOCOL)
+    )
 
 
 def bind_new_project(conn: sqlite3.Connection, project_id: str) -> None:
@@ -98,7 +114,7 @@ def binding(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
 def capabilities(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
     """协议入口返回当前项目契约与允许的受管动作。"""
     current = binding(conn, project_id)
-    managed = current["board"] == NEW_BOARD and current["protocol"] == NEW_PROTOCOL
+    managed = is_new_contract(current["board"], current["protocol"])
     return {
         "contract": current["board"],
         "contract_id": current["contract"],
@@ -167,7 +183,7 @@ def _required_scopes(action: str) -> set[str] | None:
 def record_write(conn: sqlite3.Connection, project_id: str) -> None:
     """成功写入后累计项目写代次；用于迁移后回退判定。"""
     current = binding(conn, project_id)
-    if current["board"] != NEW_BOARD:
+    if not is_new_board(current["board"]):
         return
     conn.execute(
         "UPDATE project_contracts SET write_epoch = write_epoch + 1 WHERE project_id = ?",
@@ -188,7 +204,7 @@ def assert_not_frozen(conn: sqlite3.Connection, project_id: str) -> None:
 
 
 def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: str) -> None:
-    """board@6 项目的旧写入口拒绝：必须是绑定该项目的 API Key，并满足 action 范围。
+    """新契约项目的旧写入口拒绝：必须是绑定该项目的 API Key，并满足 action 范围。
 
     旧项目没有绑定行，整个检查直接跳过，保持旧行为。这里不判断 action 的业务语义；
     业务校验仍由各自领域命令执行。抛出的 WriteError 由 run_write 落失败审计。
@@ -200,7 +216,7 @@ def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: st
         return
     assert_not_frozen(conn, project_id)
     current = binding(conn, project_id)
-    if current["board"] != NEW_BOARD:
+    if not is_new_board(current["board"]):
         return
     if getattr(caller, "key_id", None) is None or getattr(caller, "auth_mode", None) != "key":
         raise WriteError(
@@ -234,7 +250,7 @@ def reject_generic_release(
     *,
     internal: bool = False,
 ) -> None:
-    """board@6 项目的 released 只能由发布领域命令写入。
+    """新契约项目的 released 只能由发布领域命令写入。
 
     planned/dropped 仍按既有版本管理入口；已发布版本降级另由 release_immutable 拒绝。
     这里不依赖 stage_nodes，避免版本表暂未符合六节点结构时把发布状态绕过放行。
@@ -245,7 +261,7 @@ def reject_generic_release(
     if row is None:
         return
     current = binding(conn, row["project_id"])
-    if current["board"] != NEW_BOARD:
+    if not is_new_board(current["board"]):
         return
     release_fields = [field for field in fields.values() if field["name"] == "发布状态"]
     for field in release_fields:
@@ -269,12 +285,12 @@ def reject_generic_release(
 def ensure_version_stage_schema(
     conn: sqlite3.Connection, table_id: str, fields: dict[str, Any]
 ) -> None:
-    """board@6 项目按 fail-closed 检查版本表六节点结构；旧项目保持现状。"""
+    """新契约项目按 fail-closed 检查版本表六节点结构；旧项目保持现状。"""
     row = conn.execute("SELECT project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
     if row is None:
         return
     current = binding(conn, row["project_id"])
-    if current["board"] != NEW_BOARD:
+    if not is_new_board(current["board"]):
         return
     from . import version_stage
 
