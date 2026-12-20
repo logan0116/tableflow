@@ -36,7 +36,7 @@
 - **用户/人**：通过受控管理会话或本地命令配置项目、复制 Prompt/Key、授权换发/吊销；不直接伪造业务验收结果。
 - **服务端**：按 API Key 对应的 project+agent+role 校验每个写动作；拒绝越权并留审计。
 
-### 3.2 动作权限矩阵（建议口径，待确认后细化到接口）
+### 3.2 动作权限矩阵（已确认口径，接口实现按后续需求细化）
 
 | 动作 | 开发 Agent | 测试 Agent | 说明/校验点 |
 |---|---|---|---|
@@ -145,7 +145,7 @@
 
 - 已确认契约升级：新建 `board@8`/`protocol@5`（新增对象双状态字段、版本责任字段、跨版本挂载关系；移除/兼容设备入口依赖）。
 - 旧项目兼容：保留 `board@5/protocol@2`、`board@6/protocol@3`、`board@7/protocol@4` 只读兼容与显式迁移能力；新项目默认新契约；旧项目按 D4/D12 只读兼容并 opt-in 迁移。
-- 旧字段值迁移建议（待确认后细化）：
+- 旧字段值迁移策略（D4/D12 已确认，具体字段映射由 117-AR 实现规格细化）：
   - 独立需求旧 `验收状态`：pending→开发 pending/测试 pending；accepted→开发 done（旧开发验收事实），测试状态不伪造为 passed（建议标记历史未记录/迁移策略）；rejected→开发 rejected；dropped→开发 dropped。
   - 依赖需求旧 `回归状态`：todo/doing→开发 pending/doing；passed→开发 done；failed→开发 failed/doing；测试状态不伪造。
   - bug 旧 `状态`：open→开发 pending/测试 pending；fixing→开发 doing；verifying→开发 done/测试 pending（或 doing）；closed→开发 done/测试 passed（仅对旧 closed 做兼容解释，需在历史事实说明中注明旧版测试验收事实来源）。
