@@ -30,6 +30,7 @@ from . import (
     auth,
     board_rules,
     calculation,
+    carry_flow,
     contract_binding,
     db,
     delivery_flow,
@@ -1777,6 +1778,35 @@ def admin_migration_rollback(
     except write_service.WriteError as exc:
         return JSONResponse(status_code=getattr(exc, "status", 400), content={"result": "failed", "error": str(exc)})
     return {"result": "success", **result}
+
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/carry-over")
+def agent_carry_over(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """119：未闭环双状态对象显式顺延到目标版本，留目标/原因与历史。"""
+    return _handle(
+        conn, identity, origin, "version.carry_over", f"{project_id}/{version_id}", body,
+        lambda caller: carry_flow.carry_over(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
+@app.get("/api/projects/{project_id}/versions/{version_id}/carry-overs")
+def get_version_carry_overs(
+    project_id: str,
+    version_id: str,
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+        return JSONResponse(status_code=404, content={"result": "failed", "error": "项目不存在"})
+    return {"result": "success", "data": carry_flow.list_carry_overs(conn, project_id, version_id)}
 
 # 生产部署：前端构建产物挂在根路径，前后端同端口（开发时不设该变量，走 vite）。
 # 必须放在所有 API 路由注册之后，否则 Mount("/") 会遮蔽 /api/**（BUG-104）。

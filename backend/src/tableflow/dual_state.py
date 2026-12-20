@@ -167,11 +167,39 @@ def version_objects(
     return out
 
 
-def _test_problems(objects: list[dict[str, Any]]) -> list[str]:
+def _carry_exempt(
+    conn: sqlite3.Connection, project_id: str | None, version_id: str | None, item: dict[str, Any]
+) -> bool:
+    if not project_id or not version_id:
+        return False
+    from . import carry_flow
+
+    return carry_flow.valid_carryover_source(
+        conn, project_id, version_id, item["table_id"], item["row_id"]
+    )
+
+
+def _test_problems(
+    conn: sqlite3.Connection,
+    objects: list[dict[str, Any]],
+    *,
+    project_id: str | None = None,
+    version_id: str | None = None,
+) -> list[str]:
     problems = []
     for item in objects:
-        if item["test"] not in TEST_COMPLETE:
-            problems.append(f"{item['row_id']}(测试状态={item['test'] or '空'})")
+        complete = item["dev"] in DEV_COMPLETE and item["test"] in TEST_COMPLETE
+        if not complete:
+            if _carry_exempt(conn, project_id, version_id, item):
+                continue
+            if item["test"] not in TEST_COMPLETE:
+                problems.append(
+                    f"{item['row_id']}(测试状态={item['test'] or '空'}，未闭环且未显式顺延)"
+                )
+            else:
+                problems.append(
+                    f"{item['row_id']}(开发状态={item['dev'] or '空'}，未闭环且未显式顺延)"
+                )
         elif item["test"] == "na" and not item["test_reason_ok"]:
             problems.append(f"{item['row_id']}(测试状态=na 缺少理由/证据)")
     return problems
@@ -184,6 +212,8 @@ def version_stage_problems(
     *,
     merged: dict[str, Any],
     previous: dict[str, Any],
+    project_id: str | None = None,
+    version_id: str | None = None,
 ) -> list[str]:
     by_name = {field["name"]: field for field in version_fields.values()}
     objects = version_objects(conn, version_fields, merged)
@@ -202,17 +232,24 @@ def version_stage_problems(
                 if bad:
                     problems.append("本版对象开发状态未完成：" + "、".join(bad))
             else:
-                bad = _test_problems(objects)
+                bad = _test_problems(
+                    conn, objects, project_id=project_id, version_id=version_id
+                )
                 if bad:
                     problems.append("本版对象测试状态未闭环：" + "、".join(bad))
     return problems
 
 
 def version_release_problems(
-    conn: sqlite3.Connection, version_fields: dict[str, Any], version_data: dict[str, Any]
+    conn: sqlite3.Connection,
+    version_fields: dict[str, Any],
+    version_data: dict[str, Any],
+    *,
+    project_id: str | None = None,
+    version_id: str | None = None,
 ) -> list[str]:
     objects = version_objects(conn, version_fields, version_data)
-    bad = _test_problems(objects)
+    bad = _test_problems(conn, objects, project_id=project_id, version_id=version_id)
     return ["本版对象测试状态未闭环：" + "、".join(bad)] if bad else []
 
 

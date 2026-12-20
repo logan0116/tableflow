@@ -166,3 +166,9 @@ python3 scripts/tf_dev_plan.py --version v1.20.5 \
 
 - 仅开发 Agent Key 可建版/推进①；开发 Key 无权执行②⑤⑥。
 - 身份模型项目（`board@8/protocol@5`）：①完成后立即停止；跨角色 `--to 2/--to 4` 不再自动调用 `tf-test-plan`/`tf-dev-implement`/`tf-dev-check`，②由测试 Agent 执行，②完成后开发再执行③④。
+
+
+## 120-AR 收口口径
+
+- 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
+- 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。

@@ -207,3 +207,9 @@ python3 scripts/tf_journey.py deploy --delivery-id <交付号> --expected-revisi
 ## 115-AR 角色与编排口径
 
 - 仅测试 Agent Key 可执行⑤；`--to 2` 仅表示测试域⑤⑥连续编排，不代做②或③④。
+
+
+## 120-AR 收口口径
+
+- 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
+- 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。

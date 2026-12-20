@@ -120,3 +120,8 @@ TABLEFLOW_AUTH_MODE=enforced bash scripts/dev.sh --no-seed
 完整检查见 [CI](.github/workflows/ci.yml)。修改契约、模板、技能或发布行为之前，先读[项目宪法](.specify/memory/constitution.md)和[现行规则](docs/RULES.md)。版本进度以协调端看板为准；规则与文档入口见 [docs/README.md](docs/README.md)，规则源见 [docs/rules/README.md](docs/rules/README.md)，历史场景见[归档](docs/RULES.md)。
 
 [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [安全策略](SECURITY.md) · [MIT 许可证](LICENSE)
+
+
+## 身份模型与双状态改造
+
+新身份模型项目使用 `board@8/protocol@5`（项目双 Agent 独立 Key、六灯分段、三表开发/测试双状态、跨版本显式顺延）；旧契约项目保持只读兼容与显式迁移。收口说明与 111–120 追溯矩阵见 [改造收口说明](docs/product/next/2026-12-20-redesign-rollout-closure.md)。

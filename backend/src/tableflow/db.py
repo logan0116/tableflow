@@ -233,6 +233,23 @@ CREATE TABLE IF NOT EXISTS version_delegations (
     UNIQUE(project_id, version_id, revision)
 );
 
+CREATE TABLE IF NOT EXISTS version_carryovers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL,
+    source_version TEXT NOT NULL,
+    target_version TEXT NOT NULL,
+    object_table TEXT NOT NULL,
+    object_id TEXT NOT NULL,
+    object_kind TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    source_dev_status TEXT,
+    source_test_status TEXT,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TEXT NOT NULL,
+    created_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_version_carryovers_project
+    ON version_carryovers (project_id, source_version, target_version, object_id);
 CREATE TABLE IF NOT EXISTS version_contributions (
     project_id TEXT NOT NULL,
     version_id TEXT NOT NULL,

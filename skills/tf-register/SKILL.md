@@ -111,3 +111,9 @@ python3 scripts/tf_register.py --bug --existing-bug-id BUG-v1.20.1-01 \
   - 最后一灯已`failed`或不是`done`：只登记bug，不改版本；
   - 只改上述字段，保留其余节点、范围、用例清单、run、测试版本号、缺陷关联。
 - `tf-test-check`仍显式传当前版本且先写`测试验收=failed`，不会触发额外转红/废弃。
+
+
+## 120-AR 收口口径
+
+- 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
+- 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。

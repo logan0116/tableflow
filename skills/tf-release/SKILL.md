@@ -68,3 +68,9 @@ python3 scripts/tf_release.py --version v1.20.13 --drop-for-bug --reason "发现
 - 不推进六灯、不改节点、不改范围/用例/run。
 - 不删除版本行；不关闭`released`或已封版版本。
 - 不判断某条用例该不该失败——那是 `tf-test-check` 的事。
+
+
+## 120-AR 收口口径
+
+- 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
+- 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。

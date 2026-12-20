@@ -53,3 +53,9 @@ python3 scripts/tf_init.py connect --entry e-a --apply
 - **不做**：不代填版本节点、不写业务表行、不派业务任务、不创建正式版本行。
 
 回执为 JSON（`result`/`mode`/`checks`/`writes`/`readback`），退出码 0=success、1=failed、2=unknown。
+
+
+## 120-AR 收口口径
+
+- 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
+- 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。

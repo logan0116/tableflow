@@ -71,7 +71,9 @@ def _check_common(
         and contract_binding.binding(conn, project_row["project_id"])["contract"]
         == contract_binding.IDENTITY_CONTRACT
     ):
-        dual_problems = dual_state.version_release_problems(conn, fields, data)
+        dual_problems = dual_state.version_release_problems(
+            conn, fields, data, project_id=project_row["project_id"], version_id=version_id
+        )
         if dual_problems:
             raise WriteError("发布条件不成立：" + "；".join(dual_problems))
     from . import delivery_flow

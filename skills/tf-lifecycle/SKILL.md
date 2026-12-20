@@ -56,3 +56,9 @@ python3 scripts/tf_lifecycle.py --version v1.20.14 --action cleanup --dry-run
 - 不改已发布版本历史；已封版版本拒绝退灯/摘除。
 - `cleanup`不退灯、不改run/用例。
 - 不写测试验收/缺陷状态；不回滚三类状态。
+
+
+## 120-AR 收口口径
+
+- 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
+- 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。

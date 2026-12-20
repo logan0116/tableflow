@@ -21,6 +21,7 @@ DEV_ONLY_ACTIONS = {
     "version.create",
     "version.scope.append",
     "version.spec.unlink",
+    "version.carry_over",
     "version.release.preflight",
     "version.release",
     "version.bug_found.effect",
@@ -528,9 +529,24 @@ def validate_row_write(
                 )
         dual_state.raise_if_problems(
             dual_state.version_stage_problems(
-                conn, fields, merged, merged=merged, previous=previous
+                conn, fields, merged, merged=merged, previous=previous,
+                project_id=project_id, version_id=row_id,
             )
         )
+        status_fid = name_to_id.get("发布状态")
+        if (
+            status_fid
+            and merged.get(status_fid) != previous.get(status_fid)
+            and merged.get(status_fid) == "dropped"
+        ):
+            close_problems = dual_state.version_release_problems(
+                conn, fields, merged, project_id=project_id, version_id=row_id
+            )
+            if close_problems:
+                raise WriteError(
+                    "关闭版本前需对未闭环对象显式顺延（填写目标版本与原因）或按规则处置："
+                    + "；".join(close_problems)
+                )
         return
     if table_name == "测试用例" or table_name == "用例执行情况":
         if role != "test":

@@ -89,3 +89,9 @@ python3 scripts/tf_work.py late-evidence --work W-xxxx --claim-id 1 --apply \
 - `complete` 只对明确允许的工作生效；禁止用它替代业务动作、发版或点灯。
 - 退出码：0=success，1=failed（400/401/403/404/409/422 不重试），2=unknown（超时/5xx
   先按 `operation_id` 回读，确认才当成功；仍不清保持 unknown 并保留操作号）。
+
+
+## 120-AR 收口口径
+
+- 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
+- 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。
