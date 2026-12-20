@@ -2,6 +2,21 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.21.3] - 2026-12-20
+
+### 修复
+
+- **BUG-v1.21.1-01（106-AR-C07 / R-INIT-007 onboard 中断恢复）**：`tf-init onboard` 对部分已建设备/Agent 的项目回读已建拓扑，只补缺失项并复用已有凭据生成各 Agent 独立启动提示；重复执行幂等不重复创建。
+- **BUG-v1.21.1-02（106-AR-C11 / R-REL-010 版本处置失败对账）**：`tf-register` 登记新 bug 后版本处置失败时保留已登记 Bug 与关联用例；重试识别 `reconcile`，按回执只补未完成的版本置红/废弃步骤，不重复登记或关联。
+- 新增回归 `backend/tests/test_bugfix_1213.py`（2 passed），B 独立实测两处修复通过。
+
+### 新增
+
+- **105-AR / 107-AR（v1.21.0）**：补齐缺陷规则 R-BUG-003/004/005/008/009/010 专项测试并确认 R-BUG-005 仅枚举值域/完成判据口径；覆盖 board@6/protocol@3 兼容及 board@6→board@7 迁移（冻结窗口、账本、无新写回退、有新写拒绝 `migration_new_writes`）。
+- **106-AR（v1.21.1）**：RULES_v2 新增设计规则专项用例，覆盖 R-PLAN-008、R-STAGE-017/018、R-REG-008/009/010、R-INIT-007/008、R-REL-009/010。
+- **108-AR（v1.21.2）**：新增高风险规则→测试节点追溯映射 `docs/proposals/rule-test-traceability.yaml` 与 `backend/scripts/rule_traceability.py --write/--check`；覆盖 70 条高风险规则（7 风险域），支持缺口报告、缺失路径/节点校验与幂等生成。
+- **109-AR（v1.21.2）**：清理后端全仓库 ruff 存量告警至 0，无新增宽泛 ignore/exclude/noqa、无删减或弱化测试；后端全量测试 827 passed。
+
 ## [1.20.25] - 2026-12-18
 
 ### 修复
