@@ -87,8 +87,10 @@ status_definitions:
     values:
     - board@5/protocol@2
     - board@6/protocol@3
+    - board@7/protocol@4
+    - board@8/protocol@5
     question: 这个项目当前按哪套权威契约运行？
-    note: 新项目默认 board@6/protocol@3；旧项目迁移前保持 board@5/protocol@2。
+    note: 新身份模型项目默认 board@8/protocol@5；旧契约项目保持 board@5/protocol@2、board@6/protocol@3 或 board@7/protocol@4。
   work:
     field: work.status
     values:
@@ -910,7 +912,7 @@ contract_binding:
   - board@7/protocol@4
   - board@8/protocol@5
   default_new_projects: board@8/protocol@5
-  existing_projects: board@5/protocol@2 或 board@6/protocol@3（保持既有绑定）
+  existing_projects: board@5/protocol@2、board@6/protocol@3 或 board@7/protocol@4（旧契约保持既有绑定）
   change_rules:
   - 项目创建事务写入绑定；不接受请求头、客户端自报或版本表字段代替
   - 已有项目只能在版本边界经迁移程序改绑
@@ -974,7 +976,7 @@ managed_objects:
     note: 当前资格是按当前证据重算的只读投影，不是可人工改写的状态
 compatibility:
   new_projects: board@8/protocol@5
-  existing_projects: board@5/protocol@2 或 board@6/protocol@3
+  existing_projects: board@5/protocol@2、board@6/protocol@3 或 board@7/protocol@4（旧契约只读兼容）
   migration_required_for: contract_binding
   readback_capabilities: required
   unknown_contract: reject
