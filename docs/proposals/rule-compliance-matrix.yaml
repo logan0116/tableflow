@@ -1,0 +1,2083 @@
+generated_at: '2026-12-20'
+note: 自动审计矩阵：test_path_only 表示测试文件存在但未在文件文本中找到规则编号/旧编号；不直接等同于无覆盖，需人工复核。
+summary:
+  current_rules: 152
+  pending_rules: 2
+  deprecated_rules: 1
+  legacy_rules: 46
+  evidence_levels:
+    test_path_only: 137
+    no_test_reference: 6
+    test_alias_reference: 9
+  no_test_rules:
+  - id: R-BUG-003
+    title: bug 完成判据
+    enforced_by: &id001
+    - engine
+  - id: R-BUG-004
+    title: bug 未完成判据
+    enforced_by: &id002
+    - engine
+  - id: R-BUG-005
+    title: bug 状态流转
+    enforced_by: &id003
+    - engine
+  - id: R-BUG-008
+    title: 严重度只记录影响程度
+    enforced_by: &id004
+    - engine
+  - id: R-BUG-009
+    title: 缺陷关联规格可为空表示暂未归因
+    enforced_by: &id005
+    - engine
+  - id: R-BUG-010
+    title: 缺陷直接进入 bug 表，不走走需求分类树
+    enforced_by: &id006
+    - engine
+  pending_ids:
+  - R-MIG-004
+  - R-MIG-005
+  deprecated_ids:
+  - R-DEP-001
+rules:
+- id: R-BUG-001
+  title: bug 用例关联只写 bug.关联用例
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P15
+  tests:
+  - backend/tests/test_bug_case_link_052.py
+  - backend/tests/test_skill_tf_register_086.py
+  test_functions: 10
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-BUG-002
+  title: 用例归属与用户自建 bug 验证用例双向写入
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P16
+  - B5-55
+  tests:
+  - backend/tests/test_bug_fields_057.py
+  - backend/tests/test_skill_tf_register_086.py
+  test_functions: 15
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-BUG-003
+  title: bug 完成判据
+  enforced_by: *id001
+  scope: universal
+  status: active
+  aliases:
+  - B5-39
+  tests: []
+  test_functions: 0
+  test_alias_hits: 0
+  evidence_level: no_test_reference
+- id: R-BUG-004
+  title: bug 未完成判据
+  enforced_by: *id002
+  scope: universal
+  status: active
+  aliases:
+  - B5-40
+  tests: []
+  test_functions: 0
+  test_alias_hits: 0
+  evidence_level: no_test_reference
+- id: R-BUG-005
+  title: bug 状态流转
+  enforced_by: *id003
+  scope: universal
+  status: active
+  aliases:
+  - B5-41
+  tests: []
+  test_functions: 0
+  test_alias_hits: 0
+  evidence_level: no_test_reference
+- id: R-BUG-006
+  title: bug 关闭须有修复证据或不修复结论
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-42
+  tests:
+  - backend/tests/test_gate_integrity_064.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-BUG-007
+  title: 修复版本只记录修复所在版本
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-43
+  tests:
+  - backend/tests/test_contract_046.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-BUG-008
+  title: 严重度只记录影响程度
+  enforced_by: *id004
+  scope: universal
+  status: active
+  aliases:
+  - B5-44
+  tests: []
+  test_functions: 0
+  test_alias_hits: 0
+  evidence_level: no_test_reference
+- id: R-BUG-009
+  title: 缺陷关联规格可为空表示暂未归因
+  enforced_by: *id005
+  scope: universal
+  status: active
+  aliases:
+  - B5-45
+  tests: []
+  test_functions: 0
+  test_alias_hits: 0
+  evidence_level: no_test_reference
+- id: R-BUG-010
+  title: 缺陷直接进入 bug 表，不走走需求分类树
+  enforced_by: *id006
+  scope: universal
+  status: active
+  aliases:
+  - B5-46
+  tests: []
+  test_functions: 0
+  test_alias_hits: 0
+  evidence_level: no_test_reference
+- id: R-CASE-001
+  title: 用例必须有唯一来源且来源存在
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P14
+  - B5-51
+  tests:
+  - backend/tests/test_skill_tf_case_085.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CASE-002
+  title: 测试用例是规格验收场景的派生投影
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-50
+  tests:
+  - backend/tests/test_skill_tf_case_085.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-DLV-001
+  title: 交付状态枚举
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-16
+  tests:
+  - backend/tests/test_delivery_073.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-JRN-001
+  title: 用户旅程失败只返回缺陷候选与确认信息
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P33
+  tests:
+  - backend/tests/test_journey_075.py
+  test_functions: 6
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-001
+  title: 独立需求跨版本唯一
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - C1
+  - B5-07
+  tests:
+  - backend/tests/test_board_rules_033.py
+  test_functions: 12
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-REQ-002
+  title: 依赖需求跨版本唯一
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - C2
+  - B5-08
+  tests:
+  - backend/tests/test_board_rules_033.py
+  test_functions: 12
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-REQ-003
+  title: 依赖需求不早于其独立需求
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - C3
+  - B5-09
+  tests:
+  - backend/tests/test_board_rules_033.py
+  test_functions: 12
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-REQ-004
+  title: 依赖需求只关联已验收的规格
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - C4
+  - B5-10
+  tests:
+  - backend/tests/test_spec_lifecycle_034.py
+  test_functions: 14
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-REQ-005
+  title: dropped 是终态
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - L1
+  - B5-28
+  tests:
+  - backend/tests/test_spec_lifecycle_034.py
+  test_functions: 14
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-006
+  title: 已放弃的需求不得挂版本
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - L4
+  tests:
+  - backend/tests/test_spec_lifecycle_034.py
+  test_functions: 14
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-007
+  title: 已放弃的规格不得新开依赖需求
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - L5
+  tests:
+  - backend/tests/test_spec_lifecycle_034.py
+  test_functions: 14
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-008
+  title: 回归置 passed 须完成完整变更
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - D1
+  - B5-12
+  tests:
+  - backend/tests/test_change_flow_037.py
+  test_functions: 12
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-REQ-009
+  title: 规格修订 not_needed 须写判定依据
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - D2
+  - B5-13
+  tests:
+  - backend/tests/test_change_flow_037.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-010
+  title: 独立需求完成判据
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-01
+  tests:
+  - backend/tests/test_board_rules_033.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-011
+  title: 依赖需求完成判据
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-02
+  tests:
+  - backend/tests/test_change_flow_037.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-012
+  title: 依赖需求状态流转
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-03
+  tests:
+  - backend/tests/test_change_flow_037.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-013
+  title: 依赖需求通过须能指向证据
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-04
+  tests:
+  - backend/tests/test_change_flow_037.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-014
+  title: 独立需求进入 accepted 的前置条件
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-05
+  tests:
+  - backend/tests/test_spec_lifecycle_034.py
+  test_functions: 14
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-015
+  title: 置 accepted 后交付记录冻结
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-06
+  tests:
+  - backend/tests/test_spec_lifecycle_034.py
+  test_functions: 14
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-016
+  title: 依赖需求是一次完整变更
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-11
+  tests:
+  - backend/tests/test_change_flow_037.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-017
+  title: 依赖需求产出的规格修订标识
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-14
+  tests:
+  - backend/tests/test_per_spec_revision_037.py
+  test_functions: 1
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-018
+  title: 无实际增量的关联不构成依赖需求
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-15
+  tests:
+  - backend/tests/test_change_flow_037.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-019
+  title: 规格结构下限
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-16
+  tests:
+  - backend/tests/test_spec_structure_039.py
+  test_functions: 9
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-020
+  title: 验收场景必须写成 Given/When/Then 形式
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-17
+  tests:
+  - backend/tests/test_spec_structure_039.py
+  test_functions: 9
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-021
+  title: 功能需求与验收场景应建立可追溯引用
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-18
+  tests:
+  - backend/tests/test_spec_structure_039.py
+  test_functions: 9
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-022
+  title: 规格当前生效修订的判定
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-24
+  tests:
+  - backend/tests/test_per_spec_revision_037.py
+  test_functions: 1
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-023
+  title: 原独立需求验收结论只覆盖当时交付范围
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-25
+  tests:
+  - backend/tests/test_per_spec_revision_037.py
+  test_functions: 1
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-024
+  title: 独立需求终态只有 accepted 与 dropped
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-26
+  tests:
+  - backend/tests/test_spec_lifecycle_034.py
+  test_functions: 14
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-025
+  title: 放弃独立需求的记录与前置条件
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - L2
+  - L3
+  - B5-27
+  tests:
+  - backend/tests/test_spec_lifecycle_034.py
+  test_functions: 14
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-026
+  title: 拆分独立需求的记录与条件
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - L6
+  - B5-29
+  tests:
+  - backend/tests/test_split_034.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REQ-027
+  title: 拆分不是终态
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-30
+  tests:
+  - backend/tests/test_split_034.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-RUN-001
+  title: run 状态与结果一致性
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-38
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-RUN-002
+  title: 执行记录只由版本表的 runs 持有
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-56
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-RUN-003
+  title: 每条执行记录必须指向一条用例
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-57
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-RUN-004
+  title: 同一版本同一用例只允许一条执行记录
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-58
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-RUN-005
+  title: 放行标记落在执行行上
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-60
+  tests:
+  - backend/tests/test_test_accept_036.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-001
+  title: 已记录验收结论不可被后续版本改写
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B6-08
+  - B5-61
+  tests:
+  - backend/tests/test_test_accept_036.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-002
+  title: 版本表结构识别 fail-closed
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-09
+  - P3-25
+  tests:
+  - backend/tests/test_stage_schema_115.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-003
+  title: 用例是否全部执行
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-36
+  tests:
+  - backend/tests/test_version_stage_025.py
+  test_functions: 27
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-004
+  title: 版本用例三字段只管理测试进度
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-37
+  tests:
+  - backend/tests/test_version_stage_025.py
+  test_functions: 27
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-005
+  title: 关联的已知bug 集合的含义
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-47
+  tests:
+  - backend/tests/test_known_bugs_scope_068.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-006
+  title: 上一版本的判定
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-48
+  tests:
+  - backend/tests/test_known_bugs_scope_068.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-007
+  title: 版本待清缺陷两列由计算字段表达
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-49
+  tests:
+  - backend/tests/test_known_bugs_scope_068.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-008
+  title: 交付范围与测试范围分离
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-52
+  tests:
+  - backend/tests/test_delivery_033.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-009
+  title: 版本两个关联字段各自只表达一件事
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-53
+  tests:
+  - backend/tests/test_delivery_033.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-010
+  title: 版本表缺陷分两列展示
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-71
+  tests:
+  - backend/tests/test_known_bugs_scope_068.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-VER-011
+  title: 本版发现的缺陷不得挂入待清集合
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-72
+  tests:
+  - backend/tests/test_known_bugs_scope_068.py
+  test_functions: 5
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-WORK-001
+  title: 工作状态与领取有效期
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-15
+  tests:
+  - backend/tests/test_work_071.py
+  test_functions: 9
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CB-001
+  title: 每个项目有且只有一套持久契约绑定
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-01
+  tests:
+  - backend/tests/test_migration_board4.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CB-002
+  title: 未迁移项目保持旧契约行为
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-02
+  tests:
+  - backend/tests/test_migration_board4.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CB-003
+  title: 同一项目同一交付不得混用新旧资格
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-03
+  tests:
+  - backend/tests/test_release_guard_115.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CB-004
+  title: 协议按项目选择
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-01
+  tests:
+  - backend/tests/test_migration_board4.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CB-005
+  title: 既有受管配置沿用旧路径
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-20
+  tests:
+  - backend/tests/test_release_guard_115.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CONV-001
+  title: 每张表只有一个完成判据字段
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-32
+  tests:
+  - backend/tests/test_board_consistency_083.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CONV-002
+  title: 空集就绪含义
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-33
+  tests:
+  - backend/tests/test_known_bugs_scope_068.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CONV-003
+  title: 空集计算落库取值
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-34
+  tests:
+  - backend/tests/test_field_defaults_v163.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-CONV-004
+  title: 契约只存总数与就绪
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-35
+  tests:
+  - backend/tests/test_known_bugs_scope_068.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-ID-001
+  title: 项目配置仅管理口令；Agent Key 显式 scope 且不能改项目名册
+  enforced_by:
+  - engine
+  - skill
+  scope: new
+  status: active
+  aliases:
+  - P34
+  tests:
+  - backend/tests/test_audit_p0_099.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-ID-002
+  title: 配置拒绝审计、隔离声明与凭据保护、受管 run 角色与批写归属
+  enforced_by:
+  - engine
+  - skill
+  scope: new
+  status: active
+  aliases:
+  - P37
+  tests:
+  - backend/tests/test_audit_p0_102.py
+  test_functions: 6
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-ID-003
+  title: 受管写必须使用绑定项目的有效 API Key
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-04
+  - P3-03
+  - P3-21
+  tests:
+  - backend/tests/test_release_guard_115.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-ID-004
+  title: 人侧业务数据只读，管理配置例外不扩展为业务写入口
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-14
+  tests:
+  - backend/tests/test_release_guard_115.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-ID-005
+  title: 受管对象只能经受管命令写
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-23
+  tests:
+  - backend/tests/test_release_guard_115.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-ID-006
+  title: A/B 职责隔离
+  enforced_by:
+  - human
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - V-14
+  tests:
+  - backend/tests/test_skill_tf_init_070.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-001
+  title: 受管写幂等标识与预期修订
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-10
+  - P3-11
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-002
+  title: 写服务事务、业务变更与审计同口径
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-11
+  - P3-10
+  tests:
+  - backend/tests/test_release_guard_115.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-003
+  title: 受管写解析调用者契约与权限
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-02
+  tests:
+  - backend/tests/test_contract_046.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-004
+  title: 协议能力入口
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-04
+  tests:
+  - backend/tests/test_contract_046.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-005
+  title: 受管命令统一外层信封
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-05
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-006
+  title: 三态结果语义
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-06
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-007
+  title: 未知结果归类、查原操作与有限重试
+  enforced_by:
+  - engine
+  - skill
+  scope: new
+  status: active
+  aliases:
+  - P3-07
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-008
+  title: 协议错误码集合
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-08
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-009
+  title: HTTP 状态与业务判定解耦
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-09
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-010
+  title: 状态推进的原子性
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-12
+  tests:
+  - backend/tests/test_bugfix_103.py
+  test_functions: 1
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-011
+  title: 只追加事实不得被重跑覆盖
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-13
+  tests:
+  - backend/tests/test_bugfix_103.py
+  test_functions: 1
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-WRITE-012
+  title: 操作查询接口无副作用
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P3-14
+  tests:
+  - backend/tests/test_run_protocol_020.py
+  test_functions: 21
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-INIT-001
+  title: 项目与版本分层及 Agent 设备归属
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P1
+  - V-01
+  tests:
+  - backend/tests/test_init_070.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-INIT-002
+  title: 受管试点创建阶段不要求项目默认对或联测
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P2
+  tests:
+  - backend/tests/test_init_070.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-INIT-003
+  title: 新项目 onboard 必须开启受管试点
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P3
+  tests:
+  - backend/tests/test_skill_tf_init_070.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-INIT-004
+  title: 新项目至少一个开发 Agent 和一个测试 Agent
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P4
+  - V-02
+  tests:
+  - backend/tests/test_skill_tf_init_070.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-INIT-005
+  title: 未联测 Agent 不得创建版本
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P5
+  - T-02
+  tests:
+  - backend/tests/test_audit_p0_099.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-INIT-006
+  title: 联测必须由 Agent 自己的项目 Key 发起
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P6
+  - V-03
+  tests:
+  - backend/tests/test_agent_api.py
+  - backend/tests/test_audit_p0_099.py
+  test_functions: 13
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-INIT-007
+  title: onboard 的执行边界、授权与中断恢复
+  enforced_by:
+  - skill
+  - engine
+  scope: new
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_skill_tf_init_070.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-INIT-008
+  title: 联测记录的写入、失败留痕与失效
+  enforced_by:
+  - engine
+  - skill
+  scope: new
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_audit_p0_099.py
+  - backend/tests/test_skill_tf_init_070.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-LIFE-001
+  title: 范围调整退回第2灯且保留用例与状态
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P28
+  tests:
+  - backend/tests/test_lifecycle_rollback_093.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-LIFE-002
+  title: split 承接需求经 tf-register 预览确认并原子写入
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P29
+  tests:
+  - backend/tests/test_skill_lifecycle_093.py
+  test_functions: 2
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-MIG-001
+  title: 旧项目字段迁移幂等且保留值
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P19
+  tests:
+  - backend/tests/test_migration_case_fields_088.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-MIG-002
+  title: 项目契约迁移冻结窗口与迁移账本
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-12
+  - P3-22
+  tests:
+  - backend/tests/test_migration_board4.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-MIG-003
+  title: 迁移后回退限制
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-13
+  tests:
+  - backend/tests/test_migration_board4.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-MIG-006
+  title: v1.20.2 历史 bug 来源迁移映射
+  enforced_by:
+  - skill
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - V-13
+  tests:
+  - backend/tests/test_migration_case_fields_088.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-MIG-007
+  title: 旧项目迁移前的兼容门禁
+  enforced_by:
+  - skill
+  - engine
+  scope: legacy
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_migration_case_fields_088.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-PLAN-001
+  title: 版本范围追加只允许在测试阶段前
+  enforced_by:
+  - engine
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P11
+  - T-05
+  tests:
+  - backend/tests/test_version_scope_append_084.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-PLAN-002
+  title: 追加有新增时退回第一灯并保留用例
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P12
+  tests:
+  - backend/tests/test_version_scope_append_084.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-PLAN-003
+  title: 追加 bug 只允许历史 open/fixing 缺陷
+  enforced_by:
+  - engine
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P13
+  tests:
+  - backend/tests/test_version_scope_append_084.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-PLAN-004
+  title: tf-dev-plan 执行 2/4 灯内部编排前四灯
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P21
+  tests:
+  - backend/tests/test_skill_tf_dev_plan_083.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-PLAN-005
+  title: 等待确认即停、确认单绑定行基线、同批同目标不重复、混合版逐项证据预检
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P36
+  tests:
+  - backend/tests/test_audit_p0_101.py
+  test_functions: 6
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-PLAN-006
+  title: 版本范围必须由需求或缺陷界定
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-54
+  tests:
+  - backend/tests/test_version_stage_025.py
+  test_functions: 27
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-PLAN-007
+  title: 版本只能由 tf-dev-plan 创建与版本号/空版本规则
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - T-01
+  - T-03
+  - T-04
+  - V-07
+  tests:
+  - backend/tests/test_version_create_083.py
+  - backend/tests/test_skill_tf_dev_plan_083.py
+  test_functions: 9
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-PLAN-008
+  title: 建版资格、开发责任与建版事务
+  enforced_by:
+  - engine
+  - skill
+  scope: new
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_version_create_083.py
+  test_functions: 6
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REG-001
+  title: 需求登记不挂版本
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P7
+  tests:
+  - backend/tests/test_skill_tf_register_082.py
+  test_functions: 8
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-REG-002
+  title: 登记前先出确认单，确认后写入
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P8
+  - V-06
+  tests:
+  - backend/tests/test_skill_tf_register_082.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REG-003
+  title: bug 登记字段完整且来源只有两值
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P9
+  tests:
+  - backend/tests/test_skill_tf_register_082.py
+  test_functions: 8
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-REG-004
+  title: 重复 bug 只追加证据
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P10
+  tests:
+  - backend/tests/test_skill_tf_register_082.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REG-005
+  title: bug 登记内部调用用例能力，不直接写 bug.关联用例
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P17
+  tests:
+  - backend/tests/test_skill_tf_register_086.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REG-006
+  title: bug 默认发现版本选择与确认展示
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_skill_register_bug_default_094.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REG-007
+  title: 登记域与分类
+  enforced_by:
+  - skill
+  scope: new
+  status: active
+  aliases:
+  - T-10
+  - V-05
+  tests:
+  - backend/tests/test_skill_tf_register_082.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REG-008
+  title: 注册独立需求与原地修订
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_skill_tf_register_082.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REG-009
+  title: 注册依赖需求
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_skill_tf_register_082.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REG-010
+  title: 创建用例的字段、编号与预检
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_skill_tf_case_085.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-001
+  title: 发布、关闭过程稿与自动清理
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P27
+  tests:
+  - backend/tests/test_release_close_092.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-002
+  title: 发布写 released 必须经发布领域命令
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P31
+  tests:
+  - backend/tests/test_release_guard_115.py
+  - backend/tests/test_audit_p0_097.py
+  test_functions: 6
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-003
+  title: 交付资格统一与发现数 fail-closed
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P35
+  - B5-69
+  tests:
+  - backend/tests/test_audit_p0_097.py
+  - backend/tests/test_audit_p1_104.py
+  test_functions: 10
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-004
+  title: 发布状态写入边界
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-05
+  - P3-17
+  - P3-24
+  tests:
+  - backend/tests/test_release_guard_115.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-005
+  title: 发布前重算当前资格并核验原件
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-06
+  - P3-18
+  tests:
+  - backend/tests/test_release_guard_115.py
+  test_functions: 4
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-006
+  title: 正式版本发布事实不可逆
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - B6-07
+  - P3-26
+  tests:
+  - backend/tests/test_release_close_092.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-007
+  title: 允许版本长期停留 planned 或决定不发布
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-70
+  tests:
+  - backend/tests/test_release_status_041.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-008
+  title: 新 bug 触发发现版本转红与废弃
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P30
+  - T-07
+  - V-11
+  tests:
+  - backend/tests/test_bug_found_effect_094.py
+  - backend/tests/test_skill_register_bug_default_094.py
+  test_functions: 6
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-009
+  title: 发布标签/GitHub Release 幂等、重放与失败对账
+  enforced_by:
+  - skill
+  - human
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_release_close_092.py
+  test_functions: 7
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-REL-010
+  title: bug 登记与版本处置的分步失败恢复
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_skill_register_bug_default_094.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-001
+  title: 阶段置 done 须有证据
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - S1
+  - B5-20
+  tests:
+  - backend/tests/test_stage_evidence_038.py
+  test_functions: 17
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-002
+  title: 复用产物的来源版本必须有效
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - S2
+  - B5-23
+  tests:
+  - backend/tests/test_stage_evidence_038.py
+  test_functions: 17
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-STAGE-003
+  title: 版本用例清单显式承载，第四灯通过即闭合
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P18
+  tests:
+  - backend/tests/test_skill_test_plan_087.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-004
+  title: 三类状态由开发实施写，开发验收只校验并发布测试包
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P20
+  - T-08
+  - V-08
+  tests:
+  - backend/tests/test_audit_p0_097.py
+  test_functions: 2
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-005
+  title: 开发验收业务失败退回开发且不回滚三类状态
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P22
+  tests:
+  - backend/tests/test_dev_check_049.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-006
+  title: 六灯门禁与空清单限制、发布缺字段 fail-closed
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P32
+  - B5-67
+  tests:
+  - backend/tests/test_audit_p0_097.py
+  test_functions: 2
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-007
+  title: 版本号比较与历史缺陷校验；①②范围与覆盖门禁
+  enforced_by:
+  - engine
+  scope: new
+  status: active
+  aliases:
+  - P38
+  tests:
+  - backend/tests/test_audit_p1_104.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-008
+  title: 每个阶段的产物与验证方式
+  enforced_by:
+  - engine
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - B5-19
+  tests:
+  - backend/tests/test_stage_evidence_038.py
+  test_functions: 17
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-009
+  title: 历史阶段无法证明不得推断
+  enforced_by:
+  - human
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - B5-21
+  tests:
+  - backend/tests/test_stage_evidence_038.py
+  test_functions: 17
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-010
+  title: 事后补做阶段须记录补做时间与操作者
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - B5-22
+  tests:
+  - backend/tests/test_stage_evidence_038.py
+  test_functions: 17
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-011
+  title: 六节点串行推进
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-63
+  tests:
+  - backend/tests/test_version_stage_025.py
+  test_functions: 27
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-012
+  title: 节点 failed 后必须返工
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-64
+  tests:
+  - backend/tests/test_version_stage_025.py
+  test_functions: 27
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-013
+  title: 开发验收失败自动回退开发
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-65
+  tests:
+  - backend/tests/test_dev_check_049.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-014
+  title: 开发验收审查 speckit 流程完备
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-66
+  tests:
+  - backend/tests/test_dev_check_049.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-015
+  title: 六灯全部完成闸门字段
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-68
+  tests:
+  - backend/tests/test_version_stage_025.py
+  test_functions: 27
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-016
+  title: 环境阻塞不算产品失败
+  enforced_by:
+  - engine
+  - human
+  scope: new
+  status: active
+  aliases:
+  - P3-19
+  tests:
+  - backend/tests/test_test_accept_036.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-017
+  title: 第一灯进入条件、规格与缺陷证据检查
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_skill_tf_dev_plan_083.py
+  test_functions: 3
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-STAGE-018
+  title: 第二灯用例清单选取与合并
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_skill_test_plan_087.py
+  test_functions: 5
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-TEST-001
+  title: 测试 Agent 选版建立唯一测试责任
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P23
+  - T-11
+  - V-04
+  tests:
+  - backend/tests/test_write_path_090.py
+  test_functions: 15
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-TEST-002
+  title: 测试实施从闭合用例清单生成 run 并记录实测
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P24
+  tests:
+  - backend/tests/test_write_path_090.py
+  test_functions: 15
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-TEST-003
+  title: 测试验收只看测试；失败先写 failed，失败 run 经确认登记
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - P25
+  - B5-62
+  - T-09
+  - V-09
+  tests:
+  - backend/tests/test_test_accept_036.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-TEST-004
+  title: tf-test-implement --to 2 两灯编排
+  enforced_by:
+  - skill
+  scope: universal
+  status: active
+  aliases:
+  - P26
+  tests:
+  - backend/tests/test_write_path_090.py
+  test_functions: 15
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-TEST-005
+  title: 测试验收以本条执行记录结果为准
+  enforced_by:
+  - engine
+  scope: universal
+  status: active
+  aliases:
+  - B5-59
+  tests:
+  - backend/tests/test_test_accept_036.py
+  test_functions: 12
+  test_alias_hits: 0
+  evidence_level: test_path_only
+- id: R-TEST-006
+  title: 失败用例缺陷的确认与登记
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_skill_test_plan_087.py
+  - backend/tests/test_skill_register_bug_default_094.py
+  test_functions: 8
+  test_alias_hits: 0
+  evidence_level: test_path_only
