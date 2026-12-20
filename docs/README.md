@@ -9,6 +9,7 @@
 | 现行规则 | [RULES.md](RULES.md) |
 | 规则目录（迁移目标） | [rules/README.md](rules/README.md) |
 | 规则迁移计划 | [proposals/rules-migration-plan.md](proposals/rules-migration-plan.md) |
+| 规则盘点与去重映射 | [proposals/rules-migration-map.yaml](proposals/rules-migration-map.yaml) |
 | 版本划分 | [version-policy.md](version-policy.md) |
 | 发布规程 | [release-process.md](release-process.md) |
 | 本轮改造需求清单 | [2026-12-20-redesign-requirements.md](product/next/2026-12-20-redesign-requirements.md) |
