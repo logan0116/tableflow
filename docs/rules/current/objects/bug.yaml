@@ -1,0 +1,137 @@
+- id: R-BUG-001
+  title: bug 用例关联只写 bug.关联用例
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P15]
+  tests:
+    - backend/tests/test_bug_case_link_052.py
+    - backend/tests/test_skill_tf_register_086.py
+  statement: |
+    bug-link-case 只把已存在的用例追加到 bug.关联用例；支持多个用例、重复幂等、
+    一个用例可挂多个 bug；不创建用例、不改用例来源字段、不改 bug 其他字段。
+  check: |
+    bug_link_case ⇒ 追加 bug.关联用例 ∧ 不创建 case
+    ∧ 不改 case 来源字段 ∧ 不改 bug 其他字段
+  counterexample: |
+    通过 bug 关联流程创建用例，或顺手修改用例来源字段/bug 状态。
+
+- id: R-BUG-002
+  title: 用例归属与用户自建 bug 验证用例双向写入
+  status: active
+  scope: universal
+  enforced_by: [skill]
+  aliases: [P16, B5-55]
+  tests:
+    - backend/tests/test_bug_fields_057.py
+    - backend/tests/test_skill_tf_register_086.py
+  statement: |
+    用例归属为「来源独立需求」「来源依赖需求」「来源bug」或「被缺陷的关联用例引用」，
+    至少满足其一。用户自建 bug 产生的验证用例：create-case 写 case.来源bug，
+    bug-link-case 写 bug.关联用例；test-check 发现 bug 复用已有用例时只写
+    bug.关联用例，不改用例原来的来源独立需求/来源依赖需求。
+  check: |
+    user_bug_case ⇒ case.来源bug=bug ∧ bug.关联用例∋case
+    ；reuse_case ⇒ 只写 bug.关联用例
+  counterexample: |
+    复用规格用例时把它的来源改成来源bug，或用户自建 bug 用例只写单边。
+
+- id: R-BUG-003
+  title: bug 完成判据
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-39]
+  statement: |
+    bug.status == closed。
+  check: |
+    bug.status == closed
+
+- id: R-BUG-004
+  title: bug 未完成判据
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-40]
+  statement: |
+    bug.status != closed。
+  check: |
+    bug.status != closed
+
+- id: R-BUG-005
+  title: bug 状态流转
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-41]
+  statement: |
+    open（待修）→ fixing（修复中）→ verifying（已修待验）→ closed（已关闭）；
+    closed 是唯一终态，没有 na。
+  check: |
+    open → fixing → verifying → closed；无 na
+
+- id: R-BUG-006
+  title: bug 关闭须有修复证据或不修复结论
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-42]
+  tests:
+    - backend/tests/test_gate_integrity_064.py
+  statement: |
+    closed 必须满足其一：修复版本有值且证据指向可核验的修复（提交号/构建/用例号）；
+    或证据写明「不修复」的结论与依据，且剩余事项为空。两者都不满足不得置 closed
+    （写入期校验）。
+  check: |
+    closed ⇒ (修复版本有值 ∧ 修复证据可核验)
+    ∨ (证据含不修复结论与依据 ∧ 剩余事项为空)
+  counterexample: |
+    修复版本和证据都为空，或证据没有任何结论就把 bug 置为 closed。
+
+- id: R-BUG-007
+  title: 修复版本只记录修复所在版本
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-43]
+  tests:
+    - backend/tests/test_contract_046.py
+  statement: |
+    修复版本只记录「修在哪一版」，不参与完成判定；不修复时留空。
+  check: |
+    修复版本 → 仅记录信息，不参与完成判定
+
+- id: R-BUG-008
+  title: 严重度只记录影响程度
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-44]
+  statement: |
+    严重度只记录影响程度，不进任何闸门；发布条件只看六节点与本版发现数，
+    不数未解决数，避免同一问题两个真相。
+  check: |
+    严重度 ∉ 闸门条件
+
+- id: R-BUG-009
+  title: 缺陷关联规格可为空表示暂未归因
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-45]
+  statement: |
+    关联规格为空数组即「暂未归因」，允许存在；归因不改变缺陷状态与任何判定。
+  check: |
+    关联规格 == [] ⇒ 暂未归因，允许存在
+
+- id: R-BUG-010
+  title: 缺陷直接进入 bug 表，不走走需求分类树
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: [B5-46]
+  statement: |
+    缺陷不走需求分类树，发现即进 bug 表；缺陷引发的规格改动才按 classify 走
+    （改已 accepted 规格 → 依赖需求）。
+  check: |
+    bug_intake ⇒ 直接进入 bug 表

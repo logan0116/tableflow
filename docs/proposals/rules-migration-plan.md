@@ -53,7 +53,7 @@ backend/scripts/check_rules.py   # 规则目录校验
 | P0 基线冻结 | 备份并清理 `docs/`，提交基线 `118163b` | 完成 |
 | P1 骨架与校验 | 建 `docs/rules/` 结构、编写规范、`check_rules.py`、CI 接入 | 完成 |
 | P2 盘点与去重映射 | 抽取全部规则编号，产出 `docs/proposals/rules-id-map.yaml`，确认主编号/别名/目标文件 | 完成（用户已确认合并与编号决策） |
-| P3 双试点 | `process/lifecycle.yaml` 与 `objects/bug.yaml` 跑通全链路（YAML、生成文档、引用、测试） | 待开始 |
+| P3 双试点 | `process/lifecycle.yaml` 与 `objects/bug.yaml` 跑通全链路（YAML、生成文档、引用、测试） | 完成 |
 | P4 分域迁移 | 对象 → 流程 → 平台 → 协议，每个域一个提交，同步移除旧段与重复文件 | 待开始 |
 | P5 统一引用 | 更新 `AGENTS.md`、`README.md`、`CONTRIBUTING.md`、技能、测试引用；处理 `/api/rules` 与 `rules.py` 兼容路径 | 待开始 |
 | P6 收尾 | `docs/RULES.md` 完全生成；旧材料归档；旧契约退出条件登记 | 待开始 |

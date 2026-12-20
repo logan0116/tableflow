@@ -11,7 +11,7 @@
 | `current/platform/` | 跨对象的平台规则：身份凭据、写协议、三态、幂等、审计、公共约定 |
 | `pending/` | 已确认但尚未实现的规则；实现后迁入 `current/` 或删除 |
 | `deprecated.yaml` | 已废止规则记录 |
-| `legacy/` | 旧协议/旧契约冻结材料，只读；按退出条件整体归档 |
+| `legacy/` | 旧协议/旧契约冻结材料，只读；迁移过渡期 `unmigrated-sections.md` 保存尚未迁移的旧规则段落，全部迁移后删除 |
 
 每条规则只归属一个文件；跨域只能引用规则编号。契约（board）和协议（protocol）的规范内容也按对象/流程/平台拆入本目录，不再在 `specs/` 保留另一份正文。
 
@@ -64,3 +64,15 @@ python3 backend/scripts/check_rules.py
 ```
 
 校验内容：YAML 结构、字段与取值范围、目录与状态一致、主编号/别名全局唯一、测试文件存在。CI 会一并执行。
+
+## 生成规则总集
+
+`docs/RULES.md` 由规则目录自动生成，不手改：
+
+```bash
+python3 backend/scripts/build_rules_doc.py           # 生成
+python3 backend/scripts/build_rules_doc.py --check   # 检查是否最新（CI 执行）
+```
+
+迁移过渡期，尚未迁移的旧规则段落保存在 `docs/rules/legacy/unmigrated-sections.md`，
+生成时附在总集末尾；每迁移一个域就从该文件移除对应段落。
