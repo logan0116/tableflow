@@ -1,0 +1,125 @@
+- id: R-ID-001
+  title: 项目配置仅管理口令；Agent Key 显式 scope 且不能改项目名册
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: [P34]
+  tests:
+    - backend/tests/test_audit_p0_099.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    项目配置（名册/设备/入口/隔离/受管开关）写入仅接受管理口令/管理会话：/init/project 只认
+    有效 X-Admin-Token，内部管理路由以 admin 身份调用 save_project_init；任意 Agent API Key
+    （含 scope 含 init 或 scope=None）一律 403 且零写入；未配置管理口令 fail-closed 503、
+    错误口令 401；create_agent 签发 Agent Key 显式 scope=[init,work,delivery]，不再产生
+    scope=None 新 Key；配置写权限不由 Agent scope 授予；tf-init onboard 保存配置使用管理口令。
+  check: |
+    POST /init/project ⇒ 有效 X-Admin-Token ∧ caller.auth_mode=admin
+    ；AgentKey ⇒ 403 零写入；create_agent.key.scope≠None ∧ ⊇{init,work,delivery}
+    ；onboard.save ⇒ admin_token；无/错管理口令 fail-closed
+  counterexample: |
+    Agent Key 改名册/隔离；scope=None 或 scope=init 越权写配置；create_agent 签发 scope=None；
+    onboard 拿 Agent Key 保存配置；无/错管理口令放行。
+
+- id: R-ID-002
+  title: 配置拒绝审计、隔离声明与凭据保护、受管 run 角色与批写归属
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: [P37]
+  tests:
+    - backend/tests/test_audit_p0_102.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    R08：/init/project 拒绝路径（Agent Key 403/AdminDisabled 503/AdminError 401）写脱敏失败审计；
+    成功路径做冻结检查与写入代次；管理写 isolation 只接受 entry_id/credential/process/data/basis
+    声明字段，拒绝 unknown 与 verified 结论，independent_proven 只由联测/实测计算；defaults 非空
+    拒绝且管理写不覆盖既有分工；tf-init onboard 报告/stdout/错误/审计不含 API Key 明文，明文只写
+    0600 一次性凭据文件，报告仅主体/凭据引用/文件路径。R09：受管项目 run 写入（非 internal）
+    仅本版最新有效测试责任 Agent 且版本测试验收=todo 可写，撤权/重派/退灯/开发贡献冲突按最新
+    事实判定；节点 failed 迁移与 doing/done 同等角色校验；批写先统一核对目标表同项目且与凭据
+    项目一致，跨项目整批零写入；board@6 动作 scope 矩阵补 version.* 需 init/work/delivery 之一。
+  check: |
+    /init/project 拒绝 ⇒ 1 条脱敏 write_audit；isolation 管理写 ⇒ 白名单∧非 verified
+    ；onboard 明文 ⇏ stdout/report/audit ∧ 0600 文件
+    ；受管 run 写 ⇒ 最新 effective test_agent=subject ∧ ⑥=todo ∧ 非 internal
+    ；节点 failed ⇒ 角色校验；batch ⇒ 同项目∧匹配 key 项目
+    ；version.* ⇒ scope∈{init,work,delivery}
+  counterexample: |
+    配置 403 无审计；管理口令写 verified 隔离结论/independent_proven；onboard 报告打印 API Key；
+    开发 Key 改 run/置⑥failed；批写跨项目；无 scope Key 调用 version 动作。
+
+- id: R-ID-003
+  title: 受管写必须使用绑定项目的有效 API Key
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-04, P3-03, P3-21]
+  tests:
+    - backend/tests/test_release_guard_115.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    board@6 项目的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、
+    未绑定项目或跨项目的 Key 必须被拒绝；旧客户端、未绑定项目或跨项目密钥不能写新契约受管
+    对象，拒绝发生在写业务数据之前，失败审计仍保留。通用表/字段/行写、项目删除与初始化要求
+    scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令沿用其既有范围；
+    拒绝不得改变业务数据，失败审计可查；项目创建是建立契约的入口，创建后立即受此约束。
+  check: |
+    受管写 ⇒ 有效 API Key ∧ 绑定该项目 ∧ 动作 scope 满足
+    ；旧 X-Agent-Id 回退/无 Key/未绑定/跨项目 ⇒ 拒绝且业务不变，留失败审计
+  counterexample: |
+    用旧 X-Agent-Id 标签或无 Key 写 board@6 项目；跨项目 Key 写受管对象；
+    项目创建后不立即受契约约束。
+
+- id: R-ID-004
+  title: 人侧业务数据只读，管理配置例外不扩展为业务写入口
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-14]
+  tests:
+    - backend/tests/test_release_guard_115.py
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.7
+  statement: |
+    人侧业务数据继续只读；078 的项目级配置管理例外不扩展为业务数据写入口。
+  check: |
+    人侧业务表写 ⇒ 拒绝；管理配置例外仅限项目配置，不写业务表行
+  counterexample: |
+    借 078 项目配置管理接口写入版本、需求、缺陷或测试业务行。
+
+- id: R-ID-005
+  title: 受管对象只能经受管命令写
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [P3-23]
+  tests:
+    - backend/tests/test_release_guard_115.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    新契约项目的受管对象只能经受管命令写；通用 /api/agent/tables/** 行写、字段/表修改、
+    导入、删除必须检查契约与对象归属，命中受管对象返回 old_write_rejected/forbidden，
+    业务不变。
+  check: |
+    通用表/字段/行写、导入、删除命中受管对象 ⇒ old_write_rejected/forbidden ∧ 业务不变
+  counterexample: |
+    用通用行写接口直接改版本、受管工作或交付对象。
+
+- id: R-ID-006
+  title: A/B 职责隔离
+  status: active
+  scope: universal
+  enforced_by: [human, skill, engine]
+  aliases: [V-14]
+  tests:
+    - backend/tests/test_skill_tf_init_070.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    开发域 A 不代填实测、不签测试验收、不生成 B 的证据；测试域 B 从成品真实入口独立验收；
+    开发 Agent 与测试 Agent 只通过平台交互，不做 A↔B 配对；同一次交付的开发主体不得
+    验收该版本。
+  check: |
+    开发主体 ≠ 本版验收主体；A 不生成 B 证据、不签验收；B 从成品入口独立实测
+  counterexample: |
+    开发 Agent 代填实测结果、签测试验收或生成测试证据；同主体换会话/换 Key 验收本版。

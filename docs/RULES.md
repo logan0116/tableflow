@@ -2765,6 +2765,149 @@ percent 空集写成 0；sum 空集按整数 0 比对。
 
 比例字段只由总数与就绪表达；需要分子时附加 count 字段
 
+#### R-ID-001　项目配置仅管理口令；Agent Key 显式 scope 且不能改项目名册
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/identity.yaml`
+- 旧编号：`P34`
+- 校验测试：`backend/tests/test_audit_p0_099.py`
+
+**规则**
+
+项目配置（名册/设备/入口/隔离/受管开关）写入仅接受管理口令/管理会话：/init/project 只认
+有效 X-Admin-Token，内部管理路由以 admin 身份调用 save_project_init；任意 Agent API Key
+（含 scope 含 init 或 scope=None）一律 403 且零写入；未配置管理口令 fail-closed 503、
+错误口令 401；create_agent 签发 Agent Key 显式 scope=[init,work,delivery]，不再产生
+scope=None 新 Key；配置写权限不由 Agent scope 授予；tf-init onboard 保存配置使用管理口令。
+
+**判定**
+
+POST /init/project ⇒ 有效 X-Admin-Token ∧ caller.auth_mode=admin
+；AgentKey ⇒ 403 零写入；create_agent.key.scope≠None ∧ ⊇{init,work,delivery}
+；onboard.save ⇒ admin_token；无/错管理口令 fail-closed
+
+**反例**
+
+Agent Key 改名册/隔离；scope=None 或 scope=init 越权写配置；create_agent 签发 scope=None；
+onboard 拿 Agent Key 保存配置；无/错管理口令放行。
+
+#### R-ID-002　配置拒绝审计、隔离声明与凭据保护、受管 run 角色与批写归属
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/identity.yaml`
+- 旧编号：`P37`
+- 校验测试：`backend/tests/test_audit_p0_102.py`
+
+**规则**
+
+R08：/init/project 拒绝路径（Agent Key 403/AdminDisabled 503/AdminError 401）写脱敏失败审计；
+成功路径做冻结检查与写入代次；管理写 isolation 只接受 entry_id/credential/process/data/basis
+声明字段，拒绝 unknown 与 verified 结论，independent_proven 只由联测/实测计算；defaults 非空
+拒绝且管理写不覆盖既有分工；tf-init onboard 报告/stdout/错误/审计不含 API Key 明文，明文只写
+0600 一次性凭据文件，报告仅主体/凭据引用/文件路径。R09：受管项目 run 写入（非 internal）
+仅本版最新有效测试责任 Agent 且版本测试验收=todo 可写，撤权/重派/退灯/开发贡献冲突按最新
+事实判定；节点 failed 迁移与 doing/done 同等角色校验；批写先统一核对目标表同项目且与凭据
+项目一致，跨项目整批零写入；board@6 动作 scope 矩阵补 version.* 需 init/work/delivery 之一。
+
+**判定**
+
+/init/project 拒绝 ⇒ 1 条脱敏 write_audit；isolation 管理写 ⇒ 白名单∧非 verified
+；onboard 明文 ⇏ stdout/report/audit ∧ 0600 文件
+；受管 run 写 ⇒ 最新 effective test_agent=subject ∧ ⑥=todo ∧ 非 internal
+；节点 failed ⇒ 角色校验；batch ⇒ 同项目∧匹配 key 项目
+；version.* ⇒ scope∈{init,work,delivery}
+
+**反例**
+
+配置 403 无审计；管理口令写 verified 隔离结论/independent_proven；onboard 报告打印 API Key；
+开发 Key 改 run/置⑥failed；批写跨项目；无 scope Key 调用 version 动作。
+
+#### R-ID-003　受管写必须使用绑定项目的有效 API Key
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/identity.yaml`
+- 旧编号：`B6-04`, `P3-03`, `P3-21`
+- 校验测试：`backend/tests/test_release_guard_115.py`
+
+**规则**
+
+board@6 项目的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、
+未绑定项目或跨项目的 Key 必须被拒绝；旧客户端、未绑定项目或跨项目密钥不能写新契约受管
+对象，拒绝发生在写业务数据之前，失败审计仍保留。通用表/字段/行写、项目删除与初始化要求
+scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令沿用其既有范围；
+拒绝不得改变业务数据，失败审计可查；项目创建是建立契约的入口，创建后立即受此约束。
+
+**判定**
+
+受管写 ⇒ 有效 API Key ∧ 绑定该项目 ∧ 动作 scope 满足
+；旧 X-Agent-Id 回退/无 Key/未绑定/跨项目 ⇒ 拒绝且业务不变，留失败审计
+
+**反例**
+
+用旧 X-Agent-Id 标签或无 Key 写 board@6 项目；跨项目 Key 写受管对象；
+项目创建后不立即受契约约束。
+
+#### R-ID-004　人侧业务数据只读，管理配置例外不扩展为业务写入口
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/identity.yaml`
+- 旧编号：`B6-14`
+- 校验测试：`backend/tests/test_release_guard_115.py`
+
+**规则**
+
+人侧业务数据继续只读；078 的项目级配置管理例外不扩展为业务数据写入口。
+
+**判定**
+
+人侧业务表写 ⇒ 拒绝；管理配置例外仅限项目配置，不写业务表行
+
+**反例**
+
+借 078 项目配置管理接口写入版本、需求、缺陷或测试业务行。
+
+#### R-ID-005　受管对象只能经受管命令写
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/identity.yaml`
+- 旧编号：`P3-23`
+- 校验测试：`backend/tests/test_release_guard_115.py`
+
+**规则**
+
+新契约项目的受管对象只能经受管命令写；通用 /api/agent/tables/** 行写、字段/表修改、
+导入、删除必须检查契约与对象归属，命中受管对象返回 old_write_rejected/forbidden，
+业务不变。
+
+**判定**
+
+通用表/字段/行写、导入、删除命中受管对象 ⇒ old_write_rejected/forbidden ∧ 业务不变
+
+**反例**
+
+用通用行写接口直接改版本、受管工作或交付对象。
+
+#### R-ID-006　A/B 职责隔离
+
+- 状态：active ｜ 范围：universal ｜ 执行方：human, skill, engine
+- 来源文件：`docs/rules/current/platform/identity.yaml`
+- 旧编号：`V-14`
+- 校验测试：`backend/tests/test_skill_tf_init_070.py`
+
+**规则**
+
+开发域 A 不代填实测、不签测试验收、不生成 B 的证据；测试域 B 从成品真实入口独立验收；
+开发 Agent 与测试 Agent 只通过平台交互，不做 A↔B 配对；同一次交付的开发主体不得
+验收该版本。
+
+**判定**
+
+开发主体 ≠ 本版验收主体；A 不生成 B 证据、不签验收；B 从成品入口独立实测
+
+**反例**
+
+开发 Agent 代填实测结果、签测试验收或生成测试证据；同主体换会话/换 Key 验收本版。
+
 ## 待生效规则
 
 #### R-MIG-004　旧接口清退
@@ -2835,8 +2978,6 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 
 | 编号 | 规则 | 判定式 | 执行方 | 实现 | 反例 |
 |---|---|---|---|---|---|
-| P34 | **项目配置仅管理口令；Agent Key显式scope且不能改项目名册**：项目配置（名册/设备/入口/隔离/受管开关）写入仅接受管理口令/管理会话：/init/project只认有效X-Admin-Token，内部管理路由以admin身份调用save_project_init；任意Agent API Key（含scope含init或scope=None）一律403且零写入；未配置管理口令fail-closed 503、错误口令401；create_agent签发Agent Key显式scope=[init,work,delivery]，不再产生scope=None新Key；配置写权限不由Agent scope授予；tf-init onboard保存配置使用管理口令。 | `POST /init/project ⇒ 有效X-Admin-Token ∧ caller.auth_mode=admin；AgentKey ⇒ 403零写入；create_agent.key.scope≠None ∧ ⊇{init,work,delivery}；onboard.save ⇒ admin_token` | engine | `init_flow` | Agent Key改名册/隔离；scope=None或scope=init越权写配置；create_agent签发scope=None；onboard拿Agent Key保存配置；无/错管理口令放行 |
-| P37 | **配置拒绝留审计/隔离声明白名单/凭据不落报告/受管run角色与批写归属/scope矩阵**：R08：/init/project拒绝路径（Agent Key 403/AdminDisabled 503/AdminError 401）写脱敏失败审计；成功路径做冻结检查与写入代次；管理写isolation只接受entry_id/credential/process/data/basis声明字段，拒绝unknown与verified结论，independent_proven只由联测/实测计算；defaults非空拒绝且管理写不覆盖既有分工；tf-init onboard报告/stdout/错误/审计不含API Key明文，明文只写0600一次性凭据文件，报告仅主体/凭据引用/文件路径。R09：受管项目run写入（非internal）仅本版最新有效测试责任Agent且版本测试验收=todo可写，撤权/重派/退灯/开发贡献冲突按最新事实判定；节点failed迁移与doing/done同等角色校验；批写先统一核对目标表同项目且与凭据项目一致，跨项目整批零写入；board@6动作scope矩阵补version.*需init/work/delivery之一。 | `/init/project拒绝 ⇒ 1条脱敏write_audit；isolation管理写 ⇒ 白名单∧非verified；onboard明文 ⇏ stdout/report/audit ∧ 0600文件；受管run写 ⇒ 最新effective test_agent=subject ∧ ⑥=todo ∧ 非internal；节点failed ⇒ 角色校验；batch ⇒ 同项目∧匹配key项目；version.* ⇒ scope∈{init,work,delivery}` | engine | `init_flow` | 配置403无审计；管理口令写verified隔离结论/independent_proven；onboard报告打印API Key；开发Key改run/置⑥failed；批写跨项目；无scope Key调用version动作 |
 
 > 过渡说明：`P5`旧收发演练兼容已按`T-06`清退。`P1-P4`是v1.20.0规则，`P5-P6`是v1.20.1规则，`P7-P10`是v1.20.2规则，`P11-P13`是v1.20.5规则，`P14-P16`是v1.20.6规则，`P17`是v1.20.7规则，`P18`是v1.20.8规则，`P19`是v1.20.9规则，`P20-P22`是v1.20.10规则，`P23-P24`是v1.20.11规则，`P25-P26`是v1.20.12规则，`P27`是v1.20.13规则，`P28-P29`是v1.20.14规则，`P30`是v1.20.15规则，`P31`是v1.20.16规则（v1.20.18/096补发现数有效值校验），`P32`是v1.20.19规则，`P33`是v1.20.20规则，`P34`是v1.20.21规则，`P35`是v1.20.22规则，`P36`是v1.20.23规则，`P37`是v1.20.24规则，`P38`是v1.20.26规则。
 
@@ -2848,10 +2989,8 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 
 | 编号 | 规则 |
 |---|---|
-| B6-04 `old_write_rejected` | board@6 项目的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、 未绑定项目或跨项目的 Key 必须被拒绝。通用表/字段/行写、项目删除与初始化要求 scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令沿用其既有范围。 拒绝不得改变业务数据，失败审计可查。项目创建是建立项目的入口，创建后立即受此约束。 |
 | B6-10 `operation_idempotency` | 受管写带稳定 operation_id、请求指纹与预期修订；同 id 同指纹返回原回执，同 id 异指纹冲突，过期修订拒绝。 |
 | B6-11 `command_audit` | 受管领域命令与原通用写共用写服务的事务、业务变更和审计口径；失败审计同样落盘。 |
-| B6-14 `human_readonly` | 人侧业务数据继续只读；078 的项目级配置管理例外不扩展为业务数据写入口。 |
 
 #### 4.2 board@5 基础规则
 
@@ -2872,7 +3011,6 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 | 编号 | 章节 | 规则 |
 |---|---|---|
 | P3-02 | §1 | 每个受管写命令解析调用者的项目绑定、密钥、职责和当前契约；请求不能自行指定或降级契约。 |
-| P3-03 | §1 | 旧客户端、未绑定项目或跨项目密钥不能写新契约的受管对象；拒绝发生在写业务数据和写审计之前，失败审计仍保留。 |
 | P3-04 | §1 | `GET /api/agent/v3/projects/{project_id}/capabilities`是协议入口，返回当前契约、协议、契约修订/摘要、项目模式、可用动作和错误码版本；未知契约不得按旧版处理。 |
 | P3-05 | §2 | 所有受管命令使用同一外层信封：`result`为`success`/`failed`/`unknown`，并带`data`、`error`、`error_code`、`operation_id`。 |
 | P3-06 | §2 | `success`表示事务已提交、仍需回读验证业务事实；`failed`表示明确拒绝或业务规则不成立；`unknown`表示结果不确定。 |
@@ -2884,8 +3022,6 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 | P3-12 | §3 | 领取、交付、发布、验收必须原子推进自身状态和关联对象，不得靠客户端分步拼出通过。 |
 | P3-13 | §3 | 证据、尝试、回执、事件等只追加事实不得被重跑覆盖；后一次尝试不得抹去前一次失败。 |
 | P3-14 | §3 | 操作查询`GET /api/agent/v3/projects/{project_id}/operations/{operation_id}`必须无副作用，并且可恢复原操作回执。 |
-| P3-21 | §5 | `board@6`项目的受管写必须使用绑定该项目的有效API Key；旧`X-Agent-Id`回退、无Key、未绑定项目或跨项目Key一律拒绝；通用表/字段/行写与项目删除要求`scope`含`init`，`scope`为空表示不受范围限制；项目创建是建立契约的入口，创建后立即受此约束。 |
-| P3-23 | §5 | 新契约项目的受管对象只能经受管命令写；通用`/api/agent/tables/**`行写、字段/表修改、导入、删除必须检查契约与对象归属，命中受管对象返回`old_write_rejected`/`forbidden`，业务不变。 |
 
 #### 5.2 protocol@2（旧项目过渡）
 
@@ -3001,4 +3137,3 @@ v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init�
 
 | 编号 | 规则 |
 |---|---|
-| V-14 | **A/B职责隔离**：开发域A不代填实测、不签测试验收、不生成B的证据；测试域B从成品真实入口独立验收；开发Agent与测试Agent只通过平台交互，不做A↔B配对；同一次交付的开发主体不得验收该版本。 |
