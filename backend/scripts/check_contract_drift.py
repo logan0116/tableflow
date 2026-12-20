@@ -32,7 +32,7 @@ import yaml  # noqa: E402
 
 from data.template_board5 import build_tables  # noqa: E402
 
-CONTRACT = REPO_ROOT / "specs" / "019-test-contract" / "board@5.yaml"
+CONTRACT = REPO_ROOT / "docs" / "rules" / "contracts" / "board@5.yaml"
 KEYS = ("ver", "indep", "dep", "case", "run", "bug")
 PREFIX = "p"
 

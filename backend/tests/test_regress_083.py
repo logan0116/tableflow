@@ -351,7 +351,7 @@ def test_c3_board5_acceptance_declares_dropped() -> None:
     """契约声明支持放弃，验收状态枚举就必须含 dropped。"""
     from pathlib import Path
 
-    text = (Path(__file__).resolve().parents[2] / "specs/019-test-contract/board@5.yaml").read_text(encoding="utf-8")
+    text = (Path(__file__).resolve().parents[2] / "docs/rules/contracts/board@5.yaml").read_text(encoding="utf-8")
     lines = text.splitlines()
     start = next(i for i, line in enumerate(lines) if "key: spec.acceptance" in line)
     block = "\n".join(lines[start:start + 14])

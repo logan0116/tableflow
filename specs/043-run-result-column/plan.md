@@ -12,7 +12,7 @@
 
 - 覆盖场景：043-US1-AS1、043-US1-AS2、043-US1-AS3
 - 实现要点：relation options 增加 `result_field`；`ver.测试用例` 指向 `tf-r-result`；弹层 `resolveColumns` 解析结果列，按枚举渲染标签（复用 `EnumTag`），列顺序为 编号→用例号→执行状态→执行结果
-- 影响面：`frontend/src/components/RelationListModal.tsx`（渲染）、`frontend/src/types.ts`（RelationOptions 类型）、`specs/019-test-contract/board@5.yaml`（契约）、线上 `tf-ver` 的 `tf-v-runs` 字段 options
+- 影响面：`frontend/src/components/RelationListModal.tsx`（渲染）、`frontend/src/types.ts`（RelationOptions 类型）、`docs/rules/contracts/board@5.yaml`（契约）、线上 `tf-ver` 的 `tf-v-runs` 字段 options
 - 验证方式：`tsc --noEmit` + `vite build` 通过；浏览器打开 v0.8.5 行点「测试」列，实测四列且结果标签正确
 
 ### US2 结果为空与结果列缺失都不能出错（P2）

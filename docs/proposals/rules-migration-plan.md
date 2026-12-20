@@ -38,8 +38,8 @@ backend/scripts/check_rules.py   # 规则目录校验
 | 现有内容 | 迁移目标 |
 |---|---|
 | `docs/RULES.md` §3、§8、§9 中可执行规则 | 按对象/流程/平台拆入 `current/`，重复项合并 |
-| `specs/019-test-contract/board@5.yaml` | 字段/状态/关系到 `objects/`；六灯/发布等流程到 `process/`；公共约定到 `platform/` |
-| `specs/019-test-contract/board@6.yaml` | 增量按内容并入 `objects/`、`process/`、`platform/`，不保留整份副本 |
+| `docs/rules/contracts/board@5.yaml` | 字段/状态/关系到 `objects/`；六灯/发布等流程到 `process/`；公共约定到 `platform/` |
+| `docs/rules/contracts/board@6.yaml` | 增量按内容并入 `objects/`、`process/`、`platform/`，不保留整份副本 |
 | `specs/012-protocol/protocol@3.md` | 规范规则拆入 `platform/`、`process/`、`objects/`；接口说明可生成参考文档 |
 | `specs/012-protocol/spec.md`（protocol@2） | 冻结到 `legacy/`，标注 `legacy-only` 与退出条件，不逐条重构 |
 | `docs/RULES_v2.md`、`docs/RULES_unified_review.md` | 已备份并清理；评审结论进 `proposals/` 或 `archive/` |
@@ -56,7 +56,7 @@ backend/scripts/check_rules.py   # 规则目录校验
 | P3 双试点 | `process/lifecycle.yaml` 与 `objects/bug.yaml` 跑通全链路（YAML、生成文档、引用、测试） | 完成 |
 | P4 分域迁移 | 对象 → 流程 → 平台 → 协议，每个域一个提交，同步移除旧段与重复文件 | 完成（201/201，含 legacy 冻结与废止条目） |
 | P5 统一引用 | 更新 `AGENTS.md`、`README.md`、`CONTRIBUTING.md`、技能、测试引用；处理 `/api/rules` 与 `rules.py` 兼容路径 | 进行中（旧规则目录接口已移除） |
-| P6 收尾 | `docs/RULES.md` 完全生成；旧材料归档；旧契约退出条件登记 | 待开始 |
+| P6 收尾 | `docs/RULES.md` 完全生成；旧材料归档；旧契约退出条件登记 | 进行中（契约机器定义已迁入 docs/rules/contracts） |
 
 ## 过渡期规则
 

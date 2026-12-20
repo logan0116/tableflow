@@ -30,7 +30,7 @@ from tableflow.contracts import (  # noqa: E402
 DEFAULT_CONTRACTS = (
     REPO_ROOT / "specs" / "008-board-contract" / "board@1.yaml",
     REPO_ROOT / "specs" / "011-bug-table" / "board@2.yaml",
-    REPO_ROOT / "specs" / "019-test-contract" / "board@5.yaml",
+    REPO_ROOT / "docs" / "rules" / "contracts" / "board@5.yaml",
 )
 
 

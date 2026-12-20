@@ -11,7 +11,7 @@ description: "版本唯一创建入口 + 推进版本第 1 节点「版本需求
 - 节点：`ver.stage.plan`（字段名「版本需求设计」，四态 `todo/doing/done/failed`）
 - 版本唯一创建入口：`tf-init version` 已清退；通用行写接口不得创建版本；版本号必须由用户/调用方给出，缺失时只提示向用户确认，不自动编号
 - 表作用域：读 `版本管理`/`独立规格需求`/`依赖需求`/`缺陷`；写 `版本管理` 的节点，以及 `独立规格需求` 的 5 个 spec 侧阶段字段
-- 口径来源：`specs/019-test-contract/board@5.yaml`、`specs/083-version-creation/spec.md`（`tables.ver.fields` 第 3 项、`rules.version_stage_serial`）
+- 口径来源：`docs/rules/contracts/board@5.yaml`、`specs/083-version-creation/spec.md`（`tables.ver.fields` 第 3 项、`rules.version_stage_serial`）
 
 ## 何时用
 

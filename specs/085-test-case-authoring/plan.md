@@ -45,7 +45,7 @@
   - 用例表`来源规格`改为`来源独立需求`，新增`来源依赖需求`（dep）与`来源bug`（bug）；`bug.关联用例`保留；
   - 更新模板、契约、关系方向规则与`_check_case_ownership`等校验；旧字段项目明确拒绝并提示升级；
   - 测试夹具同步；`tf-test-plan`现有派生路径的最小字段兼容（版本关联仍在1.20.8）。
-- 影响面：`data/template_board5.py`、`specs/019-test-contract/board@5.yaml`、`board@6.yaml`、`backend/src/tableflow/write_service.py`、`board_rules.py`、`backend/scripts/check_board.py`、相关测试夹具
+- 影响面：`data/template_board5.py`、`docs/rules/contracts/board@5.yaml`、`board@6.yaml`、`backend/src/tableflow/write_service.py`、`board_rules.py`、`backend/scripts/check_board.py`、相关测试夹具
 - 验证方式：字段/契约校验、旧字段拒绝提示、双字段场景测试。
 
 ## 验证

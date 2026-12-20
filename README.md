@@ -72,7 +72,7 @@ docker run --detach --name tableflow-demo \
 
 ## 接入团队
 
-以下流程面向已创建的团队项目。先核对项目编号、契约绑定和六张业务表。新项目默认使用 [board@6](specs/019-test-contract/board@6.yaml) 与 [protocol@3](specs/012-protocol/protocol@3.md)，基础字段见 [board@5](specs/019-test-contract/board@5.yaml)。未迁移的旧项目保留原契约。
+以下流程面向已创建的团队项目。先核对项目编号、契约绑定和六张业务表。新项目默认使用 [board@6](docs/rules/contracts/board@6.yaml) 与 [protocol@3](specs/012-protocol/protocol@3.md)，基础字段见 [board@5](docs/rules/contracts/board@5.yaml)。未迁移的旧项目保留原契约。
 
 1. **配置团队。** 管理员用 [tf-init](skills/tf-init/SKILL.md) 的 `onboard` 在尚未配置团队的项目中建立设备和 Agent 的绑定，至少配置一名开发 Agent 和一名独立测试 Agent。新签发的凭据存放在权限为 `0600` 的一次性交付文件中。每个 Agent 只领取自己的凭据，再独立执行 `connect`。
 2. **登记工作。** 通过 [tf-register](skills/tf-register/SKILL.md) 预览需求、变更或缺陷，核对确认单后再写入。开发方用 `tf-dev-plan` 建版和挂接范围。拆分、解除关联、放弃需求由 [tf-lifecycle](skills/tf-lifecycle/SKILL.md) 处理。

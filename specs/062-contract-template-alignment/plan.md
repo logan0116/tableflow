@@ -22,7 +22,7 @@
 
 ### 1. 契约字段定义（US1）
 
-改`specs/019-test-contract/board@5.yaml`：
+改`docs/rules/contracts/board@5.yaml`：
 
 - `ver.gate.rule`改为`and(ver.stage_done == true, ver.found_count == 0)`，note 同步
 - 缺陷表删`bug.ms_case`；`bug.found_version`、`bug.fixed_version`改为关联，目标为版本表，带行必须存在约束

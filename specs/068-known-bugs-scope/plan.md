@@ -10,7 +10,7 @@
 
 - 覆盖场景：068-US1-AS1、068-US1-AS2、068-US1-AS3
 - 实现要点：契约 `ver.bugs` 的显示名改为「关联的已知bug」，字段标识 `ver.bugs` 不动；建表模板同步；界面分组标题由「bug修复」改为「关联的已知bug」，与字段名一致；技能查找该字段时按新名优先、旧名兜底，改名前后都能读写。
-- 影响面：`specs/019-test-contract/board@5.yaml`、`data/template_board5.py`、`frontend/src/version-grouping.ts`、`skills/tf-dev-plan`、`skills/tf-dev-implement`、`skills/tf-test-implement`、`skills/tf-test-check`。
+- 影响面：`docs/rules/contracts/board@5.yaml`、`data/template_board5.py`、`frontend/src/version-grouping.ts`、`skills/tf-dev-plan`、`skills/tf-dev-implement`、`skills/tf-test-implement`、`skills/tf-test-check`。
 - 验证方式：契约检查脚本通过；前端构建通过；技能在改名后的实例库上读写成功。
 
 ### US2 本版发现的缺陷不计入该集合（P1）

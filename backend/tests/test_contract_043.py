@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-CONTRACT = Path(__file__).resolve().parents[2] / "specs/019-test-contract/board@5.yaml"
+CONTRACT = Path(__file__).resolve().parents[2] / "docs/rules/contracts/board@5.yaml"
 
 
 def _ver_runs_block() -> str:

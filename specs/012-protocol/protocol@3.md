@@ -1,7 +1,7 @@
 # protocol@3
 
 **状态**　方向已确认，正文已转入 `specs/`；实现与验收在 v1.15.0，尚未替代 `protocol@2`。
-**配套**　[board@6](../019-test-contract/board@6.yaml)、[新约设计记录](../../docs/product/next/new-contract/README.md)。v1.15.0 / `DEP-20-BR`。
+**配套**　[board@6](../rules/contracts/board@6.yaml)、[新约设计记录](../../docs/product/next/new-contract/README.md)。v1.15.0 / `DEP-20-BR`。
 
 ## 1. 契约选择与认证
 

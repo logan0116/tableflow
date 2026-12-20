@@ -4,7 +4,7 @@
 spec 结构与阶段产物、`tf-dev-implement` 校验 plan/tasks/回链与单测）。引擎能严格管的
 是另一半：**状态从非 done 变为 done 的那一刻，必须有一条非空的证据行**。
 
-契约口径（`specs/019-test-contract/board@5.yaml`）：
+契约口径（`docs/rules/contracts/board@5.yaml`）：
 
 - `rules.stage_done_needs_evidence` 置 done 须有 `<阶段>=...>` 行；
 - `rules.stage_unprovable` 历史缺证据视为「无法证明」，不回改；

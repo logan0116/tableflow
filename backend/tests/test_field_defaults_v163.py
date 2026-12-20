@@ -333,7 +333,7 @@ def test_check_board_default_warning_is_report_only() -> None:
     assert spec.loader is not None
     sys.modules[spec.name] = gate
     spec.loader.exec_module(gate)
-    contract = gate.load_contract(ROOT / "specs/019-test-contract/board@5.yaml")
+    contract = gate.load_contract(ROOT / "docs/rules/contracts/board@5.yaml")
     tables = gate.template_tables()
     assert gate.check_field_defaults("template", tables, contract) == []
     assert gate.check_tables("template", tables, contract) == []

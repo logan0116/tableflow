@@ -3,7 +3,7 @@
 本模块不连数据库、不读仓库目录，只对一段 `spec.md` 文本做纯解析，便于单测与
 在脚本/技能里复用。
 
-口径（`specs/019-test-contract/board@5.yaml` 与 `specs/039-spec-structure/spec.md`）：
+口径（`docs/rules/contracts/board@5.yaml` 与 `specs/039-spec-structure/spec.md`）：
 
 - 章节：`User Scenarios & Testing`、`Functional Requirements`、`Edge Cases` 必备，
   `Success Criteria`、`Key Entities` 建议具备；

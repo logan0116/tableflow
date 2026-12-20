@@ -25,7 +25,7 @@ from pathlib import Path
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CONTRACT = REPO_ROOT / "specs" / "019-test-contract" / "board@5.yaml"
+CONTRACT = REPO_ROOT / "docs" / "rules" / "contracts" / "board@5.yaml"
 SCAN_ROOTS = ("skills", "backend/src")
 CALL_NAMES = {"fid", "relation", "value", "require"}
 CJK = re.compile(r"[\u4e00-\u9fff]")

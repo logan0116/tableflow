@@ -87,7 +87,7 @@ SAMPLE = {
     ]
 }
 
-CONTRACT = ROOT / "specs/019-test-contract/board@5.yaml"
+CONTRACT = ROOT / "docs/rules/contracts/board@5.yaml"
 
 
 @pytest.fixture
@@ -129,8 +129,8 @@ def _template_field(field_id: str) -> str:
 def test_contract_names_the_clearing_set():
     field = _contract_field("ver.bugs")
     assert field["name"] == "关联的已知bug"
-    rule = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))["rules"]
-    assert "known_bugs_scope" in rule
+    rule_text = (ROOT / "docs/rules/current/objects/version.yaml").read_text(encoding="utf-8")
+    assert "R-VER-011" in rule_text and "B5-72" in rule_text
 
 
 def test_template_matches_contract_name():

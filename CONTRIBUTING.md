@@ -42,7 +42,7 @@ CI 会再跑一遍这些，外加 `npm audit --audit-level=high` 和版本号一
 
 ## 改契约的流程
 
-1. 确认目标项目绑定的契约，按改动范围同步 [board@5](specs/019-test-contract/board@5.yaml) 或 [board@6](specs/019-test-contract/board@6.yaml) 与实现。
+1. 确认目标项目绑定的契约，按改动范围同步 [board@5](docs/rules/contracts/board@5.yaml) 或 [board@6](docs/rules/contracts/board@6.yaml) 与实现。
 2. 用回归测试说明哪些输入应当成功、哪些必须拒绝。核对契约和建表模板是否一致。
 3. 若涉及表结构变化，补充迁移脚本并在 `CHANGELOG.md` 写明升级步骤。
 

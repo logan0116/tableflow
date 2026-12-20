@@ -12,7 +12,7 @@
 
 - 覆盖场景：087-US1-AS1、087-US1-AS2、087-US1-AS3、087-US1-AS4
 - 实现要点：模板/契约新增`版本.用例清单`（relation→case）并保留`测试用例`（→run）；`tf-test-plan`只写设计清单，不写run/测试用例；旧项目缺字段明确提示。
-- 影响面：`data/template_board5.py`、`specs/019-test-contract/board@5.yaml`、`skills/tf-test-plan/scripts/tf_test_plan.py`
+- 影响面：`data/template_board5.py`、`docs/rules/contracts/board@5.yaml`、`skills/tf-test-plan/scripts/tf_test_plan.py`
 - 验证方式：模板/契约测试；`test_skill_test_plan_087.py`。
 
 ### US2 tf-test-plan内部调用create-case并选用例（P1）
