@@ -12,7 +12,7 @@
 
 | 问题 | 证据 | 影响 |
 |---|---|---|
-| 错误形状静默成功 | `specs/012-protocol/spec.md` P-019 明文"多余顶层键被忽略"；实测 `PATCH {"tf-b-source":"review"}` → `success`，读回未变 | 客户端写错形状无法自察，人以为改了、其实没改 |
+| 错误形状静默成功 | `docs/archive/protocol@2-spec.md` P-019 明文"多余顶层键被忽略"；实测 `PATCH {"tf-b-source":"review"}` → `success`，读回未变 | 客户端写错形状无法自察，人以为改了、其实没改 |
 | 值域不校验 | `BUG-02` 的`来源`写成`manual`（枚举只有 test/prod/review/user），写入照收 | 枚举外值污染统计与前端标签 |
 | 契约↔数据漂移 | 7 项目 15 处 relation 的`status_field`指到`speckit-implement状态`；`data/template_board5.py` 仍按 board@2 建表 | 弹层把"阶段完成"当"验收通过"；从模板起新项目直接造出旧口径表 |
 | HTTP 层用例只测正确路径 | `backend/tests/test_agent_api.py` 8 条全部按 `{"values":{…}}` 构造 | 形状类缺陷在单测里永远看不见 |

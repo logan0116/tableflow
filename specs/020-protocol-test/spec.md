@@ -8,7 +8,7 @@
 
 **Input**: 需求 `020-AR`。board@4 新增 `case`（测试用例）与 `run`（用例执行情况）两表，给版本表加 `ver.runs`。三张表/字段的写入语义如果只靠契约文字，会出现四种事故：进度字段与结论字段各说各话、两步写入第二步失败后无人知道留下了一条悬空记录、同一用例被重复纳入导致进度分母翻倍、行 id 随手填导致"同版本同用例"根本无法识别。本文把这些写入协议写死，并落到 `backend/src/tableflow/run_protocol.py`。
 
-**协议对象**: `specs/019-test-contract/board@4.yaml` 的 `run` 表与 `ver.runs` 字段；信封与三态判定沿用 `specs/012-protocol/spec.md`（protocol@2）。本文规则编号接 012 的 `P-048` 续编为 `P-049…P-068`（文中 `P-0xx` 小于 049 的一律指 012 的规则）；**不新增路径、不新增响应字段、不改 400/401/503 的判定**。012 的 Clarifications 已明确"新增表或字段不改变请求/响应形态，不需要升协议版本"，故本文仍属 protocol@2。
+**协议对象**: `specs/019-test-contract/board@4.yaml` 的 `run` 表与 `ver.runs` 字段；信封与三态判定沿用 `docs/archive/protocol@2-spec.md`（protocol@2）。本文规则编号接 012 的 `P-048` 续编为 `P-049…P-068`（文中 `P-0xx` 小于 049 的一律指 012 的规则）；**不新增路径、不新增响应字段、不改 400/401/503 的判定**。012 的 Clarifications 已明确"新增表或字段不改变请求/响应形态，不需要升协议版本"，故本文仍属 protocol@2。
 
 **基线**: `backend/` 当前实现（v0.6.5，含 010 计算口径、012 协议、013 用户管理）；`run` 表与 `ver.runs` 由 019 的迁移落库（`board@4.yaml` 的 `migrations.add-case-run` / `ver-add-stage-and-runs`）。所有写行为探针在临时库（`TABLEFLOW_DB` 指向临时文件）执行。
 

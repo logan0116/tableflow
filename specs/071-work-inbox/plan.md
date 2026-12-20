@@ -27,7 +27,7 @@
   - 所有工作写动作要求稳定 `operation_id` 与 `expected_revision`；同键同请求返回首次结果、同键异请求返回冲突（409），请求指纹、结果与工作号落在 `work_operations`，可按工作或操作号取回执对账，已提交不重做。
   - 领取动作绑定 `claim_id`/代次与到期时间；超时、委派改派或凭据吊销后旧领取失效，旧会话的续期、归还、检查点、答复或完成提交被拒且工作不变；新会话可领取并在 `show` 中看到原检查点。另提供独立迟到补证动作，只追加补证事件、不改状态。
   - 新增 `skills/tf-work`（`next/show/claim/renew/unclaim/ask/reply/checkpoint/complete/receipt`，写入显式 `--apply`、默认只读预览），安装器支持第十一个技能与按需单装；`_tf_common.py` 副本保持 11 份一致；在 012/024/056 追加 DEP-13 增补。
-- 影响面：`work_flow.py`、`app.py`、`skills/tf-work/`、`scripts/install-skills.sh`、`specs/012-protocol/spec.md`、`specs/024-role-skills/spec.md`、`specs/056-skill-installer/spec.md`、`README.md` 及安装/技能一致性测试。
+- 影响面：`work_flow.py`、`app.py`、`skills/tf-work/`、`scripts/install-skills.sh`、`docs/archive/protocol@2-spec.md`、`specs/024-role-skills/spec.md`、`specs/056-skill-installer/spec.md`、`README.md` 及安装/技能一致性测试。
 - 验证方式：`backend/tests/test_work_071.py` 覆盖提问/答复/续办、操作号重放与异体冲突、过期与改派后的旧提交拒绝、迟到补证；`backend/tests/test_skill_tf_work_071.py` 用真实 uvicorn + 子进程跑 tf-work；全量 pytest。
 
 ## 验证

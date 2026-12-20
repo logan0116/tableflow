@@ -3,7 +3,7 @@
 六个技能共用同一套纪律，本文件是唯一实现：
 
 - 只经 HTTP 读写：读 ``/api/...``，写 ``/api/agent/...``；不连 SQLite、不碰 ``data/``。
-- 三态判定严格按 ``specs/012-protocol/spec.md`` P-024：
+- 三态判定严格按 ``docs/rules/legacy/protocol@2.yaml`` 中 `P2-024`（三态判定）：
   200+``result=success`` → success；400/401/404/405/422 → failed；
   503（含 ``detail`` 信封）、其他 5xx、超时、非 JSON → unknown。
 - 写后必须回读：只有回读逐字段一致才允许报 success；``unknown`` 先回读，
