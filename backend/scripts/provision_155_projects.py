@@ -20,7 +20,6 @@ import argparse
 import importlib.util
 import json
 import os
-import stat
 import subprocess
 import sys
 import urllib.error

@@ -8,7 +8,6 @@ import importlib.util
 import json
 import sqlite3
 import sys
-from pathlib import Path
 
 from test_skill_e2e_083 import REPO_ROOT, SPEC_ID, VERSION, run_skill, running_board, skill_board
 

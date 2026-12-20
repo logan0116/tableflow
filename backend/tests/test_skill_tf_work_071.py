@@ -8,7 +8,6 @@ import sqlite3
 import subprocess
 import sys
 import urllib.request
-from pathlib import Path
 
 from test_skill_e2e_083 import PROJECT, REPO_ROOT, VERSION, running_board, skill_board
 from test_work_071 import _insert_init_state, _issue

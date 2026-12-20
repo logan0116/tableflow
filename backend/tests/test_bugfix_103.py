@@ -6,7 +6,6 @@ import hashlib
 import json
 from pathlib import Path
 
-import pytest
 
 from tableflow import auth, contract_binding
 from tableflow.db import connect_write
@@ -21,6 +20,8 @@ from test_delivery_073 import (  # noqa: F401
     _value,
     env,
 )
+
+_ = env  # pytest fixture 通过模块导入；显式引用避免 F811
 
 
 def _issue(db: Path, label: str, subject: str) -> tuple[str, str]:

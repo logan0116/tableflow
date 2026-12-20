@@ -89,7 +89,6 @@ def test_bug_registration_requires_fields_source_and_confirmation(tmp_path) -> N
         )
         assert code == 0, raw
         assert _rows(db, "t-bug") == {}
-        token = preview["confirmation_id"]
         code, failed, raw = _run(
             base, "--bug", "--title", "按钮无响应", "--severity", "major",
             "--source", "manual", "--found-version", VERSION, "--evidence", "点击后无反应",

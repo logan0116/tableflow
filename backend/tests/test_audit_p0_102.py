@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 import stat
-import sys
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
 from tableflow import auth, contract_binding
@@ -19,7 +16,6 @@ from tableflow.seed import write_seed
 from test_audit_p0_099 import (
     ADMIN_TOKEN as CONFIG_ADMIN_TOKEN,
     PROJECT,
-    TestClient as _TC,
     _env as config_env,
     _payload as config_payload,
 )

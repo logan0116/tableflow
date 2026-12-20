@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 
 from test_delivery_073 import (  # noqa: F401
     CASE,
@@ -17,6 +16,8 @@ from test_delivery_073 import (  # noqa: F401
     _value,
     env,
 )
+
+_ = env  # pytest fixture 通过模块导入；显式引用避免 F811
 
 SUCCESSOR = "v1.9.1"
 

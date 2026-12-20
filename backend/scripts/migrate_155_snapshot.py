@@ -245,7 +245,6 @@ def _resolve_plan(old_conn: sqlite3.Connection, new_conn: sqlite3.Connection,
 
 def _build_expected(old_conn: sqlite3.Connection, mapping: dict[str, str],
                     plan: dict[str, Any], now_text: str) -> dict[str, Any]:
-    old_id, new_id = mapping["old_id"], mapping["new_id"]
     tables = plan["tables"]
     stats: dict[str, Any] = {
         "rows": {}, "stale_keys_dropped": 0, "computed_keys_dropped": 0,
@@ -326,7 +325,6 @@ def _build_expected(old_conn: sqlite3.Connection, mapping: dict[str, str],
     reason_fid = ver_new_by_name.get("关闭理由")
     closed_at_fid = ver_new_by_name.get("关闭时间")
     manifest_fid = ver_new_by_name.get("用例清单")
-    old_status_fid = ver_old_by_name.get("发布状态")
     old_runs_fid = ver_old_by_name.get("测试用例")
     for name in ("发布状态", "关闭理由", "关闭时间", "用例清单"):
         if ver_new_by_name.get(name) is None:

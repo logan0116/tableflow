@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 
 from fastapi.testclient import TestClient
 
@@ -99,7 +98,7 @@ def test_project_key_list_reveal_repeat_and_cross_project_scope(tmp_path, monkey
         assert second.json()["secret"] == plaintext
 
         # 另一个项目的 Key 不出现在本项目列表中，项目内也不能取回或吊销。
-        other_key = conn_key = None
+        other_key = None
         check = connect_write(db)
         try:
             other_key = check.execute(

@@ -300,7 +300,7 @@ def _apply(conn: sqlite3.Connection, plan: dict[str, Any]) -> dict[str, Any]:
     for item in plan["options_updates"]:
         # options_updates 使用旧字段 ID 定位；若该字段本身改名，需按 rename 找新 ID
         new_id = rename.get(item["id"], item["id"])
-        updated = conn.execute(
+        conn.execute(
             "UPDATE fields SET options = ? WHERE table_id = ? AND id = ?",
             (item["options"], item["table_id"], new_id),
         ).rowcount

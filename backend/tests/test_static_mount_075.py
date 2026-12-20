@@ -1,7 +1,6 @@
 """BUG-104 回归：静态站点挂载必须位于所有 API 路由之后，不能遮蔽 /api/**。"""
 
 import importlib
-import os
 
 from fastapi.routing import Mount
 

@@ -10,9 +10,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from tableflow import auth
 from tableflow.app import app
-from tableflow.db import connect_write
 from tableflow.seed import write_seed
 from test_version_create_083 import ADMIN_TOKEN, PROJECT, _seed_data, _issue, _headers, _version_row
 

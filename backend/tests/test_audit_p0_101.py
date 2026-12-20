@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import sqlite3
 
-import pytest
 
 from test_skill_dev_status_shortcuts_089 import _clean_repo, _row, _set_dev_done
 from test_skill_e2e_083 import VERSION, run_skill, running_board, skill_board
@@ -128,7 +127,6 @@ def test_r07_mixed_scope_protects_failed_bug(tmp_path):
 
 
 def test_r07_mixed_scope_missing_bug_evidence_blocks_plan(tmp_path):
-    from test_skill_e2e_083 import SPEC_ID
     from test_skill_dev_status_shortcuts_089 import _clean_repo
 
     repo = _clean_repo(tmp_path)

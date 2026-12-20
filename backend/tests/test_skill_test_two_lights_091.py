@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from pathlib import Path
 
 from test_skill_e2e_083 import (
     REPO_ROOT, SPEC_ID, VERSION, run_skill, running_board, skill_board,

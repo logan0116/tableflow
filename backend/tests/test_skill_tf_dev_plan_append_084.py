@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 
 import pytest
-from test_skill_e2e_083 import PROJECT
 from test_skill_tf_dev_plan_083 import (
     ADMIN_TOKEN,
     _board_data,

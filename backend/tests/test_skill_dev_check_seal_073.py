@@ -18,7 +18,6 @@ from pathlib import Path
 
 from test_delivery_073 import (
     PROJECT,
-    RELEASE,
     VERSION,
     _insert_init_state,
     _issue,

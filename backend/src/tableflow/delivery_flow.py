@@ -1131,7 +1131,6 @@ def release_delivery(
     if eligibility:
         raise WriteError("发布被拒绝：" + "；".join(eligibility), status=409)
     stored_manifest_digest = row["manifest_digest"]
-    manifest = _load(row["manifest"], {})
     artifact_ref = row["artifact_ref"]
     given_digest = body.get("artifact_digest")
     if given_digest is not None:

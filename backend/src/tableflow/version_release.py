@@ -168,7 +168,7 @@ def release_version(
         "release_date": release_date,
     }
     if delivery is not None:
-        from . import successor_flow, write_service as _ws
+        from . import successor_flow
 
         new_revision = int(delivery["revision"]) + 1
         conn.execute(

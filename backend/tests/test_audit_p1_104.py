@@ -8,7 +8,6 @@ import sqlite3
 import sys
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
 from test_version_create_083 import (  # noqa: F401
@@ -16,6 +15,8 @@ from test_version_create_083 import (  # noqa: F401
     _create_requirement,
     env,
 )
+
+_ = env  # pytest fixture 通过模块导入；显式引用避免 F811
 
 ROOT = Path(__file__).resolve().parents[2]
 KEY_HEADERS = lambda key: {"X-API-Key": key}  # noqa: E731

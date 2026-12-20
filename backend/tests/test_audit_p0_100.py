@@ -21,9 +21,9 @@ from test_journey_075 import (
 )
 from test_skill_dev_status_shortcuts_089 import _set_dev_done
 from test_skill_e2e_083 import VERSION as E2E_VERSION
-from test_skill_e2e_083 import run_skill, running_board, skill_board
+from test_skill_e2e_083 import running_board, skill_board
 from test_skill_test_plan_087 import _case
-from test_audit_p0_096 import TestClient, _env, _row  # noqa: F401
+from test_audit_p0_096 import _env, _row  # noqa: F401
 
 CASE_FIELD = "tf-v-stage-test-accept"
 
@@ -174,7 +174,7 @@ def test_r06_dev_accept_rejects_duplicate_or_missing_manifest_cases(tmp_path):
 
 def test_r06_manifest_frozen_after_dev_accept(tmp_path):
     from test_skill_e2e_083 import PROJECT as E2E_PROJECT
-    from test_skill_dev_status_shortcuts_089 import _row as _e2e_row, _set_dev_done
+    from test_skill_dev_status_shortcuts_089 import _set_dev_done
 
     data = skill_board(
         version_id=E2E_VERSION, indep_accept="accepted",

@@ -223,7 +223,7 @@ def materialize_test_runs(
         )
     manifest_field = _field(fields, "用例清单")
     if manifest_field is None:
-        raise WriteError(f"版本表缺少「用例清单」字段，无法从闭合清单生成run")
+        raise WriteError("版本表缺少「用例清单」字段，无法从闭合清单生成run")
     manifest = _list(data.get(manifest_field["id"]))
     runs_field = _field(fields, "测试用例")
     if runs_field is None:

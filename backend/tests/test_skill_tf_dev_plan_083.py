@@ -14,13 +14,11 @@ from pathlib import Path
 
 import pytest
 
-import pytest
 ADMIN_TOKEN = "admin-init-test-token"
 from test_skill_e2e_083 import PROJECT, REPO_ROOT, run_skill, running_board
 
 from tableflow import auth
 from tableflow.db import connect_write
-from tableflow.seed import write_seed
 
 STAGES = ("版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收")
 
