@@ -6,34 +6,9 @@ summary:
   deprecated_rules: 1
   legacy_rules: 46
   evidence_levels:
-    test_path_only: 137
-    no_test_reference: 6
-    test_alias_reference: 9
-  no_test_rules:
-  - id: R-BUG-003
-    title: bug 完成判据
-    enforced_by: &id001
-    - engine
-  - id: R-BUG-004
-    title: bug 未完成判据
-    enforced_by: &id002
-    - engine
-  - id: R-BUG-005
-    title: bug 状态流转
-    enforced_by: &id003
-    - engine
-  - id: R-BUG-008
-    title: 严重度只记录影响程度
-    enforced_by: &id004
-    - engine
-  - id: R-BUG-009
-    title: 缺陷关联规格可为空表示暂未归因
-    enforced_by: &id005
-    - engine
-  - id: R-BUG-010
-    title: 缺陷直接进入 bug 表，不走走需求分类树
-    enforced_by: &id006
-    - engine
+    test_path_only: 138
+    test_alias_reference: 14
+  no_test_rules: []
   pending_ids:
   - R-MIG-004
   - R-MIG-005
@@ -71,37 +46,44 @@ rules:
   evidence_level: test_path_only
 - id: R-BUG-003
   title: bug 完成判据
-  enforced_by: *id001
+  enforced_by:
+  - engine
   scope: universal
   status: active
   aliases:
   - B5-39
-  tests: []
-  test_functions: 0
-  test_alias_hits: 0
-  evidence_level: no_test_reference
+  tests:
+  - backend/tests/test_bug_rules_105.py
+  test_functions: 5
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-BUG-004
   title: bug 未完成判据
-  enforced_by: *id002
+  enforced_by:
+  - engine
   scope: universal
   status: active
   aliases:
   - B5-40
-  tests: []
-  test_functions: 0
+  tests:
+  - backend/tests/test_bug_rules_105.py
+  test_functions: 5
   test_alias_hits: 0
-  evidence_level: no_test_reference
+  evidence_level: test_path_only
 - id: R-BUG-005
   title: bug 状态流转
-  enforced_by: *id003
+  enforced_by:
+  - engine
+  - skill
   scope: universal
   status: active
   aliases:
   - B5-41
-  tests: []
-  test_functions: 0
-  test_alias_hits: 0
-  evidence_level: no_test_reference
+  tests:
+  - backend/tests/test_bug_rules_105.py
+  test_functions: 5
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-BUG-006
   title: bug 关闭须有修复证据或不修复结论
   enforced_by:
@@ -130,37 +112,43 @@ rules:
   evidence_level: test_path_only
 - id: R-BUG-008
   title: 严重度只记录影响程度
-  enforced_by: *id004
+  enforced_by:
+  - engine
   scope: universal
   status: active
   aliases:
   - B5-44
-  tests: []
-  test_functions: 0
-  test_alias_hits: 0
-  evidence_level: no_test_reference
+  tests:
+  - backend/tests/test_bug_rules_105.py
+  test_functions: 5
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-BUG-009
   title: 缺陷关联规格可为空表示暂未归因
-  enforced_by: *id005
+  enforced_by:
+  - engine
   scope: universal
   status: active
   aliases:
   - B5-45
-  tests: []
-  test_functions: 0
-  test_alias_hits: 0
-  evidence_level: no_test_reference
+  tests:
+  - backend/tests/test_bug_rules_105.py
+  test_functions: 5
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-BUG-010
   title: 缺陷直接进入 bug 表，不走走需求分类树
-  enforced_by: *id006
+  enforced_by:
+  - engine
   scope: universal
   status: active
   aliases:
   - B5-46
-  tests: []
-  test_functions: 0
-  test_alias_hits: 0
-  evidence_level: no_test_reference
+  tests:
+  - backend/tests/test_bug_rules_105.py
+  test_functions: 5
+  test_alias_hits: 1
+  evidence_level: test_alias_reference
 - id: R-CASE-001
   title: 用例必须有唯一来源且来源存在
   enforced_by:

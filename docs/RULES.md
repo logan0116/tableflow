@@ -60,6 +60,7 @@ user_bug_case ⇒ case.来源bug=bug ∧ bug.关联用例∋case
 - 状态：active ｜ 范围：universal ｜ 执行方：engine
 - 来源文件：`docs/rules/current/objects/bug.yaml`
 - 旧编号：`B5-39`
+- 校验测试：`backend/tests/test_bug_rules_105.py`
 
 **规则**
 
@@ -74,6 +75,7 @@ bug.status == closed
 - 状态：active ｜ 范围：universal ｜ 执行方：engine
 - 来源文件：`docs/rules/current/objects/bug.yaml`
 - 旧编号：`B5-40`
+- 校验测试：`backend/tests/test_bug_rules_105.py`
 
 **规则**
 
@@ -85,18 +87,22 @@ bug.status != closed
 
 #### R-BUG-005　bug 状态流转
 
-- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
 - 来源文件：`docs/rules/current/objects/bug.yaml`
 - 旧编号：`B5-41`
+- 校验测试：`backend/tests/test_bug_rules_105.py`
 
 **规则**
 
-open（待修）→ fixing（修复中）→ verifying（已修待验）→ closed（已关闭）；
-closed 是唯一终态，没有 na。
+缺陷状态枚举为 open（待修）→ fixing（修复中）→ verifying（已修待验）→ closed（已关闭）；
+closed 是完成判据的唯一终态状态，没有 na。经 105-AR 核对：引擎已强制状态值域与完成判据；
+不设独立写入期顺序状态机校验，中间流转顺序由开发/测试技能流程遵守，避免阻断既有直接关闭与
+测试夹具复位流程。
 
 **判定**
 
-open → fixing → verifying → closed；无 na
+status ∈ {open, fixing, verifying, closed}；无 na
+∧ 不设独立写入期顺序/不可逆状态机校验
 
 #### R-BUG-006　bug 关闭须有修复证据或不修复结论
 
@@ -140,6 +146,7 @@ closed ⇒ (修复版本有值 ∧ 修复证据可核验)
 - 状态：active ｜ 范围：universal ｜ 执行方：engine
 - 来源文件：`docs/rules/current/objects/bug.yaml`
 - 旧编号：`B5-44`
+- 校验测试：`backend/tests/test_bug_rules_105.py`
 
 **规则**
 
@@ -155,6 +162,7 @@ closed ⇒ (修复版本有值 ∧ 修复证据可核验)
 - 状态：active ｜ 范围：universal ｜ 执行方：engine
 - 来源文件：`docs/rules/current/objects/bug.yaml`
 - 旧编号：`B5-45`
+- 校验测试：`backend/tests/test_bug_rules_105.py`
 
 **规则**
 
@@ -169,6 +177,7 @@ closed ⇒ (修复版本有值 ∧ 修复证据可核验)
 - 状态：active ｜ 范围：universal ｜ 执行方：engine
 - 来源文件：`docs/rules/current/objects/bug.yaml`
 - 旧编号：`B5-46`
+- 校验测试：`backend/tests/test_bug_rules_105.py`
 
 **规则**
 
