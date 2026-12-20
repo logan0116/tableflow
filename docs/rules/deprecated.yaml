@@ -1,1 +1,7 @@
-[]
+- id: R-DEP-001
+  title: 取消的规格从版本关联摘除或删行
+  reason: 废止：不物理删行；误挂用 unlink，延期保留原计划，整体取消用 drop
+  replaced_by: R-LIFE-001
+  deprecated_at: '2026-12-20'
+  aliases:
+  - B5-31

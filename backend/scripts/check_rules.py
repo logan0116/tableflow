@@ -276,6 +276,7 @@ def check_rules(root: Path) -> tuple[list[str], dict[str, int]]:
         "pending": 0,
         "deprecated": 0,
         "legacy": 0,
+        "unmigrated": 0,
         "migrated": 0,
         "mapped": 0,
     }
@@ -284,7 +285,11 @@ def check_rules(root: Path) -> tuple[list[str], dict[str, int]]:
 
     seen: dict[str, str] = {}
     present: dict[str, list[str]] = {}
-    for subdir, expected in (("current", "active"), ("pending", "pending")):
+    for subdir, expected in (
+        ("current", "active"),
+        ("pending", "pending"),
+        ("legacy", "legacy"),
+    ):
         base = rules_dir / subdir
         if not base.is_dir():
             continue
@@ -313,7 +318,7 @@ def check_rules(root: Path) -> tuple[list[str], dict[str, int]]:
 
     legacy_path = rules_dir / "legacy" / "unmigrated-sections.md"
     legacy_ids = _legacy_ids(legacy_path, issues)
-    counts["legacy"] = len(legacy_ids)
+    counts["unmigrated"] = len(legacy_ids)
     for old_id in sorted(legacy_ids & set(seen)):
         issues.append(
             f"{legacy_path}: 旧编号 {old_id} 同时出现在规则目录（{seen[old_id]}）"
@@ -371,6 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         "规则目录校验通过："
         f"current={counts['current']} pending={counts['pending']} "
         f"deprecated={counts['deprecated']} legacy={counts['legacy']} "
+        f"unmigrated={counts['unmigrated']} "
         f"migrated={counts['migrated']}/{counts['mapped']}"
     )
     return 0

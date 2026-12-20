@@ -11,7 +11,7 @@
 | `current/platform/` | 跨对象的平台规则：身份凭据、写协议、三态、幂等、审计、公共约定 |
 | `pending/` | 已确认但尚未实现的规则；实现后迁入 `current/` 或删除 |
 | `deprecated.yaml` | 已废止规则记录 |
-| `legacy/` | 旧协议/旧契约冻结材料，只读；迁移过渡期 `unmigrated-sections.md` 保存尚未迁移的旧规则段落，全部迁移后删除 |
+| `legacy/` | 旧协议/旧契约冻结材料，只读；`protocol@2.yaml` 保存旧协议规则，迁移过渡期 `unmigrated-sections.md` 全部迁移后删除 |
 
 每条规则只归属一个文件；跨域只能引用规则编号。契约（board）和协议（protocol）的规范内容也按对象/流程/平台拆入本目录，不再在 `specs/` 保留另一份正文。
 
