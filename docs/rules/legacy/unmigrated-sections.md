@@ -28,7 +28,6 @@
 | S1 | **阶段置 done 须有证据**：阶段状态从非 done 变为 done 时，阶段证据必须有对应的非空行。 | `merged.stage[k] == done ∧ previous.stage[k] ≠ done ⇒ evidence[k] ≠ ''` | engine | `stage_evidence.validate_row_write` | speckit-plan状态 从 todo 改为 done，阶段证据里没有 plan= 开头的行 |
 | S2 | **复用产物的来源版本必须有效**：复用既有产物时，证据必须写明来源版本，且来源版本必须等于当前宪法版本；不存在重新确认豁免。 | `evidence[k].startswith('reused:') ⇒ @<version> == 宪法版本` | engine | `stage_evidence._check_reuse` | 宪法版本已升到 v2，证据仍写 reused:.specify/memory/constitution.md@v1 |
 | P18 | **版本用例清单显式承载，第四灯通过即闭合**：版本表以`用例清单`(→case)记录设计阶段用例、`测试用例`(→run)记录测试实施；tf-test-plan内部调用tf-create-case并只写`用例清单`，不建run；第四灯`开发验收=done`后拒绝追加，四灯前追加保持第二灯done、第三/四灯退回todo；tf-dev-check第四灯发布测试版本并闭合校验（规格有来源用例、已知bug全部关联用例入清单）。 | `test_plan ⇒ 写ver.用例清单 ∧ 不写run/测试用例 ∧ (dev_accept=done ⇒ 不新增case) ∧ (dev_accept≠done ∧ 新增 ⇒ 测试设计保持done ∧ 开发/开发验收=todo)` | skill | `tf_test_plan` | 第四灯绿后继续向版本追加用例；或测试设计阶段直接创建run；或版本无显式用例清单 |
-| P19 | **存量用例字段迁移幂等且保留值**：存量项目迁移旧来源规格→来源独立需求（合并桥接后移除）、补来源依赖需求/来源bug/版本用例清单；旧清单从run回填且不覆盖已有清单；重复执行无新增动作；支持dry-run/apply/备份。 | `migrate ⇒ 幂等 ∧ 保留旧来源值 ∧ 补依赖/bug/用例清单字段 ∧ 移除来源规格桥接(默认) ∧ 已有用例清单不被覆盖` | skill | `migrate_case_fields_088` | 重复迁移重复加字段/改桥接值；或run回填覆盖已有用例清单；或丢失旧来源值 |
 | P20 | **三类状态由开发实施写，开发验收只校验并发布测试包**：tf-dev-implement开发收口写独立需求验收状态=accepted、依赖需求回归状态=passed、已知bug状态=closed+解决版本号=本版；tf-dev-check只校验不再代写，仍负责发布测试版本并校验/闭合版本用例清单；发布链路不再代关bug。 | `dev_implement收口 ⇒ 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version；dev_check ⇒ 只校验/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关bug` | skill | `tf_dev_implement` | dev-check代写验收状态；发布链路关闭bug；dev-implement不写三类状态 |
 | P22 | **开发验收业务失败退回开发且不回滚三类状态**：tf-dev-check业务校验不通过时写开发验收=failed，后端联动开发=doing；dry-run/no-stage/已done/非planned/封版预检失败不写failed；不回滚独立需求验收/依赖回归/已知bug状态；--to 4失败即停。 | `dev_check业务失败 ∧ planned ∧ ¬done ∧ ¬dry_run ∧ ¬no_stage ∧ ¬seal_preflight失败 ⇒ dev_accept=failed ∧ dev=doing；三类状态不变` | skill | `tf_dev_check` | dev-check失败只报错不写failed；或把验收/回归/bug状态一起回滚；或封版预检失败也写failed |
 | P32 | **③开发闸门closed/passed、⑤⑥空清单限制与发布缺字段fail-closed**：开发节点置done时本版缺陷必须全部closed、变更单必须全部passed（097收紧，不再接受fixing/verifying/doing）；测试/测试验收置done时，若本版独立需求管理或关联的已知bug非空且无run执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/回归）允许空清单；未封版版本⑥按run判据、已封版版本仍校验必测用户旅程；tf-release缺本版发现数字段直接拒绝发布，不退化只看六节点。 | `dev.done ⇒ bug全部closed ∧ dep全部passed；test/test_accept.done ∧ 空run ∧ (有规格∨有已知bug) ⇒ 拒绝；缺found_count ⇒ release拒绝；未封版⑥ ⇒ 不要求journey；封版⑥ ⇒ journey门禁` | engine | `version_stage` | fixing/verifying/doing时③点绿；有规格或已知bug但空清单把⑤⑥点绿；缺本版发现数字段仍发布；未封版版本被误要求journey或封版版本跳过journey |
@@ -52,8 +51,6 @@
 | B6-04 `old_write_rejected` | board@6 项目的受管写必须使用绑定该项目的有效 API Key；旧 X-Agent-Id 回退、无 Key、 未绑定项目或跨项目的 Key 必须被拒绝。通用表/字段/行写、项目删除与初始化要求 scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令沿用其既有范围。 拒绝不得改变业务数据，失败审计可查。项目创建是建立项目的入口，创建后立即受此约束。 |
 | B6-10 `operation_idempotency` | 受管写带稳定 operation_id、请求指纹与预期修订；同 id 同指纹返回原回执，同 id 异指纹冲突，过期修订拒绝。 |
 | B6-11 `command_audit` | 受管领域命令与原通用写共用写服务的事务、业务变更和审计口径；失败审计同样落盘。 |
-| B6-12 `migration_freeze` | 项目契约迁移按项目记录 project_migrations；开始后进入 frozen 窗口，服务端在冻结窗口 拒绝该项目的受管写和管理配置写。应用成功才改绑并解除冻结；失败必须中止迁移、保留失败账本。 迁移备份路径、预检快照和操作时间写入账本。 |
-| B6-13 `migration_rollback` | board@6 项目的每次成功写入累加 project_contracts.write_epoch。迁移后可回退的前提是 epoch 未变化；有新写入时拒绝回退，只能停写、对账后向前修复。回退保留迁移账本， 不抹去历史备份。 |
 | B6-14 `human_readonly` | 人侧业务数据继续只读；078 的项目级配置管理例外不扩展为业务数据写入口。 |
 
 #### 4.2 board@5 基础规则
@@ -106,7 +103,6 @@
 | P3-19 | §4 | 环境阻塞不算产品失败，也不能让对应必验项通过。 |
 | P3-20 | §4 | 070项目/版本初始化、演练和078项目配置在本轮沿用既有受管路径，仍受项目契约绑定和密钥范围约束；078管理配置例外不作为业务数据写入口。 |
 | P3-21 | §5 | `board@6`项目的受管写必须使用绑定该项目的有效API Key；旧`X-Agent-Id`回退、无Key、未绑定项目或跨项目Key一律拒绝；通用表/字段/行写与项目删除要求`scope`含`init`，`scope`为空表示不受范围限制；项目创建是建立契约的入口，创建后立即受此约束。 |
-| P3-22 | §5 | 项目契约迁移期间进入frozen窗口，所有项目写（含管理配置写）返回`migration_frozen`；迁移后产生新写入的项目不能回退（`migration_new_writes`）；迁移预检、备份路径、应用和回退结果写入项目迁移账本。 |
 | P3-23 | §5 | 新契约项目的受管对象只能经受管命令写；通用`/api/agent/tables/**`行写、字段/表修改、导入、删除必须检查契约与对象归属，命中受管对象返回`old_write_rejected`/`forbidden`，业务不变。 |
 
 #### 5.2 protocol@2（旧项目过渡）
@@ -170,9 +166,7 @@
 
 | 编号 | 规则 |
 |---|---|
-| T-06 | 删除旧的非受管接口及兼容路径：旧的`tf-init project`/`version`/`drill`、旧`X-Agent-Id`回退、`managed_pilot=false`绕过、通用写接口直接创建版本、旧默认开发/验收对、旧演练证明；`tf-init connect`只允许受管项目；不保留旧项目旧数据兼容。v1.20.3开发完成后各项目重新跑`tf-init`，数据迁移另行讨论。 |
 | T-08 | `tf-dev-implement`写独立需求验收状态、依赖需求回归状态、bug状态；`tf-dev-check`只检查未完成项并发布测试包，不写这些状态；`tf-test-check`只看测试工作与完成未通过用例。 |
-| T-12 | v1.20.3开发完成后迁移到新版本规范，每个项目重新跑`tf-init`；旧项目、旧数据的迁移方案和窗口后续单独讨论；迁移前的旧项目不属于新标准覆盖范围，也不得据此扩展旧接口。 |
 
 ### 7. 旧项目过渡与废止规则
 
@@ -227,7 +221,4 @@
 | 编号 | 规则 |
 |---|---|
 | V-08 | **状态写入与验收职责**：独立需求验收状态、依赖需求回归状态、bug状态由`tf-dev-implement`写；`tf-dev-check`只检查未完成项并发布测试包，不写三类状态；`tf-test-check`只看测试工作是否完成、是否存在未通过用例；依赖需求（变更回归）指本版依赖需求（变更单）的回归状态，不是测试用例；依赖需求回归状态和bug的回归状态在dev-check域处理，不由test-check处理；当前代码和旧规范中的旧分工按此迁移。 |
-| V-10 | **受管入口与旧接口清退**：当前规范的入口和协议全部受管；规定之外的旧入口全部删除，不做保留。`tf-init`只保留项目创建`onboard`和Agent连通性`connect`（connect只允许受管项目）；删除旧`project`/`version`/`drill`及旧演练兼容；旧版本创建、旧`X-Agent-Id`回退、`managed_pilot=false`绕过、通用写接口直接创建版本、旧默认开发/验收对全部删除；新项目/新版本不得使用旧接口；旧项目按T-12迁移窗口处理，项目重新`tf-init`，数据迁移另行讨论。 |
-| V-12 | **项目迁移**：v1.20.3开发完成后迁移到新版本规范；每个项目重新跑`tf-init`；不保留旧项目、旧数据的运行期兼容；旧数据迁移方案、窗口和保留范围后续单独讨论。 |
-| V-13 | **v1.20.2来源迁移映射**：历史bug来源迁移为`ms_case→test`；历史test-check产生的“执行结果未通过/变更回归未通过”`review→test`；其余`prod`/`review→manual`；`manual`不变；迁移脚本`backend/scripts/migrate_bug_fields_082.py`幂等、经HTTP执行；部署新契约后运行。执行状态见O-016。 |
 | V-14 | **A/B职责隔离**：开发域A不代填实测、不签测试验收、不生成B的证据；测试域B从成品真实入口独立验收；开发Agent与测试Agent只通过平台交互，不做A↔B配对；同一次交付的开发主体不得验收该版本。 |

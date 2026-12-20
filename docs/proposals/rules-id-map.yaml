@@ -44,16 +44,16 @@ decisions:
   D12: V-13、V-14 内容独立保留，编号统一为新 R-*，旧号做别名
 summary:
   total_old_ids: 236
-  total_new_rules: 198
+  total_new_rules: 199
   by_action:
     merge: 38
     keep: 103
     split: 1
     freeze_legacy: 46
     deprecate: 1
-    new: 9
+    new: 10
   by_status:
-    active: 149
+    active: 150
     pending: 2
     legacy: 46
     deprecated: 1
@@ -74,7 +74,7 @@ summary:
     platform/write-protocol.yaml: 12
     process/init.yaml: 8
     process/lifecycle.yaml: 2
-    process/migration.yaml: 6
+    process/migration.yaml: 7
     process/plan.yaml: 8
     process/register.yaml: 10
     process/release.yaml: 10
@@ -1059,6 +1059,8 @@ rules:
   action: keep
   old_ids:
   - P19
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7.1
 - id: R-MIG-002
   title: 项目契约迁移按项目记录 project_migrations；开始后进入 frozen 窗口，服务端在冻结窗口 拒绝该项
   target: process/migration.yaml
@@ -1068,6 +1070,8 @@ rules:
   old_ids:
   - B6-12
   - P3-22
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7
 - id: R-MIG-003
   title: board@6 项目的每次成功写入累加 project_contracts.write_epoch
   target: process/migration.yaml
@@ -1076,6 +1080,8 @@ rules:
   action: keep
   old_ids:
   - B6-13
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7
 - id: R-MIG-004
   title: 删除旧的非受管接口及兼容路径
   target: process/migration.yaml
@@ -1085,6 +1091,9 @@ rules:
   old_ids:
   - T-06
   - V-10
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7.1
+  - docs/RULES.md@T-06/V-10
 - id: R-MIG-005
   title: v1.20.3开发完成后迁移到新版本规范，每个项目重新跑`tf-init`；旧项目、旧数据的迁移方案和窗口后续单独讨论；
   target: process/migration.yaml
@@ -1094,6 +1103,9 @@ rules:
   old_ids:
   - T-12
   - V-12
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7.1
+  - docs/RULES.md@T-12/V-12
 - id: R-MIG-006
   title: v1.20.2来源迁移映射
   target: process/migration.yaml
@@ -1102,6 +1114,8 @@ rules:
   action: keep
   old_ids:
   - V-13
+  design_refs:
+  - docs/RULES.md@V-13
 - id: R-CONV-001
   title: 每张表只有一个完成判据字段；不另设"状态"字段，避免同一问题两个真相
   target: platform/conventions.yaml
@@ -1792,3 +1806,12 @@ rules:
   old_ids: []
   design_refs:
   - RULES_v2.md@2bb5a06#2.4.6
+- id: R-MIG-007
+  title: 旧项目迁移前的兼容门禁
+  target: process/migration.yaml
+  status: active
+  scope: legacy
+  action: new
+  old_ids: []
+  design_refs:
+  - RULES_v2.md@2bb5a06#2.7.1

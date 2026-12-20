@@ -1,0 +1,97 @@
+- id: R-MIG-001
+  title: 旧项目字段迁移幂等且保留值
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: [P19]
+  tests:
+    - backend/tests/test_migration_case_fields_088.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7.1]
+  statement: |
+    迁移单独执行，只处理指定项目：先预览、备份，再按事务写入；重复迁移不重复加字段或改行。
+    存量项目迁移旧来源规格→来源独立需求（合并桥接后移除），补来源依赖需求/来源bug/版本用例
+    清单；旧清单从 run 回填且不覆盖已有清单；支持 dry-run/apply/备份。case 来源：旧「来源规格」
+    改名为「来源独立需求」，保留字段 ID 和原值；新旧字段并存时只补空值，冲突保留新值并报告，
+    默认移除旧字段；补齐「来源依赖需求」「来源bug」。ver.用例清单：缺字段时补建；仅旧版清单
+    为空且有执行记录时，按原 ver.测试用例 的顺序取用例号、去重回填；无法确定有效用例时告警并
+    跳过；已有清单不覆盖，无记录保持空。ver 关闭记录：旧表补齐「关闭理由」「关闭时间」。
+  check: |
+    migrate ⇒ 幂等 ∧ 保留旧来源值 ∧ 补依赖/bug/用例清单字段
+    ∧ 移除来源规格桥接(默认) ∧ 已有用例清单不被覆盖
+  counterexample: |
+    重复迁移重复加字段/改桥接值；run 回填覆盖已有用例清单；丢失旧来源值。
+
+- id: R-MIG-002
+  title: 项目契约迁移冻结窗口与迁移账本
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-12, P3-22]
+  tests:
+    - backend/tests/test_migration_board4.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    项目契约迁移按项目记录 project_migrations；开始后进入 frozen 窗口，服务端在冻结窗口拒绝
+    该项目的受管写和管理配置写，返回 migration_frozen。应用成功才改绑并解除冻结；失败必须中止
+    迁移、保留失败账本；迁移预检、备份路径、预检快照、应用和回退结果及操作时间写入项目迁移
+    账本。迁移后产生新写入的项目不能回退（migration_new_writes）。
+  check: |
+    migration ⇒ frozen 窗口 ⇒ 项目受管写/管理配置写拒绝（migration_frozen）
+    ∧ 成功才改绑并解冻 ∧ 失败中止并保留账本 ∧ 预检/备份/应用/回退结果入账本
+  counterexample: |
+    迁移中仍允许写入；迁移失败却改绑契约；账本缺失备份路径或预检快照。
+
+- id: R-MIG-003
+  title: 迁移后回退限制
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: [B6-13]
+  tests:
+    - backend/tests/test_migration_board4.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7]
+  statement: |
+    board@6 项目的每次成功写入累加 project_contracts.write_epoch。迁移后可回退的前提是
+    epoch 未变化；有新写入时拒绝回退（migration_new_writes），只能停写、对账后向前修复。
+    回退保留迁移账本，不抹去历史备份。
+  check: |
+    回退 ⇒ write_epoch 未变化；有新写入 ⇒ 拒绝回退，停写对账向前修复
+    ∧ 保留账本与历史备份
+  counterexample: |
+    迁移后有新写入仍直接回退旧库；回退抹去迁移账本或备份。
+
+- id: R-MIG-006
+  title: v1.20.2 历史 bug 来源迁移映射
+  status: active
+  scope: new
+  enforced_by: [skill, engine]
+  aliases: [V-13]
+  tests:
+    - backend/tests/test_migration_case_fields_088.py
+  design_refs: [docs/RULES.md@V-13]
+  statement: |
+    v1.20.2 来源迁移映射：历史 bug 来源迁移为 ms_case→test；历史 test-check 产生的
+    「执行结果未通过/变更回归未通过」review→test；其余 prod/review→manual；manual 不变；
+    迁移脚本 backend/scripts/migrate_bug_fields_082.py 幂等、经 HTTP 执行；部署新契约后运行。
+    执行状态见遗留问题 O-016。
+  check: |
+    ms_case→test；历史 test-check 的 review→test；其余 prod/review→manual；manual 不变
+
+- id: R-MIG-007
+  title: 旧项目迁移前的兼容门禁
+  status: active
+  scope: legacy
+  enforced_by: [skill, engine]
+  retire_when: board@5/protocol@2 项目迁移完成（T-06/T-12）
+  tests:
+    - backend/tests/test_migration_case_fields_088.py
+  design_refs: [RULES_v2.md@2bb5a06#2.7.1]
+  statement: |
+    项目缺少「用例清单」字段时，tf-test-plan 停止并提示迁移，tf-dev-check 对旧项目跳过清单
+    闭合校验；已有字段但清单为空时，仍按第四灯闭合规则校验。旧项目缺关闭字段列时，当前关闭
+    脚本可能仅写 dropped，无法完整记录关闭依据。
+  check: |
+    缺 ver.用例清单 ⇒ tf-test-plan 停止提示迁移 ∧ tf-dev-check 跳过闭合校验
+    ；有字段但空清单 ⇒ 仍校验闭合
+  counterexample: |
+    缺用例清单仍推进第二灯；旧项目有清单字段但空清单却跳过闭合校验。

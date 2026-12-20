@@ -1,0 +1,34 @@
+- id: R-MIG-004
+  title: 旧接口清退
+  status: pending
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: [T-06, V-10]
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.7.1
+    - docs/RULES.md@T-06/V-10
+  statement: |
+    删除旧的非受管接口及兼容路径：旧的 tf-init project/version/drill、旧 X-Agent-Id 回退、
+    managed_pilot=false 绕过、通用写接口直接创建版本、旧默认开发/验收对、旧演练证明；
+    tf-init 只保留项目创建 onboard 和 Agent 连通性 connect（connect 只允许受管项目）；
+    不保留旧项目旧数据兼容。v1.20.3 开发完成后各项目重新跑 tf-init，数据迁移另行讨论。
+  check: |
+    旧入口/旧回退/旧演练兼容/通用写建版本 ⇒ 拒绝；tf-init 只保留 onboard/connect
+  counterexample: |
+    保留旧 project/version/drill 或 X-Agent-Id 回退；managed_pilot=false 绕过受管。
+
+- id: R-MIG-005
+  title: 旧项目迁移窗口与旧数据迁移边界
+  status: pending
+  scope: universal
+  enforced_by: [human, skill]
+  aliases: [T-12, V-12]
+  design_refs:
+    - RULES_v2.md@2bb5a06#2.7.1
+    - docs/RULES.md@T-12/V-12
+  statement: |
+    v1.20.3 开发完成后迁移到新版本规范，每个项目重新跑 tf-init；不保留旧项目、旧数据的运行期
+    兼容；旧项目、旧数据的迁移方案、窗口和保留范围后续单独讨论；迁移前的旧项目不属于新标准
+    覆盖范围，也不得据此扩展旧接口。
+  check: |
+    迁移完成前旧项目按旧契约读取；新项目不得扩展旧接口；旧数据迁移方案单独讨论
