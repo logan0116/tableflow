@@ -29,7 +29,7 @@
 
 `GET /api/agent/v3/projects/{project_id}/operations/{operation_id}`（无副作用，行为见 `R-WRITE-012`；工作操作回执见 §4.1）。
 
-## 4. 命令清单（草案）
+## 4. 命令清单
 
 ### 4.1 工作
 
@@ -89,7 +89,7 @@
 - `POST /api/agent/projects/{project_id}/init/drills` 及 `claim` / `respond` / `ack`
 - 078 的设备、Agent、密钥配置继续走人侧管理例外，不作为业务数据写入口。
 
-**待定（非规则）**　是否把这些路径统一迁入 `/api/agent/v3`，在转入 `specs/` 前决定；未决定前不改变旧路径行为。
+既有路径保持兼容；新接口一律使用 `/api/agent/v3` 或既有受管前缀。
 
 
 ## 双状态对象接口（117/118-AR）

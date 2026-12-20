@@ -79,7 +79,7 @@ python3 scripts/tf_test_check.py --version v1.20.12 --apply --confirm <confirmat
 
 ## 不做
 
-- 不写`bug`表（由`tf-register`写）、不写`dep.回归状态`、不写`run.result`。
+- 不写`bug`表（由`tf-register`写）、不写`dep.开发状态`、不写`run.result`。
 - 不改`发布状态`、不发布；不推进`测试`灯。
 - 不直接连数据库。
 

@@ -533,7 +533,7 @@ class Report:
 
 
 def base_parser(description: str) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=description)
+    parser = argparse.ArgumentParser(description=description, epilog="身份模型新契约 board@8/protocol@5：开发/测试双状态（开发状态/测试状态）、显式顺延跨版本对象；旧契约 board@5/6/7 只读兼容。")
     parser.add_argument("--version", required=True, help="目标版本号（版本表行 id，如 v0.7.0）")
     parser.add_argument("--base", default=os.environ.get("TF_BASE"), help="看板地址，默认 TF_BASE")
     parser.add_argument("--project", default=os.environ.get("TF_PROJECT", "tableflow"))

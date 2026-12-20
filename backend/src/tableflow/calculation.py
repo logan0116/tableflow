@@ -540,8 +540,54 @@ def _selected_target_rows(
     return selected, dangling
 
 
+def _selected_pairs(
+    conn: sqlite3.Connection,
+    source: str,
+    row_values: dict[str, Any],
+    target_table: str,
+    rows_cache: dict[str, dict[str, dict[str, Any]]],
+) -> tuple[list[tuple[str, dict[str, Any]]], int]:
+    ids = row_values.get(source)
+    if not isinstance(ids, list):
+        return [], 0
+    target = _target_rows(conn, target_table, rows_cache)
+    pairs: list[tuple[str, dict[str, Any]]] = []
+    seen: set[str] = set()
+    dangling = 0
+    for target_id in ids:
+        if not isinstance(target_id, str) or target_id in seen:
+            continue
+        seen.add(target_id)
+        if target_id in target:
+            pairs.append((target_id, target[target_id]))
+        else:
+            dangling += 1
+    return pairs, dangling
+
+
+def _carried_out_ids(
+    conn: sqlite3.Connection, table_id: str, row_id: str, target_table: str
+) -> set[str]:
+    """119：版本行上已显式顺延到其他版本的对象不在源版本重复计入完成。"""
+    table = conn.execute("SELECT name, project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
+    if table is None or table["name"] != "版本管理":
+        return set()
+    if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='version_carryovers'"
+    ).fetchone() is None:
+        return set()
+    rows = conn.execute(
+        "SELECT object_id FROM version_carryovers"
+        " WHERE project_id = ? AND source_version = ? AND object_table = ? AND status = 'active'",
+        (table["project_id"], row_id, target_table),
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
 def _compute_relation_kind(
     conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
     field: sqlite3.Row,
     options: dict[str, Any],
     fields: dict[str, sqlite3.Row],
@@ -554,17 +600,20 @@ def _compute_relation_kind(
     target_table = _relation_target(_loads(source_field["options"]))
     if target_table is None:
         raise WriteError("source relation 缺少目标表")
-    selected, dangling = _selected_target_rows(
-        conn, source, row_values, target_table, rows_cache
-    )
+    pairs, dangling = _selected_pairs(conn, source, row_values, target_table, rows_cache)
+    selected = [values for _, values in pairs]
+    carried_out = _carried_out_ids(conn, table_id, row_id, target_table)
+    active_pairs = [(tid, values) for tid, values in pairs if tid not in carried_out]
     where = options.get("where")
     matched = selected
     if isinstance(where, dict):
         matched = [
             values
-            for values in selected
+            for tid, values in active_pairs
             if values.get(where["field_id"]) == where["equals"]
         ]
+    elif carried_out:
+        matched = [values for _, values in active_pairs]
 
     if kind == "count":
         # 数量描述"仍然存在的行"，悬空引用不计入（003 FR-016）。
@@ -591,7 +640,7 @@ def _compute_relation_kind(
         target_field = options["field_id"]
         numbers = [
             values.get(target_field)
-            for values in selected
+            for values in (selected if not carried_out else [v for _, v in active_pairs])
             if isinstance(values.get(target_field), (int, float))
             and not isinstance(values.get(target_field), bool)
         ]
@@ -602,8 +651,11 @@ def _compute_relation_kind(
 
     if kind == "rollup":
         target_field = options["field_id"]
-        values = [values_.get(target_field) for values_ in selected]
         aggregate = options["aggregate"]
+        rollup_pairs = pairs if aggregate in BOOLEAN_AGGREGATES else (
+            active_pairs if carried_out else pairs
+        )
+        values = [values_.get(target_field) for _, values_ in rollup_pairs]
         if aggregate in BOOLEAN_AGGREGATES:
             equals = options["equals"]
             require = options.get("require") or []
@@ -612,8 +664,9 @@ def _compute_relation_kind(
                 return all(values_.get(cond["field_id"]) == cond["equals"] for cond in require)
 
             results = [
-                _matches(values_) and values_.get(target_field) == equals
-                for values_ in selected
+                False if (aggregate in BOOLEAN_AGGREGATES and carried_out and tid in carried_out)
+                else (_matches(values_) and values_.get(target_field) == equals)
+                for tid, values_ in pairs
             ]
             # 悬空引用 = 集合里有一行无法核验（目标行已不存在）。
             # 开世界假设：无法核验的成员既不能证明"全部满足/all"，也不能证明"没有任何满足/none"，
@@ -704,7 +757,9 @@ def compute_value(
     if kind == "and":
         return _compute_and(conn, table_id, row_id, options, fields, row_values, cache, stored)
     if kind in {"count", "percent", "sum", "rollup", "ratio"}:
-        return _compute_relation_kind(conn, field, options, fields, row_values, rows_cache)
+        return _compute_relation_kind(
+            conn, table_id, row_id, field, options, fields, row_values, rows_cache
+        )
     raise WriteError(f"未知计算类型：{kind}")
 
 

@@ -12,7 +12,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import init_flow, version_stage
+from . import dual_state, init_flow, version_stage
 from .errors import WriteError
 
 _BODY_KEYS = frozenset({"spec"})
@@ -98,7 +98,9 @@ def _indep_relation(conn: sqlite3.Connection, project_id: str, version_fields: d
         if target_row is None:
             continue
         target_fields = write_service._fields_map(conn, target_id)
-        if any(f["name"] == "验收状态" for f in target_fields.values()):
+        if any(f["name"] == "验收状态" for f in target_fields.values()) or (
+            dual_state.object_kind(target_fields) == "indep"
+        ):
             candidates.append((field, target_id))
     if candidates:
         return candidates[0]

@@ -45,7 +45,116 @@
 
 - [x] 13 个技能 `SKILL.md` 同步新口径与旧契约兼容说明（本文件 + 技能文档）。
 - [x] 111–119 规格、计划、任务与测试证据可定位；追溯矩阵覆盖 111–120。
-- [x] 后端全量测试：`(cd backend && .venv/bin/python -m pytest -q)`（860 passed）。
+- [x] 后端全量测试：`(cd backend && .venv/bin/python -m pytest -q)`（867 passed）。
 - [x] 静态检查：`ruff check .`、`check_contracts.py`、`check_contract_drift.py`、`check_rules.py`、`build_rules_doc.py --check`、`check_skill_fields.py --strict`。
 - [x] 前端：`(cd frontend && npm test && npm run build)`。
 - [x] 收口材料：合约/协议/迁移说明/已知限制/提交证据与验证命令；独立验收由测试 Agent 在 `v1.22.9` 执行，不混淆本地回归与独立验收。
+
+
+## 7. 场景级追溯矩阵（111–120）
+
+| 场景 ID | 规格/设计 | 实现/测试/文档证据 |
+|---|---|---|
+| `111-AR-US1-AS1` | `specs/111-project-agent-model/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py`；`specs/111-project-agent-model/` |
+| `111-AR-US1-AS2` | `specs/111-project-agent-model/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py`；`specs/111-project-agent-model/` |
+| `111-AR-US1-AS3` | `specs/111-project-agent-model/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py`；`specs/111-project-agent-model/` |
+| `111-AR-US2-AS1` | `specs/111-project-agent-model/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py`；`specs/111-project-agent-model/` |
+| `111-AR-US2-AS2` | `specs/111-project-agent-model/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py`；`specs/111-project-agent-model/` |
+| `111-AR-US2-AS3` | `specs/111-project-agent-model/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py`；`specs/111-project-agent-model/` |
+| `111-AR-US2-AS4` | `specs/111-project-agent-model/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py`；`specs/111-project-agent-model/` |
+| `112-AR-US1-AS1` | `specs/112-startup-credential-flow/spec.md` | `backend/tests/test_startup_credential_112.py`；`tf-init`；`IdentityPage.tsx` |
+| `112-AR-US1-AS2` | `specs/112-startup-credential-flow/spec.md` | `backend/tests/test_startup_credential_112.py`；`tf-init`；`IdentityPage.tsx` |
+| `112-AR-US1-AS3` | `specs/112-startup-credential-flow/spec.md` | `backend/tests/test_startup_credential_112.py`；`tf-init`；`IdentityPage.tsx` |
+| `112-AR-US2-AS1` | `specs/112-startup-credential-flow/spec.md` | `backend/tests/test_startup_credential_112.py`；`tf-init`；`IdentityPage.tsx` |
+| `112-AR-US2-AS2` | `specs/112-startup-credential-flow/spec.md` | `backend/tests/test_startup_credential_112.py`；`tf-init`；`IdentityPage.tsx` |
+| `112-AR-US2-AS3` | `specs/112-startup-credential-flow/spec.md` | `backend/tests/test_startup_credential_112.py`；`tf-init`；`IdentityPage.tsx` |
+| `112-AR-US2-AS4` | `specs/112-startup-credential-flow/spec.md` | `backend/tests/test_startup_credential_112.py`；`tf-init`；`IdentityPage.tsx` |
+| `113-AR-US1-AS1` | `specs/113-role-permission-boundary/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py` |
+| `113-AR-US1-AS2` | `specs/113-role-permission-boundary/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py` |
+| `113-AR-US1-AS3` | `specs/113-role-permission-boundary/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py` |
+| `113-AR-US1-AS4` | `specs/113-role-permission-boundary/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py` |
+| `113-AR-US2-AS1` | `specs/113-role-permission-boundary/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py` |
+| `113-AR-US2-AS2` | `specs/113-role-permission-boundary/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py` |
+| `113-AR-US2-AS3` | `specs/113-role-permission-boundary/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py` |
+| `113-AR-US2-AS4` | `specs/113-role-permission-boundary/spec.md` | `backend/tests/test_identity_111_113.py`；`identity.py` |
+| `114-AR-US1-AS1` | `specs/114-test-design-ownership-design/spec.md` | `backend/tests/test_test_design_ownership_114.py`；`docs/product/next/2026-12-20-test-design-ownership-design.md` |
+| `114-AR-US1-AS2` | `specs/114-test-design-ownership-design/spec.md` | `backend/tests/test_test_design_ownership_114.py`；`docs/product/next/2026-12-20-test-design-ownership-design.md` |
+| `114-AR-US1-AS3` | `specs/114-test-design-ownership-design/spec.md` | `backend/tests/test_test_design_ownership_114.py`；`docs/product/next/2026-12-20-test-design-ownership-design.md` |
+| `114-AR-US2-AS1` | `specs/114-test-design-ownership-design/spec.md` | `backend/tests/test_test_design_ownership_114.py`；`docs/product/next/2026-12-20-test-design-ownership-design.md` |
+| `114-AR-US2-AS2` | `specs/114-test-design-ownership-design/spec.md` | `backend/tests/test_test_design_ownership_114.py`；`docs/product/next/2026-12-20-test-design-ownership-design.md` |
+| `114-AR-US2-AS3` | `specs/114-test-design-ownership-design/spec.md` | `backend/tests/test_test_design_ownership_114.py`；`docs/product/next/2026-12-20-test-design-ownership-design.md` |
+| `114-AR-US2-AS4` | `specs/114-test-design-ownership-design/spec.md` | `backend/tests/test_test_design_ownership_114.py`；`docs/product/next/2026-12-20-test-design-ownership-design.md` |
+| `115-AR-US1-AS1` | `specs/115-six-lights-orchestration/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；技能脚本 |
+| `115-AR-US1-AS2` | `specs/115-six-lights-orchestration/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；技能脚本 |
+| `115-AR-US1-AS3` | `specs/115-six-lights-orchestration/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；技能脚本 |
+| `115-AR-US1-AS4` | `specs/115-six-lights-orchestration/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；技能脚本 |
+| `115-AR-US2-AS1` | `specs/115-six-lights-orchestration/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；技能脚本 |
+| `115-AR-US2-AS2` | `specs/115-six-lights-orchestration/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；技能脚本 |
+| `115-AR-US2-AS3` | `specs/115-six-lights-orchestration/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；技能脚本 |
+| `115-AR-US2-AS4` | `specs/115-six-lights-orchestration/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；技能脚本 |
+| `116-AR-US1-AS1` | `specs/116-case-manifest-lifecycle/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；清单门禁 |
+| `116-AR-US1-AS2` | `specs/116-case-manifest-lifecycle/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；清单门禁 |
+| `116-AR-US1-AS3` | `specs/116-case-manifest-lifecycle/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；清单门禁 |
+| `116-AR-US1-AS4` | `specs/116-case-manifest-lifecycle/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；清单门禁 |
+| `116-AR-US2-AS1` | `specs/116-case-manifest-lifecycle/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；清单门禁 |
+| `116-AR-US2-AS2` | `specs/116-case-manifest-lifecycle/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；清单门禁 |
+| `116-AR-US2-AS3` | `specs/116-case-manifest-lifecycle/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；清单门禁 |
+| `116-AR-US2-AS4` | `specs/116-case-manifest-lifecycle/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；清单门禁 |
+| `116-AR-US2-AS5` | `specs/116-case-manifest-lifecycle/spec.md` | `backend/tests/test_orchestration_manifest_115_116.py`；`test_bugfix_1228.py`；清单门禁 |
+| `117-AR-US1-AS1` | `specs/117-object-dual-state-schema/spec.md` | `backend/tests/test_dual_state_117_118.py`；`test_bugfix_12210.py`；契约/模板/迁移 |
+| `117-AR-US1-AS2` | `specs/117-object-dual-state-schema/spec.md` | `backend/tests/test_dual_state_117_118.py`；`test_bugfix_12210.py`；契约/模板/迁移 |
+| `117-AR-US1-AS3` | `specs/117-object-dual-state-schema/spec.md` | `backend/tests/test_dual_state_117_118.py`；`test_bugfix_12210.py`；契约/模板/迁移 |
+| `117-AR-US1-AS4` | `specs/117-object-dual-state-schema/spec.md` | `backend/tests/test_dual_state_117_118.py`；`test_bugfix_12210.py`；契约/模板/迁移 |
+| `117-AR-US2-AS1` | `specs/117-object-dual-state-schema/spec.md` | `backend/tests/test_dual_state_117_118.py`；`test_bugfix_12210.py`；契约/模板/迁移 |
+| `117-AR-US2-AS2` | `specs/117-object-dual-state-schema/spec.md` | `backend/tests/test_dual_state_117_118.py`；`test_bugfix_12210.py`；契约/模板/迁移 |
+| `117-AR-US2-AS3` | `specs/117-object-dual-state-schema/spec.md` | `backend/tests/test_dual_state_117_118.py`；`test_bugfix_12210.py`；契约/模板/迁移 |
+| `117-AR-US2-AS4` | `specs/117-object-dual-state-schema/spec.md` | `backend/tests/test_dual_state_117_118.py`；`test_bugfix_12210.py`；契约/模板/迁移 |
+| `118-AR-US1-AS1` | `specs/118-dual-acceptance-gates/spec.md` | `backend/tests/test_dual_state_117_118.py`；`dual_state.py`；门禁 |
+| `118-AR-US1-AS2` | `specs/118-dual-acceptance-gates/spec.md` | `backend/tests/test_dual_state_117_118.py`；`dual_state.py`；门禁 |
+| `118-AR-US1-AS3` | `specs/118-dual-acceptance-gates/spec.md` | `backend/tests/test_dual_state_117_118.py`；`dual_state.py`；门禁 |
+| `118-AR-US1-AS4` | `specs/118-dual-acceptance-gates/spec.md` | `backend/tests/test_dual_state_117_118.py`；`dual_state.py`；门禁 |
+| `118-AR-US2-AS1` | `specs/118-dual-acceptance-gates/spec.md` | `backend/tests/test_dual_state_117_118.py`；`dual_state.py`；门禁 |
+| `118-AR-US2-AS2` | `specs/118-dual-acceptance-gates/spec.md` | `backend/tests/test_dual_state_117_118.py`；`dual_state.py`；门禁 |
+| `118-AR-US2-AS3` | `specs/118-dual-acceptance-gates/spec.md` | `backend/tests/test_dual_state_117_118.py`；`dual_state.py`；门禁 |
+| `118-AR-US2-AS4` | `specs/118-dual-acceptance-gates/spec.md` | `backend/tests/test_dual_state_117_118.py`；`dual_state.py`；门禁 |
+| `119-AR-US1-AS1` | `specs/119-cross-version-carry-over/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`carry_flow.py`；发布/关闭门禁 |
+| `119-AR-US1-AS2` | `specs/119-cross-version-carry-over/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`carry_flow.py`；发布/关闭门禁 |
+| `119-AR-US1-AS3` | `specs/119-cross-version-carry-over/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`carry_flow.py`；发布/关闭门禁 |
+| `119-AR-US1-AS4` | `specs/119-cross-version-carry-over/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`carry_flow.py`；发布/关闭门禁 |
+| `119-AR-US2-AS1` | `specs/119-cross-version-carry-over/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`carry_flow.py`；发布/关闭门禁 |
+| `119-AR-US2-AS2` | `specs/119-cross-version-carry-over/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`carry_flow.py`；发布/关闭门禁 |
+| `119-AR-US2-AS3` | `specs/119-cross-version-carry-over/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`carry_flow.py`；发布/关闭门禁 |
+| `119-AR-US2-AS4` | `specs/119-cross-version-carry-over/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`carry_flow.py`；发布/关闭门禁 |
+| `120-AR-US1-AS1` | `specs/120-redesign-rollout-closure/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`test_bugfix_12211.py`；本收口文档 |
+| `120-AR-US1-AS2` | `specs/120-redesign-rollout-closure/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`test_bugfix_12211.py`；本收口文档 |
+| `120-AR-US1-AS3` | `specs/120-redesign-rollout-closure/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`test_bugfix_12211.py`；本收口文档 |
+| `120-AR-US1-AS4` | `specs/120-redesign-rollout-closure/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`test_bugfix_12211.py`；本收口文档 |
+| `120-AR-US2-AS1` | `specs/120-redesign-rollout-closure/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`test_bugfix_12211.py`；本收口文档 |
+| `120-AR-US2-AS2` | `specs/120-redesign-rollout-closure/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`test_bugfix_12211.py`；本收口文档 |
+| `120-AR-US2-AS3` | `specs/120-redesign-rollout-closure/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`test_bugfix_12211.py`；本收口文档 |
+| `120-AR-US2-AS4` | `specs/120-redesign-rollout-closure/spec.md` | `backend/tests/test_carryover_closure_119_120.py`；`test_bugfix_12211.py`；本收口文档 |
+
+## 8. 缺陷与复验状态
+
+- `BUG-v1.22.7-01`～`BUG-v1.22.7-04`（117-AR-C03/C04/C06/C07）：已由 `v1.22.10` 修复，解决版本 `v1.22.10`；`v1.22.11` 在 `117-AR-C03/C04/C06/C07` 回归中继续复验。
+- `BUG-v1.22.9-01`～`BUG-v1.22.9-10`：由 `v1.22.11` 修复（顺延一次性计数/过期顺延复验/关闭只读/生命周期双状态/技能帮助/文档口径/字段检查覆盖/场景追溯/收口材料）。
+- 当前版本 `v1.22.11` 的 local 回归结果见下节；B 独立验收与复测清单由测试 Agent 执行。
+
+## 9. 提交证据与未验证项
+
+- 基线提交：`9d9636b`（v1.22.10 修复完成提交）；本版收口提交：`SELF_COMMIT_SHA`。
+- 已验证项：后端全量 pytest、ruff、check_contracts、check_contract_drift（board@7/board@8）、check_rules、build_rules_doc --check、check_skill_fields --strict、前端 npm test/build。
+- 未验证/独立验收项：测试 Agent 对 `v1.22.11` 的独立复测与发布前成品实测尚未执行；旧契约项目在生产环境的迁移/退出操作未在本仓库测试范围内执行；独立验收结论以协调端看板为准。不把本地回归当作独立验收通过。
+
+## 10. 收口复验命令与证据
+
+```bash
+(cd backend && .venv/bin/python -m pytest -q)
+(cd backend && .venv/bin/ruff check .)
+(cd backend && .venv/bin/python scripts/check_contracts.py)
+(cd backend && .venv/bin/python scripts/check_contract_drift.py)
+(cd backend && .venv/bin/python scripts/check_skill_fields.py --strict)
+(cd backend && .venv/bin/python scripts/check_rules.py)
+(cd backend && .venv/bin/python scripts/build_rules_doc.py --check)
+(cd frontend && npm test && npm run build)
+```

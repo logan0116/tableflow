@@ -21,6 +21,7 @@ import sqlite3
 from typing import Any
 
 from . import version_stage
+from . import dual_state
 from .errors import WriteError
 
 # board@5 前是三元域，迁移未完成的项目仍按三元识别
@@ -80,7 +81,17 @@ def _acceptance_field(fields: dict[str, sqlite3.Row]) -> sqlite3.Row | None:
         for field in fields.values()
         if field["type"] == "enum" and _enum_values(field) in ACCEPTANCE_DOMAINS
     ]
-    return candidates[0] if len(candidates) == 1 else None
+    if len(candidates) == 1:
+        return candidates[0]
+    if dual_state.object_kind(fields) == "indep":
+        dev = _by_name(fields, "开发状态")
+        if dev is not None:
+            return dev
+    return None
+
+
+def _test_status_field(fields: dict[str, sqlite3.Row]) -> sqlite3.Row | None:
+    return _by_name(fields, "测试状态")
 
 
 def _by_name(fields: dict[str, sqlite3.Row], name: str) -> sqlite3.Row | None:
@@ -486,7 +497,7 @@ def split_spec(
         raise WriteError(f"独立需求 {row_id} 不存在")
     data = _loads(row["data"]) or {}
     state = data.get(acceptance["id"])
-    if state == "accepted":
+    if state == "accepted" or (acceptance["name"] == "开发状态" and state == "done"):
         raise WriteError(f"{row_id} 已验收通过，范围变化请开依赖需求，不要拆分（L6）")
     if conn.execute(
         "SELECT 1 FROM row_records WHERE table_id = ? AND id = ?", (table_id, target_text)
@@ -499,6 +510,9 @@ def split_spec(
     new_log = (str(old_log).rstrip("\n") + "\n" + line).strip() if old_log else line
 
     base_values: dict[str, Any] = {acceptance["id"]: "pending"}
+    test_status_field = _test_status_field(fields)
+    if test_status_field is not None:
+        base_values[test_status_field["id"]] = "pending"
     id_field = _by_name(fields, "编号")
     clause_field = _by_name(fields, "条款")
     if id_field is not None:

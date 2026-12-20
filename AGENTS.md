@@ -71,7 +71,7 @@
 
 ## 开发和写入边界
 
-- 新项目默认绑定 [board@7](docs/rules/contracts/board@7.yaml) 和 [protocol@4](docs/rules/contracts/protocol@4.md)。board@6/protocol@3 与 board@5/protocol@2 保留给已有项目，字段与迁移同时对照 [board@7](docs/rules/contracts/board@7.yaml)。未显式迁移的旧项目按 board@5/protocol@2 读取。先查项目绑定，不能将同一交付按两套规则判定。
+- 新身份模型项目使用 [board@8](docs/rules/contracts/board@8.yaml) 与 [protocol@5](docs/rules/contracts/protocol@5.md)；旧契约项目保留 board@7/protocol@4、board@6/protocol@3 与 board@5/protocol@2 只读兼容与显式迁移。字段与迁移同时对照对应契约；未显式迁移的旧项目按原绑定读取。先查项目绑定，不能将同一交付按两套规则判定。
 - 业务表人侧只读。管理口令只允许受控维护设备、主体、绑定和凭据。不得借管理通道填写业务行、分工、验收或隔离结论。技能未覆盖的授权操作按当前接口契约执行。受管动作走对应领域命令，通用行写仅用于允许的非受管对象。禁止直接写业务库、绕过校验或从后台制造通过。
 - 允许的通用行操作使用 `POST /api/agent/tables/{table_id}/rows/{row_id}` 新建、`PATCH` 更新。`values` 的键为字段 ID。先读项目、表和字段定义，逐项确认归属。批写中所有表须属于同一项目并匹配凭据。受管写按协议使用稳定操作号和预期修订，跨资源一致性由服务端事务保证。
 - 成功后回读目标字段和回执。确定失败先处理原因。超时或结果未知先查原操作并对账，不换号盲重试。登记、关联用例、发现版本处置分步核实，只补未完成的步骤。写入和审计应在同一事务，失败保留脱敏审计。

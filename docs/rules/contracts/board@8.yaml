@@ -28,7 +28,7 @@ conventions:
   relation_status_column: relation字段options.status_field（关联弹层第三列）指向目标表的完成判据字段，不是表里第一个enum：indep→验收状态（spec.dev_status）、dep→回归状态（change.dev_status）、bug→状态（bug.test_status）、run→执行状态（run.state）、case→不给状态列（用例是资产，无完成判据）。
   object_boundary: 规格、独立需求、依赖需求是三种对象，不是同一种东西的三个叫法：规格是某项能力的行为约定，长期存在并可修订；独立需求是首次建立该能力的一次交付；依赖需求是其后基于既有规格的一次增量。冻结的是交付记录（范围、结论、证据），不是规格内容。
   delivery_once: 一次交付工作不得重复计入版本：同一独立需求在所有版本的独立需求管理中出现次数不超过 1；同一依赖需求在所有版本的依赖需求管理中出现次数不超过
-    1。判定取全部 ver 行关联的并集计次。
+    1。判定取全部 ver 行关联的并集计次。；119 顺延例外：未闭环对象经显式顺延进入目标版本后，源版本计算字段/交付计数排除该顺延对象，仅目标版本计入完成，不重复计入已完成交付。
   relation_direction: 全域关系单向且无环（引擎禁双向）：ver→indep、ver→dep、ver→bug、ver→run、ver→case、run→case、case→indep、case→dep、case→bug、dep→indep、bug→indep。默认任何一对表之间只允许一条边；057
     起缺陷与版本是例外——缺陷持有发现版本与解决版本两条边，版本持有待清集合与本版发现两条边，四条边语义不同（时间位置、工作范围、系统聚合集合），不构成同一条边的双向复制。085
     起缺陷与用例是例外——case.来源bug记录用户自建bug产生的验证用例来源，bug.关联用例记录该bug由哪些用例测出；双向写入仅发生在用户自建bug路径，test-check复用场景只写bug.关联用例。执行记录不得再有指向版本的字段，版本是执行清单的唯一持有者。

@@ -74,20 +74,55 @@ def _check_target_status(conn: sqlite3.Connection, project_id: str, version_id: 
         raise WriteError(f"目标版本 {version_id} 已封版/已发布，不能接收顺延对象", status=409)
 
 
+def _target_mounts_object(
+    conn: sqlite3.Connection, project_id: str, target_version: str, item: dict[str, Any]
+) -> bool:
+    _tid, fields, data = _version_row(conn, project_id, target_version)
+    relation_name = RELATION_BY_KIND.get(item["kind"])
+    if relation_name is None:
+        return False
+    relation_field = _field(fields, relation_name)
+    if relation_field is None:
+        return False
+    value = data.get(relation_field["id"])
+    return isinstance(value, list) and item["row_id"] in value
+
+
 def valid_carryover_source(conn: sqlite3.Connection, project_id: str, source_version: str,
                            object_table: str, object_id: str) -> bool:
-    """供发布/关闭门禁：该对象在源版本是否有有效的显式顺延目标/原因。"""
+    """供发布/关闭门禁：该对象在源版本是否有当前有效、未过期的显式顺延。"""
     rows = conn.execute(
         "SELECT * FROM version_carryovers WHERE project_id = ? AND source_version = ?"
         " AND object_table = ? AND object_id = ? AND status = 'active'",
         (project_id, source_version, object_table, object_id),
     ).fetchall()
+    if not rows:
+        return False
+    _vtid, source_fields, source_data = _version_row(conn, project_id, source_version)
+    current = next(
+        (
+            item for item in dual_state.version_objects(conn, source_fields, source_data)
+            if item["table_id"] == object_table and item["row_id"] == object_id
+        ),
+        None,
+    )
+    if current is None:
+        return False
+    if current["dev"] in dual_state.DEV_COMPLETE and current["test"] in dual_state.TEST_COMPLETE:
+        return False
     for row in rows:
         if not str(row["reason"] or "").strip():
+            continue
+        if (
+            row["source_dev_status"] != current["dev"]
+            or row["source_test_status"] != current["test"]
+        ):
             continue
         try:
             _check_target_status(conn, project_id, row["target_version"])
         except WriteError:
+            continue
+        if not _target_mounts_object(conn, project_id, row["target_version"], current):
             continue
         return True
     return False

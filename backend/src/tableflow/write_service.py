@@ -1631,6 +1631,17 @@ def update_row(
     if not internal:
         _reject_system_maintained(fields, values)
     old_values = _loads(row["data"]) or {}
+    table_meta = conn.execute("SELECT name FROM tables WHERE id = ?", (table_id,)).fetchone()
+    release_status_field = next(
+        (f for f in fields.values() if f["name"] == "发布状态"), None
+    )
+    if (
+        table_meta is not None
+        and table_meta["name"] == "版本管理"
+        and release_status_field is not None
+        and old_values.get(release_status_field["id"]) == "dropped"
+    ):
+        raise WriteError("版本已关闭（dropped）：历史只读，不能再修改版本行")
     if version_stage.stage_nodes(fields) is not None and not internal:
         manifest_field = next(
             (field for field in fields.values() if field["name"] == "用例清单"), None

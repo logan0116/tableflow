@@ -2617,12 +2617,12 @@ tf-test-check 预览失败用例时返回 bug_confirmation 和 bug_confirmation_
 
 **规则**
 
-每个项目有且只有一套持久契约绑定；新项目默认 board@7/protocol@4，已有项目保持既有绑定：
+每个项目有且只有一套持久契约绑定；新身份模型项目使用 board@8/protocol@5；旧契约项目保持原有绑定，已有项目保持既有绑定：
 board@5/protocol@2 或 board@6/protocol@3。
 
 **判定**
 
-每个项目唯一绑定契约；新项目默认 board@7/protocol@4；已有项目保持 board@5/protocol@2 或 board@6/protocol@3
+每个项目唯一绑定契约；新身份模型项目使用 board@8/protocol@5；旧契约项目保持原有绑定；已有项目保持 board@5/protocol@2 或 board@6/protocol@3
 
 **反例**
 
@@ -2676,7 +2676,7 @@ board@5/protocol@2 或 board@6/protocol@3。
 
 **规则**
 
-协议按项目选择：新项目默认 board@7/protocol@4（路由前缀沿用 /api/agent/v3）；
+协议按项目选择：新身份模型项目使用 board@8/protocol@5；旧契约项目保持原有绑定（路由前缀沿用 /api/agent/v3）；
 未迁移项目继续 protocol@2，已有 board@6 项目继续 protocol@3，旧路径和旧语义不变。
 
 **判定**

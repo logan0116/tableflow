@@ -16,7 +16,8 @@ ALLOWED = ("bug", "case")
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="把已有用例关联到缺陷（只写 bug.关联用例；可多个；不改用例来源）"
+        description="把已有用例关联到缺陷（只写 bug.关联用例；可多个；不改用例来源）",
+        epilog="身份模型新契约 board@8/protocol@5：开发/测试双状态（开发状态/测试状态）、显式顺延跨版本对象；旧契约 board@5/6/7 只读兼容。",
     )
     parser.add_argument("--base", default=os.environ.get("TF_BASE"), help="看板地址，默认 TF_BASE")
     parser.add_argument("--project", default=os.environ.get("TF_PROJECT", "tableflow"))

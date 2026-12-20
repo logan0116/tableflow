@@ -7,7 +7,7 @@ meta:
   project: tableflow
   scope:
   - 统一收敛 board@5 六表字段/状态/关系/迁移定义与 board@6 受管对象、契约绑定、迁移与兼容规则
-  - 新项目默认绑定 board@7/protocol@4；已有项目保持 board@5/protocol@2 或 board@6/protocol@3，或经显式迁移升级
+  - board@7/protocol@4 为历史契约；新身份模型项目使用 board@8/protocol@5，已有旧项目保持原绑定或经显式迁移升级
   - 规则正文统一由 docs/rules/current/ 承载，本契约只保留机器可读定义，不重复 rules 块
   out_of_scope:
   - 计算口径的落地、重算与空集/悬空处理（010；六节点的条件表达式归 023）

@@ -28,7 +28,8 @@ SOURCE_ALIASES = {
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="按 Agent 设计的结构化用例记录 case：唯一来源+版本门禁；不写spec/版本/run"
+        description="按 Agent 设计的结构化用例记录 case：唯一来源+版本门禁；不写spec/版本/run",
+        epilog="身份模型新契约 board@8/protocol@5：开发/测试双状态（开发状态/测试状态）、显式顺延跨版本对象；旧契约 board@5/6/7 只读兼容。",
     )
     parser.add_argument("--base", default=os.environ.get("TF_BASE"), help="看板地址，默认 TF_BASE")
     parser.add_argument("--project", default=os.environ.get("TF_PROJECT", "tableflow"))
