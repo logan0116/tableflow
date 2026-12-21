@@ -100,13 +100,16 @@
   tests:
     - backend/tests/test_known_bugs_scope_068.py
   statement: |
-    版本表的待清缺陷两列由 ver.bug_ratio = ratio(ver.bugs, bug.status == closed) 与
-    ver.bug_clear = rollup(ver.bugs, bug.status, all == closed) 表达，集合成员限本版
-    需要清零的既有缺陷；不单独存总数与未解决数，避免同一问题两个真相。两者都是展示字段，
-    不直接参与发布条件。
+    版本表的待清缺陷两列由计算字段表达：旧契约 ver.bug_ratio = ratio(ver.bugs,
+    bug.status == closed) 与 ver.bug_clear = rollup(ver.bugs, bug.status, all == closed)；
+    board@8 双状态按缺陷测试状态判定：ver.bug_ratio = ratio(ver.bugs, bug.测试状态 == passed)
+    与 ver.bug_clear = rollup(ver.bugs, bug.测试状态, all == passed)。集合成员限本版需要清零
+    的既有缺陷；不单独存总数与未解决数，避免同一问题两个真相。两者都是展示字段，不直接参与
+    发布条件。
   check: |
-    ver.bug_ratio = ratio(ver.bugs, bug.status == closed)
-    ∧ ver.bug_clear = rollup(ver.bugs, bug.status, all == closed)
+    旧契约 ver.bug_ratio = ratio(ver.bugs, bug.status == closed)
+    ∧ ver.bug_clear = rollup(ver.bugs, bug.status, all == closed)；
+    board@8 同式改用 bug.测试状态 == passed
 
 - id: R-VER-008
   title: 交付范围与测试范围分离

@@ -1,6 +1,6 @@
 ---
 name: tf-dev-implement
-description: "推进 tableflow board@5 版本第 3 节点「开发」（软件开发角色）：驱动 speckit 实现侧全流程 plan → tasks → implement——按 spec.md 场景生成并校验 plan.md 与 tasks.md，要求任务全部勾选且单测通过，然后写 indep 的 speckit-plan/task/implement 状态与 ver.开发=done 并回读。支持 --plan-only、--force-plan、--force-tasks、--test-cmd、--dry-run、--spec、--no-stage；版本没有独立需求时按缺陷/变更单收口。触发词：tf-dev-implement、开发完成、第3节点、实现状态、任务清单、开发节点、生成计划、生成任务。"
+description: "推进 tableflow 版本第 3 节点「开发」（开发 Agent；board@8/protocol@5 与旧契约兼容）：驱动 speckit 实现侧全流程 plan → tasks → implement——按 spec.md 场景生成并校验 plan.md 与 tasks.md，要求任务全部勾选且单测通过；开发收口写三类对象开发侧状态（旧契约验收/回归/状态字段；board@8 开发状态=done，不写测试状态）与解决版本号，然后写 ver.开发=done 并回读。支持 --plan-only、--force-plan、--force-tasks、--test-cmd、--dry-run、--spec、--no-stage；版本没有独立需求时按缺陷/变更单收口。触发词：tf-dev-implement、开发完成、第3节点、实现状态、任务清单、开发节点、生成计划、生成任务。"
 ---
 
 # tf-dev-implement：开发做完了吗？
@@ -11,7 +11,7 @@ description: "推进 tableflow board@5 版本第 3 节点「开发」（软件�
 - 节点：`ver.stage.dev`（字段名「开发」）
 - 表作用域：读/写 `版本管理`/`独立规格需求`；不碰 `dep`/`case`/`run`/`bug`
 - 本地作用域：读 `specs/<dir>/spec.md`；写 `specs/<dir>/plan.md`、`specs/<dir>/tasks.md`
-- 口径来源：需求 042-AR、board@5 `rules.version_stage_serial`
+- 口径来源：需求 042-AR、`docs/RULES.md`（R-STAGE/R-SKILL-121 等现行规则）与对应契约
 
 ## 三个阶段
 
@@ -27,7 +27,7 @@ description: "推进 tableflow board@5 版本第 3 节点「开发」（软件�
 
 **骨架不算完成**：本轮刚生成的 `plan.md`、或仍有「（待补）」占位的 `plan.md`，都判 `plan` 未完成并停下——补全后重跑。这条保证「先完成计划，再确认任务」不被跳过。
 
-**缺陷修复版**：版本没有独立需求时（如修复版），本技能按缺陷收口——判据是「本版缺陷全部脱离 `open`（fixing/verifying/closed）」+ 单测通过；缺陷仍是 `open` 就拒绝，因为状态没动过就没有修复证据。
+**缺陷修复版**：版本没有独立需求时（如修复版），本技能按缺陷收口——判据是「本版缺陷开发侧已进入修复/完成（旧契约 `fixing`/`verifying`/`closed`；board@8 开发状态 `doing`/`done`/`rejected`/`dropped`）」+ 单测通过；缺陷仍是 `pending`/`open` 就拒绝，因为状态没动过就没有修复证据。
 
 ## 何时用
 
@@ -152,22 +152,22 @@ python3 scripts/tf_dev_implement.py --version v0.8.0 \
 | 空 `tasks.md` | `- [x]` 为零视为未完成；空清单不是「全部完成」 |
 | 用单测以外的证据 | 单测是 implement 的唯一机器可验证证据；文档类豁免要写在 `plan.md` 的验证方式里 |
 | 只跑一份规格就推进版本 | 子集模式按 FR-010 不推进节点；版本完成要求全部规格 |
-| 直接连数据库 | 只走 HTTP；缺表/缺字段报「项目未迁到 board@5」 |
+| 直接连数据库 | 只走 HTTP；缺表/缺字段报「项目契约未就绪或缺少字段」 |
 | 打印凭据 | 严禁打印 `TF_API_KEY`/请求头 |
 
 ## 不做
 
 - 不写业务代码、不改 `spec.md`、不代勾任务。
-- 不写 `开发状态`（`tf-dev-check` 只读它）。
+- 不写测试状态/测试验收（测试 Agent 负责）；只写本版三类对象的开发侧状态（见 089/121-AR），不代做测试侧判定。
 - 不推进第 4-6 节点；不处理依赖需求（需求 037 另行承担）。
 
 
 ## 089：开发收口写三类状态
 
-- `tf-dev-implement`在开发收口（单测通过）写：
-  - 本版独立需求`开发状态=done`（`--spec`子集只写已处理规格）；
-  - 全量收口时：本版依赖需求`开发状态=done`；
-  - 全量收口时：本版`关联的已知bug` `测试状态=passed`、`解决版本号=[本版]`、清空剩余事项。
+- `tf-dev-implement`在开发收口（单测通过）写三类对象的开发侧状态：
+  - 本版独立需求`开发状态=done`（旧契约对应旧完成状态；`--spec`子集只写已处理规格）；
+  - 全量收口时：本版依赖需求`开发状态=done`（旧契约对应旧完成状态）；
+  - 全量收口时：本版`关联的已知bug` `开发状态=done`（旧契约`状态=closed`）、`解决版本号=[本版]`、清空剩余事项（有单测结果字段写 pass）；不改写缺陷的`测试状态`（由测试 Agent 独立验证后写 passed/na 等）。
 - `--dry-run`/`--plan-only`不写三类状态。
 - `tf-dev-check`只校验这些状态，不再代写；发布链路不再代关bug。
 

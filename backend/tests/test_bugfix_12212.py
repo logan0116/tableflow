@@ -15,12 +15,13 @@ def test_skill_docs_use_dual_state_values_without_old_conflicts():
     for stale in (
         "开发状态全部 `passed`",
         "缺陷状态全部 `closed`",
+        "缺陷测试状态全部 `passed`",
         "规格开发状态不是 accepted",
         "写成`accepted`/`passed`/`closed`",
     ):
         assert stale not in dev_check, stale
     assert "开发状态全部 `done`" in dev_check
-    assert "缺陷测试状态全部 `passed`" in dev_check
+    assert "缺陷开发状态全部 `done`" in dev_check
     assert "规格开发状态不是 done" in dev_check
     assert "验收`accepted`" not in lifecycle and "bug `closed`" not in lifecycle
     assert "开发状态/测试状态" in lifecycle

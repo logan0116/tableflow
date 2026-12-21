@@ -1,6 +1,6 @@
 ---
 name: tf-register
-description: "需求与bug的统一登记入口（082/086）：需求登记不挂版本，保留 in_place/change/cross/new_spec/out_of_board 分派；bug登记要求标题/状态/严重度/来源/发现版本/证据，来源只有 test（测试发现）/manual（手工登记），支持按已有bug编号追加证据；登记前先输出确认单供用户修改，确认后 --apply 一次写入一批；bug用例内部调用 tf-create-case/tf-bug-link-case，确认单不展示用例。触发词：tf-register、登记需求、登记bug、开变更单、classify、确认单、追加bug证据。"
+description: "需求与bug的统一登记入口（082/086/094/DEP-25-BR）：需求登记不挂版本，保留 in_place/change/cross/new_spec/out_of_board 分派；bug登记要求标题/状态/严重度/来源/发现版本/证据，来源只有 test（测试发现）/manual（手工登记），支持按已有bug编号追加证据；未指定发现版本时按 P30 取最新已完成版本，新 bug 使发现版本「本版发现」非空时确认后触发⑥failed+发布状态dropped+关闭理由/时间（旧契约缺字段按兼容语义），追加已有bug不重选发现版本、不触发处置；登记前先输出确认单供用户修改，确认后 --apply 一次写入一批；bug用例内部调用 tf-create-case/tf-bug-link-case，确认单不展示用例。触发词：tf-register、登记需求、登记bug、开变更单、classify、确认单、追加bug证据、发现版本。"
 ---
 
 # tf-register：需求与bug统一登记
@@ -11,7 +11,7 @@ description: "需求与bug的统一登记入口（082/086）：需求登记不�
 
 - **需求登记不挂版本**：不再接受版本参数，不修改任何版本关系；需求进哪个版本留给`dev-plan`及以后。
 - **bug 必填**：标题、状态（新登记为`open`）、严重度、来源、发现版本、证据。来源只允许`test`（测试发现）/`manual`（手工登记）。
-- **发现版本显式给出**：本版不做默认归属到最新已完成版本，也不改版本的测试验收/发布状态；这些在后续版本实现。
+- **发现版本与版本处置**：未显式给出 `--found-version` 时按 094/P30 取最新已完成版本（前五灯 done、最后一灯 done/failed，按语义版本最大，不按发布状态过滤）；显式值优先，不存在即停止。新 bug 使发现版本「本版发现」非空时按下文 094+DEP-25-BR 触发版本处置；追加已有 bug 不重选发现版本、不触发处置。
 - **先确认后写**：默认只输出确认单和`confirmation_id`；用户可修改输入后重跑；带`--apply --confirm <confirmation_id>`才写入。一批只确认一次。
 - **重复bug**：用`existing_bug_id`追加证据（可选关联规格/用例），不新建行、不改首次发现版本和其余字段。
 - **不重复实现**：`build_plan(client, items)` / `apply_plan(client, plan, report)` 是登记子函数，其他技能后续直接导入调用。
@@ -92,7 +92,7 @@ python3 scripts/tf_register.py --bug --existing-bug-id BUG-v1.20.1-01 \
 
 - 不绑版本：需求登记不写`ver`、不把需求加入版本；新 bug 登记只通过受管版本处置动作影响发现版本，不直接 PATCH 版本行。
 - 不绕过版本处置：发现版本处置必须内部调用 `tf-release --drop-for-bug`，不得直接改节点/发布状态。
-- 不推进任何版本节点，不改`跑测`/`验收`状态。
+- 不直接推进或改写版本节点、跑测或验收灯位；新 bug 的发现版本处置只能按 094+DEP-25-BR 内部调用 `tf-release --drop-for-bug`，由后端受管动作在同一事务处理⑥failed/发布状态dropped/关闭字段，不直接 PATCH 版本行。
 - 不清理或重写已有bug的历史来源；来源迁移由迁移脚本处理。
 - 不直接写`bug.关联用例`；不创建test来源bug的用例；不新增`new_cases`字段；确认单不展示用例。
 - 不检查/不新增bug的“目标版本”；bug登记只写`发现版本号`。

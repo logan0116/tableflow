@@ -72,17 +72,20 @@
   tests: [backend/tests/test_audit_p0_097.py]
   design_refs: [RULES_v2.md@2bb5a06#2.4.3]
   statement: |
-    tf-dev-implement 开发收口写独立需求验收状态=accepted、依赖需求回归状态=passed、
-    已知bug状态=closed+解决版本号=本版并清空剩余事项（有单测结果字段写 pass）；
-    tf-dev-check 只校验不再代写，仍负责发布测试版本并校验/闭合版本用例清单；
-    发布链路不再代关 bug。只处理部分规格时 --spec 仅写已处理规格的验收状态，
+    tf-dev-implement 开发收口写三类对象的开发侧状态：旧契约独立需求验收状态=accepted、
+    依赖需求回归状态=passed、已知bug状态=closed+解决版本号=本版并清空剩余事项（有单测
+    结果字段写 pass）；board@8 双状态项目写三表开发状态=done（解决版本号/剩余事项/单测
+    结果规则不变），不写缺陷测试状态（测试状态由测试 Agent 独立验证写入）。
+    tf-dev-check 只校验三类对象开发侧状态不再代写，仍负责发布测试版本并校验/闭合版本
+    用例清单；发布链路不再代关 bug。只处理部分规格时 --spec 仅写已处理规格开发侧状态，
     不改版本级依赖和缺陷、不推进③；--dry-run 和 --plan-only 不写三类状态。
   check: |
-    dev_implement 收口 ⇒ 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version
-    ；dev_check ⇒ 只校验/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关 bug
+    dev_implement 收口 ⇒ (旧契约 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version
+    ；board@8 indep/dep/bug 开发状态=done ∧ bug 测试状态不由开发改写) ∧ fixed_version=version
+    ；dev_check ⇒ 只校验开发侧状态/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关 bug
   counterexample: |
-    dev-check 代写验收状态；发布链路关闭 bug；dev-implement 不写三类状态；
-    --spec 部分处理却改版本级依赖/缺陷或推进③。
+    dev-check 代写验收状态或开发状态；发布链路关闭 bug；dev-implement 不写三类开发侧状态；
+    board@8 开发收口写 bug 测试状态=passed/closed；--spec 部分处理却改版本级依赖/缺陷或推进③。
 
 - id: R-STAGE-005
   title: 开发验收业务失败退回开发且不回滚三类状态
@@ -94,14 +97,15 @@
   design_refs: [RULES_v2.md@2bb5a06#2.5]
   statement: |
     tf-dev-check 业务校验不通过时写开发验收=failed，后端联动开发=doing；dry-run/no-stage/
-    已done/非planned/封版预检失败不写 failed；不回滚独立需求验收/依赖回归/已知bug状态；
+    已done/非planned/封版预检失败不写 failed；不回滚三类对象的开发侧状态（旧契约独立需求
+    验收状态/依赖需求回归状态/已知bug状态；board@8 开发状态）与缺陷测试状态；
     --to 4 失败即停。第四灯业务失败适用于尚未通过④的 planned 版本；③ 置 done 且写前④为
     failed 时④置 todo，可重新推进验收；调用方显式提交目标字段时不覆盖；已 released 版本不回改。
   check: |
     dev_check 业务失败 ∧ planned ∧ ¬done ∧ ¬dry_run ∧ ¬no_stage ∧ ¬seal_preflight失败
-    ⇒ dev_accept=failed ∧ dev=doing；三类状态不变
+    ⇒ dev_accept=failed ∧ dev=doing；三类开发侧状态与缺陷测试状态不变
   counterexample: |
-    dev-check 失败只报错不写 failed；把验收/回归/bug 状态一起回滚；
+    dev-check 失败只报错不写 failed；把验收/回归/bug 开发侧状态或缺陷测试状态一起回滚；
     封版预检失败也写 failed；预览或 --no-stage 写 failed。
 
 - id: R-STAGE-006
@@ -113,20 +117,23 @@
   tests: [backend/tests/test_audit_p0_097.py]
   design_refs: [RULES_v2.md@2bb5a06#2.4]
   statement: |
-    开发节点置 done 时本版缺陷必须全部 closed、变更单必须全部 passed（097 收紧，不接受
-    fixing/verifying/doing）；测试/测试验收置 done 时，若本版独立需求管理或关联的已知 bug
-    非空且无 run 执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/回归）允许空清单；
-    未封版版本⑥按 run 判据、已封版版本校验必测用户旅程；tf-release 缺本版发现数字段直接
-    拒绝发布，不退化只看六节点。防人工把六节点改成全 done 绕过自动判定：test 置 done 要求
-    case_done 为真；test_accept 置 done 要求 case_done 为真；dev_accept 置 done 要求
-    spec_done/change_done/bug_clear 都为真（按当前收紧口径）。
+    开发节点置 done 时本版已挂缺陷与变更单的开发侧状态必须全部完成（旧契约 bug.status=closed、
+    dep.regress=passed，不接受 fixing/verifying/doing；board@8 双状态按 bug.开发状态=done、
+    dep.开发状态=done 判定，不要求缺陷测试状态闭环）；测试/测试验收置 done 时，若本版独立需求
+    管理或关联的已知 bug 非空且无 run 执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/
+    回归）允许空清单；未封版版本⑥按 run 判据、已封版版本校验必测用户旅程；tf-release 缺本版
+    发现数字段直接拒绝发布，不退化只看六节点。防人工把六节点改成全 done 绕过自动判定：test
+    置 done 要求 case_done 为真；test_accept 置 done 要求 case_done 为真；dev_accept 置 done
+    要求 spec_done/change_done/bug_clear 都为真（按当前收紧口径）。
   check: |
-    dev.done ⇒ bug 全部 closed ∧ dep 全部 passed
+    dev.done ⇒ (旧契约 bug 全部 closed ∧ dep 全部 passed；board@8 bug/dep 开发状态全部 done)
+    ∧ ¬要求缺陷测试状态闭环
     ；test/test_accept.done ∧ 空 run ∧ (有规格∨有已知bug) ⇒ 拒绝
     ；缺 found_count ⇒ release 拒绝；未封版⑥ ⇒ 不要求 journey；封版⑥ ⇒ journey 门禁
   counterexample: |
-    fixing/verifying/doing 时③点绿；有规格或已知bug但空清单把⑤⑥点绿；
-    缺本版发现数字段仍发布；未封版版本被误要求 journey 或封版版本跳过 journey。
+    fixing/verifying/doing 或 board@8 开发状态未 done 时③点绿；把缺陷测试状态未 passed
+    误当④不通过；有规格或已知bug但空清单把⑤⑥点绿；缺本版发现数字段仍发布；
+    未封版版本被误要求 journey 或封版版本跳过 journey。
 
 - id: R-STAGE-007
   title: 版本号比较与历史缺陷校验；①②范围与覆盖门禁

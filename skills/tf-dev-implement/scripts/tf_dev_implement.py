@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tf-dev-implement：推进版本第 3 节点「开发」（软件开发角色），驱动 speckit 实现侧全流程。
+"""tf-dev-implement：推进版本第 3 节点「开发」（开发 Agent；board@8/旧契约兼容），驱动 speckit 实现侧全流程。
 
 单次执行依次处理 plan → tasks → implement 三个阶段（需求 042-AR）：
 
@@ -303,8 +303,10 @@ def _write_development_statuses(  # P20/P36：开发收口写三类状态
 ) -> None:
     """场景6/7：开发收口时由 tf-dev-implement 写三类状态。
 
-    独立需求：验收状态=accepted；依赖需求：回归状态=passed；
-    版本关联的已知bug：状态=closed、解决版本号=[版本]（有剩余事项则清空；有依据的na保留理由）。
+    独立需求开发侧：旧契约验收状态=accepted / board@8 开发状态=done；
+    依赖需求开发侧：旧契约回归状态=passed / board@8 开发状态=done；
+    已知bug开发侧：旧契约状态=closed / board@8 开发状态=done，解决版本号=[版本]
+    （有剩余事项则清空；有依据的na保留理由）；测试状态由测试 Agent 独立写，不由本技能改写。
     写前先统一逐项预检（R07），缺项先收集再失败、零写状态。dev-check 之后只校验，不再代写。
     """
     problems = _development_status_problems(client, dep_ids=dep_ids, bug_ids=bug_ids)
@@ -418,9 +420,9 @@ def _close_fix_version(
 ) -> None:
     """缺陷修复/变更/纯回归版本没有独立需求时的开发收口。
 
-    判据：本版缺陷全部脱离 open（fixing/verifying/closed），或本版已有执行记录
-    （纯回归版本），且单测通过——"修好了"由机器可验证的两件事支撑：状态真的动了、
-    单测真的过了。
+    判据：本版缺陷开发侧已进入修复/完成（旧契约 fixing/verifying/closed；board@8
+    开发状态 doing/done/rejected/dropped），或本版已有执行记录（纯回归版本），且单测
+    通过——"修好了"由机器可验证的两件事支撑：状态真的动了、单测真的过了。
     """
     report.check(
         "版本已关联缺陷或变更单",

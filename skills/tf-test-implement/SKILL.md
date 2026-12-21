@@ -1,6 +1,6 @@
 ---
 name: tf-test-implement
-description: "推进 tableflow board@5 版本第 5 节点「测试」（软件测试角色）：--select 由测试Agent选择版本建立测试责任；执行时从闭合版本.用例清单补齐run（<版本>--<用例>，todo）并写执行状态/结果/证据，全部done后写ver.测试=done；--to 2 测试域执行两灯，连带内部调用tf-test-check完成测试验收。不封版；pass必须有证据。触发词：tf-test-implement、测试执行、测试Agent选版、第5节点、跑用例、执行两灯、测试验收、run.state、测试节点。"
+description: "推进 tableflow 版本第 5 节点「测试」（测试 Agent；board@8/protocol@5 与旧契约兼容）：--select 由测试Agent选择版本建立测试责任；执行时从闭合版本.用例清单补齐run（<版本>--<用例>，todo）并写执行状态/结果/证据，全部done后写ver.测试=done；--to 2 仅测试域⑤⑥连续编排，内部调用tf-test-check完成测试验收。不封版；pass必须有证据。触发词：tf-test-implement、测试执行、测试Agent选版、第5节点、跑用例、执行两灯、测试验收、run.state、测试节点。"
 ---
 
 # tf-test-implement：用例跑完了吗？
@@ -16,7 +16,7 @@ description: "推进 tableflow board@5 版本第 5 节点「测试」（软件�
 - 角色：软件测试
 - 节点：`ver.stage.test`（字段名「测试」）
 - 表作用域：读 `版本管理`/`用例执行情况`/`测试用例`；写 `用例执行情况`/`版本管理`（`--select` 只写测试责任委派）
-- 口径来源：board@4 `rules.case_done`、`rules.run_state_result_consistency`、`rules.run_one_per_version_case`
+- 口径来源：`docs/RULES.md` 现行规则（R-TEST-002/004、R-STAGE-003/004/006 等）与对应契约
 
 ## 何时用
 
@@ -117,7 +117,7 @@ python3 scripts/tf_test_implement.py \
 | 同一版本重复建执行记录 | 行 id 固定；重跑就地更新 |
 | 把 `fail` 当节点不推进 | 节点只看 `state`；`fail` 不阻止「测试」节点，但会进缺陷流程 |
 | `pass` 不带证据 | 技能拒绝；证据是后续复核的唯一凭据 |
-| 直接连数据库 | 只走 HTTP；缺表/缺字段报「项目未迁到 board@5」 |
+| 直接连数据库 | 只走 HTTP；缺表/缺字段报「项目契约未就绪或缺少字段」 |
 | 打印凭据 | 严禁打印 `TF_API_KEY`/请求头 |
 
 ## 不做

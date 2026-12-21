@@ -1,0 +1,462 @@
+# 117/118/121：board@8 三表双状态结构、流转门禁与技能契约自适应。
+# 旧契约 board@5/6/7 保持旧字段（验收状态/回归状态/状态）与只读兼容，不套用下列双状态写入约束。
+
+- id: R-SCHEMA-001
+  title: board@8 三表统一开发状态/测试状态字段
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_contract_046.py
+  design_refs:
+    - specs/117-object-dual-state-schema/spec.md
+  statement: |
+    board@8/protocol@5 的独立需求、依赖需求、缺陷表同时具有「开发状态」与「测试状态」；
+    旧字段（验收状态/回归状态/状态）不再作为新契约写入真源，旧契约项目保持旧字段只读兼容。
+  check: |
+    board@8 三表存在 开发状态 + 测试状态 ∧ 新契约写路径不写旧状态字段
+  counterexample: |
+    board@8 仍写入验收状态/回归状态/状态，或旧项目被静默切换成新字段。
+
+- id: R-SCHEMA-002
+  title: 双状态枚举与 na 当轮裁决字段
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_na_adjudication_round_role_142.py
+  design_refs:
+    - specs/117-object-dual-state-schema/spec.md
+    - specs/142-na-adjudication-round-role/spec.md
+  statement: |
+    开发状态使用 pending/doing/done/rejected/dropped，测试状态使用 pending/doing/passed/
+    failed/na，默认均 pending。测试状态置 na 必须由测试 Agent 提供当轮有效的「测试不适用
+    理由」「测试裁决人」「测试证据」，历史证据或开发证据不得替代；离开 na 后再次进入须重新裁决。
+  check: |
+    开发状态 ∈ {pending, doing, done, rejected, dropped}
+    ∧ 测试状态 ∈ {pending, doing, passed, failed, na}
+    ∧ 测试状态=na ⇒ 当轮三字段非空 ∧ 仅测试 Agent 可写
+  counterexample: |
+    使用旧枚举值写入 board@8 状态；na 缺理由/裁决人/证据或复用历史裁决。
+
+- id: R-SCHEMA-003
+  title: 模板/契约/字段漂移一致
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_contract_046.py
+  design_refs:
+    - specs/117-object-dual-state-schema/spec.md
+  statement: |
+    board@8 契约、模板生成与字段漂移检查对三表双状态字段、枚举和默认值保持一致；
+    check_contracts/check_contract_drift 校验通过，不得残留旧状态字段作为新契约真源。
+  check: |
+    board@8 契约字段 = template_board8 字段 ∧ 枚举/默认值一致 ∧ 漂移检查通过
+  counterexample: |
+    契约与模板字段名或枚举不一致仍通过检查。
+
+- id: R-SCHEMA-004
+  title: 计算与关联展示切换到双状态字段
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_known_bugs_scope_068.py
+  design_refs:
+    - specs/117-object-dual-state-schema/spec.md
+  statement: |
+    board@8 版本表待清缺陷/发现关系的 status_field 指向缺陷测试状态；独立需求/依赖需求
+    完成类计算按开发状态 done 判定，缺陷待清/已修复按测试状态 passed 判定，不继续读取旧字段。
+  check: |
+    任务/依赖计算 source 使用 开发状态；缺陷待清 ratio/rollup 与 ver.found/ver.bugs
+    status_field 使用 测试状态；不引用旧状态字段
+  counterexample: |
+    board@8 计算或关联仍按旧 `状态` 字段判定，导致显示与实际闭环不一致。
+
+- id: R-SCHEMA-005
+  title: 旧项目保持旧字段只读兼容
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_legacy_identity_init_143.py
+  design_refs:
+    - specs/117-object-dual-state-schema/spec.md
+    - specs/143-legacy-project-binding-guard/spec.md
+  statement: |
+    未显式迁移到 board@8 的旧契约项目继续使用旧字段（验收状态/回归状态/状态）与旧枚举，
+    读写、验收和发布行为保持兼容；新契约写入路径不得对未迁移旧项目静默改绑或补写双状态。
+  check: |
+    旧契约绑定 ⇒ 继续按旧字段读写 ∧ 行为不变；identity/init 对已有旧数据项目拒绝静默改绑
+  counterexample: |
+    旧项目被强制切到开发状态/测试状态；旧项目接口因缺新字段报错或静默改绑。
+
+- id: R-SCHEMA-006
+  title: 显式迁移的确定性状态映射
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_migration_rollback_identity_147.py
+  design_refs:
+    - specs/117-object-dual-state-schema/spec.md
+  statement: |
+    旧项目显式迁移到 board@8 时按确定性映射写双状态：旧验收/回归完成状态转开发状态=done、
+    测试状态=na 并记录历史未记录测试状态的理由；旧 bug closed 转开发 done、测试 passed；
+    verifying 等映射为开发 done、测试 pending；未知或缺失映射拒绝，不猜测、不伪造历史测试通过。
+  check: |
+    迁移映射完整覆盖旧枚举 ∧ 未知值/缺失目标 ⇒ 预检拒绝零写入 ∧ 保留旧值账本
+  counterexample: |
+    旧验收直接伪造测试 passed；未知枚举默认置 pending 并继续迁移。
+
+- id: R-SCHEMA-007
+  title: 迁移账本与回退代次保护
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_migration_rollback_identity_147.py
+    - backend/tests/test_dual_state_117_118.py
+  design_refs:
+    - specs/117-object-dual-state-schema/spec.md
+    - specs/147-migration-rollback-identity/spec.md
+  statement: |
+    迁移应用原子化并写入迁移账本；无新写入且迁移身份有效时可按账本回退，已有新写入
+    （write_epoch 变化）或迁移身份不匹配时拒绝回退；回退保留账本与全部历史材料。
+  check: |
+    迁移失败零写入；回退要求 write_epoch 未变化且迁移身份匹配；已新写入 ⇒ 拒绝回退
+  counterexample: |
+    迁移失败留下半迁移数据；有新写入仍回退旧库或覆盖账本。
+
+- id: R-SCHEMA-008
+  title: 双状态对象缺失/未知映射 fail-closed
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_migration_rollback_identity_147.py
+  design_refs:
+    - specs/117-object-dual-state-schema/spec.md
+  statement: |
+    双状态字段/枚举缺失、目标关系悬空或映射不明确时拒绝写入/迁移并列出问题，不猜测默认值，
+    不把旧状态未完成对象误判为完成。
+  check: |
+    缺字段/非法枚举/未知映射 ⇒ 拒绝并列出 ∧ 零写入
+  counterexample: |
+    缺映射仍迁移成功；非法状态被默认为 pending/done。
+
+- id: R-ACCEPT-001
+  title: 开发 Agent 只写开发状态
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_identity_111_113.py
+  design_refs:
+    - specs/118-dual-acceptance-gates/spec.md
+  statement: |
+    board@8 独立需求/依赖需求/缺陷的「开发状态」仅开发 Agent 可写（pending/doing/done/
+    rejected/dropped）；开发 Agent 写测试状态、把缺陷置测试 passed/closed 或改写测试裁决
+    字段被拒绝且零写入并留脱敏审计。
+  check: |
+    caller.role=dev ∧ 写 开发状态 ⇒ 允许；写测试状态/关闭 ⇒ 403 零写入
+  counterexample: |
+    开发 Agent 直接把缺陷测试状态置 passed/closed；开发 Agent 越权改写测试裁决字段。
+
+- id: R-ACCEPT-002
+  title: 测试 Agent 只写测试状态
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_identity_111_113.py
+  design_refs:
+    - specs/118-dual-acceptance-gates/spec.md
+  statement: |
+    board@8 三表的「测试状态」及测试不适用裁决字段仅测试 Agent 可写（pending/doing/passed/
+    failed/na）；测试 Agent 写开发状态被拒绝且零写入；多测试责任场景仅当前版本测试责任主体可写。
+  check: |
+    caller.role=test ∧ 写 测试状态/na 字段 ⇒ 允许；写开发状态 ⇒ 403 零写入；
+    非当前测试责任主体 ⇒ 403
+  counterexample: |
+    测试 Agent 改开发状态或非责任测试 Agent 改写测试状态。
+
+- id: R-ACCEPT-003
+  title: bug 开发解决与测试通过分离
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/118-dual-acceptance-gates/spec.md
+  statement: |
+    bug 开发状态=done（已解决）不等同关闭；测试 Agent 验证通过写测试状态=passed 才视为闭环；
+    测试 failed 退回开发后可重新 doing/done，历史状态与证据保留可追溯；旧契约 bug 仍以旧
+    `状态=closed` 兼容。
+  check: |
+    board@8 bug 闭环 ⇔ 测试状态=passed（开发 done 仅为解决）；重开/回流保留历史
+  counterexample: |
+    开发 done 即视为关闭；测试 failed 后开发无法回流或历史被覆盖。
+
+- id: R-ACCEPT-004
+  title: 双状态写入鉴权与审计
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_identity_111_113.py
+    - backend/tests/test_dual_state_117_118.py
+  design_refs:
+    - specs/118-dual-acceptance-gates/spec.md
+  statement: |
+    未授权、跨项目、已吊销 Key、旧 X-Agent-Id 回退或角色不匹配写双状态一律拒绝，返回明确
+    失败并保持业务数据零改变，失败审计脱敏可查，不泄露凭据。
+  check: |
+    鉴权失败/跨项目/吊销/旧回退 ⇒ 拒绝 ∧ 零写入 ∧ 脱敏审计
+  counterexample: |
+    无 Key 或跨项目 Key 改写双状态；失败后状态已部分变更。
+
+- id: R-ACCEPT-005
+  title: ③开发门禁按开发状态判定
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/118-dual-acceptance-gates/spec.md
+  statement: |
+    本版独立需求/依赖需求/已知缺陷的开发状态未达到完成（非 done/rejected/dropped 或未满足
+    开发侧证据）时③开发不得收口；全部开发侧完成/有效不修复后允许，不因缺陷测试状态 pending/
+    doing/failed 误阻断开发节点。
+  check: |
+    ③done ⇒ 本版对象开发状态均完成/合法不修复（旧契约按旧完成判据）
+  counterexample: |
+    开发状态 pending/doing 时③done；因缺陷测试状态未 passed 拒绝③。
+
+- id: R-ACCEPT-006
+  title: ④开发验收不要求测试状态闭环
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/118-dual-acceptance-gates/spec.md
+  statement: |
+    ④开发验收按开发侧状态校验：测试状态仍为 pending/doing/failed/na 不误拒④，也不得因此
+    要求开发把对象置为测试通过；④不代写缺陷测试状态/测试验收。
+  check: |
+    ④通过 ⇔ 开发侧状态/证据满足 ∧ 不检查测试状态闭环 ∧ 不写测试状态
+  counterexample: |
+    ④要求缺陷测试状态=passed 才通过；④代写测试状态/测试验收。
+
+- id: R-ACCEPT-007
+  title: ⑤⑥与发布按测试状态闭环
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_skill_dual_state_121.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
+  design_refs:
+    - specs/118-dual-acceptance-gates/spec.md
+    - specs/DEP-25-BR-found-bug-disposal/spec.md
+  statement: |
+    board@8 项目⑤⑥/发布预检/正式发布按有效范围内未闭环对象测试状态判定：存在 pending/
+    doing/failed（且无有效顺延豁免）或 na 缺当轮裁决字段时拒绝并列出对象；全部 passed 或
+    有效 na 后允许；本版发现非空时⑥不得 done，按 DEP-25-BR 处置为 failed+dropped。
+  check: |
+    ⑤⑥/发布门禁检查对象测试状态闭环 ∧ 有效 na 三字段齐备；本版发现非空 ⇒ ⑥≠done
+  counterexample: |
+    存在测试状态 pending/doing/failed 的范围内对象仍⑥done/发布；把无理由 na 当通过；
+    本版发现非空仍写⑥done。
+
+- id: R-ACCEPT-008
+  title: 旧契约双状态门禁隔离
+  status: active
+  scope: new
+  enforced_by: [engine]
+  tests:
+    - backend/tests/test_dual_state_117_118.py
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/118-dual-acceptance-gates/spec.md
+  statement: |
+    旧契约项目（board@5/6/7）仍按旧验收状态/回归状态/状态判定与流转，不被误套 board@8 双
+    状态门禁；新契约项目旧字段写入被拒绝，不把新旧两套字段混用。
+  check: |
+    旧契约 ⇒ 旧状态行为保持兼容；board@8 ⇒ 只认开发状态/测试状态真源
+  counterexample: |
+    旧项目被要求新建开发状态/测试状态；board@8 通过旧字段绕过权限与门禁。
+
+- id: R-SKILL-121-001
+  title: 开发三技能按契约自适应字段
+  status: active
+  scope: new
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/121-skill-dual-state-adaptation/spec.md
+  statement: |
+    tf-dev-plan/tf-dev-implement/tf-dev-check 按项目表实际字段自适应：board@8 读写开发状态
+    （done/dropped 等），不要求旧验收状态/回归状态；旧 board@7 项目保持旧字段与旧值行为。
+  check: |
+    按表字段选择 开发状态 vs 旧字段；board@8 不访问旧字段 ∧ 旧契约不要求新字段
+  counterexample: |
+    board@8 技能硬编码旧字段报错；旧契约被强制写入开发状态。
+
+- id: R-SKILL-121-002
+  title: 开发实施在 board@8 只写开发侧字段
+  status: active
+  scope: new
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/121-skill-dual-state-adaptation/spec.md
+  statement: |
+    board@8 bug 双状态行上运行 tf-dev-implement 收口时只写开发状态=done、解决版本号、剩余
+    事项、单测结果等开发侧字段，不写测试状态 passed/closed；旧契约 bug 仍按旧收口路径兼容。
+  check: |
+    board@8 dev_implement 收口 ⇒ 仅写开发状态/开发字段 ∧ 不触碰测试状态；旧契约保持旧路径
+  counterexample: |
+    开发技能在 board@8 写测试状态=passed 或状态=closed。
+
+- id: R-SKILL-121-003
+  title: 开发验收技能按开发状态判据
+  status: active
+  scope: new
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/121-skill-dual-state-adaptation/spec.md
+  statement: |
+    board@8 项目运行 tf-dev-check 时按对象开发状态判据通过/拒绝，不要求缺陷测试状态闭环；
+    旧契约项目继续校验旧验收/回归/状态。
+  check: |
+    board@8 dev_check ⇒ 仅检查开发状态完成 ∧ 不要求测试通过；旧契约按旧字段
+  counterexample: |
+    ④因测试状态 pending 拒绝；④代写测试状态或要求测试通过。
+
+- id: R-SKILL-121-004
+  title: 生命周期技能 board@8 状态自适应
+  status: active
+  scope: new
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/121-skill-dual-state-adaptation/spec.md
+  statement: |
+    board@8 独立需求执行 tf-lifecycle 的 unlink/drop/split/cleanup 时使用开发状态与双状态
+    识别，不访问旧字段，保留用例清单/执行证据/顺延记录，活动版本按规则退②。
+  check: |
+    board@8 lifecycle ⇒ 写开发状态 ∧ 不写旧字段 ∧ 保留清单/证据/顺延 ∧ 活动版本退②
+  counterexample: |
+    board@8 lifecycle 因旧字段缺失失败或改写冻结清单/历史证据。
+
+- id: R-SKILL-121-005
+  title: 登记技能 board@8 双状态初始化
+  status: active
+  scope: new
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/121-skill-dual-state-adaptation/spec.md
+  statement: |
+    board@8 项目运行 tf-register 登记需求/变更/缺陷时按双状态字段初始化与校验（新行开发状态
+    =pending、测试状态=pending），不写旧字段、不越权写非 pending 测试状态；旧契约保持兼容。
+  check: |
+    board@8 新行 ⇒ 开发状态=pending ∧ 测试状态=pending ∧ 不写旧字段；旧契约按旧字段
+  counterexample: |
+    board@8 登记仍写验收状态/状态字段；登记时直接写测试 passed/closed。
+
+- id: R-SKILL-121-006
+  title: board@8 技能端到端链路回归
+  status: active
+  scope: new
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_dual_state_121.py
+    - backend/tests/test_bugfix_1228.py
+  design_refs:
+    - specs/121-skill-dual-state-adaptation/spec.md
+  statement: |
+    board@8 双状态临时项目上通过技能子进程结束开发/检查链路时可正确读写双状态字段、
+    不触碰旧字段、不越权写测试状态，结果可回读；技能 help/文档角色与校验保持同步。
+  check: |
+    board@8 技能 e2e 成功读写开发状态/测试状态 ∧ 无权角色被拒 ∧ 输出回读一致
+  counterexample: |
+    技能在 board@8 成功但写错字段/越权；help 与角色校验不一致。
+
+- id: R-SKILL-121-007
+  title: 生命周期技能端到端与退灯边界
+  status: active
+  scope: new
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/121-skill-dual-state-adaptation/spec.md
+  statement: |
+    board@8 已建立测试责任与清单后，通过 tf-lifecycle 技能执行 unlink/drop 等动作时保留
+    用例清单/执行证据/顺延记录，活动版本正确退回②且不破坏冻结范围；拒绝路径零写入。
+  check: |
+    board@8 lifecycle e2e ⇒ 活动版本退② ∧ 清单/证据/顺延保留 ∧ 拒绝路径零写入
+  counterexample: |
+    技能绕过退灯或删除清单/证据/顺延记录。
+
+- id: R-SKILL-121-008
+  title: 旧契约技能回归保持兼容
+  status: active
+  scope: new
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_skill_dual_state_121.py
+    - backend/tests/test_skill_register_bug_default_094.py
+  design_refs:
+    - specs/121-skill-dual-state-adaptation/spec.md
+  statement: |
+    旧契约项目（board@5/6/7）继续按旧字段/旧状态值运行既有技能回归，不因 board@8 双状态
+    适配而回归；技能公共层字段选择确定性不混用新旧字段。
+  check: |
+    旧契约技能回归通过 ∧ 同时含新旧字段时优先新字段且不写旧字段
+  counterexample: |
+    旧契约测试因新字段缺失报错；迁移中间态字段选择随机或双写。
+
+- id: R-SKILL-121-009
+  title: 技能双状态字段静态检查与全量回归
+  status: active
+  scope: new
+  enforced_by: [skill]
+  tests:
+    - backend/tests/test_bugfix_1228.py
+    - backend/tests/test_skill_dual_state_121.py
+  design_refs:
+    - specs/121-skill-dual-state-adaptation/spec.md
+  statement: |
+    check_skill_fields.py --strict 校验技能文档/代码引用的字段与契约一致；技能旧硬编码
+    字段点完成自适应扫描，相关回归、ruff 与全量后端测试通过。
+  check: |
+    check_skill_fields --strict 通过 ∧ 技能回归与全量测试通过
+  counterexample: |
+    技能文档引用不存在的旧字段仍通过静态检查；board@8 链路因硬编码旧字段失败。

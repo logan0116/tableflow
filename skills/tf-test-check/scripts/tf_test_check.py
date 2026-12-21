@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """tf-test-check：推进版本第 6 节点「测试验收」（软件测试角色）。
 
-只检查测试工作：本版 run 全部 done，且每条执行结果为 pass 或带有效放行标记。
+只检查测试工作：本版 run 全部 done，且每条执行结果为 pass 或带有效放行标记；
+全部通过且本版发现为空时⑥可 done；本版发现非空时⑥不得 done（DEP-25-BR：版本应转
+failed+dropped 并写关闭理由/时间，失败用例确认登记新 bug 同样处置）。
 不读依赖需求/缺陷旁证，不自动登记“变更回归未通过”bug。
 不通过时先写 ``ver.测试验收=failed``；对已完成但未通过的 run 逐条生成 bug候选，
 经独立 skill ``tf-register`` 生成确认单（不写）；用户确认后带 ``--confirm <id>``
@@ -60,7 +62,7 @@ def is_waived(flag, approver, reason) -> bool:
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "仅测试 Agent 执行⑥测试验收：需②测试设计及①-⑤完成；只校验测试工作，不通过先写failed，失败用例经tf-register确认后登记bug，全部通过写 ver.测试验收=done"
+        "仅测试 Agent 执行⑥测试验收：需②测试设计及①-⑤完成；只校验测试工作，不通过先写failed，失败用例经tf-register确认后登记bug，全部通过且本版发现为空写 ver.测试验收=done；本版发现非空不得done"
     )
     parser.add_argument(
         "--severity",

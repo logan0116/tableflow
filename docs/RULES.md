@@ -55,54 +55,76 @@ user_bug_case ⇒ case.来源bug=bug ∧ bug.关联用例∋case
 
 复用规格用例时把它的来源改成来源bug，或用户自建 bug 用例只写单边。
 
-#### R-BUG-003　bug 完成判据
+#### R-BUG-003　bug 完成判据（旧契约/双状态）
 
-- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
 - 来源文件：`docs/rules/current/objects/bug.yaml`
 - 旧编号：`B5-39`
-- 校验测试：`backend/tests/test_bug_rules_105.py`
+- 校验测试：`backend/tests/test_bug_rules_105.py`, `backend/tests/test_dual_state_117_118.py`
 
 **规则**
 
-bug.status == closed。
+旧契约 bug.status == closed 为唯一完成判据；board@8/protocol@5 双状态项目以
+bug.测试状态 == passed 为测试通过/关闭判据（bug.开发状态 == done 仅表示开发已解决，
+不等同于测试通过/关闭）；测试状态 na 必须带当轮理由/裁决人/证据，不冒充 passed。
 
 **判定**
 
-bug.status == closed
+旧契约 bug.status == closed；board@8 bug.测试状态 == passed（有效 na 为不适用裁决，
+不等于 passed）
 
-#### R-BUG-004　bug 未完成判据
+**反例**
 
-- 状态：active ｜ 范围：universal ｜ 执行方：engine
+旧契约把 closed 之外状态视为完成；board@8 仅开发状态=done 就视为关闭/测试通过；
+na 无当轮理由/裁决人/证据。
+
+#### R-BUG-004　bug 未完成判据（旧契约/双状态）
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
 - 来源文件：`docs/rules/current/objects/bug.yaml`
 - 旧编号：`B5-40`
-- 校验测试：`backend/tests/test_bug_rules_105.py`
+- 校验测试：`backend/tests/test_bug_rules_105.py`, `backend/tests/test_dual_state_117_118.py`
 
 **规则**
 
-bug.status != closed。
+旧契约 bug.status != closed；board@8 双状态项目 bug.测试状态 != passed（开发状态=done 但
+测试状态 pending/doing/failed 仍为未通过/未闭环）。
 
 **判定**
 
-bug.status != closed
+旧契约 bug.status != closed；board@8 bug.测试状态 != passed
 
-#### R-BUG-005　bug 状态流转
+**反例**
+
+把旧契约非 closed 或 board@8 测试状态非 passed（含仅开发 done）当成已完成。
+
+#### R-BUG-005　bug 状态流转（旧契约/双状态）
 
 - 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
 - 来源文件：`docs/rules/current/objects/bug.yaml`
 - 旧编号：`B5-41`
-- 校验测试：`backend/tests/test_bug_rules_105.py`
+- 校验测试：`backend/tests/test_bug_rules_105.py`, `backend/tests/test_skill_dual_state_121.py`
 
 **规则**
 
-缺陷状态枚举为 open（待修）→ fixing（修复中）→ verifying（已修待验）→ closed（已关闭）；
-closed 是完成判据的唯一终态状态，没有 na。经 105-AR 核对：引擎已强制状态值域与完成判据；
-不设独立写入期顺序状态机校验，中间流转顺序由开发/测试技能流程遵守，避免阻断既有直接关闭与
-测试夹具复位流程。
+旧契约缺陷状态枚举为 open（待修）→ fixing（修复中）→ verifying（已修待验）→ closed
+（已关闭）；closed 是完成判据的唯一终态状态，没有 na。经 105-AR 核对：引擎已强制旧契约
+状态值域与完成判据，不设独立写入期顺序/不可逆状态机校验，中间流转由开发/测试技能流程遵守。
+board@8 双状态项目使用开发状态（pending/doing/done/rejected/dropped，开发 Agent 写）与
+测试状态（pending/doing/passed/failed/na，测试 Agent 写）：开发完成不等同测试关闭，
+测试 passed 才闭环，测试 na 需当轮理由/裁决人/证据；开发 Agent 写测试状态/passed/closed
+被拒绝并零写入。
 
 **判定**
 
-status ∈ {open, fixing, verifying, closed}；无 na
-∧ 不设独立写入期顺序/不可逆状态机校验
+旧契约 status ∈ {open, fixing, verifying, closed} ∧ 无 na；
+board@8 开发状态 ∈ {pending, doing, done, rejected, dropped} ∧ 测试状态 ∈ {pending,
+doing, passed, failed, na} ∧ 开发只写开发状态/测试只写测试状态 ∧ na 三字段齐备
+
+**反例**
+
+开发 Agent 写测试状态=passed/closed；测试 Agent 写开发状态；旧契约出现未定义状态；
+board@8 仅开发 done 就标记测试关闭；na 缺当轮裁决字段。
 
 #### R-BUG-006　bug 关闭须有修复证据或不修复结论
 
@@ -113,18 +135,20 @@ status ∈ {open, fixing, verifying, closed}；无 na
 
 **规则**
 
-closed 必须满足其一：修复版本有值且证据指向可核验的修复（提交号/构建/用例号）；
-或证据写明「不修复」的结论与依据，且剩余事项为空。两者都不满足不得置 closed
-（写入期校验）。
+旧契约 closed 必须满足其一：修复版本有值且证据指向可核验的修复（提交号/构建/用例号）；
+或证据写明「不修复」的结论与依据，且剩余事项为空。两者都不满足不得置 closed（写入期校验）。
+board@8 双状态项目测试通过/关闭同样须以修复版本与可核验修复证据或明确不修复结论且剩余
+事项为空支撑，不得仅凭状态空转置测试状态 passed。
 
 **判定**
 
-closed ⇒ (修复版本有值 ∧ 修复证据可核验)
-∨ (证据含不修复结论与依据 ∧ 剩余事项为空)
+旧契约 closed ⇒ (修复版本有值 ∧ 修复证据可核验)
+∨ (证据含不修复结论与依据 ∧ 剩余事项为空)；
+board@8 测试状态 passed ⇒ 修复证据/不修复结论与剩余事项规则同样成立
 
 **反例**
 
-修复版本和证据都为空，或证据没有任何结论就把 bug 置为 closed。
+修复版本和证据都为空，或证据没有任何结论就把 bug 置为 closed/passed。
 
 #### R-BUG-007　修复版本只记录修复所在版本
 
@@ -980,15 +1004,18 @@ prev(vX) = max{v | key(v) < key(vX)}；无候选 ⇒ 空集
 
 **规则**
 
-版本表的待清缺陷两列由 ver.bug_ratio = ratio(ver.bugs, bug.status == closed) 与
-ver.bug_clear = rollup(ver.bugs, bug.status, all == closed) 表达，集合成员限本版
-需要清零的既有缺陷；不单独存总数与未解决数，避免同一问题两个真相。两者都是展示字段，
-不直接参与发布条件。
+版本表的待清缺陷两列由计算字段表达：旧契约 ver.bug_ratio = ratio(ver.bugs,
+bug.status == closed) 与 ver.bug_clear = rollup(ver.bugs, bug.status, all == closed)；
+board@8 双状态按缺陷测试状态判定：ver.bug_ratio = ratio(ver.bugs, bug.测试状态 == passed)
+与 ver.bug_clear = rollup(ver.bugs, bug.测试状态, all == passed)。集合成员限本版需要清零
+的既有缺陷；不单独存总数与未解决数，避免同一问题两个真相。两者都是展示字段，不直接参与
+发布条件。
 
 **判定**
 
-ver.bug_ratio = ratio(ver.bugs, bug.status == closed)
-∧ ver.bug_clear = rollup(ver.bugs, bug.status, all == closed)
+旧契约 ver.bug_ratio = ratio(ver.bugs, bug.status == closed)
+∧ ver.bug_clear = rollup(ver.bugs, bug.status, all == closed)；
+board@8 同式改用 bug.测试状态 == passed
 
 #### R-VER-008　交付范围与测试范围分离
 
@@ -1923,18 +1950,21 @@ lifecycle 只有 split 涉及新增承接需求；test-check 调用时来源为 
 **规则**
 
 tf-register 根据已有规格区分新需求、条款修订和依赖变更，三种处理共用确认流程，登记时
-都不挂版本。查重及分类读取 indep 的编号、条款、验收状态并结合原规格判断是否覆盖。
-新增写编号、条款，可填规格目录；验收状态=pending，八个 speckit-*状态初始化为 todo。
+都不挂版本。查重及分类读取 indep 的编号、条款、开发/验收状态并结合原规格判断是否覆盖。
+新增写编号、条款，可填规格目录；旧契约验收状态=pending，board@8 双状态项目写
+开发状态=pending 且测试状态=pending，八个 speckit-*状态初始化为 todo。
 原地修订只更新可修订的 indep.条款，不新建交付、不改已验收记录、不重开已放弃需求。
 
 **判定**
 
-独立需求新增 ⇒ acceptance=pending ∧ 8 个 speckit 状态=todo ∧ 不挂版本
+独立需求新增 ⇒ (旧契约 acceptance=pending；board@8 开发状态=pending ∧ 测试状态=pending)
+∧ 8 个 speckit 状态=todo ∧ 不挂版本
 ；原地修订 ⇒ 只改 indep.条款 ∧ 不新建交付 ∧ 不改已验收记录 ∧ 不重开 dropped
 
 **反例**
 
-原地修订新建交付或重开 dropped 需求；新增独立需求时挂入版本。
+原地修订新建交付或重开 dropped 需求；新增独立需求时挂入版本；board@8 新行写旧状态字段
+或越权写非 pending 测试状态。
 
 #### R-REG-009　注册依赖需求
 
@@ -1944,15 +1974,18 @@ tf-register 根据已有规格区分新需求、条款修订和依赖变更，�
 
 **规则**
 
-改动涉及一份或多份已验收规格时登记一条依赖需求，逐份说明改动。读取 indep 编号与验收
-状态，每个目标均须为 accepted；目标缺失或尚未验收时停止登记并列出问题规格；读 dep.编号
-查重。新增写 dep 的编号、条款、关联的独立规格需求、影响面、受影响条款、回归状态=todo。
-原 indep 的验收结论和交付范围不变；挂入版本时再校验交付先后关系。
+改动涉及一份或多份已验收规格时登记一条依赖需求，逐份说明改动。读取 indep 编号与开发/
+验收状态，每个目标均须为已完成（旧契约 accepted；board@8 开发状态=done）；目标缺失或
+尚未验收时停止登记并列出问题规格；读 dep.编号查重。新增写 dep 的编号、条款、关联的独立
+规格需求、影响面、受影响条款；旧契约回归状态=todo，board@8 双状态写开发状态=pending
+且测试状态=pending。原 indep 的验收结论/开发状态和交付范围不变；挂入版本时再校验交付
+先后关系。
 
 **判定**
 
-每个符合的 indep.acceptance == accepted；缺目标/未验收 ⇒ 停止并列出；
-新增回归状态=todo；保留原 indep 验收结论与交付范围
+每个符合的 indep（旧契约 acceptance == accepted；board@8 开发状态 == done）；
+缺目标/未验收 ⇒ 停止并列出；新行状态（旧契约回归状态=todo；board@8 开发/测试状态=pending）；
+保留原 indep 验收结论/开发状态与交付范围
 
 **反例**
 
@@ -2306,21 +2339,24 @@ test_plan ⇒ 写 ver.用例清单 ∧ 不写 run/测试用例 ∧ (dev_accept=d
 
 **规则**
 
-tf-dev-implement 开发收口写独立需求验收状态=accepted、依赖需求回归状态=passed、
-已知bug状态=closed+解决版本号=本版并清空剩余事项（有单测结果字段写 pass）；
-tf-dev-check 只校验不再代写，仍负责发布测试版本并校验/闭合版本用例清单；
-发布链路不再代关 bug。只处理部分规格时 --spec 仅写已处理规格的验收状态，
+tf-dev-implement 开发收口写三类对象的开发侧状态：旧契约独立需求验收状态=accepted、
+依赖需求回归状态=passed、已知bug状态=closed+解决版本号=本版并清空剩余事项（有单测
+结果字段写 pass）；board@8 双状态项目写三表开发状态=done（解决版本号/剩余事项/单测
+结果规则不变），不写缺陷测试状态（测试状态由测试 Agent 独立验证写入）。
+tf-dev-check 只校验三类对象开发侧状态不再代写，仍负责发布测试版本并校验/闭合版本
+用例清单；发布链路不再代关 bug。只处理部分规格时 --spec 仅写已处理规格开发侧状态，
 不改版本级依赖和缺陷、不推进③；--dry-run 和 --plan-only 不写三类状态。
 
 **判定**
 
-dev_implement 收口 ⇒ 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version
-；dev_check ⇒ 只校验/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关 bug
+dev_implement 收口 ⇒ (旧契约 验收=accepted ∧ 回归=passed ∧ bug=closed+fixed_version=version
+；board@8 indep/dep/bug 开发状态=done ∧ bug 测试状态不由开发改写) ∧ fixed_version=version
+；dev_check ⇒ 只校验开发侧状态/发布测试版本/闭合清单 ∧ 不写三类状态；release ↛ 关 bug
 
 **反例**
 
-dev-check 代写验收状态；发布链路关闭 bug；dev-implement 不写三类状态；
---spec 部分处理却改版本级依赖/缺陷或推进③。
+dev-check 代写验收状态或开发状态；发布链路关闭 bug；dev-implement 不写三类开发侧状态；
+board@8 开发收口写 bug 测试状态=passed/closed；--spec 部分处理却改版本级依赖/缺陷或推进③。
 
 #### R-STAGE-005　开发验收业务失败退回开发且不回滚三类状态
 
@@ -2332,18 +2368,19 @@ dev-check 代写验收状态；发布链路关闭 bug；dev-implement 不写三�
 **规则**
 
 tf-dev-check 业务校验不通过时写开发验收=failed，后端联动开发=doing；dry-run/no-stage/
-已done/非planned/封版预检失败不写 failed；不回滚独立需求验收/依赖回归/已知bug状态；
+已done/非planned/封版预检失败不写 failed；不回滚三类对象的开发侧状态（旧契约独立需求
+验收状态/依赖需求回归状态/已知bug状态；board@8 开发状态）与缺陷测试状态；
 --to 4 失败即停。第四灯业务失败适用于尚未通过④的 planned 版本；③ 置 done 且写前④为
 failed 时④置 todo，可重新推进验收；调用方显式提交目标字段时不覆盖；已 released 版本不回改。
 
 **判定**
 
 dev_check 业务失败 ∧ planned ∧ ¬done ∧ ¬dry_run ∧ ¬no_stage ∧ ¬seal_preflight失败
-⇒ dev_accept=failed ∧ dev=doing；三类状态不变
+⇒ dev_accept=failed ∧ dev=doing；三类开发侧状态与缺陷测试状态不变
 
 **反例**
 
-dev-check 失败只报错不写 failed；把验收/回归/bug 状态一起回滚；
+dev-check 失败只报错不写 failed；把验收/回归/bug 开发侧状态或缺陷测试状态一起回滚；
 封版预检失败也写 failed；预览或 --no-stage 写 failed。
 
 #### R-STAGE-006　六灯门禁与空清单限制、发布缺字段 fail-closed
@@ -2355,24 +2392,27 @@ dev-check 失败只报错不写 failed；把验收/回归/bug 状态一起回滚
 
 **规则**
 
-开发节点置 done 时本版缺陷必须全部 closed、变更单必须全部 passed（097 收紧，不接受
-fixing/verifying/doing）；测试/测试验收置 done 时，若本版独立需求管理或关联的已知 bug
-非空且无 run 执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/回归）允许空清单；
-未封版版本⑥按 run 判据、已封版版本校验必测用户旅程；tf-release 缺本版发现数字段直接
-拒绝发布，不退化只看六节点。防人工把六节点改成全 done 绕过自动判定：test 置 done 要求
-case_done 为真；test_accept 置 done 要求 case_done 为真；dev_accept 置 done 要求
-spec_done/change_done/bug_clear 都为真（按当前收紧口径）。
+开发节点置 done 时本版已挂缺陷与变更单的开发侧状态必须全部完成（旧契约 bug.status=closed、
+dep.regress=passed，不接受 fixing/verifying/doing；board@8 双状态按 bug.开发状态=done、
+dep.开发状态=done 判定，不要求缺陷测试状态闭环）；测试/测试验收置 done 时，若本版独立需求
+管理或关联的已知 bug 非空且无 run 执行记录则拒绝，仅无独立规格且无已知缺陷（如纯变更/
+回归）允许空清单；未封版版本⑥按 run 判据、已封版版本校验必测用户旅程；tf-release 缺本版
+发现数字段直接拒绝发布，不退化只看六节点。防人工把六节点改成全 done 绕过自动判定：test
+置 done 要求 case_done 为真；test_accept 置 done 要求 case_done 为真；dev_accept 置 done
+要求 spec_done/change_done/bug_clear 都为真（按当前收紧口径）。
 
 **判定**
 
-dev.done ⇒ bug 全部 closed ∧ dep 全部 passed
+dev.done ⇒ (旧契约 bug 全部 closed ∧ dep 全部 passed；board@8 bug/dep 开发状态全部 done)
+∧ ¬要求缺陷测试状态闭环
 ；test/test_accept.done ∧ 空 run ∧ (有规格∨有已知bug) ⇒ 拒绝
 ；缺 found_count ⇒ release 拒绝；未封版⑥ ⇒ 不要求 journey；封版⑥ ⇒ journey 门禁
 
 **反例**
 
-fixing/verifying/doing 时③点绿；有规格或已知bug但空清单把⑤⑥点绿；
-缺本版发现数字段仍发布；未封版版本被误要求 journey 或封版版本跳过 journey。
+fixing/verifying/doing 或 board@8 开发状态未 done 时③点绿；把缺陷测试状态未 passed
+误当④不通过；有规格或已知bug但空清单把⑤⑥点绿；缺本版发现数字段仍发布；
+未封版版本被误要求 journey 或封版版本跳过 journey。
 
 #### R-STAGE-007　版本号比较与历史缺陷校验；①②范围与覆盖门禁
 
@@ -2953,6 +2993,492 @@ percent 空集写成 0；sum 空集按整数 0 比对。
 **判定**
 
 比例字段只由总数与就绪表达；需要分子时附加 count 字段
+
+#### R-SCHEMA-001　board@8 三表统一开发状态/测试状态字段
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_contract_046.py`
+
+**规则**
+
+board@8/protocol@5 的独立需求、依赖需求、缺陷表同时具有「开发状态」与「测试状态」；
+旧字段（验收状态/回归状态/状态）不再作为新契约写入真源，旧契约项目保持旧字段只读兼容。
+
+**判定**
+
+board@8 三表存在 开发状态 + 测试状态 ∧ 新契约写路径不写旧状态字段
+
+**反例**
+
+board@8 仍写入验收状态/回归状态/状态，或旧项目被静默切换成新字段。
+
+#### R-SCHEMA-002　双状态枚举与 na 当轮裁决字段
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_na_adjudication_round_role_142.py`
+
+**规则**
+
+开发状态使用 pending/doing/done/rejected/dropped，测试状态使用 pending/doing/passed/
+failed/na，默认均 pending。测试状态置 na 必须由测试 Agent 提供当轮有效的「测试不适用
+理由」「测试裁决人」「测试证据」，历史证据或开发证据不得替代；离开 na 后再次进入须重新裁决。
+
+**判定**
+
+开发状态 ∈ {pending, doing, done, rejected, dropped}
+∧ 测试状态 ∈ {pending, doing, passed, failed, na}
+∧ 测试状态=na ⇒ 当轮三字段非空 ∧ 仅测试 Agent 可写
+
+**反例**
+
+使用旧枚举值写入 board@8 状态；na 缺理由/裁决人/证据或复用历史裁决。
+
+#### R-SCHEMA-003　模板/契约/字段漂移一致
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_contract_046.py`
+
+**规则**
+
+board@8 契约、模板生成与字段漂移检查对三表双状态字段、枚举和默认值保持一致；
+check_contracts/check_contract_drift 校验通过，不得残留旧状态字段作为新契约真源。
+
+**判定**
+
+board@8 契约字段 = template_board8 字段 ∧ 枚举/默认值一致 ∧ 漂移检查通过
+
+**反例**
+
+契约与模板字段名或枚举不一致仍通过检查。
+
+#### R-SCHEMA-004　计算与关联展示切换到双状态字段
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_known_bugs_scope_068.py`
+
+**规则**
+
+board@8 版本表待清缺陷/发现关系的 status_field 指向缺陷测试状态；独立需求/依赖需求
+完成类计算按开发状态 done 判定，缺陷待清/已修复按测试状态 passed 判定，不继续读取旧字段。
+
+**判定**
+
+任务/依赖计算 source 使用 开发状态；缺陷待清 ratio/rollup 与 ver.found/ver.bugs
+status_field 使用 测试状态；不引用旧状态字段
+
+**反例**
+
+board@8 计算或关联仍按旧 `状态` 字段判定，导致显示与实际闭环不一致。
+
+#### R-SCHEMA-005　旧项目保持旧字段只读兼容
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_legacy_identity_init_143.py`
+
+**规则**
+
+未显式迁移到 board@8 的旧契约项目继续使用旧字段（验收状态/回归状态/状态）与旧枚举，
+读写、验收和发布行为保持兼容；新契约写入路径不得对未迁移旧项目静默改绑或补写双状态。
+
+**判定**
+
+旧契约绑定 ⇒ 继续按旧字段读写 ∧ 行为不变；identity/init 对已有旧数据项目拒绝静默改绑
+
+**反例**
+
+旧项目被强制切到开发状态/测试状态；旧项目接口因缺新字段报错或静默改绑。
+
+#### R-SCHEMA-006　显式迁移的确定性状态映射
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_migration_rollback_identity_147.py`
+
+**规则**
+
+旧项目显式迁移到 board@8 时按确定性映射写双状态：旧验收/回归完成状态转开发状态=done、
+测试状态=na 并记录历史未记录测试状态的理由；旧 bug closed 转开发 done、测试 passed；
+verifying 等映射为开发 done、测试 pending；未知或缺失映射拒绝，不猜测、不伪造历史测试通过。
+
+**判定**
+
+迁移映射完整覆盖旧枚举 ∧ 未知值/缺失目标 ⇒ 预检拒绝零写入 ∧ 保留旧值账本
+
+**反例**
+
+旧验收直接伪造测试 passed；未知枚举默认置 pending 并继续迁移。
+
+#### R-SCHEMA-007　迁移账本与回退代次保护
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_migration_rollback_identity_147.py`, `backend/tests/test_dual_state_117_118.py`
+
+**规则**
+
+迁移应用原子化并写入迁移账本；无新写入且迁移身份有效时可按账本回退，已有新写入
+（write_epoch 变化）或迁移身份不匹配时拒绝回退；回退保留账本与全部历史材料。
+
+**判定**
+
+迁移失败零写入；回退要求 write_epoch 未变化且迁移身份匹配；已新写入 ⇒ 拒绝回退
+
+**反例**
+
+迁移失败留下半迁移数据；有新写入仍回退旧库或覆盖账本。
+
+#### R-SCHEMA-008　双状态对象缺失/未知映射 fail-closed
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_migration_rollback_identity_147.py`
+
+**规则**
+
+双状态字段/枚举缺失、目标关系悬空或映射不明确时拒绝写入/迁移并列出问题，不猜测默认值，
+不把旧状态未完成对象误判为完成。
+
+**判定**
+
+缺字段/非法枚举/未知映射 ⇒ 拒绝并列出 ∧ 零写入
+
+**反例**
+
+缺映射仍迁移成功；非法状态被默认为 pending/done。
+
+#### R-ACCEPT-001　开发 Agent 只写开发状态
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_identity_111_113.py`
+
+**规则**
+
+board@8 独立需求/依赖需求/缺陷的「开发状态」仅开发 Agent 可写（pending/doing/done/
+rejected/dropped）；开发 Agent 写测试状态、把缺陷置测试 passed/closed 或改写测试裁决
+字段被拒绝且零写入并留脱敏审计。
+
+**判定**
+
+caller.role=dev ∧ 写 开发状态 ⇒ 允许；写测试状态/关闭 ⇒ 403 零写入
+
+**反例**
+
+开发 Agent 直接把缺陷测试状态置 passed/closed；开发 Agent 越权改写测试裁决字段。
+
+#### R-ACCEPT-002　测试 Agent 只写测试状态
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_identity_111_113.py`
+
+**规则**
+
+board@8 三表的「测试状态」及测试不适用裁决字段仅测试 Agent 可写（pending/doing/passed/
+failed/na）；测试 Agent 写开发状态被拒绝且零写入；多测试责任场景仅当前版本测试责任主体可写。
+
+**判定**
+
+caller.role=test ∧ 写 测试状态/na 字段 ⇒ 允许；写开发状态 ⇒ 403 零写入；
+非当前测试责任主体 ⇒ 403
+
+**反例**
+
+测试 Agent 改开发状态或非责任测试 Agent 改写测试状态。
+
+#### R-ACCEPT-003　bug 开发解决与测试通过分离
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+bug 开发状态=done（已解决）不等同关闭；测试 Agent 验证通过写测试状态=passed 才视为闭环；
+测试 failed 退回开发后可重新 doing/done，历史状态与证据保留可追溯；旧契约 bug 仍以旧
+`状态=closed` 兼容。
+
+**判定**
+
+board@8 bug 闭环 ⇔ 测试状态=passed（开发 done 仅为解决）；重开/回流保留历史
+
+**反例**
+
+开发 done 即视为关闭；测试 failed 后开发无法回流或历史被覆盖。
+
+#### R-ACCEPT-004　双状态写入鉴权与审计
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_identity_111_113.py`, `backend/tests/test_dual_state_117_118.py`
+
+**规则**
+
+未授权、跨项目、已吊销 Key、旧 X-Agent-Id 回退或角色不匹配写双状态一律拒绝，返回明确
+失败并保持业务数据零改变，失败审计脱敏可查，不泄露凭据。
+
+**判定**
+
+鉴权失败/跨项目/吊销/旧回退 ⇒ 拒绝 ∧ 零写入 ∧ 脱敏审计
+
+**反例**
+
+无 Key 或跨项目 Key 改写双状态；失败后状态已部分变更。
+
+#### R-ACCEPT-005　③开发门禁按开发状态判定
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+本版独立需求/依赖需求/已知缺陷的开发状态未达到完成（非 done/rejected/dropped 或未满足
+开发侧证据）时③开发不得收口；全部开发侧完成/有效不修复后允许，不因缺陷测试状态 pending/
+doing/failed 误阻断开发节点。
+
+**判定**
+
+③done ⇒ 本版对象开发状态均完成/合法不修复（旧契约按旧完成判据）
+
+**反例**
+
+开发状态 pending/doing 时③done；因缺陷测试状态未 passed 拒绝③。
+
+#### R-ACCEPT-006　④开发验收不要求测试状态闭环
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+④开发验收按开发侧状态校验：测试状态仍为 pending/doing/failed/na 不误拒④，也不得因此
+要求开发把对象置为测试通过；④不代写缺陷测试状态/测试验收。
+
+**判定**
+
+④通过 ⇔ 开发侧状态/证据满足 ∧ 不检查测试状态闭环 ∧ 不写测试状态
+
+**反例**
+
+④要求缺陷测试状态=passed 才通过；④代写测试状态/测试验收。
+
+#### R-ACCEPT-007　⑤⑥与发布按测试状态闭环
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_skill_dual_state_121.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
+
+**规则**
+
+board@8 项目⑤⑥/发布预检/正式发布按有效范围内未闭环对象测试状态判定：存在 pending/
+doing/failed（且无有效顺延豁免）或 na 缺当轮裁决字段时拒绝并列出对象；全部 passed 或
+有效 na 后允许；本版发现非空时⑥不得 done，按 DEP-25-BR 处置为 failed+dropped。
+
+**判定**
+
+⑤⑥/发布门禁检查对象测试状态闭环 ∧ 有效 na 三字段齐备；本版发现非空 ⇒ ⑥≠done
+
+**反例**
+
+存在测试状态 pending/doing/failed 的范围内对象仍⑥done/发布；把无理由 na 当通过；
+本版发现非空仍写⑥done。
+
+#### R-ACCEPT-008　旧契约双状态门禁隔离
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+旧契约项目（board@5/6/7）仍按旧验收状态/回归状态/状态判定与流转，不被误套 board@8 双
+状态门禁；新契约项目旧字段写入被拒绝，不把新旧两套字段混用。
+
+**判定**
+
+旧契约 ⇒ 旧状态行为保持兼容；board@8 ⇒ 只认开发状态/测试状态真源
+
+**反例**
+
+旧项目被要求新建开发状态/测试状态；board@8 通过旧字段绕过权限与门禁。
+
+#### R-SKILL-121-001　开发三技能按契约自适应字段
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+tf-dev-plan/tf-dev-implement/tf-dev-check 按项目表实际字段自适应：board@8 读写开发状态
+（done/dropped 等），不要求旧验收状态/回归状态；旧 board@7 项目保持旧字段与旧值行为。
+
+**判定**
+
+按表字段选择 开发状态 vs 旧字段；board@8 不访问旧字段 ∧ 旧契约不要求新字段
+
+**反例**
+
+board@8 技能硬编码旧字段报错；旧契约被强制写入开发状态。
+
+#### R-SKILL-121-002　开发实施在 board@8 只写开发侧字段
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+board@8 bug 双状态行上运行 tf-dev-implement 收口时只写开发状态=done、解决版本号、剩余
+事项、单测结果等开发侧字段，不写测试状态 passed/closed；旧契约 bug 仍按旧收口路径兼容。
+
+**判定**
+
+board@8 dev_implement 收口 ⇒ 仅写开发状态/开发字段 ∧ 不触碰测试状态；旧契约保持旧路径
+
+**反例**
+
+开发技能在 board@8 写测试状态=passed 或状态=closed。
+
+#### R-SKILL-121-003　开发验收技能按开发状态判据
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+board@8 项目运行 tf-dev-check 时按对象开发状态判据通过/拒绝，不要求缺陷测试状态闭环；
+旧契约项目继续校验旧验收/回归/状态。
+
+**判定**
+
+board@8 dev_check ⇒ 仅检查开发状态完成 ∧ 不要求测试通过；旧契约按旧字段
+
+**反例**
+
+④因测试状态 pending 拒绝；④代写测试状态或要求测试通过。
+
+#### R-SKILL-121-004　生命周期技能 board@8 状态自适应
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+board@8 独立需求执行 tf-lifecycle 的 unlink/drop/split/cleanup 时使用开发状态与双状态
+识别，不访问旧字段，保留用例清单/执行证据/顺延记录，活动版本按规则退②。
+
+**判定**
+
+board@8 lifecycle ⇒ 写开发状态 ∧ 不写旧字段 ∧ 保留清单/证据/顺延 ∧ 活动版本退②
+
+**反例**
+
+board@8 lifecycle 因旧字段缺失失败或改写冻结清单/历史证据。
+
+#### R-SKILL-121-005　登记技能 board@8 双状态初始化
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+board@8 项目运行 tf-register 登记需求/变更/缺陷时按双状态字段初始化与校验（新行开发状态
+=pending、测试状态=pending），不写旧字段、不越权写非 pending 测试状态；旧契约保持兼容。
+
+**判定**
+
+board@8 新行 ⇒ 开发状态=pending ∧ 测试状态=pending ∧ 不写旧字段；旧契约按旧字段
+
+**反例**
+
+board@8 登记仍写验收状态/状态字段；登记时直接写测试 passed/closed。
+
+#### R-SKILL-121-006　board@8 技能端到端链路回归
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_skill_dual_state_121.py`, `backend/tests/test_bugfix_1228.py`
+
+**规则**
+
+board@8 双状态临时项目上通过技能子进程结束开发/检查链路时可正确读写双状态字段、
+不触碰旧字段、不越权写测试状态，结果可回读；技能 help/文档角色与校验保持同步。
+
+**判定**
+
+board@8 技能 e2e 成功读写开发状态/测试状态 ∧ 无权角色被拒 ∧ 输出回读一致
+
+**反例**
+
+技能在 board@8 成功但写错字段/越权；help 与角色校验不一致。
+
+#### R-SKILL-121-007　生命周期技能端到端与退灯边界
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+board@8 已建立测试责任与清单后，通过 tf-lifecycle 技能执行 unlink/drop 等动作时保留
+用例清单/执行证据/顺延记录，活动版本正确退回②且不破坏冻结范围；拒绝路径零写入。
+
+**判定**
+
+board@8 lifecycle e2e ⇒ 活动版本退② ∧ 清单/证据/顺延保留 ∧ 拒绝路径零写入
+
+**反例**
+
+技能绕过退灯或删除清单/证据/顺延记录。
+
+#### R-SKILL-121-008　旧契约技能回归保持兼容
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_skill_dual_state_121.py`, `backend/tests/test_skill_register_bug_default_094.py`
+
+**规则**
+
+旧契约项目（board@5/6/7）继续按旧字段/旧状态值运行既有技能回归，不因 board@8 双状态
+适配而回归；技能公共层字段选择确定性不混用新旧字段。
+
+**判定**
+
+旧契约技能回归通过 ∧ 同时含新旧字段时优先新字段且不写旧字段
+
+**反例**
+
+旧契约测试因新字段缺失报错；迁移中间态字段选择随机或双写。
+
+#### R-SKILL-121-009　技能双状态字段静态检查与全量回归
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_bugfix_1228.py`, `backend/tests/test_skill_dual_state_121.py`
+
+**规则**
+
+check_skill_fields.py --strict 校验技能文档/代码引用的字段与契约一致；技能旧硬编码
+字段点完成自适应扫描，相关回归、ruff 与全量后端测试通过。
+
+**判定**
+
+check_skill_fields --strict 通过 ∧ 技能回归与全量测试通过
+
+**反例**
+
+技能文档引用不存在的旧字段仍通过静态检查；board@8 链路因硬编码旧字段失败。
 
 #### R-ID-001　项目配置仅管理口令；Agent Key 显式 scope 且不能改项目名册
 

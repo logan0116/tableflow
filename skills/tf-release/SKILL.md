@@ -1,6 +1,6 @@
 ---
 name: tf-release
-description: "核验并发布 tableflow board@5 某版本：默认只读按发布条件 = and(六节点全部 done, 本版发现数 == 0) 复算；--apply 打 git tag、推送并创建 GitHub Release、更新看板发布状态，不构建软件包/镜像、不部署。支持 --close / --close-drafts 关闭 planned 未封版版本为 dropped（写关闭理由/时间），发布成功时自动关闭版本号更低的中间过程稿。触发词：tf-release、发布、关闭版本、清空过程稿、dropped、git tag、GitHub Release、发布条件、gate。"
+description: "核验并发布 tableflow 版本（board@8/protocol@5 与旧契约兼容）：默认只读按发布条件 = and(六节点全部 done, 本版发现数 == 0，且本版发现关系为空) 复算；--apply 打 git tag、推送并创建 GitHub Release、更新看板发布状态，不构建软件包/镜像、不部署。支持 --close / --close-drafts 关闭 planned 未封版版本为 dropped（写关闭理由/时间；本版发现非空且⑥非failed拒绝绕过），以及 --drop-for-bug 将本版发现非空版本处置为⑥failed+dropped+关闭理由/时间（保留历史/交付/发布事实）；发布成功时自动关闭版本号更低的中间过程稿。触发词：tf-release、发布、关闭版本、清空过程稿、dropped、drop-for-bug、git tag、GitHub Release、发布条件、gate。"
 ---
 
 # tf-release：这个版本能不能发，怎么发，过程稿怎么清？
@@ -8,12 +8,12 @@ description: "核验并发布 tableflow board@5 某版本：默认只读按发�
 默认只读；显式 `--apply` 才执行写入。发布不构建软件包/镜像、不部署任何主机；发布产物是 **git tag + GitHub Release + 看板发布状态**。
 
 - 角色：系统工程
-- 判定字段：`ver.stage.*`（六节点）、`ver.本版发现数`、`ver.发布条件`
-- 口径来源：board@5 `rules.release_gate`
+- 判定字段：`ver.stage.*`（六节点）、`ver.本版发现`、`ver.本版发现数`、`ver.发布条件`
+- 口径来源：`docs/RULES.md` 现行规则（R-REL-001/002/003/007/008/009/010、R-BUG-011）与对应契约
 
 ## 发布
 
-`发布条件 = and(六节点全部 done, 本版发现数 == 0)`。
+`发布条件 = and(六节点全部 done, 本版发现数 == 0)`，且 `ver.本版发现` 关系为空；缺发现数字段或关系非空不得发布。
 
 `--apply` 前置与动作：
 1. 发布条件成立、三处版本号一致（pyproject/package.json/`__init__.py`）、工作树干净；

@@ -37,45 +37,64 @@
     复用规格用例时把它的来源改成来源bug，或用户自建 bug 用例只写单边。
 
 - id: R-BUG-003
-  title: bug 完成判据
+  title: bug 完成判据（旧契约/双状态）
   status: active
   scope: universal
-  enforced_by: [engine]
+  enforced_by: [engine, skill]
   aliases: [B5-39]
   tests:
     - backend/tests/test_bug_rules_105.py
+    - backend/tests/test_dual_state_117_118.py
   statement: |
-    bug.status == closed。
+    旧契约 bug.status == closed 为唯一完成判据；board@8/protocol@5 双状态项目以
+    bug.测试状态 == passed 为测试通过/关闭判据（bug.开发状态 == done 仅表示开发已解决，
+    不等同于测试通过/关闭）；测试状态 na 必须带当轮理由/裁决人/证据，不冒充 passed。
   check: |
-    bug.status == closed
+    旧契约 bug.status == closed；board@8 bug.测试状态 == passed（有效 na 为不适用裁决，
+    不等于 passed）
+  counterexample: |
+    旧契约把 closed 之外状态视为完成；board@8 仅开发状态=done 就视为关闭/测试通过；
+    na 无当轮理由/裁决人/证据。
 - id: R-BUG-004
-  title: bug 未完成判据
+  title: bug 未完成判据（旧契约/双状态）
   status: active
   scope: universal
-  enforced_by: [engine]
+  enforced_by: [engine, skill]
   aliases: [B5-40]
   tests:
     - backend/tests/test_bug_rules_105.py
+    - backend/tests/test_dual_state_117_118.py
   statement: |
-    bug.status != closed。
+    旧契约 bug.status != closed；board@8 双状态项目 bug.测试状态 != passed（开发状态=done 但
+    测试状态 pending/doing/failed 仍为未通过/未闭环）。
   check: |
-    bug.status != closed
+    旧契约 bug.status != closed；board@8 bug.测试状态 != passed
+  counterexample: |
+    把旧契约非 closed 或 board@8 测试状态非 passed（含仅开发 done）当成已完成。
 - id: R-BUG-005
-  title: bug 状态流转
+  title: bug 状态流转（旧契约/双状态）
   status: active
   scope: universal
   enforced_by: [engine, skill]
   aliases: [B5-41]
   tests:
     - backend/tests/test_bug_rules_105.py
+    - backend/tests/test_skill_dual_state_121.py
   statement: |
-    缺陷状态枚举为 open（待修）→ fixing（修复中）→ verifying（已修待验）→ closed（已关闭）；
-    closed 是完成判据的唯一终态状态，没有 na。经 105-AR 核对：引擎已强制状态值域与完成判据；
-    不设独立写入期顺序状态机校验，中间流转顺序由开发/测试技能流程遵守，避免阻断既有直接关闭与
-    测试夹具复位流程。
+    旧契约缺陷状态枚举为 open（待修）→ fixing（修复中）→ verifying（已修待验）→ closed
+    （已关闭）；closed 是完成判据的唯一终态状态，没有 na。经 105-AR 核对：引擎已强制旧契约
+    状态值域与完成判据，不设独立写入期顺序/不可逆状态机校验，中间流转由开发/测试技能流程遵守。
+    board@8 双状态项目使用开发状态（pending/doing/done/rejected/dropped，开发 Agent 写）与
+    测试状态（pending/doing/passed/failed/na，测试 Agent 写）：开发完成不等同测试关闭，
+    测试 passed 才闭环，测试 na 需当轮理由/裁决人/证据；开发 Agent 写测试状态/passed/closed
+    被拒绝并零写入。
   check: |
-    status ∈ {open, fixing, verifying, closed}；无 na
-    ∧ 不设独立写入期顺序/不可逆状态机校验
+    旧契约 status ∈ {open, fixing, verifying, closed} ∧ 无 na；
+    board@8 开发状态 ∈ {pending, doing, done, rejected, dropped} ∧ 测试状态 ∈ {pending,
+    doing, passed, failed, na} ∧ 开发只写开发状态/测试只写测试状态 ∧ na 三字段齐备
+  counterexample: |
+    开发 Agent 写测试状态=passed/closed；测试 Agent 写开发状态；旧契约出现未定义状态；
+    board@8 仅开发 done 就标记测试关闭；na 缺当轮裁决字段。
 
 - id: R-BUG-006
   title: bug 关闭须有修复证据或不修复结论
@@ -86,14 +105,16 @@
   tests:
     - backend/tests/test_gate_integrity_064.py
   statement: |
-    closed 必须满足其一：修复版本有值且证据指向可核验的修复（提交号/构建/用例号）；
-    或证据写明「不修复」的结论与依据，且剩余事项为空。两者都不满足不得置 closed
-    （写入期校验）。
+    旧契约 closed 必须满足其一：修复版本有值且证据指向可核验的修复（提交号/构建/用例号）；
+    或证据写明「不修复」的结论与依据，且剩余事项为空。两者都不满足不得置 closed（写入期校验）。
+    board@8 双状态项目测试通过/关闭同样须以修复版本与可核验修复证据或明确不修复结论且剩余
+    事项为空支撑，不得仅凭状态空转置测试状态 passed。
   check: |
-    closed ⇒ (修复版本有值 ∧ 修复证据可核验)
-    ∨ (证据含不修复结论与依据 ∧ 剩余事项为空)
+    旧契约 closed ⇒ (修复版本有值 ∧ 修复证据可核验)
+    ∨ (证据含不修复结论与依据 ∧ 剩余事项为空)；
+    board@8 测试状态 passed ⇒ 修复证据/不修复结论与剩余事项规则同样成立
   counterexample: |
-    修复版本和证据都为空，或证据没有任何结论就把 bug 置为 closed。
+    修复版本和证据都为空，或证据没有任何结论就把 bug 置为 closed/passed。
 
 - id: R-BUG-007
   title: 修复版本只记录修复所在版本

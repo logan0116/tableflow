@@ -1,17 +1,17 @@
 ---
 name: tf-init
-description: "项目初始化与连通性（v1.20.4）：onboard 在空项目一键建设备、任意数量开发/测试 Agent、独立 API Key 与隔离披露，创建即受管；connect 由 Agent 用自身项目 Key 做 Agent→TF 平台连通性校验。旧 project/version/drill 已清退；版本只由 tf-dev-plan 创建，测试/开发责任不设项目默认对，不再做 A→B→A 收发演练。触发词：tf-init、onboard、一键初始化、项目初始化、设备拓扑、连通性校验。"
+description: "项目初始化与连通性（127-AR/120-AR）：init 为全新项目创建/恢复 board@8/protocol@5 身份项目、六张业务表与开发/测试双 Agent 独立 Key；onboard 在空拓扑旧项目配置设备、任意数量开发/测试 Agent、独立 API Key 与隔离披露，创建即受管；connect 由 Agent 用自身项目 Key 做 Agent→TF 平台连通性校验。旧 project/version/drill 已清退；版本只由 tf-dev-plan 创建，测试/开发责任不设项目默认对，不再做 A→B→A 收发演练。触发词：tf-init、init、onboard、一键初始化、项目初始化、身份项目初始化、设备拓扑、连通性校验。"
 ---
 
 # tf-init：项目初始化与连通性
 
 **初始化不点灯、不占版本号、不创建版本、不授予点灯权限。**
-旧 `project`/`version`/`drill` 已清退：版本只由 `tf-dev-plan` 创建；项目只由 `onboard` 创建团队，日常只保留 `connect` 连通性校验。`onboard` 是授权例外，需要管理口令；`connect` 必须由 Agent 用自身项目 API Key 发起。预览与只读查询不发写请求。
+旧 `project`/`version`/`drill` 已清退：版本只由 `tf-dev-plan` 创建；全新身份模型项目由 `init` 创建/恢复，已有空拓扑兼容项目由 `onboard` 配置设备与 Agent，日常保留 `connect` 连通性校验。`init`/`onboard` 是授权例外，需要管理口令；`connect` 必须由 Agent 用自身项目 API Key 发起。预览与只读查询不发写请求。
 
 ## 环境变量
 
 `TF_BASE`（协调端）、`TF_PROJECT`（默认 tableflow）、`TF_API_KEY`（只进 `X-API-Key` 头）、
-`TF_AGENT`、`TF_ORIGIN`（`agent`/`human-request`/`seed`）。`onboard` 另外需要管理口令：
+`TF_AGENT`、`TF_ORIGIN`（`agent`/`human-request`/`seed`）。`init`/`onboard` 另外需要管理口令：
 `TF_ADMIN_TOKEN`（兼容 `TABLEFLOW_ADMIN_TOKEN`），只进 `X-Admin-Token` 头，不落日志。
 
 ## 动作
@@ -26,11 +26,12 @@ description: "项目初始化与连通性（v1.20.4）：onboard 在空项目一
 
 ```bash
 export TF_BASE=http://localhost:8090
-export TF_ADMIN_TOKEN=...             # 仅 onboard 需要
+export TF_ADMIN_TOKEN=...             # init / onboard 需要
 
 # 0) 空项目一键初始化（默认一设备两 Agent；只输出各 Agent 的 prompt；不执行联测）
 python3 scripts/tf_init.py onboard --device-ip 192.168.1.118 --dev-name "开发 A" --test-name "测试 B" --dry-run
 python3 scripts/tf_init.py onboard --device-ip 192.168.1.118 --dev-name "开发 A" --test-name "测试 B" --apply
+# 注：旧契约兼容路径；新项目优先使用下方 init
 
 # 0b) 身份模型四步启动：从不存在项目初始化业务表、双 Agent 与独立 Key（127-AR）
 python3 scripts/tf_init.py init --project <项目ID> --name "<项目名>" \

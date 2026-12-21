@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tf-dev-check：推进版本第 4 节点「开发验收」（软件开发角色）。
+"""tf-dev-check：推进版本第 4 节点「开发验收」（开发 Agent；board@8/旧契约兼容）。
 
 判据是客观的、不含人的判断：**本版每份规格的 speckit 流程完备（八个阶段状态齐全、
 产物文件齐备且任务全勾选、结构满足 039 下限），且本版依赖需求全部回归通过、缺陷
-全部关闭**。本技能据此把 ``indep.验收状态`` 写成 ``accepted``，再推进 ``ver.开发验收``。
+全部关闭**。本技能据此校验三类对象开发侧状态（旧契约 ``indep.验收状态``；board@8 ``开发状态``，不要求缺陷测试状态闭环），再推进 ``ver.开发验收``。
 
 049-AR 起判据从「认可 implement=done」改为「审查 speckit 流程完备」：先前只读
 ``speckit-implement状态``，另外七个阶段字段写入后无人再查，空计划骨架也能通过。
@@ -566,7 +566,7 @@ def main(args, report) -> None:
                     "开发实施（tf-dev-implement）收口时写入"
                 )
 
-        # 依赖需求与缺陷：开发验收同时要求本版变更单全部 passed、缺陷全部 closed
+        # 依赖需求与缺陷：开发验收要求本版变更单/缺陷开发侧状态就绪（旧契约 passed/closed；board@8 开发状态=done，不要求测试状态）
         dep_table = client.table("dep")
         dep_field = _dev_field(dep_table, "回归状态")
         dep_done = _dev_done(dep_table, "passed")

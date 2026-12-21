@@ -1,7 +1,8 @@
 version: 2
 generated_at: '2026-12-20'
 source_commit: 08dd720
-note: 新旧编号映射与迁移表。所有规则统一使用新编号 R-<域>-<三位序号>，旧编号全部进入 old_ids；后续 docs/rules 的规则记录以 id 为 new id、aliases 为 old_ids。
+note: 新旧编号映射与迁移表。所有规则统一使用新编号 R-<域>-<三位序号>，旧编号全部进入 old_ids；后续 docs/rules 的规则记录以 id
+  为 new id、aliases 为 old_ids。
 numbering:
   format: R-<域>-三位序号
   domains:
@@ -44,42 +45,43 @@ decisions:
   D12: V-13、V-14 内容独立保留，编号统一为新 R-*，旧号做别名
 summary:
   total_old_ids: 236
-  total_new_rules: 201
+  total_new_rules: 232
   by_action:
     merge: 38
     keep: 103
     split: 1
     freeze_legacy: 46
     deprecate: 1
-    new: 12
+    new: 43
   by_status:
-    active: 152
+    active: 183
     pending: 2
     legacy: 46
     deprecated: 1
   by_target:
-    docs/rules/deprecated.yaml: 1
-    legacy/protocol@2.md: 46
-    objects/bug.yaml: 10
+    objects/requirement.yaml: 27
+    objects/version.yaml: 16
+    objects/bug.yaml: 11
     objects/case.yaml: 2
+    objects/run.yaml: 5
+    objects/work.yaml: 1
     objects/delivery.yaml: 1
     objects/journey.yaml: 1
-    objects/requirement.yaml: 27
-    objects/run.yaml: 5
-    objects/version.yaml: 11
-    objects/work.yaml: 1
-    platform/contract-binding.yaml: 5
-    platform/conventions.yaml: 4
-    platform/identity.yaml: 6
-    platform/write-protocol.yaml: 12
     process/init.yaml: 8
-    process/lifecycle.yaml: 2
-    process/migration.yaml: 7
-    process/plan.yaml: 8
     process/register.yaml: 10
-    process/release.yaml: 10
+    process/plan.yaml: 8
+    process/lifecycle.yaml: 2
     process/stages.yaml: 18
     process/test.yaml: 6
+    process/release.yaml: 10
+    process/migration.yaml: 7
+    platform/conventions.yaml: 4
+    platform/contract-binding.yaml: 5
+    platform/identity.yaml: 6
+    platform/write-protocol.yaml: 12
+    legacy/protocol@2.md: 46
+    docs/rules/deprecated.yaml: 1
+    platform/dual-state.yaml: 25
 archive_sections:
 - section: docs/RULES.md §7 旧项目过渡与废止
   target: docs/rules/legacy/protocol@2.yaml
@@ -1989,3 +1991,232 @@ rules:
   old_ids: []
   design_refs:
   - specs/DEP-25-BR-found-bug-disposal/spec.md
+- id: R-SCHEMA-001
+  title: board@8 三表统一开发状态/测试状态字段
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/117-object-dual-state-schema/spec.md
+- id: R-SCHEMA-002
+  title: 双状态枚举与 na 当轮裁决字段
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/117-object-dual-state-schema/spec.md
+  - specs/142-na-adjudication-round-role/spec.md
+- id: R-SCHEMA-003
+  title: 模板/契约/字段漂移一致
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/117-object-dual-state-schema/spec.md
+- id: R-SCHEMA-004
+  title: 计算与关联展示切换到双状态字段
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/117-object-dual-state-schema/spec.md
+- id: R-SCHEMA-005
+  title: 旧项目保持旧字段只读兼容
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/117-object-dual-state-schema/spec.md
+  - specs/143-legacy-project-binding-guard/spec.md
+- id: R-SCHEMA-006
+  title: 显式迁移的确定性状态映射
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/117-object-dual-state-schema/spec.md
+- id: R-SCHEMA-007
+  title: 迁移账本与回退代次保护
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/117-object-dual-state-schema/spec.md
+  - specs/147-migration-rollback-identity/spec.md
+- id: R-SCHEMA-008
+  title: 双状态对象缺失/未知映射 fail-closed
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/117-object-dual-state-schema/spec.md
+- id: R-ACCEPT-001
+  title: 开发 Agent 只写开发状态
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/118-dual-acceptance-gates/spec.md
+- id: R-ACCEPT-002
+  title: 测试 Agent 只写测试状态
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/118-dual-acceptance-gates/spec.md
+- id: R-ACCEPT-003
+  title: bug 开发解决与测试通过分离
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/118-dual-acceptance-gates/spec.md
+- id: R-ACCEPT-004
+  title: 双状态写入鉴权与审计
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/118-dual-acceptance-gates/spec.md
+- id: R-ACCEPT-005
+  title: ③开发门禁按开发状态判定
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/118-dual-acceptance-gates/spec.md
+- id: R-ACCEPT-006
+  title: ④开发验收不要求测试状态闭环
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/118-dual-acceptance-gates/spec.md
+- id: R-ACCEPT-007
+  title: ⑤⑥与发布按测试状态闭环
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/118-dual-acceptance-gates/spec.md
+  - specs/DEP-25-BR-found-bug-disposal/spec.md
+- id: R-ACCEPT-008
+  title: 旧契约双状态门禁隔离
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/118-dual-acceptance-gates/spec.md
+- id: R-SKILL-121-001
+  title: 开发三技能按契约自适应字段
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/121-skill-dual-state-adaptation/spec.md
+- id: R-SKILL-121-002
+  title: 开发实施在 board@8 只写开发侧字段
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/121-skill-dual-state-adaptation/spec.md
+- id: R-SKILL-121-003
+  title: 开发验收技能按开发状态判据
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/121-skill-dual-state-adaptation/spec.md
+- id: R-SKILL-121-004
+  title: 生命周期技能 board@8 状态自适应
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/121-skill-dual-state-adaptation/spec.md
+- id: R-SKILL-121-005
+  title: 登记技能 board@8 双状态初始化
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/121-skill-dual-state-adaptation/spec.md
+- id: R-SKILL-121-006
+  title: board@8 技能端到端链路回归
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/121-skill-dual-state-adaptation/spec.md
+- id: R-SKILL-121-007
+  title: 生命周期技能端到端与退灯边界
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/121-skill-dual-state-adaptation/spec.md
+- id: R-SKILL-121-008
+  title: 旧契约技能回归保持兼容
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/121-skill-dual-state-adaptation/spec.md
+- id: R-SKILL-121-009
+  title: 技能双状态字段静态检查与全量回归
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/121-skill-dual-state-adaptation/spec.md

@@ -1,6 +1,6 @@
 ---
 name: tf-test-check
-description: "推进 tableflow board@5 版本第 6 节点「测试验收」（软件测试角色）：只检查测试工作——本版 run 全部 done 且每条结果 pass 或带有效放行标记；不读依赖需求/缺陷旁证。不通过先写 ver.测试验收=failed，再把完成但未通过的用例逐条生成 bug 候选，经 tf-register 出确认单；用户确认后带 --confirm <id> 由 tf-register 登记（来源 test）。全部通过写 ver.测试验收=done。触发词：tf-test-check、测试验收、第6节点、失败用例登记bug、bug确认单、发布闸门、gate。"
+description: "推进 tableflow 版本第 6 节点「测试验收」（测试 Agent；board@8/protocol@5 与旧契约兼容）：只检查本版 run 全部 done 且每条结果 pass 或带有效放行标记，不读依赖需求/缺陷旁证；全部通过且本版发现为空时写 ver.测试验收=done，本版发现非空时⑥不得done（DEP-25-BR：版本应转failed+dropped并写关闭理由/时间，失败用例确认登记新bug同样处置）。不通过先写 ver.测试验收=failed，再把完成但未通过的用例逐条生成 bug 候选，经 tf-register 出确认单；用户确认后带 --confirm <id> 由 tf-register 登记（来源 test）。触发词：tf-test-check、测试验收、第6节点、失败用例登记bug、bug确认单、发布闸门、gate。"
 ---
 
 # tf-test-check：这版测试验收能过吗？
@@ -15,7 +15,7 @@ description: "推进 tableflow board@5 版本第 6 节点「测试验收」（�
 - 角色：软件测试
 - 节点：`ver.stage.test_accept`（字段名「测试验收」）
 - 表作用域：读 `版本管理`/`用例执行情况`/`测试用例`；写 `版本管理`（节点）；bug由`tf-register`写
-- 口径来源：board@5 `rules.case_done`、`rules.run_state_result_consistency`、`rules.empty_set`
+- 口径来源：`docs/RULES.md` 现行规则（R-TEST-001/002/003/005/006、R-BUG-011、R-REL-008）与对应契约
 
 ## 判定不通过
 
