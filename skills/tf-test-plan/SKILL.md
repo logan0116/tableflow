@@ -1,9 +1,9 @@
 ---
 name: tf-test-plan
-description: "场景5（087/089）：推进版本第 2 节点「测试设计」（软件开发角色；前四灯归开发主体）。tf-test-plan内部调用/包含tf-create-case；把已有用例写入显式版本设计清单`版本.用例清单`（→case），不派生case、不创建run（run只属于测试阶段）。纳入版本规格来源case、显式--link-case、--reuse-from源版本清单、版本关联的已知bug的全部关联用例；第四灯开发验收done后拒绝追加；四灯前追加时第二灯保持done、第三/四灯退回todo。触发词：tf-test-plan、测试设计、版本用例清单、关联用例、第四灯门禁、第2节点。"
+description: "场景5（087/089）：推进版本第 2 节点「测试设计」（身份模型项目由测试 Agent 执行；①③④归开发、②⑤⑥归测试，开发只读；旧契约保留兼容）。tf-test-plan内部调用/包含tf-create-case；把已有用例写入显式版本设计清单`版本.用例清单`（→case），不派生case、不创建run（run只属于测试阶段）。纳入版本规格来源case、显式--link-case、--reuse-from源版本清单、版本关联的已知bug的全部关联用例；第四灯开发验收done后拒绝追加；四灯前追加时第二灯保持done、第三/四灯退回todo。触发词：tf-test-plan、测试设计、版本用例清单、关联用例、第四灯门禁、第2节点。"
 ---
 
-# tf-test-plan：版本用例清单（测试设计；软件开发角色）
+# tf-test-plan：版本用例清单（测试设计；测试 Agent）
 
 087 起，本技能负责**版本与用例的关联**，用例设计归 `tf-create-case`（本技能内部调用/包含）。run 只属于测试阶段，本技能不创建 run、不写`版本.测试用例`。
 
@@ -40,7 +40,7 @@ python3 scripts/tf_test_plan.py --version v1.20.8 --reuse-from v1.20.7 --apply
 
 ## 115-AR 角色与编排口径
 
-- 仅测试 Agent Key 可执行②与维护版本用例清单；开发 Agent 对用例库/清单只读。
+- 仅测试 Agent Key 可执行②与维护版本用例清单（身份模型项目；旧契约按原权限兼容）；开发 Agent 对用例库/清单只读。
 - 多测试 Agent 项目使用 `--select` 显式选版建立唯一测试责任；未建立有效测试责任不得推进②。
 - ②完成后由测试 Agent 维护清单，④开发验收通过后清单闭合冻结；范围退回时由测试 Agent 重做②并保留历史。
 

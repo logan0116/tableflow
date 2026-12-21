@@ -332,8 +332,8 @@
     - backend/tests/test_skill_test_plan_087.py
     - backend/tests/test_rules_v2_process_cases_106.py
   statement: |
-    第一灯完成后开发 Agent 在 tf-test-plan 内调用 tf-create-case 补齐场景用例，再选取已有
-    用例写入 ver.用例清单；原 --spec 从规格直接派生入口已移除。选取方式可合并：本版需求对应
+    第一灯完成后，身份模型项目由测试 Agent（②⑤⑥同测试主体）在 tf-test-plan 内按 tf-create-case
+    说明补齐场景用例，再选取已有用例写入 ver.用例清单；旧契约按原入口兼容。原 --spec 从规格直接派生入口已移除。选取方式可合并：本版需求对应
     来源的用例（每份独立规格至少一条来源用例）、本版已知缺陷的全部关联用例（缺失或引用无效
     停止，不取本版发现）、--link-case 指定已有用例（可复测不在本版交付范围的需求，不改归属
     和来源）、--reuse-from 源版用例清单（源版空清单可从旧版测试用例执行编号取用例号，只复用

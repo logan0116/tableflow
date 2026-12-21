@@ -1616,7 +1616,7 @@ append_bug ⇒ found_version 存在 ∧ found_version < target
 把发现版本为目标/未来版本或测试已关闭/已放弃的 bug 挂到当前版本；
 把 board@8 开发已解决但测试未关闭的缺陷误当已关闭拒绝。
 
-#### R-PLAN-004　tf-dev-plan 执行 2/4 灯内部编排前四灯
+#### R-PLAN-004　tf-dev-plan 旧契约兼容 2/4 灯编排（身份模型①后停止）
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill
 - 来源文件：`docs/rules/current/process/plan.yaml`
@@ -1625,8 +1625,10 @@ append_bug ⇒ found_version 存在 ∧ found_version < target
 
 **规则**
 
-默认完成①后停止。tf-dev-plan --to 2 在第1灯成功后内部调用 tf-test-plan；--to 4 依次内部
-调用 tf-test-plan→tf-dev-implement→tf-dev-check；同一开发主体/Key；失败即停；
+默认完成①后停止。旧契约项目兼容：tf-dev-plan --to 2 在第1灯成功后内部调用 tf-test-plan；
+--to 4 依次内部调用 tf-test-plan→tf-dev-implement→tf-dev-check，同一开发主体/Key；失败即停。
+身份模型项目（board@8/protocol@5）①后停止，不自动跨角色调用 tf-test-plan/tf-dev-implement/
+tf-dev-check：②由测试 Agent 执行（②⑤⑥同测试主体），③④由开发 Agent 执行。
 --dry-run 不调用；--no-stage 拒绝且不能与 --to 2 或 --to 4 同用。空版本没有交付范围不能连跑；
 已完成的后续灯跳过；④业务验收失败按失败回退规则退回③；--to 4 可将单测命令传给③，
 将构建回执、制品摘要和封版参数传给④；⑤⑥由测试 Agent 独立执行。
@@ -1639,7 +1641,7 @@ dev_plan(has_list/append)成功 ∧ --to=2 ⇒ 内部 tf_test_plan
 
 **反例**
 
---to 4 跳过某灯；用测试 Agent 身份/Key 执行前四灯；失败后继续后续灯位；
+--to 4 跳过某灯；身份模型项目用开发 Key 跨角色执行②或 --to 2/4 不停；失败后继续后续灯位；
 --dry-run 仍调用后续技能；空版本 --to 2。
 
 #### R-PLAN-005　等待确认即停、确认单绑定行基线、同批同目标不重复、混合版逐项证据预检
@@ -2604,8 +2606,8 @@ ver.版本需求设计，不改需求验收状态。
 
 **规则**
 
-第一灯完成后开发 Agent 在 tf-test-plan 内调用 tf-create-case 补齐场景用例，再选取已有
-用例写入 ver.用例清单；原 --spec 从规格直接派生入口已移除。选取方式可合并：本版需求对应
+第一灯完成后，身份模型项目由测试 Agent（②⑤⑥同测试主体）在 tf-test-plan 内按 tf-create-case
+说明补齐场景用例，再选取已有用例写入 ver.用例清单；旧契约按原入口兼容。原 --spec 从规格直接派生入口已移除。选取方式可合并：本版需求对应
 来源的用例（每份独立规格至少一条来源用例）、本版已知缺陷的全部关联用例（缺失或引用无效
 停止，不取本版发现）、--link-case 指定已有用例（可复测不在本版交付范围的需求，不改归属
 和来源）、--reuse-from 源版用例清单（源版空清单可从旧版测试用例执行编号取用例号，只复用

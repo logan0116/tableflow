@@ -66,7 +66,7 @@
     把 board@8 开发已解决但测试未关闭的缺陷误当已关闭拒绝。
 
 - id: R-PLAN-004
-  title: tf-dev-plan 执行 2/4 灯内部编排前四灯
+  title: tf-dev-plan 旧契约兼容 2/4 灯编排（身份模型①后停止）
   status: active
   scope: universal
   enforced_by: [skill]
@@ -77,8 +77,10 @@
     - RULES_v2.md@2bb5a06#2.3.1
     - RULES_v2.md@2bb5a06#2.3.3
   statement: |
-    默认完成①后停止。tf-dev-plan --to 2 在第1灯成功后内部调用 tf-test-plan；--to 4 依次内部
-    调用 tf-test-plan→tf-dev-implement→tf-dev-check；同一开发主体/Key；失败即停；
+    默认完成①后停止。旧契约项目兼容：tf-dev-plan --to 2 在第1灯成功后内部调用 tf-test-plan；
+    --to 4 依次内部调用 tf-test-plan→tf-dev-implement→tf-dev-check，同一开发主体/Key；失败即停。
+    身份模型项目（board@8/protocol@5）①后停止，不自动跨角色调用 tf-test-plan/tf-dev-implement/
+    tf-dev-check：②由测试 Agent 执行（②⑤⑥同测试主体），③④由开发 Agent 执行。
     --dry-run 不调用；--no-stage 拒绝且不能与 --to 2 或 --to 4 同用。空版本没有交付范围不能连跑；
     已完成的后续灯跳过；④业务验收失败按失败回退规则退回③；--to 4 可将单测命令传给③，
     将构建回执、制品摘要和封版参数传给④；⑤⑥由测试 Agent 独立执行。
@@ -87,7 +89,7 @@
     ；--to=4 ⇒ 再加 tf_dev_implement+tf_dev_check；失败即停；no_stage+to>1 ⇒ 拒绝
     ；空版本不能连跑；已完成的灯跳过；dry-run 不调用
   counterexample: |
-    --to 4 跳过某灯；用测试 Agent 身份/Key 执行前四灯；失败后继续后续灯位；
+    --to 4 跳过某灯；身份模型项目用开发 Key 跨角色执行②或 --to 2/4 不停；失败后继续后续灯位；
     --dry-run 仍调用后续技能；空版本 --to 2。
 
 - id: R-PLAN-005
