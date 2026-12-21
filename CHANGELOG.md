@@ -2,6 +2,17 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)与 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.23.22] - 2026-12-21
+
+### 修复
+
+- **BUG-v1.23.21-01**：身份模型项目（`board@8/protocol@5`）项目拓扑页不再读取旧拓扑 `readiness.problems` 并误报“项目拓扑待处理：项目尚未初始化”。
+- **BUG-v1.23.21-02**：项目身份页在 HTTP 非安全上下文复制 API Key/Prompt 时使用 `textarea + document.execCommand("copy")` 回退，不再因 `navigator.clipboard` 为 `undefined` 报 `Cannot read properties of undefined (reading 'writeText')`。
+
+### 验证
+
+- 前端 `npm test` 53 passed、`npx tsc --noEmit`、`npm run build` 通过；后端全量 pytest 通过；新增 `frontend/tests/identity-topology-copy.test.ts` 回归。
+
 ## [1.23.21] - 2026-12-21
 
 ### 新增
