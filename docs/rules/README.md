@@ -21,8 +21,8 @@
 `current/**/*.yaml` 与 `pending/**/*.yaml` 文件顶层是规则列表：
 
 ```yaml
-- id: P30
-  title: 默认发现版本与最后一灯转红
+- id: R-REL-008
+  title: 新 bug 触发发现版本转红与废弃
   status: active            # current 下必须为 active；pending 下必须为 pending
   scope: universal          # universal | new | legacy
   enforced_by: [skill, engine]   # engine | skill | human

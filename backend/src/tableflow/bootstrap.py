@@ -2,22 +2,24 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
+import importlib.resources
 import json
 import re
 import sqlite3
-from pathlib import Path
 from typing import Any
 
 
 def _load_template8() -> list[dict[str, Any]]:
-    repo_root = Path(__file__).resolve().parents[3]
-    path = repo_root / "data" / "template_board8.py"
-    spec = importlib.util.spec_from_file_location("tableflow_template_board8", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"无法加载 board@8 模板：{path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    """从 wheel/源码包内资源加载 board@8 模板（不依赖仓库根 data/）。"""
+    package_root = importlib.resources.files("tableflow.templates")
+    for resource_name in ("template_board8.py", "template_board5.py"):
+        resource = package_root.joinpath(resource_name)
+        if not resource.is_file():
+            raise RuntimeError(
+                f"缺少包内业务表模板资源：tableflow.templates/{resource_name}"
+            )
+    module = importlib.import_module("tableflow.templates.template_board8")
     return module.build_tables("p", "p")
 
 

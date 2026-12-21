@@ -6,6 +6,7 @@
   aliases: [P7]
   tests:
     - backend/tests/test_skill_tf_register_082.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
   design_refs: [RULES_v2.md@2bb5a06#2.2.2]
   statement: |
     tf-register 只登记独立需求或依赖需求本身；目标版本归属留给开发过程，登记动作不改版本关系。
@@ -22,6 +23,7 @@
   aliases: [P8, V-06]
   tests:
     - backend/tests/test_skill_tf_register_082.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
   design_refs: [RULES_v2.md@2bb5a06#2.2.1]
   statement: |
     用户直接登记或其他 Skill 发起登记时由 tf-register 统一出单，用户确认后写入；独立需求、
@@ -31,7 +33,8 @@
     写入必须 --apply --confirm <id>；提交前重新核对确认号；编号、必填项或关联有误时整批
     不写；一批一次确认、一次写入，任一项失败不得写入任何项（原子性）。重复 bug 指定已有
     bug 编号时只追加证据/关联，不新建行，不改标题、来源、严重度、状态和首次发现版本。
-    用例关联和版本处置在登记提交后分别执行。
+    用例关联和版本处置在登记提交后分别执行；版本处置回执与版本行基线绑定，预览后版本
+    状态变化（如已被他人处置/确认单影响过期）旧确认号失效。
   check: |
     registration_write ⇒ confirmation_id == build_plan(items).confirmation_id
     ∧ 同批同事务 ∧ 失败整批零写入；用例关联/版本处置登记后分别执行
@@ -52,10 +55,13 @@
     新登记 bug 必须填标题、状态 open、严重度、来源、发现版本、证据；来源只能是测试发现 test
     或手工登记 manual。可填关联规格和负责人；省略编号时按发现版本生成，编号不得重复。
     登记不填 bug.解决版本号，也不写修复版的 ver.关联的已知bug。新建缺陷后系统按发现版本
-    重算 ver.本版发现、本版发现数、发布条件。
+    重算 ver.本版发现、本版发现数、发布条件；只要发现版本「本版发现」因此变为非空，确认单
+    展示 version_effect，确认后由版本处置把该版本⑥测试验收转 failed、发布状态 dropped 并
+    写关闭理由/关闭时间，发布条件为 false（与登记前⑥状态无关）。
   check: |
     bug.create ⇒ title≠'' ∧ status=open ∧ severity∈枚举 ∧ source∈{test,manual}
-    ∧ found_version存在 ∧ evidence≠''；编号不重复；重算本版发现与发布条件
+    ∧ found_version存在 ∧ evidence≠''；编号不重复；重算本版发现与发布条件；
+    本版发现非空 ⇒ version_effect 非空 ∧ 版本处置⑥failed/dropped/关闭理由时间
   counterexample: |
     bug 缺证据，或来源写成 review；登记时填写解决版本号。
 

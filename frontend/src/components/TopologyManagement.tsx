@@ -154,10 +154,12 @@ function LockIcon() {
 export function TopologyManagement({
   init,
   onRefresh,
+  hero,
   children,
 }: {
   init: ProjectInitView;
   onRefresh: () => void;
+  hero?: ReactNode;
   children: ReactNode;
 }) {
   const [token, setToken] = useState<string>(() => readToken());
@@ -423,7 +425,11 @@ export function TopologyManagement({
 
   return (
     <div className="topology-page">
-      <div className="topo-admin">
+      {hero}
+      <div
+        className={`topo-admin ${unlocked ? "topo-admin-unlocked" : "topo-admin-readonly"}`}
+        aria-label="拓扑管理状态"
+      >
         <div className="topo-admin-state" data-unlocked={unlocked}>
           <span className="lock">
             <LockIcon />
@@ -463,7 +469,7 @@ export function TopologyManagement({
       </div>
 
       {pageError ? (
-        <p className="form-error" role="alert">
+        <p className="form-error topo-alert topo-alert-error" role="alert">
           {pageError}
         </p>
       ) : null}
@@ -471,7 +477,7 @@ export function TopologyManagement({
       {children}
 
       {unlocked ? (
-        <section className="manage-block" aria-label="Agent 名册">
+        <section className="manage-block topo-manage-block" aria-label="Agent 名册">
           <div className="manage-head">
             <h3>Agent</h3>
             <span>删除会吊销该 Agent 的 API Key；仍作为受管入口或版本责任在使用的 Agent 需先改派。</span>
@@ -483,11 +489,11 @@ export function TopologyManagement({
               <table className="grid-table">
                 <thead>
                   <tr>
-                    <th>Agent</th>
-                    <th>角色</th>
-                    <th>所属设备</th>
-                    <th>联测状态</th>
-                    <th />
+                    <th scope="col">Agent</th>
+                    <th scope="col">角色</th>
+                    <th scope="col">所属设备</th>
+                    <th scope="col">联测状态</th>
+                    <th scope="col"><span className="sr-only">操作</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -501,7 +507,7 @@ export function TopologyManagement({
                     return (
                       <tr key={agent.id}>
                         <td>
-                          <strong style={{ fontWeight: 600 }}>{agent.name}</strong>
+                          <strong className="topo-strong">{agent.name}</strong>
                         </td>
                         <td>
                           <span className={`agent-role-chip ${roleClass}`}>{role}</span>
@@ -515,7 +521,7 @@ export function TopologyManagement({
                         <td>
                           <button
                             type="button"
-                            className="mini-btn"
+                            className="mini-btn danger"
                             onClick={() => deleteAgent(agent)}
                             disabled={busy}
                           >
@@ -533,7 +539,7 @@ export function TopologyManagement({
       ) : null}
 
       {unlocked ? (
-        <section className="manage-block" aria-label="API Key 管理">
+        <section className="manage-block topo-manage-block" aria-label="API Key 管理">
           <div className="manage-head">
             <h3>API Key</h3>
             <span>按当前项目列管；创建 Agent 时自动签发；管理口令可保护明文以便重复复制；已有 Key 可吊销。</span>
@@ -547,11 +553,11 @@ export function TopologyManagement({
               <table className="grid-table">
                 <thead>
                   <tr>
-                    <th>Agent / 标签</th>
-                    <th>Key 标识</th>
-                    <th>状态</th>
-                    <th>签发时间</th>
-                    <th />
+                    <th scope="col">Agent / 标签</th>
+                    <th scope="col">Key 标识</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">签发时间</th>
+                    <th scope="col"><span className="sr-only">操作</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -565,7 +571,7 @@ export function TopologyManagement({
                     return (
                       <tr key={record.id} className={record.revoked_at ? "is-revoked" : undefined}>
                         <td>
-                          <strong style={{ fontWeight: 600 }}>{title}</strong>
+                          <strong className="topo-strong">{title}</strong>
                           {!agent && record.note ? <div className="quiet">{record.note}</div> : null}
                         </td>
                         <td>
@@ -583,17 +589,16 @@ export function TopologyManagement({
                               {record.secret_available ? (
                                 <button
                                   type="button"
-                                  className="mini-btn"
+                                  className="mini-btn mini-btn-spaced"
                                   onClick={() => copyRecord(record)}
                                   disabled={busy}
-                                  style={{ marginRight: 6 }}
                                 >
                                   {copiedKey === record.id ? "已复制" : "复制"}
                                 </button>
                               ) : null}
                               <button
                                 type="button"
-                                className="mini-btn"
+                                className="mini-btn danger"
                                 onClick={() => revoke(record)}
                                 disabled={busy}
                               >

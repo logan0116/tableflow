@@ -56,3 +56,18 @@ python3 scripts/tf_test_plan.py --version v1.20.8 --reuse-from v1.20.7 --apply
 - 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
 - 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。
 - 130-AR：测试 Agent 在④闭前实际追加用例时，由服务端依据清单实际变化同事务自动退开发/开发验收并保留原清单与证据；直接提交开发灯或开发 Key 改清单仍拒绝。
+
+
+## 146-AR 清单安全追加与授权调整边界
+
+- ④前普通追加（`--link-case`/来源自动纳入/`--reuse-from`）只做新增：服务端在写事务内基于最新清单安全合并旧快照，保留原有成员顺序并把新增项按提交顺序追加到末尾；不得整单覆盖丢失已加入成员。
+- 删除/重排/替换现有成员或旧快照尝试删除会被普通入口拒绝（409 `manifest_append_only`）且零写入；重复追加/无实际新增重放幂等成功且不产生业务变更、写审计、退灯或代次变化。
+- 仅实际新增时由服务端同事务退回「开发」「开发验收」为 `todo` 一次，`测试设计` 保持 `done`；拒绝/冲突不退灯。
+- ④开发验收 `done` 或已封版后普通追加一律拒绝（含新成员/重复/空新增/旧快照），原清单与证据保留；显式变更必须走独立授权清单调整受管命令 `POST /api/agent/projects/{project}/versions/{version}/manifest/adjust`（action `version.manifest.adjust`）：仅当前测试责任的测试 Agent、非空 `reason`、整数 `expected_revision`（当前清单业务变更修订，冲突返回 409 `revision_conflict`）、`cases` 完整目标清单（可增删改序），独立审计/历史；冻结后授权调整会重新退回③④待复核。
+
+
+## 148-AR 选版预览失败语义与零副作用
+
+- `tf-test-plan --select --dry-run` 严格读取能力查询：缺凭据/401/403/无效或撤销身份、角色不符返回 `failed`；5xx/超时/网络异常/畸形响应/缺字段类型异常返回 `unknown`；不得包装成 `result=success, errors=[]`，同条件正式选版一致失败且零半成品。
+- 预览使用 `X-Preview-ReadOnly` 只读能力校验路径，不记录联测、不新增/修改委派与 revision、不改灯位/清单、不写 `write_audit`、不递增写入代次；首次/重复预览与 `--apply --dry-run`/`--dry-run --apply` 均以 dry-run 优先且全程零业务副作用。
+- 正式 `--select --apply`（不带 dry-run）在有效测试身份下保持委派建立、必要审计与正常联测行为；缺少凭据、无效身份、角色不符或能力失败时拒绝且不产生半成品。

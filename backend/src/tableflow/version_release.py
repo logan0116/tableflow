@@ -115,6 +115,10 @@ def preflight_version_release(
     if status_field is None:
         raise WriteError("版本表缺少「发布状态」字段")
     status = data.get(status_field["id"])
+    if status in ("planned", "released"):
+        problem = version_stage.found_bug_problem(conn, table_id, version_id, fields, data)
+        if problem:
+            raise WriteError(f"发布条件不成立：{problem}", status=409)
     if status == "released":
         return {"version": version_id, "release_ready": True, "already": True}
     if status != "planned":
@@ -154,6 +158,10 @@ def release_version(
     if status_field is None:
         raise WriteError("版本表缺少「发布状态」字段")
     status = data.get(status_field["id"])
+    if status in ("planned", "released"):
+        problem = version_stage.found_bug_problem(conn, table_id, version_id, fields, data)
+        if problem:
+            raise WriteError(f"发布条件不成立：{problem}", status=409)
     if status == "released":
         return {"version": version_id, "already": True, "release_status": "released"}
     if status != "planned":

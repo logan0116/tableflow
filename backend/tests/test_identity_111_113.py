@@ -22,6 +22,12 @@ ADMIN = "admin-identity-111113"
 def env(tmp_path, monkeypatch):
     db = tmp_path / "identity.db"
     write_seed(db, skill_board())
+    conn = connect_write(db)
+    try:
+        contract_binding.bind_identity_project(conn, PROJECT)
+        conn.commit()
+    finally:
+        conn.close()
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
     monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
     monkeypatch.delenv("TABLEFLOW_AUTH_MODE", raising=False)

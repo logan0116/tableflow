@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "release" / "_ops-8090-tableflow2-v1239" / "validate_business_flow_135.py"
+SCRIPT = REPO_ROOT / "backend" / "scripts" / "validate_business_flow_135.py"
 
 
 def _run(out_dir: Path, *extra: str):
@@ -46,7 +46,7 @@ def test_135_blank_project_closed_loop_and_sanitized_evidence(tmp_path):
         assert step["expected"] not in (None, "", {}, [])
         assert step["actual"] not in (None, "", {}, [])
         assert isinstance(step["ok"], bool)
-    assert evidence["step_fields"]["complete"] == evidence["steps_total"] == 89
+    assert evidence["step_fields"]["complete"] == evidence["steps_total"] >= 100
     assert evidence["step_fields"]["missing"] == []
     assert failure_evidence["step_fields"]["complete"] == failure_evidence["steps_total"] == 49
     names = [step["name"] for step in evidence["steps"]]
@@ -54,6 +54,12 @@ def test_135_blank_project_closed_loop_and_sanitized_evidence(tmp_path):
     assert "六张业务表新建且无预置业务行" in names
     assert "④前追加用例由服务端自动退灯" in names
     assert "源版本原计划保留10项、完成率8/10" in names
+    assert "未重挂阶段：源版本逐项真实结论与开发完成/测试通过区分" in names
+    assert "只重挂1项阶段：源版本逐项真实结论与开发完成/测试通过区分" in names
+    assert "全部重挂阶段：源版本逐项真实结论与开发完成/测试通过区分" in names
+    assert "目标完成阶段：源版本逐项真实结论与开发完成/测试通过区分" in names
+    assert sum(1 for n in names if n.startswith("记录并回读源需求真实测试结论 ")) == 10
+    assert sum(1 for n in names if n.endswith("：有效交付范围独立于原计划")) == 4
     assert "目标版本发布预检通过" in names
     assert "完整空白项目闭环验证" in names
     raw = (out / "evidence.json").read_text(encoding="utf-8")
@@ -80,12 +86,12 @@ def test_135_blank_project_closed_loop_and_sanitized_evidence(tmp_path):
         for field in ("待确认事项", "影响面", "当前状态", "未验证说明", "复验方式", "证据"):
             assert item.get(field), (item.get("item"), field)
     report_text = report_path.read_text(encoding="utf-8")
-    assert evidence["step_fields"]["complete"] == 89
+    assert evidence["step_fields"]["complete"] == evidence["steps_total"] >= 100
     assert "根因" in report_text and "影响面" in report_text and "复现步骤" in report_text
     assert "修复前证据" in report_text and "修复后证据" in report_text and "回归结果" in report_text
     for section in fixed + not_rep + pending:
         assert section["item"] in report_text
-    assert report_text.count("| ") >= 89
+    assert report_text.count("| ") >= evidence["steps_total"]
     assert failure_evidence["failed_step"] == "测试阶段 materialize run"
 
 
@@ -115,3 +121,23 @@ def test_135_injected_failure_stops_and_preserves_scene(tmp_path):
     assert evidence["step_fields"]["complete"] == 49
     raw = (out / "evidence.json").read_text(encoding="utf-8")
     assert "tfk_" not in raw
+
+
+def test_135_script_detects_wrong_status_and_ratio_errors(tmp_path):
+    out_status = tmp_path / "wrong-status"
+    proc, evidence = _run(out_status, "--inject-wrong-status", "REQ-09")
+    assert proc.returncode == 1
+    assert evidence is not None and evidence["exit_code"] == 1
+    assert evidence["failed_step"] == "未重挂阶段：源版本逐项真实结论与开发完成/测试通过区分"
+    failed = evidence["steps"][-1]
+    assert failed["ok"] is False
+    assert failed["expected"]["statuses"]["REQ-09"]["test"] == "failed"
+    assert failed["actual"]["statuses"]["REQ-09"]["test"] == "passed"
+    out_ratio = tmp_path / "wrong-ratio"
+    proc2, evidence2 = _run(out_ratio, "--inject-wrong-ratio")
+    assert proc2.returncode == 1
+    assert evidence2 is not None and evidence2["exit_code"] == 1
+    assert evidence2["failed_step"] == "未重挂阶段：源版本原计划保留10项、完成率8/10"
+    failed2 = evidence2["steps"][-1]
+    assert failed2["ok"] is False
+    assert failed2["actual"]["ratio"] == "9/10"

@@ -20,12 +20,12 @@ DEFAULT_AGENT_SPECS = [
 DEV_ONLY_ACTIONS = {
     "version.create",
     "version.scope.append",
+    "version.scope.cleanup",
     "version.spec.unlink",
     "version.carry_over",
     "version.remount",
     "version.release.preflight",
     "version.release",
-    "version.bug_found.effect",
     "project.delete",
     "table.create",
     "table.update",
@@ -37,6 +37,7 @@ DEV_ONLY_ACTIONS = {
 TEST_ONLY_ACTIONS = {
     "version.test_agent.select",
     "version.test_runs.materialize",
+    "version.manifest.adjust",
 }
 STAGE_FIELD_ROLES = {
     "版本需求设计": "dev",
@@ -61,6 +62,36 @@ def _agent_id(conn: sqlite3.Connection) -> str:
 
 def _project_exists(conn: sqlite3.Connection, project_id: str) -> bool:
     return conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is not None
+
+
+def _legacy_project_reason(conn: sqlite3.Connection, project_id: str) -> str | None:
+    """143：识别已有历史业务数据/旧拓扑/迁移历史的旧项目，禁止静默身份初始化。"""
+    try:
+        row_count = int(conn.execute(
+            "SELECT COUNT(*) FROM row_records r JOIN tables t ON t.id = r.table_id"
+            " WHERE t.project_id = ?",
+            (project_id,),
+        ).fetchone()[0])
+    except sqlite3.OperationalError:
+        row_count = 0
+    if row_count > 0:
+        return f"旧项目已有历史业务数据（{row_count} 行）"
+    try:
+        if conn.execute(
+            "SELECT 1 FROM project_inits WHERE project_id = ?", (project_id,)
+        ).fetchone() is not None:
+            return "旧项目仍使用拓扑初始化数据"
+    except sqlite3.OperationalError:
+        pass
+    try:
+        migration_count = int(conn.execute(
+            "SELECT COUNT(*) FROM project_migrations WHERE project_id = ?", (project_id,)
+        ).fetchone()[0])
+    except sqlite3.OperationalError:
+        migration_count = 0
+    if migration_count > 0:
+        return f"旧项目已有契约迁移历史（{migration_count} 条迁移记录）"
+    return None
 
 
 def _agent_row(row: sqlite3.Row) -> dict[str, Any]:
@@ -117,14 +148,22 @@ def init_identity_project(conn: sqlite3.Connection, project_id: str, body: dict[
                     "identity/init 不会静默改绑，请先执行显式契约迁移",
                     status=409, code="contract_mismatch",
                 )
-            if conn.execute(
-                "SELECT 1 FROM project_inits WHERE project_id = ?", (project_id,)
-            ).fetchone() is not None:
+            legacy_reason = _legacy_project_reason(conn, project_id)
+            if legacy_reason is not None:
                 raise WriteError(
-                    f"旧项目仍使用拓扑初始化数据（未绑定 {contract_binding.IDENTITY_CONTRACT}）；"
-                    "请先执行显式契约迁移，identity/init 不会静默改绑",
+                    f"{legacy_reason}（未绑定 {contract_binding.IDENTITY_CONTRACT}）；"
+                    "请先执行显式契约迁移，identity/init 不会静默改绑、补写新状态或改写历史语义",
                     status=409, code="contract_mismatch",
                 )
+    else:
+        # 143：不存在项目行但遗留业务/迁移数据同样不得静默收编
+        legacy_reason = _legacy_project_reason(conn, project_id)
+        if legacy_reason is not None:
+            raise WriteError(
+                f"{legacy_reason}（未绑定 {contract_binding.IDENTITY_CONTRACT}）；"
+                "请先执行显式契约迁移，identity/init 不会静默改绑、补写新状态或改写历史语义",
+                status=409, code="contract_mismatch",
+            )
     project_name = body.get("name")
     if not existed and (not isinstance(project_name, str) or not project_name.strip()):
         raise WriteError("项目不存在时必须提供 name（非空字符串）")
@@ -166,6 +205,19 @@ def init_identity_project(conn: sqlite3.Connection, project_id: str, body: dict[
         )
     contract_binding.bind_identity_project(conn, project_id)
     ensured = bootstrap.ensure_business_tables(conn, project_id)
+    # 恢复/补齐业务表后同步重算计算字段，避免迁移或中断恢复项目进度为空。
+    from . import calculation
+
+    for table_row in conn.execute(
+        "SELECT id FROM tables WHERE project_id = ? ORDER BY id", (project_id,)
+    ).fetchall():
+        if conn.execute(
+            "SELECT 1 FROM fields WHERE table_id = ? AND type = 'computed' LIMIT 1",
+            (table_row["id"],),
+        ).fetchone() is not None:
+            calculation.recompute_for_write(
+                conn, table_row["id"], actor="admin", origin="human-request"
+            )
     token = admin.admin_token()
     result_agents: list[dict[str, Any]] = []
     result_keys: list[dict[str, Any]] = []
@@ -511,6 +563,7 @@ def validate_row_write(
     row_id: str | None = None,
     allow_version_scope_update: bool = False,
     derived_stage_resets: frozenset[str] = frozenset(),
+    submitted: dict[str, Any] | None = None,
 ) -> None:
     row = conn.execute("SELECT name, project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
     if row is None:
@@ -534,6 +587,7 @@ def validate_row_write(
     if dual_state.validate_row_write(
         conn, table_id, fields,
         merged=merged, previous=previous, agent=agent, creating=creating,
+        submitted=submitted, row_id=row_id,
     ):
         return
     # 六灯字段按责任人校验
@@ -571,7 +625,10 @@ def validate_row_write(
                         status=403, code="forbidden",
                     )
         manifest_fid = name_to_id.get("用例清单")
-        if manifest_fid and merged.get(manifest_fid) != previous.get(manifest_fid):
+        if manifest_fid and (
+            merged.get(manifest_fid) != previous.get(manifest_fid)
+            or (submitted is not None and manifest_fid in submitted)
+        ):
             if role != "test":
                 raise WriteError(
                     "版本用例清单仅测试 Agent 可维护；开发 Agent 只读",

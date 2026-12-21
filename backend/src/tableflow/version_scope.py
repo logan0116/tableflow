@@ -340,20 +340,33 @@ def append_scope(
             "reset_stages": [],
         }
     if identity_project:
+        ownership_entry = "范围追加"
         for requirement_id in added_indep:
             version_alive.raise_mount_conflicts(
                 conn, project_id, indep_table_id, requirement_id,
                 exclude_versions={version_id},
+            )
+            version_alive.guard_ordinary_scope_ownership(
+                conn, project_id, indep_table_id, requirement_id,
+                exclude_versions={version_id}, entry=ownership_entry,
             )
         for requirement_id in added_dep:
             version_alive.raise_mount_conflicts(
                 conn, project_id, dep_table_id, requirement_id,
                 exclude_versions={version_id},
             )
+            version_alive.guard_ordinary_scope_ownership(
+                conn, project_id, dep_table_id, requirement_id,
+                exclude_versions={version_id}, entry=ownership_entry,
+            )
         for bug_id in added_bugs:
             version_alive.raise_mount_conflicts(
                 conn, project_id, bug_table_id, bug_id,
                 exclude_versions={version_id},
+            )
+            version_alive.guard_ordinary_scope_ownership(
+                conn, project_id, bug_table_id, bug_id,
+                exclude_versions={version_id}, entry=ownership_entry,
             )
 
     # P12：追加有新增时退回第一灯并保留用例/run；P13：历史bug校验

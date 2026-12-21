@@ -251,6 +251,15 @@ CREATE TABLE IF NOT EXISTS version_carryovers (
 );
 CREATE INDEX IF NOT EXISTS idx_version_carryovers_project
     ON version_carryovers (project_id, source_version, target_version, object_id);
+CREATE TABLE IF NOT EXISTS na_adjudications (
+    table_id     TEXT NOT NULL,
+    row_id       TEXT NOT NULL,
+    round_valid  INTEGER NOT NULL DEFAULT 0,
+    staged_mask  INTEGER NOT NULL DEFAULT 0,
+    ever_na      INTEGER NOT NULL DEFAULT 0,
+    updated_at   TEXT,
+    PRIMARY KEY (table_id, row_id)
+);
 CREATE TABLE IF NOT EXISTS version_contributions (
     project_id TEXT NOT NULL,
     version_id TEXT NOT NULL,

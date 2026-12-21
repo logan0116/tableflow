@@ -523,6 +523,45 @@ def agent_append_version_scope(
     )
 
 
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/cleanup")
+def agent_cleanup_version_requirements(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """036/139：受管范围去重清理（仅摘除跨版本重复挂载，不退灯）。"""
+    return _handle(
+        conn, identity, origin, "version.scope.cleanup", f"{project_id}/{version_id}", body,
+        lambda caller: lifecycle_flow.cleanup_requirements(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/manifest/adjust")
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/case-manifest/adjust")
+def agent_adjust_case_manifest(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """146：授权清单调整受管命令（独立权限/预期修订/原因/审计/历史）。"""
+    return _handle(
+        conn, identity, origin, "version.manifest.adjust", f"{project_id}/{version_id}", body,
+        lambda caller: lifecycle_flow.adjust_case_manifest(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
 @app.post("/api/agent/projects/{project_id}/versions/{version_id}/test-agent")
 def agent_select_test_agent(
     project_id: str,
@@ -565,6 +604,7 @@ def agent_materialize_test_runs(
 def agent_capabilities(
     project_id: str,
     credential: tuple[str | None, str | None] = Depends(caller_headers),
+    x_preview_read_only: str | None = Header(default=None, alias="X-Preview-ReadOnly"),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
     """协议入口：返回当前项目契约及其允许的受管动作，不把未知契约当旧版。"""
@@ -608,10 +648,11 @@ def agent_capabilities(
         if agent_row is not None:
             cap_data["caller_role"] = agent_row["role"]
             cap_data["caller_agent_id"] = agent_row["id"]
-        identity.record_successful_call(
-            conn, key_id=caller.key_id, action="capabilities", target=project_id
-        )
-        conn.commit()
+        if str(x_preview_read_only or "").strip().lower() not in ("1", "true", "yes"):
+            identity.record_successful_call(
+                conn, key_id=caller.key_id, action="capabilities", target=project_id
+            )
+            conn.commit()
     return {
         "result": "success",
         "data": cap_data,
@@ -981,7 +1022,7 @@ def agent_bug_found_version_effect(
     origin: str = Depends(origin_header),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
-    """094：登记新bug后版本最后一灯转红（failed）、发布状态dropped并留关闭理由/时间。"""
+    """094/DEP-25-BR：发现版本本版发现非空时⑥failed、发布状态dropped并留关闭理由/时间。"""
     return _handle(
         conn, identity, origin, "version.bug_found.effect", f"{project_id}/{version_id}", body,
         lambda caller: version_bug_flow.bug_found_effect(
@@ -1053,6 +1094,18 @@ def agent_update_row(
     origin: str = Depends(origin_header),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
+    # 146：普通追加对当前清单无实际新增（重复/重放）→ 幂等成功且零业务写入/审计/代次。
+    if isinstance(body, dict):
+        try:
+            preview_caller = auth.resolve_caller(
+                conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+            )
+        except Exception:
+            preview_caller = None
+        if preview_caller is not None and write_service.is_manifest_noop(
+            conn, table_id, row_id, body, preview_caller
+        ):
+            return {"result": "success", "id": row_id}
     return _handle(conn, identity, origin, "row.update", f"{table_id}/{row_id}", body,
                    lambda caller: write_service.update_row(
                        conn, table_id, row_id, body, actor=caller.actor, origin=origin,
@@ -1707,6 +1760,7 @@ def admin_migration_preflight(
     project_id: str,
     body: dict[str, Any] = Body(default={}),
     x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    origin: str = Depends(origin_header),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
     try:
@@ -1719,7 +1773,16 @@ def admin_migration_preflight(
         target = body.get("target") or contract_binding.IDENTITY_CONTRACT
         result = project_migration.preflight(conn, project_id, target)
     except write_service.WriteError as exc:
-        return JSONResponse(status_code=getattr(exc, "status", 400), content={"result": "failed", "error": str(exc)})
+        conn.rollback()
+        write_service.record_auth_failure(
+            conn, agent_id="admin", origin=origin,
+            action="contract.migration.preflight", target=project_id,
+            payload=write_service._payload_text(body), error=str(exc),
+        )
+        content = {"result": "failed", "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
     return {"result": "success", **result}
 
 
@@ -1728,6 +1791,7 @@ def admin_migration_begin(
     project_id: str,
     body: dict[str, Any] = Body(default={}),
     x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    origin: str = Depends(origin_header),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
     try:
@@ -1740,7 +1804,16 @@ def admin_migration_begin(
         target = body.get("target") or contract_binding.IDENTITY_CONTRACT
         result = project_migration.begin_migration(conn, project_id, target)
     except write_service.WriteError as exc:
-        return JSONResponse(status_code=getattr(exc, "status", 400), content={"result": "failed", "error": str(exc)})
+        conn.rollback()
+        write_service.record_auth_failure(
+            conn, agent_id="admin", origin=origin,
+            action="contract.migration.begin", target=project_id,
+            payload=write_service._payload_text(body), error=str(exc),
+        )
+        content = {"result": "failed", "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
     return {"result": "success", **result}
 
 
@@ -1749,6 +1822,7 @@ def admin_migration_apply(
     project_id: str,
     migration_id: str,
     x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    origin: str = Depends(origin_header),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
     try:
@@ -1758,11 +1832,27 @@ def admin_migration_apply(
     except admin.AdminError as exc:
         return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
     try:
+        mig = conn.execute(
+            "SELECT project_id FROM project_migrations WHERE id = ?", (migration_id,)
+        ).fetchone()
+        if mig is None:
+            raise write_service.WriteError(f"迁移不存在：{migration_id}", status=404)
+        if mig["project_id"] != project_id:
+            raise write_service.WriteError("迁移不属于当前项目", status=404)
         result = project_migration.apply_migration(conn, migration_id)
         if result.get("project_id") != project_id:
             raise write_service.WriteError("迁移不属于当前项目", status=404)
     except write_service.WriteError as exc:
-        return JSONResponse(status_code=getattr(exc, "status", 400), content={"result": "failed", "error": str(exc)})
+        conn.rollback()
+        write_service.record_auth_failure(
+            conn, agent_id="admin", origin=origin,
+            action="contract.migration.apply", target=f"{project_id}/{migration_id}",
+            payload=None, error=str(exc),
+        )
+        content = {"result": "failed", "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
     return {"result": "success", **result}
 
 
@@ -1771,6 +1861,7 @@ def admin_migration_rollback(
     project_id: str,
     migration_id: str,
     x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    origin: str = Depends(origin_header),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
     try:
@@ -1780,11 +1871,27 @@ def admin_migration_rollback(
     except admin.AdminError as exc:
         return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
     try:
+        mig = conn.execute(
+            "SELECT project_id FROM project_migrations WHERE id = ?", (migration_id,)
+        ).fetchone()
+        if mig is None:
+            raise write_service.WriteError(f"迁移不存在：{migration_id}", status=404)
+        if mig["project_id"] != project_id:
+            raise write_service.WriteError("迁移不属于当前项目", status=404)
         result = project_migration.rollback_migration(conn, migration_id)
         if result.get("project_id") != project_id:
             raise write_service.WriteError("迁移不属于当前项目", status=404)
     except write_service.WriteError as exc:
-        return JSONResponse(status_code=getattr(exc, "status", 400), content={"result": "failed", "error": str(exc)})
+        conn.rollback()
+        write_service.record_auth_failure(
+            conn, agent_id="admin", origin=origin,
+            action="contract.migration.rollback", target=f"{project_id}/{migration_id}",
+            payload=None, error=str(exc),
+        )
+        content = {"result": "failed", "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
     return {"result": "success", **result}
 
 @app.post("/api/agent/projects/{project_id}/versions/{version_id}/carry-over")

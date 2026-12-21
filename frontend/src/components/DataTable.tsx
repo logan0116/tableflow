@@ -13,6 +13,7 @@ import { Cell } from "./Cell";
 import { GroupRatioCell } from "./GroupRatioCell";
 import { ProgressLights } from "./ProgressLights";
 import { EmptyState } from "./EmptyState";
+import { caseProgress } from "../case-progress";
 
 const MIN_COLUMN_WIDTH = 48;
 const MAX_COLUMN_WIDTH = 600;
@@ -126,10 +127,8 @@ export function DataTable({
             ratio={
               ratioField
                 ? doneCountField
-                  // 用例组：已完成与总数是两个数字字段，拼成 "7/7"（v0.8.5 显示 0/0 的根因）
-                  ? `${context.row.original.values[doneCountField.id] ?? 0}/${
-                      context.row.original.values[ratioField.id] ?? 0
-                    }`
+                  // BUG-v1.23.17-01：用例组区分设计清单（`用例清单`）与 run 执行进度，避免二灯后误报 0/0。
+                  ? caseProgress(context.row.original).label
                   : context.row.original.values[ratioField.id]
                 : undefined
             }

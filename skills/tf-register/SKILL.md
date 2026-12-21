@@ -90,27 +90,28 @@ python3 scripts/tf_register.py --bug --existing-bug-id BUG-v1.20.1-01 \
 
 ## 不做
 
-- 不绑版本：不写`ver`、不把需求加入版本、不改版本节点或发布状态。
-- 不做发现版本默认归属、转红、废弃、已发布版本可废弃（后续版本）。
+- 不绑版本：需求登记不写`ver`、不把需求加入版本；新 bug 登记只通过受管版本处置动作影响发现版本，不直接 PATCH 版本行。
+- 不绕过版本处置：发现版本处置必须内部调用 `tf-release --drop-for-bug`，不得直接改节点/发布状态。
 - 不推进任何版本节点，不改`跑测`/`验收`状态。
 - 不清理或重写已有bug的历史来源；来源迁移由迁移脚本处理。
 - 不直接写`bug.关联用例`；不创建test来源bug的用例；不新增`new_cases`字段；确认单不展示用例。
 - 不检查/不新增bug的“目标版本”；bug登记只写`发现版本号`。
 
 
-## 094：bug默认发现版本与版本转红/废弃
+## 094 + DEP-25-BR：bug默认发现版本与版本处置
 
 - 未显式给`--found-version`时：候选=前五灯`done`且最后一灯`done`或`failed`的版本（不按发布状态过滤），按版本号语义序取最大；没有候选时拒绝并要求显式给；显式值优先。
 - 确认单新增：
   - `found_version_source`：`explicit`或`default_latest_completed`；
-  - `version_effect`：发现版本最后一灯`done`时为`{version,test_accept:"failed",release_status:"dropped"}`，否则`null`；确认号绑定该影响。
+  - `version_effect`：版本表存在「本版发现」或（旧契约）发现版本最后一灯为`done`时为`{version,test_accept:"failed",release_status:"dropped"}`，否则`null`；确认号同时绑定该影响与版本行基线，预览后版本变化旧确认号失效。
 - `--apply`确认后：
   - 新bug写入并内部完成用例关联；
-  - 若`version_effect`存在，`tf-register`内部调用独立skill`tf-release --drop-for-bug --apply --reason ...`，由后端把发现版本`测试验收`置`failed`、`发布状态`置`dropped`、写`关闭理由`/`关闭时间`；
-  - 适用`planned`/封版`sealed`/`released`版本（已发布也改状态；`released→planned`仍禁止）；
-  - 最后一灯已`failed`或不是`done`：只登记bug，不改版本；
-  - 只改上述字段，保留其余节点、范围、用例清单、run、测试版本号、缺陷关联。
-- `tf-test-check`仍显式传当前版本且先写`测试验收=failed`，不会触发额外转红/废弃。
+  - 若`version_effect`存在，`tf-register`按发现版本聚合、内部调用独立skill`tf-release --drop-for-bug --apply --reason ...`，同批多 bug 同版只调用一次；由后端在同一事务复核本版发现非空并成套写入⑥`测试验收=failed`、`发布状态=dropped`、`关闭理由`/`关闭时间`（缺字段安全跳过）、`alive=false`；
+  - **无论登记前⑥为 `done`/`todo`/`doing`/`failed`**，只要本版发现变为非空都按上述口径处置；适用`planned`/封版`sealed`/`released`/已`dropped`版本（已发布也改状态；`released→planned`仍禁止）；
+  - 已`dropped`但⑥仍`done`：只补⑥`failed`及缺失关闭字段；已存在关闭理由/时间不重复改写；重复重放幂等，分步失败按回执只补未完成步骤；
+  - 只改上述版本字段，保留其余节点、范围、用例清单、run、测试版本号、缺陷关联、发布时间与交付记录；
+  - 追加已有 bug 证据/关联不重选发现版本、不触发版本处置；旧契约缺「本版发现」字段时保留仅⑥=`done`兼容语义，缺关闭字段安全跳过。
+- `tf-test-check` 仍显式传当前版本且失败先写 `测试验收=failed`；失败用例确认登记新 bug 后同样由版本处置转 `dropped` 并补关闭理由/时间，不覆盖首次失败 run/历史；本版发现非空时 `tf-test-check` 与后端门禁均拒绝把⑥写为 `done`。
 
 
 ## 120-AR 收口口径

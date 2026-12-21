@@ -16,6 +16,22 @@ SCRIPT = REPO_ROOT / "skills" / "tf-init" / "scripts" / "tf_init.py"
 ADMIN = "admin-startup-112"
 
 
+def _bind_board8(db) -> None:
+    import sqlite3
+
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute(
+            "INSERT INTO project_contracts"
+            " (project_id, contract, contract_revision, contract_digest, bound_at, migration_id, write_epoch)"
+            " VALUES (?, 'board@8/protocol@5', 1, '', '2026-12-21T00:00:00+08:00', NULL, 0)",
+            (PROJECT,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def _run_init(base: str, *args: str):
     env = {
         **os.environ,
@@ -48,7 +64,8 @@ def _identity(client, base: str) -> dict:
 def test_tf_init_creates_separate_credentials_and_idempotent_rerun(tmp_path, monkeypatch):
     monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
     cred_dir = tmp_path / "credentials"
-    with running_board(skill_board(), tmp_path) as (base, _db):
+    with running_board(skill_board(), tmp_path) as (base, db):
+        _bind_board8(db)
         code, report, raw = _run_init(
             base, "init", "--credential-dir", str(cred_dir), "--apply"
         )
@@ -91,6 +108,7 @@ def test_tf_init_recovers_partial_identity_without_rotating_existing_key(tmp_pat
     monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
     cred_dir = tmp_path / "credentials-partial"
     with running_board(skill_board(), tmp_path) as (base, db):
+        _bind_board8(db)
         conn = connect_write(db)
         try:
             conn.execute(
@@ -127,6 +145,7 @@ def test_key_reveal_records_audit_without_plaintext(tmp_path, monkeypatch):
     monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
     cred_dir = tmp_path / "credentials-reveal"
     with running_board(skill_board(), tmp_path) as (base, db):
+        _bind_board8(db)
         import urllib.request
         import urllib.error
 

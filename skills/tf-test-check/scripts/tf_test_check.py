@@ -293,6 +293,23 @@ def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug
     if args.confirm:
         raise SkillFailure("测试验收已满足，没有待确认登记的失败用例bug")
 
+    # DEP-25-BR：本版发现非空时⑥不得为 done；应按缺陷处置转 failed/dropped。
+    found_ids = (
+        list(ver.relation(args.version, "本版发现"))
+        if ver.fid("本版发现", required=False) is not None else []
+    )
+    found_raw = ver.value(args.version, "本版发现数", default=None)
+    found_count_positive = (
+        isinstance(found_raw, (int, float))
+        and not isinstance(found_raw, bool)
+        and found_raw > 0
+    )
+    if found_ids or found_count_positive:
+        raise SkillFailure(
+            f"版本 {args.version} 本版发现非空（{'、'.join(found_ids) or found_raw}）："
+            "测试验收不得置 done；版本应转为测试验收 failed、发布状态 dropped 并写入关闭理由/关闭时间"
+        )
+
     # 对照看板计算字段（存在才比，不依赖）。
     board_case_done = ver.value(args.version, "用例是否完成", default=None)
     if board_case_done is not None:

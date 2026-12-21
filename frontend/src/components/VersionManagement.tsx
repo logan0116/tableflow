@@ -11,6 +11,7 @@ import {
 } from "../workspace";
 import { VersionLights } from "./VersionProgress";
 import { versionRangeItems } from "../version-range";
+import { caseProgress } from "../case-progress";
 
 function ReleaseChip({ value, mini = false }: { value: unknown; mini?: boolean }) {
   return (
@@ -106,8 +107,8 @@ export function VersionManagement({
                 {rows.map((row) => {
                   const status = valueOf(row, "-v-status");
                   const condition = valueOf(row, "-v-cond") === true;
-                  const caseDone = Number(valueOf(row, "-v-case-done-count") ?? 0);
-                  const caseTotal = Number(valueOf(row, "-v-case-total") ?? 0);
+                  // BUG-v1.23.17-01：用例清单（设计清单）与 run 执行进度分离展示，避免二灯后显示 0/0。
+                  const caseInfo = caseProgress(row);
                   const found = Number(valueOf(row, "-v-found-count") ?? 0);
                   const owner = valueOf(row, "-v-owner");
                   const note = valueOf(row, "-v-note");
@@ -149,7 +150,12 @@ export function VersionManagement({
                       </td>
                       <td>
                         <span className="cell-stack">
-                          <span>用例 <b>{caseDone}/{caseTotal}</b></span>
+                          <span
+                            className="case-progress"
+                            title={caseInfo.label}
+                          >
+                            用例 <b>{caseInfo.label}</b>
+                          </span>
                           <span className={found ? "found-note" : "quiet"}>本版发现 <b>{found}</b></span>
                         </span>
                       </td>

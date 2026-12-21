@@ -1210,6 +1210,7 @@ def validate_row_write(
     merged: dict[str, Any],
     previous: dict[str, Any],
     strict_range_gates: bool = True,
+    submitted: dict[str, Any] | None = None,
 ) -> None:
     """版本表六节点的写侧校验；违反串行或闸门一致性一律 `WriteError`（400，零写入）。
 
@@ -1224,7 +1225,72 @@ def validate_row_write(
     _check_dropped_close(conn, fields, row_id, merged, previous)
     _check_accept_frozen(nodes, merged, previous)
     _check_serial(nodes, merged, previous)
+    _check_found_bug_disposal(
+        conn, fields, nodes, merged, previous, submitted or {}, row_id
+    )
     _check_gate(
         conn, fields, nodes, merged, previous, _relation_sources(conn, fields), row_id,
         strict_range_gates=strict_range_gates,
     )
+
+
+def _check_found_bug_disposal(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    nodes: list[tuple[sqlite3.Row, str | None]],
+    merged: dict[str, Any],
+    previous: dict[str, Any],
+    submitted: dict[str, Any],
+    row_id: str,
+) -> None:
+    """DEP-25-BR：本版发现非空 ⇒ ⑥不得为 done，普通关闭不得绕过处置。"""
+    by_name = {field["name"]: field for field in fields.values()}
+    found_field = by_name.get("本版发现")
+    found_ids: list[Any] = []
+    if found_field is not None:
+        raw = merged.get(found_field["id"])
+        if isinstance(raw, list):
+            found_ids = [item for item in raw if item is not None]
+        elif isinstance(raw, str) and raw:
+            found_ids = [raw]
+    found_count_positive = False
+    count_field = by_name.get("本版发现数")
+    table_id, _project_id = _fields_table_project(conn, fields)
+    if count_field is not None and table_id is not None:
+        effective = effective_computed_value(conn, table_id, row_id, count_field["id"])
+        if isinstance(effective, (int, float)) and not isinstance(effective, bool):
+            found_count_positive = effective > 0
+    if not found_ids and not found_count_positive:
+        return
+    by_key = {key: field for field, key in nodes if key is not None}
+    accept = by_key.get("test_accept")
+    status_field = by_name.get("发布状态")
+    merged_accept = merged.get(accept["id"]) if accept is not None else None
+    prev_accept = previous.get(accept["id"]) if accept is not None else None
+    if (
+        accept is not None
+        and merged_accept == "done"
+        and (
+            prev_accept != "done"
+            or accept["id"] in submitted
+            or not previous
+        )
+    ):
+        raise WriteError(
+            "本版发现非空：测试验收不得置为 done；版本应转为测试验收 failed、"
+            "发布状态 dropped 并写入关闭理由/关闭时间",
+            status=409,
+            code="found_bug_blocks_test_accept",
+        )
+    if (
+        status_field is not None
+        and merged.get(status_field["id"]) == "dropped"
+        and previous.get(status_field["id"]) != "dropped"
+        and merged_accept != "failed"
+    ):
+        raise WriteError(
+            "本版发现非空：普通关闭不能绕过缺陷处置；版本应转为测试验收 failed、"
+            "发布状态 dropped 并写入关闭理由/关闭时间",
+            status=409,
+            code="found_bug_requires_disposition",
+        )

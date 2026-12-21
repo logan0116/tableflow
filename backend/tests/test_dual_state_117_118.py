@@ -134,7 +134,10 @@ def _dual_seed(*, version_done: tuple[str, ...] = (), version_links: bool = True
     }
     by_id["t-run"]["rows"] = [{"id": "v1.0.0--CASE-1", "values": run_values}]
     return {
-        "projects": [{"id": PROJECT, "name": "双状态项目", "tables": tables}],
+        "projects": [{
+            "id": PROJECT, "name": "双状态项目", "contract": "board@8/protocol@5",
+            "tables": tables,
+        }],
         "field_ids": field_ids,
     }
 

@@ -170,9 +170,12 @@ def _project_of_write(conn: sqlite3.Connection, action: str, target: str) -> str
         return target.split("/", 1)[0]
     if action == "version.create":
         return target
-    if action == "version.scope.append":
+    if action in ("version.scope.append", "version.scope.cleanup"):
         return target.split("/", 1)[0]
-    if action in ("version.test_agent.select", "version.test_runs.materialize"):
+    if action in (
+        "version.test_agent.select", "version.test_runs.materialize",
+        "version.manifest.adjust",
+    ):
         return target.split("/", 1)[0]
     if action in ("version.spec.unlink", "version.bug_found.effect", "version.release", "version.release.preflight"):
         return target.split("/", 1)[0]

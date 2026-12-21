@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import copy
 
 import pytest
 from fastapi.testclient import TestClient
@@ -288,7 +289,15 @@ def test_134_all_entry_window_rejections_zero_write_and_consistent_errors(make_e
 
 
 def test_134_allowed_boundaries_and_append_entry_consistency(make_env):
-    client, db, keys, fids = make_env()
+    def fresh_bug(seed, f):
+        tables = {t["id"]: t for t in seed["projects"][0]["tables"]}
+        vals = copy.deepcopy(tables["t-bug"]["rows"][0]["values"])
+        vals[f["t-bug"]["编号"]] = "BUG-2"
+        vals[f["t-bug"]["标题"]] = "仅首次发现引用的全新缺陷"
+        vals[f["t-bug"]["发现版本号"]] = ["v1.0.0"]
+        tables["t-bug"]["rows"].append({"id": "BUG-2", "values": vals})
+
+    client, db, keys, fids = make_env(fresh_bug)
     dev = keys["dev"]
     vf = fids["t-ver"]
     _source_failed(db, fids)
@@ -322,7 +331,7 @@ def test_134_allowed_boundaries_and_append_entry_consistency(make_env):
     # 普通追加到④failed目标
     r3 = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.3.0/scope",
-        json={"bugs": ["BUG-1"]}, headers=_h(dev),
+        json={"bugs": ["BUG-2"]}, headers=_h(dev),
     )
     assert r3.status_code == 200, r3.text
     for target_id in ("v1.1.0", "v1.2.0", "v1.3.0"):

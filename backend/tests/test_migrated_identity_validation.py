@@ -40,6 +40,17 @@ def env(tmp_path, monkeypatch):
     ver_row = board["projects"][0]["tables"][0]["rows"][0]
     ver_row["values"]["v-node-0"] = "done"  # 版本需求设计已完成，当前待推进第二灯
     write_seed(db, board)
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute(
+            "INSERT INTO project_contracts"
+            " (project_id, contract, contract_revision, contract_digest, bound_at, migration_id, write_epoch)"
+            " VALUES (?, 'board@8/protocol@5', 1, '', '2026-12-21T00:00:00+08:00', NULL, 0)",
+            (PROJECT,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
     monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
     monkeypatch.delenv("TABLEFLOW_AUTH_MODE", raising=False)

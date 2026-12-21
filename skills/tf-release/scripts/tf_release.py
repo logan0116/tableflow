@@ -262,9 +262,38 @@ def _close_candidates(ver, *, before: str | None = None, exclude: str | None = N
     return out
 
 
+def _found_bug_ids(ver, version: str) -> list[str]:
+    """DEP-25-BR：读取版本「本版发现」；旧契约缺该字段返回空。"""
+    if ver.fid("本版发现", required=False) is None:
+        return []
+    raw = ver.value(version, "本版发现", default=[]) or []
+    if isinstance(raw, list):
+        return [str(item) for item in raw if item is not None]
+    return [str(raw)] if raw else []
+
+
+def _ensure_close_not_bypass_found(ver, version: str) -> None:
+    """本版发现非空时，普通关闭不得绕过缺陷处置（须已⑥failed 或走 --drop-for-bug）。"""
+    found = _found_bug_ids(ver, version)
+    if not found:
+        return
+    accept = ver.value(version, "测试验收", default=None)
+    if accept != "failed":
+        raise SkillFailure(
+            f"版本 {version} 本版发现非空（{'、'.join(found)}）："
+            "普通关闭不得绕过缺陷处置；版本应转为测试验收 failed、发布状态 dropped，"
+            "请使用 --drop-for-bug 并按规则处置"
+        )
+
+
 def _close_drafts(client, ver, report, *, reason: str, before: str | None = None,
                   exclude: str | None = None, dry_run: bool = False) -> list[dict]:
     candidates = _close_candidates(ver, before=before, exclude=exclude)
+    # DEP-25-BR：先整批预检，发现非空且未按缺陷处置的版本一律拒绝且不半关闭其他版本。
+    for version in candidates:
+        if _version_sealed(client, version):
+            continue
+        _ensure_close_not_bypass_found(ver, version)
     closed: list[dict] = []
     skipped: list[dict] = []
     at = _now_iso()
@@ -304,7 +333,7 @@ def build_parser():
     parser.add_argument("--close", action="store_true",
                         help="关闭指定版本（--version 必填）：发布状态=dropped，写关闭理由/时间；不删行")
     parser.add_argument("--drop-for-bug", action="store_true",
-                        help="供tf-register登记新bug调用：发现版本最后一灯done→failed、发布状态→dropped并留关闭理由/时间（允许封版/已发布版本）")
+                        help="供tf-register登记新bug调用：本版发现非空时⑥→failed、发布状态→dropped并留关闭理由/时间（允许封版/已发布/已dropped幂等；旧契约缺本版发现时仅⑥done触发）")
     parser.add_argument("--close-drafts", action="store_true",
                         help="批量关闭过程稿：planned 且未封版版本置 dropped；可配 --before 限低于该版本")
     parser.add_argument("--before", default=None, help="配合 --close-drafts：只关闭版本号低于该版本的 planned 过程稿")
@@ -336,10 +365,15 @@ def main(args, report) -> None:  # P27：发布=tag+Release；关闭过程稿=dr
             raise SkillFailure(f"版本 {args.version} 不存在")
         last = ver.value(args.version, "测试验收", default=None)
         status = ver.value(args.version, "发布状态", default=None)
+        found = _found_bug_ids(ver, args.version)
         if not args.apply or args.dry_run:
+            preview_note = (
+                f"；本版发现非空（{len(found)} 条）→ 处置转⑥failed/发布状态dropped"
+                if found else "；本版发现为空（仅⑥=done 时按 094 兼容处置）"
+            )
             report.check(
                 "bug转红/废弃预览", True,
-                f"{args.version} 测试验收={last}，发布状态={status}；--apply 才执行",
+                f"{args.version} 测试验收={last}，发布状态={status}{preview_note}；--apply 才执行",
             )
             report.data["mode"] = "dry-run"
             report.finish("success")
@@ -378,6 +412,7 @@ def main(args, report) -> None:  # P27：发布=tag+Release；关闭过程稿=dr
             status = str(ver.value(args.version, "发布状态") or "")
             if status == "released":
                 raise SkillFailure(f"版本 {args.version} 已发布，不能关闭")
+            _ensure_close_not_bypass_found(ver, args.version)
             if status == "dropped":
                 report.check("版本已关闭", True, f"{args.version} 已是 dropped，不重复写")
                 report.finish("success")

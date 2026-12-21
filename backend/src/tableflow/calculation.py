@@ -584,6 +584,53 @@ def _carried_out_ids(
     return {row[0] for row in rows}
 
 
+def _active_carry_progress_snapshot(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    target_table: str,
+    object_id: str,
+) -> sqlite3.Row | None:
+    """144：源版本原计划项取该对象显式顺延/重挂载时的来源结论快照。"""
+    table = conn.execute(
+        "SELECT name, project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    if table is None or table["name"] != "版本管理":
+        return None
+    if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='version_carryovers'"
+    ).fetchone() is None:
+        return None
+    try:
+        return conn.execute(
+            "SELECT source_dev_status, source_test_status FROM version_carryovers"
+            " WHERE project_id = ? AND source_version = ? AND object_table = ?"
+            " AND object_id = ? ORDER BY id DESC LIMIT 1",
+            (table["project_id"], row_id, target_table, object_id),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return None
+
+
+def _progress_completed(
+    values: dict[str, Any],
+    snapshot: sqlite3.Row | None,
+    policy: dict[str, Any],
+) -> bool:
+    dev_fid = policy.get("dev_field_id")
+    test_fid = policy.get("test_field_id")
+    if snapshot is not None:
+        dev = snapshot["source_dev_status"]
+        test = snapshot["source_test_status"]
+    else:
+        dev = values.get(dev_fid) if dev_fid else None
+        test = values.get(test_fid) if test_fid else None
+    resolved = policy.get("test_resolved") or ["passed", "failed", "na"]
+    if test in resolved:
+        return test == policy.get("test_passed", "passed")
+    return dev in (policy.get("dev_done_values") or ["done"])
+
+
 def _compute_relation_kind(
     conn: sqlite3.Connection,
     table_id: str,
@@ -604,6 +651,23 @@ def _compute_relation_kind(
     selected = [values for _, values in pairs]
     carried_out = _carried_out_ids(conn, table_id, row_id, target_table)
     active_pairs = [(tid, values) for tid, values in pairs if tid not in carried_out]
+    progress = options.get("progress")
+    if isinstance(progress, dict) and progress.get("mode") == "original_plan":
+        completed = []
+        for tid, values in pairs:
+            snapshot = _active_carry_progress_snapshot(
+                conn, table_id, row_id, target_table, tid
+            )
+            completed.append(_progress_completed(values, snapshot, progress))
+        if kind == "ratio":
+            return f"{sum(1 for item in completed if item)}/{len(selected)}"
+        if kind == "rollup":
+            aggregate = options.get("aggregate")
+            if aggregate == "all":
+                return dangling == 0 and all(completed)
+            if aggregate == "any":
+                return any(completed)
+            return dangling == 0 and not any(completed)
     where = options.get("where")
     matched = selected
     if isinstance(where, dict):
@@ -831,6 +895,11 @@ def recompute_table(
         options = _loads(field["options"])
         if not isinstance(options, dict):
             raise WriteError(f"计算字段 {field['name']} 的配置损坏")
+        # DEP-25-BR/旧契约兼容：存量项目可能缺 relation 源字段；跳过悬空计算字段，避免
+        # 版本缺陷处置或普通写入因历史缺字段残骸整体失败。
+        source = options.get("source")
+        if isinstance(source, str) and source not in fields:
+            continue
         computed[field_id] = options
     if not computed:
         return {"rows": 0, "fields": 0, "changed": 0}

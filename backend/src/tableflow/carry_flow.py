@@ -167,6 +167,13 @@ def valid_carryover_source(conn: sqlite3.Connection, project_id: str, source_ver
         return False
     revision = object_state_revision(conn, current)
     for row in rows:
+        if not _target_mounts_object(conn, project_id, row["target_version"], current):
+            # 141：目标版本已解除挂载 -> 旧记录永久失效，不能靠当前状态/后续挂载复活
+            conn.execute(
+                "UPDATE version_carryovers SET status = 'stale' WHERE id = ? AND status = 'active'",
+                (row["id"],),
+            )
+            continue
         if not _snapshot_matches(row, current, revision):
             continue
         if not _carry_target_valid(conn, project_id, row["target_version"], current):

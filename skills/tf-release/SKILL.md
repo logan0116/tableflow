@@ -43,20 +43,21 @@ python3 scripts/tf_release.py --version v1.20.13 --apply --notes "Release notes"
   python3 scripts/tf_release.py --close-drafts --reason "过程稿收敛" --before v1.20.13 --apply
   ```
 - 只允许`planned`且未封版（无 sealed 交付）版本；`released`不可关闭；已封版不可关闭；`dropped`重复关闭幂等；
+- **DEP-25-BR**：本版发现非空且⑥不是 `failed` 的版本，普通 `--close`/`--close-drafts` 一律拒绝（整批先预检、不半关闭），不得绕过缺陷处置；⑥已 `failed` 的版本可正常关闭，或使用 `--drop-for-bug`；
 - `--close`/`--close-drafts` 必填 `--reason`；`--close` 必须 `--version`；`--close-drafts` 用 `--before` 限定范围，不与 `--version` 同用；
 - 关闭不构建镜像/软件包、不打 tag、不创建 GitHub Release。
 
-## bug 发现版本处置（094，`--drop-for-bug`）
+## bug 发现版本处置（094 + DEP-25-BR，`--drop-for-bug`）
 
 供`tf-register`登记新bug时内部调用：
 ```bash
 python3 scripts/tf_release.py --version v1.20.13 --drop-for-bug --reason "发现缺陷 BUG-..." --apply
 ```
-- 仅当发现版本`测试验收=done`时：置`测试验收=failed`、`发布状态=dropped`、写`关闭理由`/`关闭时间`；
-- 允许`planned`、封版`sealed`、`released`版本执行（封版/已发布版本也改状态；`released→planned`仍禁止）；
-- 只改上述字段，保留其余六节点/范围/用例/run/测试版本号/缺陷关联；
-- 最后一灯非done时幂等无变化；默认只读预览，`--apply`才写；
-- 与`--close`/`--close-drafts`/发布动作互斥；手动`--close`仍只允许planned未封版版本。
+- 后端 `bug-found` 在同一事务复核版本「本版发现」：非空时无论⑥当前为 `todo`/`doing`/`failed`/`done`，都置⑥`测试验收=failed`、`发布状态=dropped`、补写`关闭理由`/`关闭时间`、`alive=false`；发布条件为 false；
+- 已 `dropped` 但⑥仍 `done` 时只补⑥`failed` 与缺失关闭字段；已存在关闭理由/时间不重复改写，重复处置幂等；
+- 允许 `planned`、封版 `sealed`、`released`、`dropped` 版本执行（封版/已发布也改状态；`released→planned`仍禁止）；只改上述字段，保留其余六节点/范围/用例/run/测试版本号/缺陷关联/发布时间与交付记录；
+- 旧契约缺「本版发现」字段时保留 094 兼容：仅⑥=`done` 触发，非 done 幂等无变化；缺关闭字段安全跳过；
+- 默认只读预览，`--apply`才写；与 `--close`/`--close-drafts`/发布动作互斥；普通关闭不得绕过本版发现非空版本，⑥未 `failed` 的发现版应使用 `--drop-for-bug`。
 
 ## 输出
 

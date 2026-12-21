@@ -290,3 +290,100 @@ def raise_mount_conflicts(
             "同一需求/Bug 不能同时挂载到多个 alive 版本",
             status=409,
         )
+
+
+def historical_scope_versions(
+    conn: sqlite3.Connection,
+    project_id: str,
+    object_table: str,
+    object_id: str,
+    *,
+    exclude_versions: set[str] | None = None,
+) -> list[str]:
+    """140：返回历史上曾把该对象挂在版本范围（非发现/解决引用）中的版本号。"""
+    found = version_table(conn, project_id)
+    if found is None:
+        return []
+    table_id, fields = found
+    mounts = [
+        field
+        for field, target in mount_fields(fields)
+        if target == object_table
+    ]
+    if not mounts:
+        return []
+    excluded = exclude_versions or set()
+    hits: list[str] = []
+    rows = conn.execute(
+        "SELECT id, data FROM row_records WHERE table_id = ? ORDER BY id",
+        (table_id,),
+    ).fetchall()
+    for row in rows:
+        version_id = str(row["id"])
+        if version_id in excluded:
+            continue
+        try:
+            data = json.loads(row["data"]) or {}
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
+            continue
+        for field in mounts:
+            raw = data.get(field["id"])
+            values = raw if isinstance(raw, list) else [raw] if isinstance(raw, str) else []
+            if object_id in [str(item) for item in values]:
+                hits.append(version_id)
+                break
+    return hits
+
+
+def guard_ordinary_scope_ownership(
+    conn: sqlite3.Connection,
+    project_id: str,
+    object_table: str,
+    object_id: str,
+    *,
+    exclude_versions: set[str] | None = None,
+    entry: str = "范围追加",
+) -> None:
+    """140：历史范围成员（未通过或已完成）禁止经普通建版/追加再次挂载。"""
+    prior = historical_scope_versions(
+        conn, project_id, object_table, object_id, exclude_versions=exclude_versions
+    )
+    if not prior:
+        return
+    from . import dual_state
+
+    fields = _fields_map_after(conn, object_table)
+    pairs = dual_state.dual_field_ids(fields)
+    data: dict[str, Any] = {}
+    row = conn.execute(
+        "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
+        (object_table, object_id),
+    ).fetchone()
+    if row is not None:
+        try:
+            parsed = json.loads(row["data"]) or {}
+            data = parsed if isinstance(parsed, dict) else {}
+        except ValueError:
+            data = {}
+    complete = False
+    if pairs is not None:
+        dev_fid, test_fid = pairs
+        complete = (
+            data.get(dev_fid) in dual_state.DEV_COMPLETE
+            and data.get(test_fid) in dual_state.TEST_COMPLETE
+        )
+    history = "、".join(prior)
+    if complete:
+        raise WriteError(
+            f"对象 {object_id} 已在历史版本 {history} 完成/测试通过，"
+            "已完成对象不得通过普通建版或范围追加重复挂载、重复计入交付",
+            status=409,
+        )
+    raise WriteError(
+        f"对象 {object_id} 已在历史版本 {history} 的范围中且未通过/未闭环，"
+        f"普通{entry}不得绕过；必须使用显式重挂载（version.remount）"
+        "或适用窗口内的显式顺延（version.carry_over）并写入账本",
+        status=409,
+    )

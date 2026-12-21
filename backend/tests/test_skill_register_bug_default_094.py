@@ -98,13 +98,16 @@ def test_default_found_version_turns_last_light_red_and_drops_version(tmp_path) 
         assert applied["version_effects"][0]["version"] == VERSION
 
 
-def test_explicit_found_version_failed_last_light_only_registers_bug(tmp_path) -> None:
+def test_explicit_found_version_failed_last_light_still_disposes_version(tmp_path) -> None:
+    """DEP-25-BR：⑥已 failed 时登记新 bug 仍转 dropped 并写关闭理由/时间。"""
     with running_board(_board(last_light="failed"), tmp_path) as (base, db):
         args = ["--bug", "--title", "已红版本缺陷", "--severity", "major",
                 "--source", "manual", "--found-version", VERSION, "--evidence", "复现步骤"]
         code, preview, raw = run_skill("tf-register", args, base=base)
         assert code == 0, raw[-2000:]
-        assert preview["confirmation"][0]["version_effect"] is None
+        assert preview["confirmation"][0]["version_effect"] == {
+            "version": VERSION, "test_accept": "failed", "release_status": "dropped",
+        }
         code, applied, raw2 = run_skill(
             "tf-register", [*args, "--apply", "--confirm", preview["confirmation_id"]],
             base=base,
@@ -113,7 +116,9 @@ def test_explicit_found_version_failed_last_light_only_registers_bug(tmp_path) -
         bugs = _bugs(db)
         assert len(bugs) == 1
         ver = _row(db, "t-ver", VERSION)
-        assert ver["v-node-5"] == "failed" and ver["v-status"] == "planned"
+        assert ver["v-node-5"] == "failed" and ver["v-status"] == "dropped"
+        assert ver["v-close-reason"] and ver["v-closed-at"]
+        assert applied.get("version_effects")
 
 
 def test_default_found_version_can_target_released_and_drops_it(tmp_path) -> None:

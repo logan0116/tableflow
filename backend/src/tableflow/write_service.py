@@ -1192,6 +1192,16 @@ def drop_spec_row(
     result = spec_lifecycle.drop_spec(
         conn, table_id, row_id, reason=body.get("reason"), at=body.get("at")
     )
+    if project is not None and result.get("versions") and conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='version_carryovers'"
+    ).fetchone() is not None:
+        for version_id in result.get("versions") or []:
+            conn.execute(
+                "UPDATE version_carryovers SET status = 'stale'"
+                " WHERE project_id = ? AND target_version = ? AND object_table = ?"
+                " AND object_id = ? AND status = 'active'",
+                (project["project_id"], version_id, table_id, row_id),
+            )
     changes = result.pop("changes", [])
     reason = str(body.get("reason") or "").strip() or None
     for change in changes:
@@ -1546,6 +1556,7 @@ def create_row(
         identity.validate_row_write(
             conn, table_id, fields, merged=values, previous={},
             key_id=key_id, subject=subject, creating=True, row_id=row_id,
+            submitted=values,
         )
     if not internal:
         contract_binding.reject_generic_release(conn, table_id, fields, values)
@@ -1571,6 +1582,7 @@ def create_row(
     version_stage.validate_row_write(
         conn, fields, row_id, merged=values, previous={},
         strict_range_gates=key_id is not None,
+        submitted=values,
     )
     board_rules.validate_row_write(
         conn, table_id, fields, row_id, merged=values, previous={}, submitted=values
@@ -1636,8 +1648,10 @@ def update_row(
     caller_project_id: str | None = None,
     internal: bool = False,
     allow_version_scope_update: bool = False,
+    allow_version_manifest_replace: bool = False,
     allow_sealed_test_runs: bool = False,
     recompute: bool = True,
+    change_reason: str | None = None,
 ) -> str:
     if "id" in body:
         raise WriteError("行 id 不可变")
@@ -1668,6 +1682,45 @@ def update_row(
             _reject_terminal_version_write(fields, row_id, old_values, "修改")
     contract_binding.ensure_version_stage_schema(conn, table_id, fields)
     _validate_values(conn, table_id, fields, values)
+    manifest_field = next(
+        (field for field in fields.values() if field["name"] == "用例清单"), None
+    )
+    if (
+        manifest_field is not None
+        and manifest_field["id"] in values
+        and not internal
+        and not allow_version_manifest_replace
+        and version_stage.stage_nodes(fields) is not None
+    ):
+        nodes = version_stage.stage_nodes(fields) or []
+        accept = next((field for field, key in nodes if key == "dev_accept"), None)
+        proj = conn.execute(
+            "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+        ).fetchone()
+        sealed = bool(
+            proj is not None
+            and conn.execute(
+                "SELECT 1 FROM deliveries WHERE project_id = ? AND version_id = ?",
+                (proj["project_id"], row_id),
+            ).fetchone()
+        )
+        if sealed or (accept is not None and old_values.get(accept["id"]) == "done"):
+            raise WriteError(
+                "开发验收已通过或版本已封版：用例清单已冻结，普通追加一律拒绝；"
+                "⑤漏测请改用探索性测试并单独记录、创建新版本，或走显式变更流程（独立授权清单调整）；"
+                "原清单与执行证据保留"
+            )
+    if (
+        manifest_field is not None
+        and manifest_field["id"] in values
+        and not internal
+        and not allow_version_manifest_replace
+        and version_stage.stage_nodes(fields) is not None
+    ):
+        values = _merge_manifest_append(
+            conn, table_id, manifest_field, values, old_values,
+            key_id=key_id, subject=subject,
+        )
     if version_stage.stage_nodes(fields) is not None and not internal:
         alive_f = version_alive.alive_field(fields)
         if alive_f is not None and alive_f["id"] in values:
@@ -1676,53 +1729,26 @@ def update_row(
             )
     if not internal:
         _reject_system_maintained(fields, values)
-    if version_stage.stage_nodes(fields) is not None and not internal:
-        manifest_field = next(
-            (field for field in fields.values() if field["name"] == "用例清单"), None
-        )
-        if manifest_field is not None and manifest_field["id"] in values:
-            old_manifest = old_values.get(manifest_field["id"])
-            new_manifest = values.get(manifest_field["id"])
-            if new_manifest != old_manifest:
-                nodes = version_stage.stage_nodes(fields) or []
-                accept = next((field for field, key in nodes if key == "dev_accept"), None)
-                proj = conn.execute(
-                    "SELECT project_id FROM tables WHERE id = ?", (table_id,)
-                ).fetchone()
-                sealed = bool(
-                    proj is not None
-                    and conn.execute(
-                        "SELECT 1 FROM deliveries WHERE project_id = ? AND version_id = ?",
-                        (proj["project_id"], row_id),
-                    ).fetchone()
-                )
-                if sealed or (accept is not None and old_values.get(accept["id"]) == "done"):
-                    raise WriteError(
-                        "开发验收已通过或版本已封版：用例清单已冻结，通用写不得修改设计清单；"
-                        "⑤漏测请改用探索性测试并单独记录、创建新版本，或走显式变更流程；原清单与执行证据保留"
-                    )
     derived_stage_resets: set[str] = set()
     if version_stage.stage_nodes(fields) is not None and not internal:
         derived_updates, derived_stage_resets = _manifest_rollback_plan(
             conn, table_id, fields, values, old_values,
             key_id=key_id, subject=subject,
+            allow_manifest_replace=allow_version_manifest_replace,
         )
         if derived_updates:
             values = {**values, **derived_updates}
     if version_stage.stage_nodes(fields) is not None and not allow_version_scope_update:
         scope_ids = {
             field["id"] for field in fields.values()
-            if field["name"] in ("独立需求管理", "依赖需求管理", "关联的已知bug")
+            if field["name"] in version_alive.MOUNT_FIELD_NAMES
         }
-        def _has_added_relation(fid: str) -> bool:
-            new_value = values.get(fid)
-            old_value = old_values.get(fid)
-            if isinstance(new_value, list):
-                old_list = old_value if isinstance(old_value, list) else []
-                return any(item not in old_list for item in new_value)
-            return new_value != old_value
-
-        changed_scope = [fid for fid in values if fid in scope_ids and _has_added_relation(fid)]
+        # 139-AR：任何非受管领域命令对范围字段的实际变化（新增、删除、清空、替换、重排）
+        # 都必须拒绝；不能只检查新增成员而放过删减/变相缩减。
+        changed_scope = [
+            fid for fid in values
+            if fid in scope_ids and values.get(fid) != old_values.get(fid)
+        ]
         if changed_scope:
             proj = conn.execute(
                 "SELECT project_id FROM tables WHERE id = ?", (table_id,)
@@ -1736,7 +1762,8 @@ def update_row(
             )
             if key_id is not None or (init is not None and bool(init["managed_pilot"])):
                 raise WriteError(
-                    "版本需求/bug范围只能由 tf-dev-plan 调用受管追加命令修改；通用行写不得直接追加"
+                    "版本需求/bug范围只能由 tf-dev-plan、顺延、重挂载与生命周期等受管领域命令修改；"
+                    "普通行写不得新增、删除、清空、替换或重排版本范围"
                 )
     if not internal:
         contract_binding.reject_generic_release(
@@ -1778,6 +1805,7 @@ def update_row(
             key_id=key_id, subject=subject, creating=False, row_id=row_id,
             allow_version_scope_update=allow_version_scope_update,
             derived_stage_resets=frozenset(derived_stage_resets),
+            submitted=values,
         )
     declared_bug = (
         _check_case_ownership(conn, table_id, fields, merged, body.get("link_bug"))
@@ -1806,6 +1834,7 @@ def update_row(
     version_stage.validate_row_write(
         conn, fields, row_id, merged=merged, previous=old_values,
         strict_range_gates=key_id is not None,
+        submitted=values,
     )
     delivery_flow.validate_row_write(
         conn, table_id, row_id, fields, merged, old_values, internal=internal,
@@ -1849,11 +1878,21 @@ def update_row(
             old_value=old_value,
             new_value=new_value,
             change_kind="update",
+            reason=change_reason,
         )
     conn.execute(
         "UPDATE row_records SET data = ? WHERE table_id = ? AND id = ?",
         (json.dumps(merged, ensure_ascii=False), table_id, row_id),
     )
+    _invalidate_target_carryovers_after_scope_removal(
+        conn, table_id, row_id, fields, old_values, merged
+    )
+    if not internal:
+        from . import dual_state
+
+        dual_state.update_na_round_after_write(
+            conn, table_id, row_id, fields, old_values, merged, submitted=values
+        )
     if declared_bug:
         _link_case_to_bug(
             conn, table_id, row_id, declared_bug, actor=actor, origin=origin
@@ -1875,6 +1914,54 @@ def update_row(
             origin=origin,
         )
     return row_id
+
+
+def _invalidate_target_carryovers_after_scope_removal(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    fields: dict[str, sqlite3.Row],
+    old_values: dict[str, Any],
+    merged: dict[str, Any],
+) -> None:
+    """141：目标版本解除挂载（unlink/受管范围移除）时永久失效对应旧账本。"""
+    if version_stage.stage_nodes(fields) is None:
+        return
+    if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='version_carryovers'"
+    ).fetchone() is None:
+        return
+    proj = conn.execute(
+        "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    if proj is None:
+        return
+    project_id = proj["project_id"]
+
+    def _ids(value: Any) -> list[str]:
+        if isinstance(value, list):
+            return [str(item) for item in value]
+        if isinstance(value, str) and value:
+            return [value]
+        return []
+
+    for field in fields.values():
+        if field["name"] not in version_alive.MOUNT_FIELD_NAMES:
+            continue
+        options = _loads(field["options"]) or {}
+        target_table = options.get("table_id") if isinstance(options, dict) else None
+        if not target_table:
+            continue
+        old_ids = _ids(old_values.get(field["id"]))
+        new_ids = _ids(merged.get(field["id"]))
+        removed = [item for item in old_ids if item not in new_ids]
+        for object_id in removed:
+            conn.execute(
+                "UPDATE version_carryovers SET status = 'stale'"
+                " WHERE project_id = ? AND target_version = ? AND object_table = ?"
+                " AND object_id = ? AND status = 'active'",
+                (project_id, row_id, target_table, object_id),
+            )
 
 
 def apply_row_batch(
@@ -2028,6 +2115,7 @@ def _manifest_rollback_plan(
     *,
     key_id: str | None,
     subject: str | None,
+    allow_manifest_replace: bool = False,
 ) -> tuple[dict[str, Any], set[str]]:
     """130：测试 Agent 在④前实际改变用例清单时，由服务端派生退回开发/开发验收。"""
     project_row = conn.execute(
@@ -2083,7 +2171,11 @@ def _manifest_rollback_plan(
     )
     if status_field is not None and old_values.get(status_field["id"]) != "planned":
         return {}, set()
-    if accept is not None and old_values.get(accept["id"]) == "done":
+    if (
+        accept is not None
+        and old_values.get(accept["id"]) == "done"
+        and not allow_manifest_replace
+    ):
         return {}, set()
     updates: dict[str, Any] = {}
     reset_names: set[str] = set()
@@ -2094,6 +2186,180 @@ def _manifest_rollback_plan(
             updates[field["id"]] = "todo"
             reset_names.add(name)
     return updates, reset_names
+
+
+def _merge_manifest_append(
+    conn: sqlite3.Connection,
+    table_id: str,
+    manifest_field: sqlite3.Row,
+    values: dict[str, Any],
+    old_values: dict[str, Any],
+    *,
+    key_id: str | None,
+    subject: str | None,
+) -> dict[str, Any]:
+    """146：测试 Agent 普通清单写入只安全追加，旧快照自动合并保留原成员/顺序。"""
+    project_row = conn.execute(
+        "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    if project_row is None:
+        return values
+    project_id = project_row["project_id"]
+    if (
+        contract_binding.binding(conn, project_id)["contract"]
+        != contract_binding.IDENTITY_CONTRACT
+    ):
+        return values
+    if not key_id:
+        return values
+    key_row = conn.execute(
+        "SELECT subject_id, project_id FROM api_keys WHERE id = ? AND revoked_at IS NULL",
+        (key_id,),
+    ).fetchone()
+    if key_row is None or key_row["project_id"] != project_id:
+        return values
+    agent = identity.get_agent(
+        conn, project_id, subject or key_row["subject_id"] or ""
+    )
+    if agent is None or agent["status"] != "active" or agent["role"] != "test":
+        return values
+    fid = manifest_field["id"]
+    submitted = values.get(fid)
+    if not isinstance(submitted, list) or not all(isinstance(x, str) for x in submitted):
+        return values
+    if any(not item.strip() for item in submitted):
+        raise WriteError("用例清单成员必须是非空字符串")
+    raw_current = old_values.get(fid)
+    if isinstance(raw_current, list):
+        current = [str(item) for item in raw_current]
+    elif isinstance(raw_current, str) and raw_current:
+        current = [raw_current]
+    else:
+        current = []
+    current_set = set(current)
+    new_items: list[str] = []
+    seen_new: set[str] = set()
+    for item in submitted:
+        if item in current_set or item in seen_new:
+            continue
+        seen_new.add(item)
+        new_items.append(item)
+    if new_items:
+        return {**values, fid: [*current, *new_items]}
+    submitted_unique: list[str] = []
+    seen: set[str] = set()
+    for item in submitted:
+        if item in seen:
+            continue
+        seen.add(item)
+        submitted_unique.append(item)
+    if submitted_unique == current:
+        return {**values, fid: list(current)}
+    if set(submitted_unique) == current_set:
+        raise WriteError(
+            "普通追加入口不能重排用例清单；请按现有顺序追加新增用例，授权清单调整请走独立受管命令",
+            status=409,
+            code="manifest_append_only",
+        )
+    if set(submitted_unique) < current_set:
+        raise WriteError(
+            "普通追加入口不能删除/替换现有用例清单成员；授权清单调整请走独立受管命令",
+            status=409,
+            code="manifest_append_only",
+        )
+    return {**values, fid: list(current)}
+
+
+def is_manifest_noop(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    body: dict[str, Any],
+    caller,
+) -> bool:
+    """146：普通追加入口对当前清单无实际新增且顺序一致时按幂等成功处理（不写审计/代次）。"""
+    if not isinstance(body, dict) or set(body) - {"values"}:
+        return False
+    values = body.get("values")
+    if not isinstance(values, dict) or len(values) != 1:
+        return False
+    table_row = conn.execute(
+        "SELECT name, project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    if table_row is None or not str(table_row["name"]).endswith("管理"):
+        return False
+    project_id = table_row["project_id"]
+    if (
+        contract_binding.binding(conn, project_id)["contract"]
+        != contract_binding.IDENTITY_CONTRACT
+    ):
+        return False
+    if getattr(caller, "key_id", None) is None or getattr(caller, "project_id", None) != project_id:
+        return False
+    key_row = conn.execute(
+        "SELECT subject_id, project_id FROM api_keys WHERE id = ? AND revoked_at IS NULL",
+        (caller.key_id,),
+    ).fetchone()
+    if key_row is None or key_row["project_id"] != project_id:
+        return False
+    agent = identity.get_agent(
+        conn, project_id, getattr(caller, "subject_id", None) or key_row["subject_id"] or ""
+    )
+    if agent is None or agent["status"] != "active" or agent["role"] != "test":
+        return False
+    fields = _fields_map(conn, table_id)
+    if version_stage.stage_nodes(fields) is None:
+        return False
+    manifest_field = next(
+        (field for field in fields.values() if field["name"] == "用例清单"), None
+    )
+    if manifest_field is None or manifest_field["id"] not in values:
+        return False
+    row = conn.execute(
+        "SELECT data FROM row_records WHERE table_id = ? AND id = ?", (table_id, row_id)
+    ).fetchone()
+    if row is None:
+        return False
+    old_values = _loads(row["data"]) or {}
+    nodes = {key: field for field, key in (version_stage.stage_nodes(fields) or [])}
+    accept = nodes.get("dev_accept")
+    if accept is not None and old_values.get(accept["id"]) == "done":
+        return False
+    status_field = next(
+        (field for field in fields.values() if field["name"] == "发布状态"), None
+    )
+    if status_field is not None and old_values.get(status_field["id"]) != "planned":
+        return False
+    if conn.execute(
+        "SELECT 1 FROM deliveries WHERE project_id = ? AND version_id = ?",
+        (project_id, row_id),
+    ).fetchone() is not None:
+        return False
+    delegation = conn.execute(
+        "SELECT test_agent FROM version_delegations WHERE project_id = ? AND version_id = ?"
+        " ORDER BY revision DESC LIMIT 1",
+        (project_id, row_id),
+    ).fetchone()
+    if delegation is None or delegation["test_agent"] != agent["id"]:
+        return False
+    submitted = values.get(manifest_field["id"])
+    if not isinstance(submitted, list) or not all(isinstance(x, str) for x in submitted):
+        return False
+    if any(not item.strip() for item in submitted):
+        return False
+    raw_current = old_values.get(manifest_field["id"])
+    current = (
+        [str(item) for item in raw_current] if isinstance(raw_current, list)
+        else [raw_current] if isinstance(raw_current, str) and raw_current else []
+    )
+    submitted_unique: list[str] = []
+    seen: set[str] = set()
+    for item in submitted:
+        if item in seen:
+            continue
+        seen.add(item)
+        submitted_unique.append(item)
+    return submitted_unique == current
 
 
 def _reject_delete_of_released_version(

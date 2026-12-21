@@ -111,9 +111,10 @@ export function TopologyGraphView({
   return (
     <div className="topology-panel">
       <div className="topology-toolbar">
-        <span>{graph.note}</span>
+        <span className="topology-note">{graph.note}</span>
         <button
           type="button"
+          className="btn ghost topo-reset-button"
           onClick={() => setOffsets({})}
           disabled={Object.keys(offsets).length === 0}
         >
@@ -121,63 +122,69 @@ export function TopologyGraphView({
         </button>
       </div>
       {graph.empty ? <p className="topology-warning">{graph.empty}</p> : null}
-      <svg
-        ref={svgRef}
-        className="topology-graph"
-        viewBox={`0 0 ${GRAPH_WIDTH} ${graph.height}`}
-        role="img"
-        aria-label={ariaLabel}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
+      <div
+        className="topology-graph-frame"
+        role="group"
+        aria-label={`${ariaLabel}画布`}
       >
-        {graph.edges.map((edge) => {
-          const geometry = edgePath(edge, positions);
-          if (!geometry) return null;
-          return (
-            <g key={edge.id} className={`topology-edge topology-edge-${edge.tone}`}>
-              <path d={geometry.d} />
-              <text x={geometry.labelX} y={geometry.labelY} textAnchor="middle">
-                <tspan className="topology-edge-label">{edge.label}</tspan>
-                <tspan className="topology-edge-sub" x={geometry.labelX} dy="15">
-                  {edge.sublabel}
-                </tspan>
-              </text>
-            </g>
-          );
-        })}
-        {graph.nodes.map((node: TopologyNode) => {
-          const point = positions[node.id];
-          if (!point) return null;
-          return (
-            <g
-              key={node.id}
-              className={`topology-node topology-node-${node.kind} topology-tone-${node.tone}${
-                node.kind === "agent" && node.role ? ` topology-node-role-${node.role}` : ""
-              }`}
-              transform={`translate(${point.x}, ${point.y})`}
-              tabIndex={0}
-              role="img"
-              aria-label={nodeLabel(node)}
-              onPointerDown={(event) => onPointerDown(event, node.id)}
-            >
-              <title>{node.details.join("\n")}</title>
-              <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx={12} />
-              <text className="topology-node-title" x={12} y={25}>
-                {truncate(node.title)}
-              </text>
-              <text className="topology-node-subtitle" x={12} y={44}>
-                {truncate(node.subtitle, 28)}
-              </text>
-              {node.meta ? (
-                <text className="topology-node-meta" x={12} y={62}>
-                  {truncate(node.meta, 30)}
+        <svg
+          ref={svgRef}
+          className="topology-graph"
+          viewBox={`0 0 ${GRAPH_WIDTH} ${graph.height}`}
+          role="img"
+          aria-label={ariaLabel}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerLeave={onPointerUp}
+        >
+          {graph.edges.map((edge) => {
+            const geometry = edgePath(edge, positions);
+            if (!geometry) return null;
+            return (
+              <g key={edge.id} className={`topology-edge topology-edge-${edge.tone}`}>
+                <path d={geometry.d} />
+                <text x={geometry.labelX} y={geometry.labelY} textAnchor="middle">
+                  <tspan className="topology-edge-label">{edge.label}</tspan>
+                  <tspan className="topology-edge-sub" x={geometry.labelX} dy="15">
+                    {edge.sublabel}
+                  </tspan>
                 </text>
-              ) : null}
-            </g>
-          );
-        })}
-      </svg>
+              </g>
+            );
+          })}
+          {graph.nodes.map((node: TopologyNode) => {
+            const point = positions[node.id];
+            if (!point) return null;
+            return (
+              <g
+                key={node.id}
+                className={`topology-node topology-node-${node.kind} topology-tone-${node.tone}${
+                  node.kind === "agent" && node.role ? ` topology-node-role-${node.role}` : ""
+                }`}
+                transform={`translate(${point.x}, ${point.y})`}
+                tabIndex={0}
+                role="img"
+                aria-label={nodeLabel(node)}
+                onPointerDown={(event) => onPointerDown(event, node.id)}
+              >
+                <title>{node.details.join("\n")}</title>
+                <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx={12} />
+                <text className="topology-node-title" x={12} y={25}>
+                  {truncate(node.title)}
+                </text>
+                <text className="topology-node-subtitle" x={12} y={44}>
+                  {truncate(node.subtitle, 28)}
+                </text>
+                {node.meta ? (
+                  <text className="topology-node-meta" x={12} y={62}>
+                    {truncate(node.meta, 30)}
+                  </text>
+                ) : null}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
       <div className="topology-a11y sr-only" aria-label={`${ariaLabel}文字列表`}>
         <h4>文字列表（键盘 / 窄屏）</h4>
         <ol aria-label={`${ariaLabel}节点`}>

@@ -32,6 +32,7 @@ description: "推进 tableflow board@5 版本第 6 节点「测试验收」（�
    ```
    由`tf-register`按确认单一次写入（内部子进程调用，不跨包import）；确认号不一致或run状态变化后旧确认号失效，不写bug；
 5. 待执行run未执行完只导致测试验收`failed`，不生成bug候选。
+6. **DEP-25-BR**：本版发现非空时⑥测试验收不得写 `done`（即使run全部通过）；技能与后端门禁均拒绝，版本应保持/转为 `测试验收=failed`、`发布状态=dropped` 并写关闭理由/时间。失败用例确认登记新bug后，`tf-register` 的版本处置同样把发现版转 `dropped`，保留失败run/历史证据。
 
 ## 命令
 
@@ -73,6 +74,7 @@ python3 scripts/tf_test_check.py --version v1.20.12 --apply --confirm <confirmat
 | 失败用例自动写bug | 先只出确认单；`--confirm <id>` 才由`tf-register`写入 |
 | 确认号对不上还写 | 拒绝；用户修改/run变化后必须重新预览确认 |
 | 用缺陷/变更旁证阻断验收 | 不读；只看run是否完成、结果是否通过/有效放行 |
+| 本版发现非空仍写done | 拒绝；服务端⑥门禁与技能都会阻止，版本应转failed+dropped |
 | 失败run没有用例 | 标题退回run编号，bug候选不带case；不造悬空关联 |
 | 待执行run也登记bug | 只有已完成且未通过的run才生成bug候选 |
 | 打印凭据 | 严禁打印`TF_API_KEY`/请求头 |
@@ -80,7 +82,7 @@ python3 scripts/tf_test_check.py --version v1.20.12 --apply --confirm <confirmat
 ## 不做
 
 - 不写`bug`表（由`tf-register`写）、不写`dep.开发状态`、不写`run.result`。
-- 不改`发布状态`、不发布；不推进`测试`灯。
+- 不直接改`发布状态`、不发布；不推进`测试`灯；发现版 `dropped` 由 `tf-register` 内部调用 `tf-release --drop-for-bug` 完成。
 - 不直接连数据库。
 
 ## 075 用户实测门槛（封版版本）

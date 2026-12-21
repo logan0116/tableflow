@@ -1980,3 +1980,12 @@ rules:
   old_ids: []
   design_refs:
   - specs/135-business-flow-validation/spec.md
+- id: R-BUG-011
+  title: 发现版本挂载新缺陷触发版本处置
+  target: objects/bug.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-25-BR-found-bug-disposal/spec.md

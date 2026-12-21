@@ -126,7 +126,8 @@ def test_132_carryover_recomputes_immediately_increments_epoch_and_audits(make_e
     _end_source(db, fids)
     before_source = _row(client, "t-ver", "v1.0.0")
     before_target = _row(client, "t-ver", "v1.1.0")
-    assert before_source[vf["独立需求已完成/总数"]] == "1/1"
+    # 144：原计划完成率按真实测试结论计算；测试 failed 不计入完成
+    assert before_source[vf["独立需求已完成/总数"]] == "0/1"
     assert before_target[vf["独立需求已完成/总数"]] == "0/0"
     epoch_before = _epoch(db)
     resp = _carry(client, dev)
@@ -135,12 +136,12 @@ def test_132_carryover_recomputes_immediately_increments_epoch_and_audits(make_e
     assert body["already"] is False
     assert body["carry_over"]["status"] == "active"
     assert body["carry_over"]["source_state_revision"] >= 0
-    # 立即回读：源版排除有效顺延对象，目标版按当前状态计入
+    # 立即回读：源版保留原计划完成结论，目标版按当前真实结论计入
     source = _row(client, "t-ver", "v1.0.0")
     target = _row(client, "t-ver", "v1.1.0")
     assert source[vf["独立需求已完成/总数"]] == "0/1"
     assert target[vf["独立需求管理"]] == ["REQ-1"]
-    assert target[vf["独立需求已完成/总数"]] == "1/1"
+    assert target[vf["独立需求已完成/总数"]] == "0/1"
     # 账本、代次、业务变更、成功审计同事务可见
     assert len(_ledger(db)) == 1
     assert _epoch(db) == epoch_before + 1
@@ -201,7 +202,7 @@ def test_132_idempotent_replay_does_not_duplicate_or_shift_computed_values(make_
         conn.close()
     vf = fids["t-ver"]
     assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "0/1"
-    assert _row(client, "t-ver", "v1.1.0")[vf["独立需求已完成/总数"]] == "1/1"
+    assert _row(client, "t-ver", "v1.1.0")[vf["独立需求已完成/总数"]] == "0/1"
 
 
 def test_132_failure_rolls_back_ledger_relation_epoch_and_leaves_failed_audit(make_env):

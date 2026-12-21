@@ -185,13 +185,22 @@ def create_version(
             version_alive.raise_mount_conflicts(
                 conn, project_id, indep_table_id, requirement_id
             )
+            version_alive.guard_ordinary_scope_ownership(
+                conn, project_id, indep_table_id, requirement_id, entry="建版"
+            )
         for requirement_id in dep_ids:
             version_alive.raise_mount_conflicts(
                 conn, project_id, dep_table_id, requirement_id
             )
+            version_alive.guard_ordinary_scope_ownership(
+                conn, project_id, dep_table_id, requirement_id, entry="建版"
+            )
         for bug_id in bugs:
             version_alive.raise_mount_conflicts(
                 conn, project_id, bug_table_id, bug_id
+            )
+            version_alive.guard_ordinary_scope_ownership(
+                conn, project_id, bug_table_id, bug_id, entry="建版"
             )
 
     values: dict[str, Any] = {

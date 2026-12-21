@@ -260,7 +260,7 @@ tables:
       - done
       - failed
       required: true
-      note: 六节点第6；缺陷清零且变更回归通过
+      note: 六节点第6；缺陷清零且变更回归通过；DEP-25-BR：本版发现非空时⑥不得为 done，应转 failed + 发布状态 dropped 并写关闭理由/时间，通用写/受管写/发布/普通关闭统一拒绝绕过
     - key: ver.stage_done
       name: 六节点是否全部完成
       type: computed
@@ -286,13 +286,13 @@ tables:
     - key: ver.spec_ratio
       name: 独立需求已完成/总数
       type: computed
-      rule: ratio(ver.specs, spec.dev_status == done)
-      note: 展示字段，不参与 gate
+      rule: ratio(ver.specs, original_plan(spec.test_status == passed or spec.dev_status == done when test unresolved))
+      note: 原计划完成率按真实测试结论（passed 计入；failed/na 不计入；未测试时按开发完成兜底），不随顺延/重挂载变化；展示字段，不参与 gate
     - key: ver.spec_done
       name: 独立需求是否完成
       type: computed
-      rule: rollup(ver.specs, spec.dev_status, all == done)
-      note: 展示字段，不参与 gate
+      rule: rollup(ver.specs, original_plan(spec.test_status == passed or spec.dev_status == done when test unresolved), all)
+      note: 开发完成、测试通过、原计划完成率与有效交付范围分开；展示字段，不参与 gate
     - key: ver.changes
       name: 依赖需求管理
       type: relation
@@ -300,12 +300,13 @@ tables:
     - key: ver.change_ratio
       name: 依赖需求已完成/总数
       type: computed
-      rule: ratio(ver.changes, change.dev_status == done)
+      rule: ratio(ver.changes, original_plan(change.test_status == passed or change.dev_status == done when test unresolved))
+      note: 原计划完成率按真实测试结论（passed 计入；failed/na 不计入；未测试时按开发完成兜底），不随顺延/重挂载变化
     - key: ver.change_done
       name: 依赖需求是否完成
       type: computed
-      rule: rollup(ver.changes, change.dev_status, all == done)
-      note: 展示字段，不参与 gate
+      rule: rollup(ver.changes, original_plan(change.test_status == passed or change.dev_status == done when test unresolved), all)
+      note: 开发完成、测试通过、原计划完成率与有效交付范围分开；展示字段，不参与 gate
     - key: ver.runs
       name: 测试用例
       type: relation
@@ -347,7 +348,7 @@ tables:
       display_field: bug.title
       status_field: bug.test_status
       system_maintained: true
-      note: 057：发现版本等于本版的缺陷集合，由系统按缺陷的发现版本自动维护，不接受人工直接改写；界面上的「新增bug」列即此集合
+      note: 057：发现版本等于本版的缺陷集合，由系统按缺陷的发现版本自动维护，不接受人工直接改写；界面上的「新增bug」列即此集合；DEP-25-BR：本版发现非空（无论登记时⑥done/todo/doing/failed）时版本应转⑥failed、发布状态dropped、关闭理由/时间写入并保持发布条件false；不得删空绕过
     - key: ver.found_count
       name: 本版发现数
       type: computed
@@ -367,7 +368,7 @@ tables:
       type: computed
       gate: true
       rule: and(ver.stage_done == true, ver.found_count == 0)
-      note: 057 起同时看六节点与本版发现缺陷数；本版发现了缺陷，本版就不发布，缺陷移交后续版本处理
+      note: 057 起同时看六节点与本版发现缺陷数；本版发现了缺陷，本版就不发布，缺陷移交后续版本处理；DEP-25-BR：本版发现非空时⑥不得为done，版本应转failed+dropped
     - key: ver.owner
       name: 负责人
       type: text
@@ -935,6 +936,7 @@ decisions:
 - 进度与结论分两个字段：run.state 表达是否执行，run.result 表达通过与否；版本表三个用例字段只消费 state，测试验收节点消费 result
 - 本版发现（ver.found）由系统按缺陷的发现版本维护，是发布条件的输入，不接受人工直接改写；人工只改缺陷的发现版本
 - 本版发现缺陷属于常规路径：不发布、缺陷移交后续版本，不用「六节点未齐」表达「本版不做」
+- DEP-25-BR：本版发现非空（含六灯全 done 后登记、⑥未 done 时先登记、⑥failed 后登记）时，⑥不得为 done，版本须转测试验收 failed、发布状态 dropped 并写关闭理由/关闭时间（幂等、同批同版只处置一次）；通用写/受管写/发布/发布预检/普通关闭统一拒绝绕过
 - 六节点串行推进，不提供"跳过"；failed 不是终态，返工改回 doing
 - 节点闸门一致性由写入期校验保证：测试节点要求用例全部执行、测试验收要求缺陷清零与回归通过、开发验收要求规格全部验收
 - 发布条件自 board@4 起只由六节点之与决定，三布尔降为展示字段

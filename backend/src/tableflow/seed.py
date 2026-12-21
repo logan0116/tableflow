@@ -193,6 +193,7 @@ def write_seed(db_file: Path, data: dict[str, Any]) -> dict[str, int]:
         conn.execute("DELETE FROM row_records")
         conn.execute("DELETE FROM fields")
         conn.execute("DELETE FROM tables")
+        conn.execute("DELETE FROM project_contracts")
         conn.execute("DELETE FROM projects")
 
         counts = {"projects": 0, "tables": 0, "fields": 0, "rows": 0}
@@ -201,6 +202,44 @@ def write_seed(db_file: Path, data: dict[str, Any]) -> dict[str, int]:
                 "INSERT INTO projects (id, name) VALUES (?, ?)",
                 (project["id"], project["name"]),
             )
+            contract = project.get("contract")
+            if contract:
+                if isinstance(contract, dict):
+                    values = {
+                        "contract": contract.get("contract", "board@8/protocol@5"),
+                        "contract_revision": int(contract.get("contract_revision", 1)),
+                        "contract_digest": contract.get("contract_digest", ""),
+                        "bound_at": contract.get(
+                            "bound_at",
+                            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        ),
+                        "migration_id": contract.get("migration_id"),
+                        "write_epoch": int(contract.get("write_epoch", 0)),
+                    }
+                else:
+                    values = {
+                        "contract": str(contract),
+                        "contract_revision": 1,
+                        "contract_digest": "",
+                        "bound_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        "migration_id": None,
+                        "write_epoch": 0,
+                    }
+                conn.execute(
+                    "INSERT INTO project_contracts"
+                    " (project_id, contract, contract_revision, contract_digest,"
+                    "  bound_at, migration_id, write_epoch)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        project["id"],
+                        values["contract"],
+                        values["contract_revision"],
+                        values["contract_digest"],
+                        values["bound_at"],
+                        values["migration_id"],
+                        values["write_epoch"],
+                    ),
+                )
             counts["projects"] += 1
             for table in project.get("tables", []):
                 conn.execute(

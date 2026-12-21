@@ -1424,32 +1424,36 @@ td:has(> .group-ratio) {
 }
 .topology-panel {
   margin: 8px 0 4px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
-  padding: 10px 10px 6px;
+  border: 1px solid var(--line, var(--color-border));
+  border-radius: 12px;
+  background: var(--surface, var(--color-surface));
+  padding: 12px;
 }
 .topology-toolbar {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   font-size: 12px;
-  color: var(--color-muted);
+  color: var(--ink-2, var(--color-muted));
+  line-height: 1.5;
 }
 .topology-toolbar button {
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-  border-radius: 6px;
-  padding: 3px 10px;
+  border: 1px solid var(--line-2, var(--color-border));
+  background: var(--surface, var(--color-surface));
+  color: var(--ink, var(--color-text));
+  border-radius: 8px;
+  padding: 4px 10px;
   cursor: pointer;
   font-size: 12px;
   white-space: nowrap;
 }
+.topology-toolbar button:hover:not(:disabled) {
+  background: var(--surface-2, var(--color-surface));
+}
 .topology-toolbar button:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: default;
 }
 .topology-graph {
@@ -1466,105 +1470,117 @@ td:has(> .group-ratio) {
   cursor: grabbing;
 }
 .topology-node rect {
-  fill: var(--color-surface);
+  fill: var(--surface, var(--color-surface));
   stroke: var(--color-border);
-  stroke-width: 1.5;
+  stroke-width: 1.75;
 }
 .topology-node-device rect {
-  fill: color-mix(in srgb, var(--color-surface) 82%, var(--color-info) 18%);
+  fill: color-mix(in srgb, var(--surface, var(--color-surface)) 90%, var(--accent, var(--color-info)) 10%);
 }
 .topology-node-agent rect {
-  fill: color-mix(in srgb, var(--color-surface) 80%, var(--color-success) 20%);
+  fill: color-mix(in srgb, var(--surface, var(--color-surface)) 90%, var(--ok, var(--color-success)) 10%);
 }
 .topology-node-agent.topology-node-role-dev rect {
-  fill: color-mix(in srgb, var(--color-surface) 80%, var(--color-info) 20%);
+  fill: color-mix(in srgb, var(--surface, var(--color-surface)) 89%, var(--accent, var(--color-info)) 11%);
 }
 .topology-node-agent.topology-node-role-test rect {
-  fill: color-mix(in srgb, var(--color-surface) 76%, var(--color-warning) 24%);
+  fill: color-mix(in srgb, var(--surface, var(--color-surface)) 88%, var(--warn, var(--color-warning)) 12%);
 }
 .topology-node-agent.topology-node-role-both rect {
-  fill: color-mix(in srgb, var(--color-surface) 78%, var(--color-success) 22%);
+  fill: color-mix(in srgb, var(--surface, var(--color-surface)) 89%, var(--ok, var(--color-success)) 11%);
 }
 .topology-node-version rect {
-  fill: color-mix(in srgb, var(--color-surface) 80%, var(--color-warning) 20%);
+  fill: color-mix(in srgb, var(--surface, var(--color-surface)) 89%, var(--warn, var(--color-warning)) 11%);
 }
 .topology-tone-ok rect {
-  stroke: var(--color-success);
+  stroke: var(--ok, var(--color-success));
 }
 .topology-tone-warn rect {
-  stroke: var(--color-warning);
+  stroke: var(--warn, var(--color-warning));
 }
 .topology-tone-danger rect {
-  stroke: var(--color-danger);
+  stroke: var(--bad, var(--color-danger));
+}
+.topology-tone-muted rect {
+  stroke: var(--line-2, var(--color-border));
 }
 .topology-node-title {
-  font-size: 13px;
-  font-weight: 600;
-  fill: var(--color-text);
+  font-size: 14px;
+  font-weight: 650;
+  fill: var(--ink, var(--color-text));
 }
 .topology-node-subtitle {
-  font-size: 11px;
-  fill: var(--color-muted);
+  font-size: 12px;
+  fill: var(--ink-2, var(--color-muted));
 }
 .topology-node-meta {
-  font-size: 11px;
-  fill: var(--color-text);
+  font-size: 11.5px;
+  font-weight: 550;
+  fill: var(--ink, var(--color-text));
+}
+.topology-node:focus-visible rect {
+  stroke: var(--accent, var(--color-accent));
+  stroke-width: 2.5;
 }
 .topology-edge path {
   fill: none;
-  stroke-width: 1.6;
+  stroke-width: 1.8;
 }
 .topology-edge-ok path {
-  stroke: var(--color-success);
+  stroke: var(--ok, var(--color-success));
 }
 .topology-edge-warn path {
-  stroke: var(--color-warning);
+  stroke: var(--warn, var(--color-warning));
 }
 .topology-edge-danger path {
-  stroke: var(--color-danger);
+  stroke: var(--bad, var(--color-danger));
 }
 .topology-edge-muted path {
-  stroke: var(--color-muted);
+  stroke: var(--ink-2, var(--color-muted));
+  opacity: 0.75;
 }
 .topology-edge text {
   paint-order: stroke;
-  stroke: var(--color-surface);
-  stroke-width: 4px;
+  stroke: var(--surface, var(--color-surface));
+  stroke-width: 4.5px;
   stroke-linejoin: round;
   pointer-events: none;
 }
 .topology-edge-label {
-  font-size: 12px;
-  font-weight: 600;
-  fill: var(--color-text);
+  font-size: 12.5px;
+  font-weight: 650;
+  fill: var(--ink, var(--color-text));
 }
 .topology-edge-sub {
-  font-size: 10px;
-  fill: var(--color-muted);
+  font-size: 11px;
+  fill: var(--ink-2, var(--color-muted));
 }
 .topology-empty,
 .topology-warning {
   margin: 6px 0;
-  padding: 10px 12px;
-  border: 1px dashed var(--color-border);
-  border-radius: 8px;
-  color: var(--color-muted);
+  padding: 12px 14px;
+  border: 1px dashed var(--line-2, var(--color-border));
+  border-radius: 10px;
+  background: var(--surface-2, var(--color-surface));
+  color: var(--ink-2, var(--color-muted));
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 .topology-warning {
-  border-color: var(--color-warning);
-  color: var(--color-text);
+  border-color: var(--warn, var(--color-warning));
+  color: var(--ink, var(--color-text));
+  background: var(--warn-tint, var(--surface-2, var(--color-surface)));
 }
 .topology-hint {
-  margin: 2px 0 0;
-  font-size: 11px;
-  color: var(--color-muted);
+  margin: 8px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2, var(--color-muted));
 }
 .topology-details {
   margin-top: 6px;
   font-size: 12px;
-  color: var(--color-muted);
+  color: var(--ink-2, var(--color-muted));
 }
 .topology-details summary {
   cursor: pointer;

@@ -153,6 +153,7 @@ class Client:
         self._api_key = os.environ.get("TF_API_KEY") or ""
         self.allowed = set(allowed)
         self.timeout = timeout
+        self.preview_read_only = False
         self._table_ids: dict[str, str] | None = None
         self._tables: dict[str, "Table"] = {}
 
@@ -171,6 +172,8 @@ class Client:
         if self._api_key:
             # 只发送，不记录、不打印。
             headers["X-API-Key"] = self._api_key
+        if self.preview_read_only:
+            headers["X-Preview-ReadOnly"] = "1"
         request = urllib.request.Request(
             self.base + path, data=data, method=method, headers=headers
         )

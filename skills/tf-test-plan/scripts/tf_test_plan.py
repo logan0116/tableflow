@@ -175,28 +175,91 @@ def _source_manifest_cases(args, report, client, ver, case_table) -> list[str]:
     return source_cases
 
 
+def _validate_select_capabilities(client, report) -> dict:
+    """148：严格校验能力查询，失败/未知/角色不符不得包装成功。"""
+    resp = client._request(
+        "GET", f"/api/agent/v3/projects/{client.project}/capabilities"
+    )
+    state = resp.get("state")
+    if state != "success":
+        raise SkillFailure(
+            f"能力查询失败（HTTP {resp.get('http')}）：{resp.get('error') or '无法确认调用方能力'}",
+            state="unknown" if state == "unknown" else "failed",
+        )
+    payload = resp.get("payload")
+    if not isinstance(payload, dict) or payload.get("result") != "success":
+        raise SkillFailure(
+            "能力查询响应格式异常（缺少 success 信封）",
+            state="unknown",
+        )
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise SkillFailure(
+            "能力查询响应缺少 data 或字段类型异常",
+            state="unknown",
+        )
+    contract = data.get("contract")
+    if not isinstance(contract, str) or not contract.strip():
+        raise SkillFailure("能力查询响应缺少 contract 字段", state="unknown")
+    managed = data.get("managed")
+    if not isinstance(managed, bool):
+        raise SkillFailure("能力查询响应 managed 字段缺失或类型异常", state="unknown")
+    if managed is not True:
+        raise SkillFailure(
+            f"项目契约 {data.get('contract_id') or contract} 未受管或契约不支持测试选版（managed=false）",
+            state="failed",
+        )
+    if "caller_role" not in data:
+        raise SkillFailure(
+            "能力查询未返回 caller_role，无法确认当前测试身份",
+            state="failed",
+        )
+    role = data.get("caller_role")
+    if not isinstance(role, str) or not role:
+        raise SkillFailure(
+            "能力查询 caller_role 字段类型异常",
+            state="unknown",
+        )
+    if role != "test":
+        raise SkillFailure(
+            f"只有测试 Agent 可以选择测试责任；当前角色 {role}",
+            state="failed",
+        )
+    report.check(
+        "能力查询与测试角色校验", True,
+        f"contract={contract} managed=true caller_role=test",
+    )
+    return data
+
+
+def _preview_capabilities(client, report) -> dict:
+    previous_preview = getattr(client, "preview_read_only", False)
+    client.preview_read_only = True
+    try:
+        return _validate_select_capabilities(client, report)
+    finally:
+        client.preview_read_only = previous_preview
+
+
 def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭合
     report.note("role", "软件测试")
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
     if getattr(args, "select", False):
+        if getattr(args, "link_case", None) or getattr(args, "reuse_from", None) or getattr(args, "case", None):
+            raise SkillFailure(
+                "--select 不能与 --link-case/--reuse-from/--case 同时使用",
+                state="failed",
+            )
+        if getattr(args, "no_stage", False):
+            raise SkillFailure("--select 不支持 --no-stage", state="failed")
         ver = client.table("ver")
         ver.require(["版本号", "发布状态", "测试设计", "测试", "测试验收"])
         require_version(ver, args.version, report, require_planned=False)
-        # 身份模型项目：先只读确认调用方是测试 Agent（开发 Key 预览必须拒绝，不能伪装成功）
-        cap_resp = client._request(
-            "GET", f"/api/agent/v3/projects/{client.project}/capabilities"
-        )
-        if cap_resp.get("state") == "success":
-            cap_payload = cap_resp.get("payload") or {}
-            cap_data = cap_payload.get("data") if isinstance(cap_payload.get("data"), dict) else {}
-            caller_role = cap_data.get("caller_role")
-            if caller_role is not None and caller_role != "test":
-                raise SkillFailure(
-                    f"只有测试 Agent 可以选择测试责任；当前角色 {caller_role}",
-                    state="failed",
-                )
-        if getattr(args, "dry_run", False):
+        dry_run = bool(getattr(args, "dry_run", False))
+        # 148：先用不记录联测的只读能力校验路径确认身份/角色；失败/未知不得伪装成功。
+        _preview_capabilities(client, report)
+        if dry_run:
             status = ver.value(args.version, "发布状态")
             nodes = {name: ver.value(args.version, name) for name in ("测试", "测试验收")}
             if status != "planned":
@@ -212,6 +275,8 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
             report.note("planned", {"version": args.version, "action": "select_test_agent"})
             report.finish("success")
             return
+        # 正式选版保留正常联测记录行为（仅有效测试身份走到此处）。
+        _validate_select_capabilities(client, report)
         resp = client._request(
             "POST",
             f"/api/agent/projects/{client.project}/versions/{args.version}/test-agent",
@@ -230,6 +295,10 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
         report.note("select", payload)
         report.finish("success")
         return
+
+    # 148：身份项目普通 dry-run 同样校验有效测试身份，零副作用（旧契约保持只读兼容）。
+    if getattr(args, "dry_run", False) and _is_identity_project(client):
+        _preview_capabilities(client, report)
 
     ver = client.table("ver")
     ver.require(["版本号", "发布状态", NODE, "开发验收", "独立需求管理", "关联的已知bug"])
@@ -303,9 +372,14 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
     selected.update(bug_cases)
 
     current = list(ver.relation(args.version, "用例清单"))
-    merged = sorted(set(current) | selected)
-    new_cases = sorted(set(merged) - set(current))
-    removed = sorted(set(current) - set(merged))
+    current_set = set(current)
+    ordered_merged = [
+        *current,
+        *[cid for cid in sorted(selected) if cid not in current_set],
+    ]
+    merged = ordered_merged
+    new_cases = sorted(set(selected) - current_set)
+    removed = sorted(current_set - set(merged))
     report.check(
         "纳入范围",
         True,
@@ -316,26 +390,26 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
                  new_cases=len(new_cases), bug_cases=len(bug_cases), manifest_cases=len(merged))
 
     dev_accept = ver.value(args.version, "开发验收")
-    if dev_accept == "done" and new_cases:
+    if dev_accept == "done":
         raise SkillFailure(
             f"版本 {args.version} 开发验收已通过（第四灯绿），测试版本用例清单已闭合，"
-            f"不能再追加用例：{new_cases}。⑤漏测请改用探索性测试并单独记录、创建新版本，"
-            "或走显式变更流程；原清单与执行证据保留"
+            "普通追加一律拒绝（含新成员/重复成员/空新增/旧快照）。"
+            "⑤漏测请改用探索性测试并单独记录、创建新版本，或走独立授权清单调整流程；"
+            "原清单与执行证据保留"
         )
     report.check(
         "第四灯门禁",
         True,
-        "开发验收=done，清单已闭合；无新增" if dev_accept == "done"
-        else f"开发验收={dev_accept}；四灯未绿，允许追加",
+        f"开发验收={dev_accept}；四灯未绿，允许安全追加",
     )
 
     # 4) 写入版本用例清单（+第二灯done；有新增时第三/四灯退回todo）
     identity_model = _is_identity_project(client)
     values: dict[str, object] = {}
     expected: dict[str, object] = {}
-    if merged != sorted(current):
-        values[ver.fid("用例清单")] = merged
-        expected["用例清单"] = merged
+    if ordered_merged != current:
+        values[ver.fid("用例清单")] = ordered_merged
+        expected["用例清单"] = ordered_merged
     reset_fields: list[str] = []
     if new_cases:
         for name in ("开发", "开发验收"):
@@ -371,11 +445,11 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
         )
     fresh = client.table("ver", refresh=True)
     fresh_manifest = list(fresh.relation(args.version, "用例清单"))
-    if fresh_manifest != merged:
-        raise SkillFailure(f"回读用例清单不一致：期望 {len(merged)} 条，实际 {len(fresh_manifest)} 条",
+    if fresh_manifest != ordered_merged:
+        raise SkillFailure(f"回读用例清单不一致：期望 {len(ordered_merged)} 条，实际 {len(fresh_manifest)} 条",
                            state="unknown")
     report.readback(f"ver/{args.version}", {
-        "用例清单": merged, "测试设计": fresh.value(args.version, NODE),
+        "用例清单": ordered_merged, "测试设计": fresh.value(args.version, NODE),
         "开发": fresh.value(args.version, "开发"), "开发验收": fresh.value(args.version, "开发验收"),
     })
     readback_nodes(fresh, args.version, report)

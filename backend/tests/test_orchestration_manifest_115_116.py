@@ -22,6 +22,17 @@ INIT_SCRIPT = REPO_ROOT / "skills" / "tf-init" / "scripts" / "tf_init.py"
 def env(tmp_path, monkeypatch):
     db = tmp_path / "orchestration.db"
     write_seed(db, skill_board())
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute(
+            "INSERT INTO project_contracts"
+            " (project_id, contract, contract_revision, contract_digest, bound_at, migration_id, write_epoch)"
+            " VALUES (?, 'board@8/protocol@5', 1, '', '2026-12-21T00:00:00+08:00', NULL, 0)",
+            (PROJECT,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
     monkeypatch.setenv("TABLEFLOW_ADMIN_TOKEN", ADMIN)
     monkeypatch.delenv("TABLEFLOW_AUTH_MODE", raising=False)
@@ -250,6 +261,12 @@ def test_115_role_orchestration_and_skill_docs(tmp_path, monkeypatch):
         # 把 042-AR 从旧版本摘除，避免新版本重复挂载同一独立需求
         conn = sqlite3.connect(db)
         try:
+            conn.execute(
+                "INSERT INTO project_contracts"
+                " (project_id, contract, contract_revision, contract_digest, bound_at, migration_id, write_epoch)"
+                " VALUES (?, 'board@8/protocol@5', 1, '', '2026-12-21T00:00:00+08:00', NULL, 0)",
+                (PROJECT,),
+            )
             row = conn.execute(
                 "SELECT data FROM row_records WHERE table_id='t-ver' AND id='v0.8.3'"
             ).fetchone()

@@ -289,17 +289,9 @@ def test_failed_run_bug_requires_confirmation_and_old_confirm_rejected(tmp_path)
         assert _bugs(db) == {}, "预览确认前不能登记bug"
         cid = first[1]["bug_confirmation_id"]
         assert cid
-        second = run_skill("tf-test-check", [*args, "--confirm", cid], base=base)
-        assert second[0] != 0
-        bugs = _bugs(db)
-        assert len(bugs) == 1
-        bug_id, bug = next(iter(bugs.items()))
-        assert bug["b-title"] == "[v1.6.5] C1 用例一 测试未通过"
-        assert bug["b-cases"] == ["C1"]
-        assert bug["b-source"] == "test"
-        assert "第一次失败" in bug["b-evidence"]
 
-        # run 的备注/证据变化后确认单变化，旧确认号不能写入新bug
+        # run 的备注/证据变化后确认单变化，旧确认号不能写入新bug（DEP-25-BR：
+        # 登记确认后版本会被处置为 dropped，故先验证旧确认号失效/零写入再确认新单）
         assert _api(
             base, "PATCH", "/api/agent/tables/t-run/rows/v1.6.5--C1",
             {"values": {"r-note": "重放后失败", "r-evidence": "evidence-x-v2.log"}},
@@ -310,4 +302,14 @@ def test_failed_run_bug_requires_confirmation_and_old_confirm_rejected(tmp_path)
         assert new_cid and new_cid != cid
         stale = run_skill("tf-test-check", [*args, "--confirm", cid], base=base)
         assert stale[0] != 0
-        assert len(_bugs(db)) == 1, "旧确认号不得再登记bug"
+        assert _bugs(db) == {}, "旧确认号不得登记bug"
+
+        second = run_skill("tf-test-check", [*args, "--confirm", new_cid], base=base)
+        assert second[0] != 0
+        bugs = _bugs(db)
+        assert len(bugs) == 1
+        bug_id, bug = next(iter(bugs.items()))
+        assert bug["b-title"] == "[v1.6.5] C1 用例一 测试未通过"
+        assert bug["b-cases"] == ["C1"]
+        assert bug["b-source"] == "test"
+        assert "重放后失败" in bug["b-evidence"]

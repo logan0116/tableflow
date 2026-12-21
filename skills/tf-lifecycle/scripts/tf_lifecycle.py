@@ -375,14 +375,20 @@ def do_cleanup(args, report, client, ver) -> None:
         if not will_write(args):
             report.write(f"ver/{version_id}", "独立需求管理", remaining, "skipped", error="dry-run：未写")
             continue
-        detail = client.write_verified(
-            "update", "ver", version_id,
-            {ver.fid("独立需求管理"): remaining},
-            {"独立需求管理": remaining},
+        resp = client._request(
+            "POST",
+            f"/api/agent/projects/{client.project}/versions/{version_id}/cleanup",
+            {"specs": removed},
         )
-        report.write(f"ver/{version_id}", "独立需求管理", remaining, detail["state"], detail.get("http"), detail.get("error"))
-        if detail["state"] != "success":
-            raise SkillFailure(f"清理 {version_id} 失败：{detail.get('error')}", state=detail["state"])
+        if resp.get("state") != "success":
+            raise SkillFailure(
+                f"清理 {version_id} 失败：{resp.get('error') or '回读不一致'}",
+                state=resp.get("state"),
+            )
+        report.write(
+            f"ver/{version_id}", "独立需求管理", remaining,
+            "success", resp.get("http"),
+        )
 
     report.count(cleaned_specs=len(plan), removed=sum(len(drop) for _keep, drop in plan.values()))
     report.finish("success")

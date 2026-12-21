@@ -12,7 +12,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import contract_binding, dual_state, init_flow, version_stage
+from . import contract_binding, dual_state, identity, init_flow, version_stage
 from .errors import WriteError
 
 _BODY_KEYS = frozenset({"spec"})
@@ -265,6 +265,180 @@ def unlink_requirement(
     return {
         "version": version_id, "spec": spec_id, "removed": True,
         "reset_stages": reset_fields,
+    }
+
+
+def cleanup_requirements(
+    conn: sqlite3.Connection,
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] | None,
+    *,
+    caller,
+    origin: str = "agent",
+) -> dict[str, Any]:
+    """036/139：受管 cleanup 去重入口；仅摘除跨版本重复挂载，不退灯。"""
+    if not isinstance(body, dict):
+        raise WriteError("请求体必须是对象")
+    unknown = sorted(set(body) - {"specs"})
+    if unknown:
+        raise WriteError(f"请求体含未知顶层键：{unknown}")
+    raw_specs = body.get("specs")
+    if (
+        not isinstance(raw_specs, list)
+        or not raw_specs
+        or any(not isinstance(item, str) or not item.strip() for item in raw_specs)
+    ):
+        raise WriteError("cleanup 必须提供非空的 specs 数组")
+    specs = list(dict.fromkeys(item.strip() for item in raw_specs))
+    subject, key_id, actor, caller_subject = _caller_identity(
+        conn, project_id, caller, "范围去重清理"
+    )
+    version_table_id, fields = _version_table(conn, project_id)
+    relation, indep_table_id = _indep_relation(conn, project_id, fields)
+    data = _row(conn, version_table_id, version_id)
+    if data is None:
+        raise WriteError(f"版本不存在：{version_id}", status=404)
+    existing = _ids_at(data, relation)
+    not_here = [spec for spec in specs if spec not in existing]
+    if not_here:
+        raise WriteError(
+            f"版本 {version_id} 未持有独立需求：{'、'.join(not_here)}"
+        )
+    others: dict[str, list[str]] = {spec: [] for spec in specs}
+    for row in conn.execute(
+        "SELECT id FROM row_records WHERE table_id = ?", (version_table_id,)
+    ).fetchall():
+        other_id = str(row["id"])
+        if other_id == version_id:
+            continue
+        other_data = _row(conn, version_table_id, other_id) or {}
+        for spec in specs:
+            if spec in _ids_at(other_data, relation):
+                others[spec].append(other_id)
+    orphaned = [spec for spec in specs if not others[spec]]
+    if orphaned:
+        raise WriteError(
+            "cleanup 只允许摘除跨版本重复挂载；以下需求在其它版本无挂载，拒绝摘除："
+            + "、".join(orphaned)
+        )
+    if conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='version_carryovers'"
+    ).fetchone() is not None:
+        for spec in specs:
+            if conn.execute(
+                "SELECT 1 FROM version_carryovers WHERE project_id = ? AND object_id = ?"
+                " AND status = 'active' AND (source_version = ? OR target_version = ?) LIMIT 1",
+                (project_id, spec, version_id, version_id),
+            ).fetchone() is not None:
+                raise WriteError(
+                    f"对象 {spec} 存在活动顺延账本，cleanup 不得摘除其挂载"
+                )
+    remaining = [item for item in existing if item not in set(specs)]
+    from . import write_service
+
+    write_service.update_row(
+        conn, version_table_id, version_id,
+        {"values": {relation["id"]: remaining}},
+        actor=actor, origin=origin, key_id=key_id, subject=caller_subject,
+        caller_project_id=getattr(caller, "project_id", None),
+        allow_version_scope_update=True,
+    )
+    return {
+        "version": version_id,
+        "removed": specs,
+        "remaining": remaining,
+        "changed": True,
+    }
+
+
+def adjust_case_manifest(
+    conn: sqlite3.Connection,
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] | None,
+    *,
+    caller,
+    origin: str = "agent",
+) -> dict[str, Any]:
+    """146：授权清单调整（独立权限/预期修订/原因/审计/历史，可增删改序）。"""
+    if not isinstance(body, dict):
+        raise WriteError("请求体必须是对象")
+    unknown = sorted(set(body) - {
+        "cases", "case_list", "manifest", "expected_revision", "revision", "reason",
+    })
+    if unknown:
+        raise WriteError(f"请求体含未知顶层键：{unknown}")
+    cases = body.get("cases")
+    if cases is None:
+        cases = body.get("case_list")
+    if cases is None:
+        cases = body.get("manifest")
+    if (
+        not isinstance(cases, list)
+        or any(not isinstance(item, str) or not item.strip() for item in cases)
+    ):
+        raise WriteError("授权清单调整必须提供 cases（非空字符串数组）")
+    if len(set(cases)) != len(cases):
+        raise WriteError("授权清单调整 cases 不能包含重复成员")
+    reason = str(body.get("reason") or "").strip()
+    if not reason:
+        raise WriteError("授权清单调整必须提供非空 reason")
+    expected = body.get("expected_revision")
+    if expected is None:
+        expected = body.get("revision")
+    if not isinstance(expected, int) or isinstance(expected, bool):
+        raise WriteError("授权清单调整必须提供整数 expected_revision")
+    if caller is None or not getattr(caller, "project_id", None) == project_id:
+        raise WriteError("该 API Key 未绑定当前项目", status=403)
+    if contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT:
+        agent = identity.resolve_agent(conn, caller, project_id)
+        if agent["role"] != "test":
+            raise WriteError("授权清单调整仅测试 Agent 可执行", status=403, code="forbidden")
+    version_table_id, fields = _version_table(conn, project_id)
+    manifest_field = next(
+        (field for field in fields.values() if field["name"] == "用例清单"), None
+    )
+    if manifest_field is None:
+        raise WriteError("版本表缺少「用例清单」字段")
+    data = _row(conn, version_table_id, version_id)
+    if data is None:
+        raise WriteError(f"版本不存在：{version_id}", status=404)
+    manifest_fid = manifest_field["id"]
+    current_revision = int(conn.execute(
+        "SELECT COUNT(*) FROM business_changes"
+        " WHERE table_id = ? AND row_id = ? AND field_id = ?",
+        (version_table_id, version_id, manifest_fid),
+    ).fetchone()[0])
+    if expected != current_revision:
+        raise WriteError(
+            f"清单修订冲突：当前修订 {current_revision}，请求基于 expected_revision={expected}；"
+            "请重新读取当前清单与修订后再调整",
+            status=409,
+            code="revision_conflict",
+        )
+    current = data.get(manifest_fid)
+    current_list = [str(item) for item in current] if isinstance(current, list) else []
+    changed = current_list != cases
+    if changed:
+        from . import write_service
+
+        write_service.update_row(
+            conn, version_table_id, version_id,
+            {"values": {manifest_fid: cases}},
+            actor=getattr(caller, "actor", "agent"), origin=origin,
+            key_id=getattr(caller, "key_id", None),
+            subject=getattr(caller, "subject_id", None),
+            caller_project_id=project_id,
+            allow_version_manifest_replace=True,
+            change_reason=reason,
+        )
+    return {
+        "version": version_id,
+        "revision": current_revision + 1 if changed else current_revision,
+        "cases": cases,
+        "reason": reason,
+        "changed": changed,
     }
 
 

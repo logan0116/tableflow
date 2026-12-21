@@ -188,6 +188,31 @@ closed ⇒ (修复版本有值 ∧ 修复证据可核验)
 
 bug_intake ⇒ 直接进入 bug 表
 
+#### R-BUG-011　发现版本挂载新缺陷触发版本处置
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/objects/bug.yaml`
+- 校验测试：`backend/tests/test_found_bug_version_disposal_dep25.py`
+
+**规则**
+
+新建缺陷使发现版本「本版发现」非空后，该版本⑥测试验收不得为 done，必须转为
+failed、发布状态 dropped、写关闭理由/关闭时间、发布条件 false，并同步 alive=false；
+与登记前⑥为 done/todo/doing/failed 无关。已封版/已发布/已 dropped 版本同样按幂等
+口径处置并保留发布、交付、封存与历史证据；追加已有缺陷证据或关联不触发。
+版本⑥置 done、发布预检/发布、普通关闭均不得绕过本版发现非空。
+
+**判定**
+
+register_new_bug ∧ found_version.本版发现非空 ⇒ ⑥failed ∧ dropped
+∧ 关闭理由/时间 ∧ 发布条件 false ∧ alive=false；重复/同批同版幂等一次；
+本版发现非空 ⇒ ⑥done/发布/关闭绕过统一拒绝
+
+**反例**
+
+先登记 bug 后仍把⑥写 done；封版/已发布版本发现 bug 后仍保留 planned/done；
+普通关闭只转 dropped 而不转⑥failed；重复处置改写关闭时间/历史。
+
 #### R-CASE-001　用例必须有唯一来源且来源存在
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill
@@ -918,7 +943,7 @@ ver.runs 中全部 state == done（空集为真）
 - 状态：active ｜ 范围：universal ｜ 执行方：engine
 - 来源文件：`docs/rules/current/objects/version.yaml`
 - 旧编号：`B5-47`
-- 校验测试：`backend/tests/test_known_bugs_scope_068.py`
+- 校验测试：`backend/tests/test_known_bugs_scope_068.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
 
 **规则**
 
@@ -1011,11 +1036,13 @@ ver.bug_ratio = ratio(ver.bugs, bug.status == closed)
 缺陷的发现版本自动维护，不需要人工挂载；关联的已知bug = 人工挂载的待清集合（ver.bugs），
 只收本版需要清零的既有缺陷，本版发现的缺陷不进这一列。发布条件只由六节点全部完成与
 本版发现数为 0 决定；挂载缺陷是否全部关闭属测试验收旁证，不单独参与发布条件。
+本版发现非空时⑥测试验收不得为 done，应转 failed + 发布状态 dropped 并写关闭理由/时间；
+通用写、受管写、发布预检/发布与普通关闭不得绕过该处置；本版发现由系统维护，不得删空。
 
 **判定**
 
 ver.found 按发现版本自动维护；ver.bugs 为人工挂载待清集合；
-发布条件不看挂载缺陷关闭数
+发布条件不看挂载缺陷关闭数；本版发现非空 ⇒ ⑥≠done ∧ 发布/关闭入口统一拒绝绕过
 
 #### R-VER-011　本版发现的缺陷不得挂入待清集合
 
@@ -1721,7 +1748,7 @@ create_version ⇒ caller.role=dev ∧ connectivity ∧ 唯一有效入口
 - 状态：active ｜ 范围：universal ｜ 执行方：skill
 - 来源文件：`docs/rules/current/process/register.yaml`
 - 旧编号：`P7`
-- 校验测试：`backend/tests/test_skill_tf_register_082.py`
+- 校验测试：`backend/tests/test_skill_tf_register_082.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
 
 **规则**
 
@@ -1740,7 +1767,7 @@ register_requirement ⇒ 不接收版本字段 ∧ 不写 ver
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/register.yaml`
 - 旧编号：`P8`, `V-06`
-- 校验测试：`backend/tests/test_skill_tf_register_082.py`
+- 校验测试：`backend/tests/test_skill_tf_register_082.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
 
 **规则**
 
@@ -1751,7 +1778,8 @@ register_requirement ⇒ 不接收版本字段 ∧ 不写 ver
 写入必须 --apply --confirm <id>；提交前重新核对确认号；编号、必填项或关联有误时整批
 不写；一批一次确认、一次写入，任一项失败不得写入任何项（原子性）。重复 bug 指定已有
 bug 编号时只追加证据/关联，不新建行，不改标题、来源、严重度、状态和首次发现版本。
-用例关联和版本处置在登记提交后分别执行。
+用例关联和版本处置在登记提交后分别执行；版本处置回执与版本行基线绑定，预览后版本
+状态变化（如已被他人处置/确认单影响过期）旧确认号失效。
 
 **判定**
 
@@ -1775,12 +1803,15 @@ registration_write ⇒ confirmation_id == build_plan(items).confirmation_id
 新登记 bug 必须填标题、状态 open、严重度、来源、发现版本、证据；来源只能是测试发现 test
 或手工登记 manual。可填关联规格和负责人；省略编号时按发现版本生成，编号不得重复。
 登记不填 bug.解决版本号，也不写修复版的 ver.关联的已知bug。新建缺陷后系统按发现版本
-重算 ver.本版发现、本版发现数、发布条件。
+重算 ver.本版发现、本版发现数、发布条件；只要发现版本「本版发现」因此变为非空，确认单
+展示 version_effect，确认后由版本处置把该版本⑥测试验收转 failed、发布状态 dropped 并
+写关闭理由/关闭时间，发布条件为 false（与登记前⑥状态无关）。
 
 **判定**
 
 bug.create ⇒ title≠'' ∧ status=open ∧ severity∈枚举 ∧ source∈{test,manual}
-∧ found_version存在 ∧ evidence≠''；编号不重复；重算本版发现与发布条件
+∧ found_version存在 ∧ evidence≠''；编号不重复；重算本版发现与发布条件；
+本版发现非空 ⇒ version_effect 非空 ∧ 版本处置⑥failed/dropped/关闭理由时间
 
 **反例**
 
@@ -2107,41 +2138,47 @@ GitHub Release 不能证明已完成原件核验。
 **规则**
 
 允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，
-不用「六节点未齐」表达「不做了」。本版发现缺陷时本版不发布是常规路径，缺陷移交下一个版本。
+不用「六节点未齐」表达「不做了」。本版发现缺陷时本版不发布是常规路径，缺陷移交下一个版本；
+本版发现非空时⑥测试验收不得为 done，应转为 failed 并随发布状态 dropped 处置。
 
 **判定**
 
-不发布 ⇒ release_status=dropped，不以六灯未齐代替
+不发布 ⇒ release_status=dropped，不以六灯未齐代替；本版发现非空 ⇒ ⑥=failed ∧ dropped
 
 #### R-REL-008　新 bug 触发发现版本转红与废弃
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/release.yaml`
 - 旧编号：`P30`, `T-07`, `V-11`
-- 校验测试：`backend/tests/test_bug_found_effect_094.py`, `backend/tests/test_skill_register_bug_default_094.py`
+- 校验测试：`backend/tests/test_bug_found_effect_094.py`, `backend/tests/test_skill_register_bug_default_094.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
 
 **规则**
 
-是否废弃发现版本取决于新建 Bug 时该版的第六灯，已封版或已发布的版本也适用。新建且⑥为
-done 时，登记后将发现版本的测试验收改为 failed、发布状态改为 dropped，写入关闭理由和
-关闭时间，发布条件变为否；⑥为 failed/todo/doing 时只计入本版发现、重算发布条件，灯位和
-发布状态保持原值。追加已有 Bug 的证据或关联不新增缺陷、不重选版本、不触发转红或废弃。
+只要发现版本的「本版发现」因新 bug 登记变为非空，无论登记时⑥测试验收处于
+done/todo/doing/failed，⑥都不得为 done：必须转为 failed、发布状态改为 dropped，并写
+关闭理由和关闭时间，发布条件变为否；已封版或已发布版本同样适用，planned 和 released
+可转 dropped，已发布版本禁止改回 planned。已 dropped 但⑥仍为 done 时只补⑥failed 与
+缺失关闭字段，已存在关闭理由/时间不重复改写；重复处置与同批多个新 bug 指向同一版本只
+处置一次且幂等。追加已有 Bug 的证据或关联不新增缺陷、不重选版本、不触发转红/废弃。
 tf-register 内部调用 tf-release --version V --drop-for-bug --reason "理由" --apply；
-后端 bug-found 动作复核⑥并一次写入上述字段；同批多个新 Bug 指向同一版本时只转红一次。
-planned 和 released 都可转为 dropped，已发布版本禁止改回 planned；已是 dropped 但⑥仍为绿时
-转红并更新关闭理由和时间。处置保留①～⑤、交付范围、两份清单、实测结果、测试版本号、
-缺陷关联、发布时间、交付记录和封存原件；不打标签、不部署、不清理其他版本。
+后端 bug-found 动作在同一事务复核本版发现非空并成套写入⑥failed/发布状态dropped/
+关闭理由/关闭时间（缺字段安全跳过）；⑥测试验收 done 门禁与发布/关闭入口统一拒绝绕过，
+通用写不得把本版发现非空版本置⑥done、不得通过普通关闭绕过缺陷处置、不得删空本版发现
+或把本版发现 bug 挂入关联的已知bug。处置保留①～⑤、交付范围、两份清单、实测结果、
+测试版本号、缺陷关联、发布时间、交付记录和封存原件；不打标签、不部署、不清理其他版本。
 
 **判定**
 
-register_new_bug ∧ found_version⑥ == done ⇒ 测试验收=failed ∧ 发布状态=dropped
-∧ 关闭理由/时间 ∧ 发布条件否；⑥ ∈ {failed,todo,doing} ⇒ 仅计入发现
-；追加已有 bug ⇒ 不重选版本/不触发；同批同版只转红一次；released→planned 禁止
+register_new_bug 使 found_version.本版发现非空 ⇒ ⑥=failed ∧ 发布状态=dropped
+∧ 关闭理由/时间 ∧ 发布条件否（无论登记前⑥为 done/todo/doing/failed）；已 dropped
+但⑥done ⇒ 仅补⑥failed/缺失关闭字段并幂等；追加已有 bug ⇒ 不重选版本/不触发；同批同版只
+处置一次；released→planned 禁止；本版发现非空 ⇒ ⑥done 与发布/普通关闭绕过统一拒绝
 
 **反例**
 
-默认发现版本过滤 released；⑥done 登记 bug 后仍绿；封版/已发布版本不转红不废弃；
-直接 PATCH 版本绕过 tf-release；released 改回 planned；回滚其他节点/范围/用例。
+默认发现版本过滤 released；⑥done 登记 bug 后仍绿；⑥未 done 登记后仍可置 done；
+封版/已发布版本不转红不废弃；通用写/普通关闭绕过缺陷处置；删空本版发现或把本版发现
+bug 挂入关联已知bug；重复处置改写关闭时间/历史；released 改回 planned；回滚其他节点/范围/用例。
 
 #### R-REL-009　发布标签/GitHub Release 幂等、重放与失败对账
 
@@ -2646,7 +2683,7 @@ pass 必须有证据；全部执行完成后写 ver.测试=done；测试实施�
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/test.yaml`
 - 旧编号：`P25`, `B5-62`, `T-09`, `V-09`
-- 校验测试：`backend/tests/test_test_accept_036.py`
+- 校验测试：`backend/tests/test_test_accept_036.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
 
 **规则**
 
@@ -2654,19 +2691,22 @@ tf-test-check 只按 ver、run、case 判断测试结果，只读 ver/run/case�
 不自动登记变更回归 bug。通过条件为所有 run 执行状态=done 且每条 pass 或有效放行；
 执行状态≠done 视为未通过且不生成缺陷候选；done 且结果 fail/blocked/skip 且未有效放行
 视为未通过，每条 run 生成一条缺陷候选；有效放行要求 run.放行标记=waived 且批准人与
-理由均非空。必测用户旅程仍须独立实测通过，放行和空清单均不能代替。全部满足写
-ver.测试验收=done；不通过先写 ver.测试验收=failed，⑤保持 done；只有待执行项时没有
-缺陷候选；--dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
+理由均非空。必测用户旅程仍须独立实测通过，放行和空清单均不能代替。全部满足且
+本版发现为空时写 ver.测试验收=done；本版发现非空时⑥不得为 done，须由缺陷登记
+处置转为 failed + 发布状态 dropped 并写关闭理由/时间，测试验收尝试置 done 一律拒绝；
+不通过先写 ver.测试验收=failed，⑤保持 done；只有待执行项时没有缺陷候选；
+--dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
 
 **判定**
 
 test_check ⇒ 只读 ver/run/case；通过 ⇔ run 全 done ∧ 每条 pass/有效放行
-∧ 必测旅程独立实测通过；不通过 ⇒ 先写 failed ∧ 未确认不写 bug
+∧ 必测旅程独立实测通过 ∧ 本版发现为空；本版发现非空 ⇒ ⑥不得 done；
+不通过 ⇒ 先写 failed ∧ 未确认不写 bug
 
 **反例**
 
 test-check 自动写 bug/登记变更回归 bug/读缺陷或依赖阻断验收；
-未确认就写 bug；把待执行 run 当 bug 候选；放行缺少批准人或理由。
+本版发现非空仍写到⑥done；未确认就写 bug；把待执行 run 当 bug 候选；放行缺少批准人或理由。
 
 #### R-TEST-004　tf-test-implement --to 2 两灯编排
 
@@ -2717,7 +2757,7 @@ run.result == pass ⇒ 通过；fail/blocked/skip ⇒ 未通过，需有效放�
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/test.yaml`
-- 校验测试：`backend/tests/test_skill_test_plan_087.py`, `backend/tests/test_skill_register_bug_default_094.py`
+- 校验测试：`backend/tests/test_skill_test_plan_087.py`, `backend/tests/test_skill_register_bug_default_094.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
 
 **规则**
 
@@ -2726,20 +2766,23 @@ tf-test-check 预览失败用例时返回 bug_confirmation 和 bug_confirmation_
 用户确认后执行 tf-test-check --version V --confirm <id>，重新生成确认单，确认号不匹配
 时不写缺陷，按新单重新确认。登记时 tf-register 写 bug.来源=test、发现版本号=当前被测
 版本、状态=open；复用原用例，tf-bug-link-case 追加 bug.关联用例，不改用例来源。
-⑥已先写为 failed，所以 version_effect=null，不自动废弃被测版本。登记成功后⑥仍为 failed；
-先核对 bugs_registered 与实际关联，避免因验收仍失败而重复登记；缺陷计入本版发现，
-修复由后续版本承接。
+⑥已先写为 failed 时仍按 DEP-25-BR 处置：tf-register 的 version_effect 不为 null，
+登记成功后该版本发布状态转 dropped、⑥保持 failed，并补写关闭理由/关闭时间；
+若⑥原本 done/todo/doing 则转 failed 后再 dropped。重复登记/重放保持幂等，不覆盖
+首次失败 run/历史证据；先核对 bugs_registered 与实际关联，避免因验收仍失败而重复登记；
+缺陷计入本版发现，修复由后续版本承接。
 
 **判定**
 
 预览 ⇒ bug_confirmation_id；确认号不匹配 ⇒ 不写；登记 ⇒ source=test
 ∧ found_version=当前被测版本 ∧ status=open ∧ 复用原用例不改来源
-∧ version_effect=null ∧ 回读 bugs_registered 避免重复
+∧ version_effect≠null（本版发现字段存在）∧ 登记后⑥failed ∧ 发布状态dropped
+∧ 关闭理由/时间写入 ∧ 回读 bugs_registered 避免重复
 
 **反例**
 
-未确认或确认号不匹配写入缺陷；登记后自动废弃当前版本；
-不核对 bugs_registered 因验收仍失败重复登记。
+未确认或确认号不匹配写入缺陷；⑥failed 后登记 bug 仍保持 planned 或 version_effect=null；
+重复处置改写关闭时间/失败历史；不核对 bugs_registered 因验收仍失败重复登记。
 
 ## 平台规则
 

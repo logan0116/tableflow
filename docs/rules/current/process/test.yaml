@@ -55,6 +55,7 @@
   aliases: [P25, B5-62, T-09, V-09]
   tests:
     - backend/tests/test_test_accept_036.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.4.6
   statement: |
@@ -62,15 +63,18 @@
     不自动登记变更回归 bug。通过条件为所有 run 执行状态=done 且每条 pass 或有效放行；
     执行状态≠done 视为未通过且不生成缺陷候选；done 且结果 fail/blocked/skip 且未有效放行
     视为未通过，每条 run 生成一条缺陷候选；有效放行要求 run.放行标记=waived 且批准人与
-    理由均非空。必测用户旅程仍须独立实测通过，放行和空清单均不能代替。全部满足写
-    ver.测试验收=done；不通过先写 ver.测试验收=failed，⑤保持 done；只有待执行项时没有
-    缺陷候选；--dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
+    理由均非空。必测用户旅程仍须独立实测通过，放行和空清单均不能代替。全部满足且
+    本版发现为空时写 ver.测试验收=done；本版发现非空时⑥不得为 done，须由缺陷登记
+    处置转为 failed + 发布状态 dropped 并写关闭理由/时间，测试验收尝试置 done 一律拒绝；
+    不通过先写 ver.测试验收=failed，⑤保持 done；只有待执行项时没有缺陷候选；
+    --dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
   check: |
     test_check ⇒ 只读 ver/run/case；通过 ⇔ run 全 done ∧ 每条 pass/有效放行
-    ∧ 必测旅程独立实测通过；不通过 ⇒ 先写 failed ∧ 未确认不写 bug
+    ∧ 必测旅程独立实测通过 ∧ 本版发现为空；本版发现非空 ⇒ ⑥不得 done；
+    不通过 ⇒ 先写 failed ∧ 未确认不写 bug
   counterexample: |
     test-check 自动写 bug/登记变更回归 bug/读缺陷或依赖阻断验收；
-    未确认就写 bug；把待执行 run 当 bug 候选；放行缺少批准人或理由。
+    本版发现非空仍写到⑥done；未确认就写 bug；把待执行 run 当 bug 候选；放行缺少批准人或理由。
 
 - id: R-TEST-004
   title: tf-test-implement --to 2 两灯编排
@@ -119,6 +123,7 @@
   tests:
     - backend/tests/test_skill_test_plan_087.py
     - backend/tests/test_skill_register_bug_default_094.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
   design_refs: [RULES_v2.md@2bb5a06#2.4.6]
   statement: |
     tf-test-check 预览失败用例时返回 bug_confirmation 和 bug_confirmation_id；标题含版本和
@@ -126,13 +131,16 @@
     用户确认后执行 tf-test-check --version V --confirm <id>，重新生成确认单，确认号不匹配
     时不写缺陷，按新单重新确认。登记时 tf-register 写 bug.来源=test、发现版本号=当前被测
     版本、状态=open；复用原用例，tf-bug-link-case 追加 bug.关联用例，不改用例来源。
-    ⑥已先写为 failed，所以 version_effect=null，不自动废弃被测版本。登记成功后⑥仍为 failed；
-    先核对 bugs_registered 与实际关联，避免因验收仍失败而重复登记；缺陷计入本版发现，
-    修复由后续版本承接。
+    ⑥已先写为 failed 时仍按 DEP-25-BR 处置：tf-register 的 version_effect 不为 null，
+    登记成功后该版本发布状态转 dropped、⑥保持 failed，并补写关闭理由/关闭时间；
+    若⑥原本 done/todo/doing 则转 failed 后再 dropped。重复登记/重放保持幂等，不覆盖
+    首次失败 run/历史证据；先核对 bugs_registered 与实际关联，避免因验收仍失败而重复登记；
+    缺陷计入本版发现，修复由后续版本承接。
   check: |
     预览 ⇒ bug_confirmation_id；确认号不匹配 ⇒ 不写；登记 ⇒ source=test
     ∧ found_version=当前被测版本 ∧ status=open ∧ 复用原用例不改来源
-    ∧ version_effect=null ∧ 回读 bugs_registered 避免重复
+    ∧ version_effect≠null（本版发现字段存在）∧ 登记后⑥failed ∧ 发布状态dropped
+    ∧ 关闭理由/时间写入 ∧ 回读 bugs_registered 避免重复
   counterexample: |
-    未确认或确认号不匹配写入缺陷；登记后自动废弃当前版本；
-    不核对 bugs_registered 因验收仍失败重复登记。
+    未确认或确认号不匹配写入缺陷；⑥failed 后登记 bug 仍保持 planned 或 version_effect=null；
+    重复处置改写关闭时间/失败历史；不核对 bugs_registered 因验收仍失败重复登记。

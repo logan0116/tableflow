@@ -265,8 +265,9 @@ def _apply_dual_migration(
                 (json.dumps(data, ensure_ascii=False), table_id, row_plan["row_id"]),
             )
     # 更新项目内对其他表字段 options 的引用（计算/关联状态字段）
+    plans_by_name = {table["table_name"]: table for table in plan["tables"]}
     for field in conn.execute(
-        "SELECT f.id, f.table_id, f.name, f.options FROM fields f"
+        "SELECT f.id, f.table_id, f.name, f.options, t.name AS table_name FROM fields f"
         " JOIN tables t ON t.id = f.table_id WHERE t.project_id = ?",
         (project_id,),
     ).fetchall():
@@ -282,26 +283,54 @@ def _apply_dual_migration(
         for table in plan["tables"]:
             old_fid = table["old_field_id"]
             test_fid = table["test_field_id"]
-            if field["name"] in ("Bug已修复/总数", "Bug是否清空"):
+            if field["name"] in (
+                "独立需求已完成/总数", "独立需求是否完成",
+                "依赖需求已完成/总数", "依赖需求是否完成",
+            ):
+                key_name = "独立需求" if field["name"].startswith("独立需求") else "依赖需求"
+                source_plan = plans_by_name.get(
+                    "独立规格需求" if key_name == "独立需求" else "依赖变更需求"
+                )
+                if source_plan is not None:
+                    dev_fid = source_plan["dev_field_id"]
+                    test_fid = source_plan["test_field_id"]
+                    base_opts = _replace_option(options, old_fid, old_fid)
+                    new_opts = {
+                        "kind": base_opts.get("kind", "ratio"),
+                        "source": base_opts.get("source"),
+                        "progress": {
+                            "mode": "original_plan",
+                            "dev_field_id": dev_fid,
+                            "test_field_id": test_fid,
+                            "dev_done_values": ["done"],
+                            "test_passed": "passed",
+                            "test_resolved": ["passed", "failed", "na"],
+                        },
+                    }
+                    if field["name"].endswith("是否完成"):
+                        new_opts.update({
+                            "kind": "rollup",
+                            "field_id": test_fid,
+                            "aggregate": base_opts.get("aggregate", "all"),
+                            "equals": "passed",
+                        })
+                        for label_key in ("true_label", "false_label"):
+                            if label_key in base_opts:
+                                new_opts[label_key] = base_opts[label_key]
+                    else:
+                        new_opts.update({
+                            "kind": "ratio",
+                            "where": {"field_id": test_fid, "equals": "passed"},
+                        })
+                    options = new_opts
+                    changed = True
+            elif field["name"] in ("Bug已修复/总数", "Bug是否清空"):
                 options = _replace_option(options, old_fid, test_fid)
                 if options.get("equals") == "closed":
                     options["equals"] = "passed"
                 if isinstance(options.get("where"), dict) and options["where"].get("equals") == "closed":
                     options["where"]["equals"] = "passed"
                 changed = True
-            elif field["name"] in (
-                "独立需求已完成/总数", "独立需求是否完成",
-                "依赖需求已完成/总数", "依赖需求是否完成",
-            ):
-                options = _replace_option(options, old_fid, old_fid)
-                for target in (options, options.get("where")):
-                    if isinstance(target, dict):
-                        if target.get("equals") == "accepted":
-                            target["equals"] = "done"
-                            changed = True
-                        if target.get("equals") == "passed":
-                            target["equals"] = "done"
-                            changed = True
             elif options.get("table_id") == table_ids.get("缺陷"):
                 if options.get("status_field") == old_fid:
                     options["status_field"] = test_fid
@@ -311,6 +340,13 @@ def _apply_dual_migration(
                 "UPDATE fields SET options = ? WHERE id = ?",
                 (json.dumps(options, ensure_ascii=False), field["id"]),
             )
+    version_tid = table_ids.get("版本管理")
+    if version_tid:
+        from . import calculation
+
+        calculation.recompute_for_write(
+            conn, version_tid, actor="admin", origin="human-request"
+        )
     return {"tables": [t["table_name"] for t in plan["tables"]], "rows": sum(len(t["rows"]) for t in plan["tables"])}
 
 def preflight(
@@ -434,10 +470,37 @@ def preflight(
         ).fetchall():
             field_options_backup[field["id"]] = field["options"]
             field_order_backup[field["id"]] = field["order"]
+    source_binding = {
+        "explicit": bool(current["explicit"]),
+        "contract": current["contract"],
+        "board": current["board"],
+        "protocol": current["protocol"],
+        "contract_revision": current["revision"],
+        "revision": current["revision"],
+        "contract_digest": current["digest"],
+        "digest": current["digest"],
+        "bound_at": current["bound_at"],
+        "migration_id": current["migration_id"],
+        "write_epoch": current["write_epoch"],
+    }
     return {
         "project": {"id": project["id"], "name": project["name"]},
         "from_contract": current["contract"],
         "to_contract": target,
+        "source_binding": source_binding,
+        "source_contract_revision": current["revision"],
+        "source_contract_digest": current["digest"],
+        "source_bound_at": current["bound_at"],
+        "source_migration_id": current["migration_id"],
+        "source_write_epoch": current["write_epoch"],
+        "contract_revision": current["revision"],
+        "contract_digest": current["digest"],
+        "bound_at": current["bound_at"],
+        "from_contract_revision": current["revision"],
+        "from_contract_digest": current["digest"],
+        "from_bound_at": current["bound_at"],
+        "from_migration_id": current["migration_id"],
+        "from_write_epoch": current["write_epoch"],
         "dual_state_mapping": detailed_mapping,
         "dual_state_field_options": field_options_backup,
         "dual_state_field_order": field_order_backup,
@@ -622,6 +685,13 @@ def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str,
         raise WriteError(f"迁移 {migration_id} 当前为 {row['state']}，不能回退", status=409)
     project_id = row["project_id"]
     current = contract_binding.binding(conn, project_id)
+    if int(current["write_epoch"]) != int(row["write_epoch"]):
+        raise WriteError(
+            f"项目迁移后已有新写入（epoch {current['write_epoch']}）："
+            "不能回退到旧契约，请停止写入、对账后向前修复",
+            status=409,
+            code="migration_new_writes",
+        )
     if current["contract"] != row["to_contract"]:
         raise WriteError(
             f"项目契约已不是这次迁移的目标：{current['contract']}", status=409
@@ -632,42 +702,58 @@ def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str,
             status=409,
             code="migration_identity_mismatch",
         )
-    if int(current["write_epoch"]) != int(row["write_epoch"]):
-        raise WriteError(
-            f"项目迁移后已有新写入（epoch {current['write_epoch']}）："
-            "不能回退到旧契约，请停止写入、对账后向前修复",
-            status=409,
-            code="migration_new_writes",
-        )
     timestamp = now()
-    if current["contract"] == contract_binding.IDENTITY_CONTRACT:
-        preflight_data: dict[str, Any] = {}
-        if row["preflight"]:
-            try:
-                parsed = json.loads(row["preflight"])
-                if isinstance(parsed, dict):
-                    preflight_data = parsed
-            except ValueError:
-                preflight_data = {}
-        _rollback_dual_migration(conn, project_id, preflight_data)
-        from . import version_alive
+    preflight_data: dict[str, Any] = {}
+    if row["preflight"]:
+        try:
+            parsed = json.loads(row["preflight"])
+            if isinstance(parsed, dict):
+                preflight_data = parsed
+        except ValueError:
+            preflight_data = {}
+    try:
+        if current["contract"] == contract_binding.IDENTITY_CONTRACT:
+            _rollback_dual_migration(conn, project_id, preflight_data)
+            from . import version_alive
 
-        version_alive.remove_alive_field(conn, project_id)
-        conn.execute("DELETE FROM project_agents WHERE project_id = ?", (project_id,))
-    if row["from_contract"] == SOURCE:
-        conn.execute("DELETE FROM project_contracts WHERE project_id = ?", (project_id,))
-    else:
+            version_alive.remove_alive_field(conn, project_id)
+            conn.execute("DELETE FROM project_agents WHERE project_id = ?", (project_id,))
+        source = preflight_data.get("source_binding")
+        if isinstance(source, dict) and source.get("contract"):
+            if source.get("explicit"):
+                conn.execute(
+                    "UPDATE project_contracts SET contract = ?, contract_revision = ?,"
+                    " contract_digest = ?, bound_at = ?, migration_id = ?, write_epoch = ?"
+                    " WHERE project_id = ?",
+                    (
+                        source["contract"],
+                        int(source.get("contract_revision", source.get("revision", 1)) or 1),
+                        source.get("contract_digest", source.get("digest", "")) or "",
+                        source.get("bound_at") or timestamp,
+                        source.get("migration_id"),
+                        int(source.get("write_epoch", 0) or 0),
+                        project_id,
+                    ),
+                )
+            else:
+                conn.execute("DELETE FROM project_contracts WHERE project_id = ?", (project_id,))
+        elif row["from_contract"] == SOURCE:
+            conn.execute("DELETE FROM project_contracts WHERE project_id = ?", (project_id,))
+        else:
+            conn.execute(
+                "UPDATE project_contracts SET contract = ?, contract_revision = 1,"
+                " contract_digest = '', bound_at = ?, migration_id = NULL, write_epoch = 0"
+                " WHERE project_id = ?",
+                (row["from_contract"], timestamp, project_id),
+            )
         conn.execute(
-            "UPDATE project_contracts SET contract = ?, contract_revision = 1,"
-            " contract_digest = '', bound_at = ?, migration_id = NULL, write_epoch = 0"
-            " WHERE project_id = ?",
-            (row["from_contract"], timestamp, project_id),
+            "UPDATE project_migrations SET state = 'rolled_back', rolled_back_at = ? WHERE id = ?",
+            (timestamp, migration_id),
         )
-    conn.execute(
-        "UPDATE project_migrations SET state = 'rolled_back', rolled_back_at = ? WHERE id = ?",
-        (timestamp, migration_id),
-    )
-    conn.commit()
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     return {
         "migration_id": migration_id,
         "state": "rolled_back",

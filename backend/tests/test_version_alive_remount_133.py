@@ -234,16 +234,39 @@ def test_133_single_active_mount_and_historical_duplicates_preserved(make_env):
         json={"bugs": ["BUG-1"]}, headers=_h(dev),
     )
     assert blocked_bug.status_code == 409, blocked_bug.text
-    # 源版本 alive=false 后，新版本可正常挂载；历史原关系继续保留
+    # 源版本 alive=false 后，历史未通过对象仍不得经普通建版绕过；必须显式重挂载并入账
     _patch_data(_db, "t-ver", "v1.0.0", {vf["测试验收"]: "failed"})
-    ok = client.post(
+    blocked_historical = client.post(
         f"/api/agent/projects/{PROJECT}/versions",
         json={"version": "v1.2.0", "requirements": ["REQ-1"]},
         headers=_h(dev),
     )
-    assert ok.status_code == 200, ok.text
+    assert blocked_historical.status_code == 409, blocked_historical.text
+    assert "显式重挂载" in blocked_historical.text or "remount" in blocked_historical.text
+    assert client.get("/api/tables/t-ver/rows/v1.2.0").status_code == 404
+    assert client.post(
+        f"/api/agent/projects/{PROJECT}/versions",
+        json={"version": "v1.2.0"}, headers=_h(dev),
+    ).status_code == 200
+    remounted = client.post(
+        f"/api/agent/projects/{PROJECT}/versions/v1.2.0/remount",
+        json={"object_id": "REQ-1", "reason": "历史未通过显式重挂载", "source_version": "v1.0.0"},
+        headers=_h(dev),
+    )
+    assert remounted.status_code == 200, remounted.text
+    assert remounted.json()["already"] is False
     assert _row(client, "t-ver", "v1.0.0")[vf["独立需求管理"]] == ["REQ-1"]
     assert _row(client, "t-ver", "v1.2.0")[vf["独立需求管理"]] == ["REQ-1"]
+    conn = sqlite3.connect(_db)
+    try:
+        ledgers = conn.execute(
+            "SELECT source_version, target_version, object_id, status FROM version_carryovers"
+            " WHERE project_id = ? AND object_id = 'REQ-1' AND status = 'active'",
+            (PROJECT,),
+        ).fetchall()
+        assert ledgers == [("v1.0.0", "v1.2.0", "REQ-1", "active")]
+    finally:
+        conn.close()
     # alive=false 版本不能追加范围
     _patch_data(_db, "t-ver", "v1.1.0", {vf["测试验收"]: "failed"})
     old_append = client.post(

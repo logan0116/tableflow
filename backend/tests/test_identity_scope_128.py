@@ -176,8 +176,24 @@ def test_128_migrated_identity_project_ignores_legacy_delegation_and_p5(tmp_path
             json={"requirements": [SPEC_ID]},
             headers=_h(dev_key),
         )
-        assert scope.status_code == 200, scope.text
-        assert scope.json()["added"]["requirements"] == [SPEC_ID]
+        # 140-AR：历史未通过对象不得经普通追加绕过，必须显式重挂载并入账
+        assert scope.status_code == 409, scope.text
+        assert "显式重挂载" in scope.text or "remount" in scope.text
+        assert client.get("/api/tables/t-ver/rows/v1.0.0").json()["row"]["values"].get("v-indep") == []
+        remount = client.post(
+            f"/api/agent/projects/{LEGACY_PROJECT}/versions/v1.0.0/remount",
+            json={"object_id": SPEC_ID, "reason": "迁移后历史未通过重新挂载",
+                  "source_version": "v0.8.3"},
+            headers=_h(dev_key),
+        )
+        assert remount.status_code == 200, remount.text
+        assert remount.json()["already"] is False
+        assert client.get("/api/tables/t-ver/rows/v1.0.0").json()["row"]["values"].get("v-indep") == [SPEC_ID]
+        ledgers = client.get(
+            f"/api/projects/{LEGACY_PROJECT}/versions/v1.0.0/carry-overs"
+        ).json()["data"]["carry_overs"]
+        assert any(x["source_version"] == "v0.8.3" and x["target_version"] == "v1.0.0"
+                   and x["object_id"] == SPEC_ID and x["status"] == "active" for x in ledgers)
         # 迁移后旧 project_inits 行只读保留
         conn = sqlite3.connect(db)
         try:

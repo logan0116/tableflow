@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { adminReissueIdentityKey, adminRevealKey, adminRevokeKey } from "../api";
 import type { ProjectIdentityView } from "../types";
+import { TopologyHero } from "./TopologyHero";
 
 const TOKEN_KEY = "tableflow.admin.token";
 
@@ -120,55 +121,112 @@ export function IdentityPage({
     }
   }
 
+  const activeKeyCount = identity.keys.filter((item) => item.status === "active").length;
+  const hasActiveKey = activeKeyCount > 0;
   return (
-    <div className="card page-card">
-      <div className="topo-head">
-        <h2>项目身份</h2>
-        <p>{identity.contract} · 开发/测试两个 Agent 独立凭据</p>
-      </div>
-      <div className="topo-admin">
-        <label htmlFor="identity-admin-token">管理口令</label>
-        <input
-          id="identity-admin-token"
-          type="password"
-          value={token}
-          autoComplete="off"
-          onChange={(event) => updateToken(event.target.value)}
-          placeholder="仅保存在本标签页 sessionStorage"
-        />
-        <p className="quiet">复制 API Key、换发与吊销需要管理口令；Prompt 可直接复制。</p>
-      </div>
-      {error ? <p className="empty-row" role="alert">{error}</p> : null}
-      {notice ? <p className="quiet" role="status">{notice}</p> : null}
-      <div className="init-grid">
+    <div className="topology-page topology-identity-page">
+      <TopologyHero
+        title="项目身份"
+        subtitle={`${identity.contract} · 开发/测试两个 Agent 独立凭据`}
+        badges={[
+          { label: identity.contract, tone: "accent" },
+          { label: `Agent ${identity.agents.length}`, tone: "neutral" },
+          {
+            label: hasActiveKey ? `有效 Key ${activeKeyCount}` : "Key 未签发",
+            tone: hasActiveKey ? "ok" : "warn",
+          },
+        ]}
+        stats={[
+          { label: "Agent", value: identity.agents.length, hint: "开发 / 测试双角色" },
+          { label: "有效 Key", value: activeKeyCount, hint: "仅显示凭据引用" },
+        ]}
+      />
+      <section className="card topo-admin topo-admin-identity" aria-label="管理操作">
+        <div className="topo-admin-field field">
+          <label htmlFor="identity-admin-token">管理口令</label>
+          <input
+            id="identity-admin-token"
+            className="topo-admin-input"
+            type="password"
+            value={token}
+            autoComplete="off"
+            onChange={(event) => updateToken(event.target.value)}
+            placeholder="仅保存在本标签页 sessionStorage"
+          />
+          <p className="quiet">复制 API Key、换发与吊销需要管理口令；Prompt 可直接复制。</p>
+        </div>
+      </section>
+      {error ? (
+        <p className="empty-row topo-alert topo-alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className="quiet topo-notice" role="status">
+          {notice}
+        </p>
+      ) : null}
+      <div className="init-grid identity-grid">
         {identity.agents.map((agent) => {
           const key = identity.keys.find((item) => item.agent_id === agent.id && item.status === "active");
+          const roleClass =
+            agent.role === "dev" ? "role-dev" : agent.role === "test" ? "role-test" : "";
           return (
-            <section className="card topo-card" key={agent.id}>
-              <div className="topo-head">
-                <h3>{roleLabel(agent.role)} · {agent.name}</h3>
-                <p>agent_id={agent.id} · 状态 {agent.status}</p>
+            <section
+              className={`card topo-card identity-card ${roleClass}`}
+              key={agent.id}
+              aria-label={`${roleLabel(agent.role)} ${agent.name}`}
+            >
+              <span className={`identity-role-band identity-role-${agent.role}`} aria-hidden="true" />
+              <div className="topo-head identity-head">
+                <div className="topo-head-main">
+                  <div className="identity-title-row">
+                    <span className={`agent-role-chip ${roleClass}`}>{roleLabel(agent.role)}</span>
+                    <h3>{agent.name}</h3>
+                  </div>
+                  <p className="identity-agent-id">
+                    agent_id=<span className="mono">{agent.id}</span>
+                  </p>
+                </div>
+                <span className={`chip identity-status-chip${agent.status === "active" ? " ok" : ""}`}>
+                  状态 {agent.status}
+                </span>
               </div>
-              <dl className="facts">
+              <dl className="facts identity-facts">
                 <div className="fact">
                   <dt>Key</dt>
-                  <dd>{key ? key.id : "未签发"}</dd>
+                  <dd className="mono">{key ? key.id : "未签发"}</dd>
                 </div>
               </dl>
-              <div className="topo-admin-actions">
+              <div className="topo-admin-actions identity-actions">
                 <button
                   type="button"
+                  className="btn ghost"
                   onClick={() => copyPrompt(agent.name, agent.role, key?.id ?? "")}
                 >
                   复制 Prompt
                 </button>
-                <button type="button" disabled={!key} onClick={() => key && copyKey(key.id)}>
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={!key}
+                  onClick={() => key && copyKey(key.id)}
+                >
                   复制 Key
                 </button>
-                <button type="button" onClick={() => reissue(agent.id, agent.role)}>
+                <button
+                  type="button"
+                  className="btn topo-btn-warn"
+                  onClick={() => reissue(agent.id, agent.role)}
+                >
                   换发 Key
                 </button>
-                <button type="button" disabled={!key} onClick={() => key && revoke(key.id)}>
+                <button
+                  type="button"
+                  className="btn topo-btn-danger"
+                  disabled={!key}
+                  onClick={() => key && revoke(key.id)}
+                >
                   吊销 Key
                 </button>
               </div>

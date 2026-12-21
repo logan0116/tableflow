@@ -6,6 +6,7 @@ import type { ProjectIdentityView, ProjectInitView } from "../types";
 import { IdentityPage } from "./IdentityPage";
 import { agentName } from "../workspace";
 import { TopologyGraphView } from "./TopologyGraphView";
+import { TopologyHero } from "./TopologyHero";
 import { TopologyManagement } from "./TopologyManagement";
 
 export function TopologyPage({
@@ -44,35 +45,92 @@ export function TopologyPage({
 
   if (error) {
     return (
-      <div className="card page-card">
-        <p className="empty-row">项目拓扑读取失败：{error}</p>
+      <div className="topology-page topology-legacy-page">
+        <TopologyHero
+          title="拓扑总览"
+          subtitle="设备、Agent 与版本责任"
+          badges={[{ label: "读取失败", tone: "bad" }]}
+        />
+        <div className="card page-card">
+          <p className="empty-row topo-alert topo-alert-error" role="alert">
+            项目拓扑读取失败：{error}
+          </p>
+        </div>
       </div>
     );
   }
   if (!init) {
     return (
-      <div className="card page-card">
-        <p className="empty-row">正在读取项目拓扑…</p>
+      <div className="topology-page topology-legacy-page">
+        <TopologyHero
+          title="拓扑总览"
+          subtitle="正在读取设备、Agent 与版本责任"
+          badges={[{ label: "读取中", tone: "neutral" }]}
+        />
+        <div className="card page-card">
+          <p className="empty-row">正在读取项目拓扑…</p>
+        </div>
       </div>
     );
   }
   const selectedVersion = init.versions[versionId];
+  const versionCount = Object.keys(init.versions ?? {}).length;
+  const readinessProblems = init.readiness?.problems ?? [];
   return (
-    <TopologyManagement init={init} onRefresh={onRefresh}>
-      <div className="init-grid">
-        <section className="card topo-card">
+    <TopologyManagement
+      init={init}
+      onRefresh={onRefresh}
+      hero={
+        <TopologyHero
+          title="拓扑总览"
+          subtitle="设备、入口、Agent 与版本责任的只读关系"
+          badges={[
+            {
+              label: init.initialized ? "配置已保存" : "配置未完成",
+              tone: init.initialized ? "ok" : "warn",
+            },
+            {
+              label:
+                readinessProblems.length > 0
+                  ? `待处理 ${readinessProblems.length}`
+                  : "拓扑就绪",
+              tone: readinessProblems.length > 0 ? "warn" : "ok",
+            },
+          ]}
+          stats={[
+            { label: "设备", value: init.devices.length },
+            { label: "Agent", value: init.agents.length },
+            { label: "入口", value: init.entries.length },
+            { label: "版本", value: versionCount },
+          ]}
+          note={
+            readinessProblems.length > 0
+              ? `待处理：${readinessProblems.join("；")}`
+              : undefined
+          }
+        />
+      }
+    >
+      <div className="init-grid topology-grid">
+        <section className="card topo-card topology-card" aria-label="设备与 Agent 拓扑">
           <div className="topo-head">
-            <h3>设备 ↔ Agent</h3>
-            <p>
-              {init.devices.length} 台设备 · {init.agents.length} 个 Agent
-            </p>
+            <div className="topo-head-main">
+              <h3>设备 ↔ Agent</h3>
+              <p>
+                {init.devices.length} 台设备 · {init.agents.length} 个 Agent
+              </p>
+            </div>
+            <span className="chip topo-card-chip">入口 {init.entries.length}</span>
           </div>
           {projectGraph ? <TopologyGraphView graph={projectGraph} ariaLabel="设备与 Agent 拓扑图" /> : null}
         </section>
 
-        <section className="card topo-card">
+        <section className="card topo-card topology-card" aria-label="版本与 Agent 拓扑">
           <div className="topo-head">
-            <h3>版本 ↔ Agent</h3>
+            <div className="topo-head-main">
+              <h3>版本 ↔ Agent</h3>
+              <p>选择版本查看本版责任与委派状态</p>
+            </div>
             <div className="topo-toolbar">
               <label htmlFor="topo-version">版本</label>
               <select
@@ -94,7 +152,7 @@ export function TopologyPage({
           ) : null}
           {versionGraph ? <TopologyGraphView graph={versionGraph} ariaLabel="版本与 Agent 拓扑图" /> : null}
           {selectedVersion ? (
-            <dl className="facts">
+            <dl className="facts topology-version-facts">
               <div className="fact">
                 <dt>本版开发</dt>
                 <dd>
@@ -120,13 +178,13 @@ export function TopologyPage({
             </dl>
           ) : null}
           {selectedVersion?.problems.length ? (
-            <p className="quiet">{selectedVersion.problems.join("；")}</p>
+            <p className="quiet topo-problem-note">{selectedVersion.problems.join("；")}</p>
           ) : null}
         </section>
       </div>
 
-      <div className="init-grid detail-grid">
-        <details className="card page-card topology-details">
+      <div className="init-grid detail-grid topology-details-grid">
+        <details className="card page-card topology-details topology-detail-card">
           <summary>入口明细（{init.entries.length}）</summary>
           {init.entries.length === 0 ? (
             <p className="quiet">暂无入口记录。</p>
@@ -141,7 +199,7 @@ export function TopologyPage({
             </ul>
           )}
         </details>
-        <details className="card page-card topology-details">
+        <details className="card page-card topology-details topology-detail-card">
           <summary>隔离披露（{init.isolation.length}）</summary>
           {init.isolation.length === 0 ? (
             <p className="quiet">暂无隔离披露记录。</p>
@@ -158,7 +216,7 @@ export function TopologyPage({
             </ul>
           )}
         </details>
-        <details className="card page-card topology-details">
+        <details className="card page-card topology-details topology-detail-card">
           <summary>收件演练回执（{init.drills.length}）</summary>
           {init.drills.length === 0 ? (
             <p className="quiet">暂无演练记录。</p>

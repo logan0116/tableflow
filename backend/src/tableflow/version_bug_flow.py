@@ -1,11 +1,12 @@
-"""bug发现版本对版本的副作用（094，场景2遗留项）。
+"""bug发现版本对版本的副作用（094 + DEP-25-BR）。
 
-登记新bug且发现版本最后一灯为绿色（测试验收=done）时：
-- 最后一灯转红：测试验收=failed；
-- 版本废弃：发布状态=dropped，写关闭理由/关闭时间；
-- 允许 planned / sealed / released 版本执行（封版/已发布也改状态）；
-- 只改上述字段，保留六节点其余项、范围、用例清单、run、测试版本号、缺陷关联；
+只要发现版本「本版发现」非空（无论登记前后⑥测试验收为 done/todo/doing/failed）：
+- ⑥不得为 done，转 failed；版本发布状态 dropped，补写关闭理由/关闭时间；
+- 同步 alive=false；已存在关闭理由/时间不重复改写，重复处置幂等；
+- 允许 planned / sealed / released / dropped 版本执行（封版/已发布/历史记录保留）；
+- 只改上述版本字段，保留其余五灯、范围、用例清单、run、测试版本号、缺陷关联与交付；
 - released→planned 仍禁止；本命令不用于普通关闭。
+旧契约缺「本版发现」字段时保留 094 兼容：仅⑥=done 时触发。
 """
 
 from __future__ import annotations
@@ -62,7 +63,13 @@ def bug_found_effect(
     caller,
     origin: str = "agent",
 ) -> dict[str, Any]:
-    """新bug登记后：最后一灯done→failed、发布状态→dropped并留关闭理由/时间。"""
+    """DEP-25-BR：新 bug 命中本版发现后处置发现版本。
+
+    只要发现版本「本版发现」非空（无论⑥测试验收处于 todo/doing/failed/done）：
+    ⑥不得为 done，统一转为 failed、发布状态 dropped、补关闭理由/时间（保留已有
+    关闭理由/时间不重复改写），并保持 alive=false；保留其他事实。
+    缺少本版发现字段或本版发现为空时保留 094 兼容语义（仅⑥=done 时转红/废弃）。
+    """
     if not isinstance(body, dict):
         raise WriteError("请求体必须是对象")
     unknown = sorted(set(body) - _BODY_KEYS)
@@ -75,6 +82,12 @@ def bug_found_effect(
         raise WriteError("bug转红/废弃版本必须使用有效项目 API Key", status=401)
     if getattr(caller, "project_id", None) and caller.project_id != project_id:
         raise WriteError(f"该 API Key 未绑定项目 {project_id}", status=403)
+    # DEP-25-BR：并发登记/重复处置时先取得写锁再读版本行，保证关闭时间/历史只写一次。
+    if not conn.in_transaction:
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:
+            raise WriteError(f"版本处置并发写入繁忙：{exc}", status=409) from exc
     table_id, fields = _version_table(conn, project_id)
     data = _row(conn, table_id, version_id)
     if data is None:
@@ -85,7 +98,17 @@ def bug_found_effect(
     if last is None or status_field is None:
         raise WriteError("版本表缺少「测试验收」或「发布状态」字段")
     current_last = data.get(last["id"])
-    if current_last != "done":
+    found_field = by_name.get("本版发现")
+    found_ids: list[str] = []
+    if found_field is not None:
+        raw_found = data.get(found_field["id"])
+        if isinstance(raw_found, list):
+            found_ids = [str(item) for item in raw_found if item is not None]
+        elif isinstance(raw_found, str) and raw_found:
+            found_ids = [raw_found]
+    has_found_bug = bool(found_ids)
+    # 兼容旧契约/旧直接调用：本版发现为空时仅在⑥=done触发原转红/废弃。
+    if not has_found_bug and current_last != "done":
         return {
             "version": version_id, "changed": False,
             "reason": f"测试验收={current_last or '空'}，非绿色，不触发转红/废弃",
@@ -95,15 +118,21 @@ def bug_found_effect(
     if current_status not in ("planned", "released", "dropped"):
         raise WriteError(f"版本 {version_id} 发布状态异常：{current_status or '空'}")
     at_text = __import__("datetime").datetime.now().astimezone().isoformat(timespec="seconds")
-    values: dict[str, Any] = {last["id"]: "failed"}
+    values: dict[str, Any] = {}
+    if current_last != "failed":
+        values[last["id"]] = "failed"
     if current_status != "dropped":
         values[status_field["id"]] = "dropped"
     reason_field = by_name.get("关闭理由")
     at_field = by_name.get("关闭时间")
-    if reason_field is not None:
+    # 幂等：已存在的关闭理由/关闭时间保留，只补缺失值，不重复改写历史。
+    if reason_field is not None and not data.get(reason_field["id"]):
         values[reason_field["id"]] = reason
-    if at_field is not None:
+    if at_field is not None and not data.get(at_field["id"]):
         values[at_field["id"]] = at_text
+    alive_field = by_name.get("alive")
+    if alive_field is not None and data.get(alive_field["id"]) is not False:
+        values[alive_field["id"]] = False
     changes = []
     merged = dict(data)
     for field_id, new_value in values.items():
@@ -138,4 +167,5 @@ def bug_found_effect(
         "release_status": "dropped",
         "fields": changed_names,
         "reason": reason,
+        "found_bugs": found_ids,
     }

@@ -155,9 +155,10 @@
     - RULES_v2.md@2bb5a06#2.6.2
   statement: |
     允许版本长期停留 planned 或不发布；不发布用 release_status=dropped 表达，
-    不用「六节点未齐」表达「不做了」。本版发现缺陷时本版不发布是常规路径，缺陷移交下一个版本。
+    不用「六节点未齐」表达「不做了」。本版发现缺陷时本版不发布是常规路径，缺陷移交下一个版本；
+    本版发现非空时⑥测试验收不得为 done，应转为 failed 并随发布状态 dropped 处置。
   check: |
-    不发布 ⇒ release_status=dropped，不以六灯未齐代替
+    不发布 ⇒ release_status=dropped，不以六灯未齐代替；本版发现非空 ⇒ ⑥=failed ∧ dropped
 
 - id: R-REL-008
   title: 新 bug 触发发现版本转红与废弃
@@ -168,25 +169,31 @@
   tests:
     - backend/tests/test_bug_found_effect_094.py
     - backend/tests/test_skill_register_bug_default_094.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.6.3
   statement: |
-    是否废弃发现版本取决于新建 Bug 时该版的第六灯，已封版或已发布的版本也适用。新建且⑥为
-    done 时，登记后将发现版本的测试验收改为 failed、发布状态改为 dropped，写入关闭理由和
-    关闭时间，发布条件变为否；⑥为 failed/todo/doing 时只计入本版发现、重算发布条件，灯位和
-    发布状态保持原值。追加已有 Bug 的证据或关联不新增缺陷、不重选版本、不触发转红或废弃。
+    只要发现版本的「本版发现」因新 bug 登记变为非空，无论登记时⑥测试验收处于
+    done/todo/doing/failed，⑥都不得为 done：必须转为 failed、发布状态改为 dropped，并写
+    关闭理由和关闭时间，发布条件变为否；已封版或已发布版本同样适用，planned 和 released
+    可转 dropped，已发布版本禁止改回 planned。已 dropped 但⑥仍为 done 时只补⑥failed 与
+    缺失关闭字段，已存在关闭理由/时间不重复改写；重复处置与同批多个新 bug 指向同一版本只
+    处置一次且幂等。追加已有 Bug 的证据或关联不新增缺陷、不重选版本、不触发转红/废弃。
     tf-register 内部调用 tf-release --version V --drop-for-bug --reason "理由" --apply；
-    后端 bug-found 动作复核⑥并一次写入上述字段；同批多个新 Bug 指向同一版本时只转红一次。
-    planned 和 released 都可转为 dropped，已发布版本禁止改回 planned；已是 dropped 但⑥仍为绿时
-    转红并更新关闭理由和时间。处置保留①～⑤、交付范围、两份清单、实测结果、测试版本号、
-    缺陷关联、发布时间、交付记录和封存原件；不打标签、不部署、不清理其他版本。
+    后端 bug-found 动作在同一事务复核本版发现非空并成套写入⑥failed/发布状态dropped/
+    关闭理由/关闭时间（缺字段安全跳过）；⑥测试验收 done 门禁与发布/关闭入口统一拒绝绕过，
+    通用写不得把本版发现非空版本置⑥done、不得通过普通关闭绕过缺陷处置、不得删空本版发现
+    或把本版发现 bug 挂入关联的已知bug。处置保留①～⑤、交付范围、两份清单、实测结果、
+    测试版本号、缺陷关联、发布时间、交付记录和封存原件；不打标签、不部署、不清理其他版本。
   check: |
-    register_new_bug ∧ found_version⑥ == done ⇒ 测试验收=failed ∧ 发布状态=dropped
-    ∧ 关闭理由/时间 ∧ 发布条件否；⑥ ∈ {failed,todo,doing} ⇒ 仅计入发现
-    ；追加已有 bug ⇒ 不重选版本/不触发；同批同版只转红一次；released→planned 禁止
+    register_new_bug 使 found_version.本版发现非空 ⇒ ⑥=failed ∧ 发布状态=dropped
+    ∧ 关闭理由/时间 ∧ 发布条件否（无论登记前⑥为 done/todo/doing/failed）；已 dropped
+    但⑥done ⇒ 仅补⑥failed/缺失关闭字段并幂等；追加已有 bug ⇒ 不重选版本/不触发；同批同版只
+    处置一次；released→planned 禁止；本版发现非空 ⇒ ⑥done 与发布/普通关闭绕过统一拒绝
   counterexample: |
-    默认发现版本过滤 released；⑥done 登记 bug 后仍绿；封版/已发布版本不转红不废弃；
-    直接 PATCH 版本绕过 tf-release；released 改回 planned；回滚其他节点/范围/用例。
+    默认发现版本过滤 released；⑥done 登记 bug 后仍绿；⑥未 done 登记后仍可置 done；
+    封版/已发布版本不转红不废弃；通用写/普通关闭绕过缺陷处置；删空本版发现或把本版发现
+    bug 挂入关联已知bug；重复处置改写关闭时间/历史；released 改回 planned；回滚其他节点/范围/用例。
 
 - id: R-REL-009
   title: 发布标签/GitHub Release 幂等、重放与失败对账

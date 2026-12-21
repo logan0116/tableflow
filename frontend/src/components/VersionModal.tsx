@@ -12,6 +12,7 @@ import {
   valueOf,
   workStatusLabels,
 } from "../workspace";
+import { caseProgress } from "../case-progress";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { StageRail } from "./VersionProgress";
 
@@ -131,8 +132,8 @@ export function VersionModal({
   const specRatio = valueOf(version, "-v-spec-ratio");
   const depRatio = valueOf(version, "-v-change-ratio");
   const bugRatio = valueOf(version, "-v-bug-ratio");
-  const caseDone = Number(valueOf(version, "-v-case-done-count") ?? 0);
-  const caseTotal = Number(valueOf(version, "-v-case-total") ?? 0);
+  // BUG-v1.23.17-01：设计清单条数来自 `用例清单`，执行进度仍来自 run 派生字段。
+  const caseInfo = caseProgress(version);
   const found = Number(valueOf(version, "-v-found-count") ?? 0);
   const owner = valueOf(version, "-v-owner");
   const testVersion = valueOf(version, "-v-test-version");
@@ -226,10 +227,21 @@ export function VersionModal({
                 <dt>测试用例</dt>
                 <dd>
                   <ScopeLink field={fieldFor("-v-runs")} ids={runs} onOpen={onOpenRelationList}>
-                    <b>
-                      {caseDone} / {caseTotal}
-                    </b>{" "}
-                    已执行
+                    {caseInfo.hasRuns ? (
+                      <>
+                        {caseInfo.designed > 0 ? <>已设计 {caseInfo.designed} 条 · </> : null}
+                        <b>
+                          {caseInfo.runDone} / {caseInfo.runTotal}
+                        </b>{" "}
+                        已执行
+                      </>
+                    ) : caseInfo.designed > 0 ? (
+                      <>已设计 <b>{caseInfo.designed}</b> 条 · 已执行 0 条</>
+                    ) : (
+                      <>
+                        <b>0 / 0</b> 已执行
+                      </>
+                    )}
                     {runs.length > 0 ? <span className="scope-open-hint">查看用例执行</span> : null}
                   </ScopeLink>
                 </dd>

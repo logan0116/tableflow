@@ -7,9 +7,10 @@
 - bug 来源只有 ``test``（测试发现）和 ``manual``（手工登记）；标题、状态、
   严重度、来源、发现版本、证据必须齐全。未指定发现版本时取最新已完成版本
   （前五灯done、最后一灯done或failed，不按发布状态过滤，版本号最大）。
-- 新bug登记后若发现版本最后一灯为done：该灯转failed、发布状态dropped并写
-  关闭理由/时间（含封版/已发布版本）；由tf-register内部调用tf-release的
-  drop-for-bug动作执行；确认单展示版本影响。
+- 新bug登记后，只要发现版本「本版发现」非空（无论登记前⑥为 done/todo/doing/failed），
+  该版本⑥不得为done：转failed、发布状态dropped并写关闭理由/时间（含封版/已发布/已dropped
+  幂等兼容，保留已有理由/时间）；由tf-register内部调用tf-release的drop-for-bug动作执行，
+  同批同版只处置一次；确认单展示版本影响并绑定版本行基线。
 - 先出确认单，用户可修改输入后重新预览；确认后带 ``--apply`` 一次写入一批。
 - 已有 bug 编号只追加证据与可选关联，保留首次发现版本和其余字段。
 - 需求／bug 判定与写入只有一套实现：``build_plan`` / ``apply_plan`` 可被其他
@@ -679,16 +680,36 @@ def _default_found_version(ver) -> str | None:
 
 
 def _version_bug_effect(ver, found_version: str) -> dict | None:
-    """发现版本最后一灯done时，登记新bug触发转红+废弃。"""
+    """DEP-25-BR：新 bug 命中发现版本时触发版本处置。
+
+    版本表有「本版发现」时，无论⑥测试验收处于 todo/doing/failed/done，
+    登记后都应按规则转⑥failed+发布状态dropped并写关闭理由/时间。
+    旧契约缺该字段时保留 094 语义（仅⑥=done 触发）。
+    """
     if ver.fid(LAST_STAGE, required=False) is None:
         return None
-    if ver.value(found_version, LAST_STAGE, default=None) != "done":
+    if ver.fid("发布状态", required=False) is None:
         return None
+    if ver.fid("本版发现", required=False) is None:
+        if ver.value(found_version, LAST_STAGE, default=None) != "done":
+            return None
     return {
         "version": found_version,
         "test_accept": "failed",
         "release_status": "dropped",
     }
+
+
+def _version_disposed(ver, version: str) -> bool:
+    """版本是否已完成缺陷处置（failed/dropped 且已有 close 字段不缺失）。"""
+    if ver.value(version, "发布状态", default=None) != "dropped":
+        return False
+    if ver.value(version, "测试验收", default=None) != "failed":
+        return False
+    for name in ("关闭理由", "关闭时间"):
+        if ver.fid(name, required=False) is not None and not ver.value(version, name, default=None):
+            return False
+    return True
 
 
 def _release_script() -> Path:
@@ -705,7 +726,7 @@ def _release_script() -> Path:
 
 
 def _invoke_release_drop_for_bug(client, version: str, reason: str) -> dict:
-    """内部调用 tf-release --drop-for-bug：最后一灯转红、发布状态dropped。"""
+    """内部调用 tf-release --drop-for-bug：本版发现非空版本转⑥failed+dropped。"""
     script = _release_script()
     env = os.environ.copy()
     env["TF_BASE"] = client.base
@@ -890,6 +911,10 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
     if ("bug", bug_id) in reserved:
         raise SkillFailure(f"P9：本批登记里缺陷「{bug_id}」重复")
     reserved.add(("bug", bug_id))
+    version_precondition = {
+        "version": found_version,
+        "baseline": _row_baseline(ver, found_version),
+    }
     # R-REL-010：前次登记已写入 Bug 但后续用例关联/版本处置失败时，
     # 按 Bug 编号回读并核对字段；一致则只补未完成步骤，不复用错行。
     if bug.row_exists(bug_id):
@@ -926,6 +951,7 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
                 "owner": owner,
                 "note": "缺陷已登记且字段一致；按回执只补用例关联与版本处置未完成步骤",
             },
+            "version_precondition": version_precondition,
             "case_link": cases,
             "version_effect": effect,
             "write": None,
@@ -950,6 +976,7 @@ def _bug_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) -> dict:
             "specs": specs,
             "owner": owner,
         },
+        "version_precondition": version_precondition,
         "case_link": cases,
         "version_effect": effect,
         "write": {"op": "create", "table": "bug", "row_id": bug_id, "values": values, "expected": expected},
@@ -1001,7 +1028,10 @@ def build_plan(client, raw_items: list[dict]) -> dict:  # P36：确认单绑定�
         else:
             seen_updates[key] = entry_["item"]
     digest_source = json.dumps(
-        [item["confirmation"] for item in planned],
+        [
+            {"confirmation": item["confirmation"], "version_precondition": item.get("version_precondition")}
+            for item in planned
+        ],
         ensure_ascii=False, sort_keys=True, separators=(",", ":"),
     )
     confirmation_id = hashlib.sha256(digest_source.encode("utf-8")).hexdigest()[:12]
@@ -1020,6 +1050,21 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
             "P8：确认号与当前登记清单不一致；输入或看板状态已变化，请重新预览并让用户确认"
         )
     write_entries = [entry_ for entry_ in plan["items"] if entry_.get("write")]
+    for entry_ in plan["items"]:
+        vpre = entry_.get("version_precondition")
+        if not vpre:
+            continue
+        fresh_ver = client.table("ver", refresh=True)
+        if not fresh_ver.row_exists(vpre["version"]):
+            raise SkillFailure(
+                f"确认单已过期：版本/{vpre['version']} 在预览后不存在；请重新预览"
+            )
+        current = _row_baseline(fresh_ver, vpre["version"])
+        if current != vpre["baseline"]:
+            raise SkillFailure(
+                f"确认单已过期：版本/{vpre['version']} 在预览后已变化；"
+                "请重新预览并让用户确认，本次未写入任何行"
+            )
     if write_entries:
         for entry_ in write_entries:
             precondition = entry_.get("precondition")
@@ -1120,66 +1165,72 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
         })
     if internal_calls:
         report.note("internal_calls", internal_calls)
-    # 094/095：新bug登记后，发现版本最后一灯done→failed、版本dropped；调用tf-release执行。
+    # 094/095 + DEP-25-BR：新bug登记后，只要发现版本「本版发现」非空，
+    # ⑥不得为 done，统一转 failed、发布状态 dropped 并留关闭理由/时间；按版本聚合只处置一次。
     # R-REL-010：中途失败时保留已登记 Bug/关联用例，重试先回读版本回执只补未完成处置。
     version_effects: list[dict] = []
     version_table = client.table("ver", refresh=True) if any(
         entry_.get("type") == "bug" and entry_.get("action") in ("create", "reconcile")
         for entry_ in plan["items"]
     ) else None
+    effect_groups: dict[str, list[dict]] = {}
     for entry_ in plan["items"]:
         if entry_.get("type") != "bug" or entry_.get("action") not in ("create", "reconcile"):
             continue
         effect = entry_.get("version_effect")
         if not effect:
             continue
-        bug_id = entry_.get("id") or "-"
-        current_status = (
-            version_table.value(effect["version"], "发布状态", default=None)
-            if version_table is not None else None
-        )
-        current_accept = (
-            version_table.value(effect["version"], "测试验收", default=None)
-            if version_table is not None else None
-        )
-        if current_status == "dropped" and current_accept == "failed":
+        effect_groups.setdefault(effect["version"], []).append(entry_)
+    for version, entries in effect_groups.items():
+        bug_ids = [entry_.get("id") or "-" for entry_ in entries]
+        bug_id = bug_ids[0]
+        if version_table is not None and _version_disposed(version_table, version):
             version_effects.append({
-                "bug": bug_id, "version": effect["version"], "result": "success",
+                "bug": bug_id, "bugs": bug_ids, "version": version, "result": "success",
                 "changed": False, "reconciled": True,
                 "note": "版本已转红/废弃，回读一致，跳过重复处置",
             })
             report.write(
-                f"ver/{effect['version']}", "测试验收/发布状态", "failed/dropped",
+                f"ver/{version}", "测试验收/发布状态", "failed/dropped",
                 "skipped", 200, None,
             )
             continue
-        title = (entry_.get("confirmation") or {}).get("title") or ""
-        reason = f"发现缺陷 {bug_id}：{title}；版本最后一灯转红并废弃"
+        titles = [
+            (entry_.get("confirmation") or {}).get("title") or ""
+            for entry_ in entries
+        ]
+        title_text = "、".join(
+            f"{bid}：{title}" for bid, title in zip(bug_ids, titles) if title
+        )
+        reason = (
+            f"发现缺陷 {title_text or '、'.join(bug_ids)}；"
+            "本版发现非空，测试验收转failed、版本废弃"
+        )
         try:
-            payload = _invoke_release_drop_for_bug(client, effect["version"], reason)
+            payload = _invoke_release_drop_for_bug(client, version, reason)
         except SkillFailure as exc:
             version_effects.append({
-                "bug": bug_id, "version": effect["version"], "result": "failed",
+                "bug": bug_id, "bugs": bug_ids, "version": version, "result": "failed",
                 "pending_reconcile": True, "error": str(exc)[:500],
             })
             report.note("version_effects", version_effects)
             report.check(
-                f"版本处置待对账 {effect['version']}", False,
-                f"缺陷 {bug_id} 已登记且用例关联已保留；重试按回执只补版本处置：{exc}",
+                f"版本处置待对账 {version}", False,
+                f"缺陷 {'、'.join(bug_ids)} 已登记且用例关联已保留；重试按回执只补版本处置：{exc}",
             )
             raise SkillFailure(
-                f"缺陷 {bug_id} 已登记、用例关联已保留；版本 {effect['version']} 处置失败，"
+                f"缺陷 {'、'.join(bug_ids)} 已登记、用例关联已保留；版本 {version} 处置失败，"
                 f"重试会先回读回执只补未完成步骤：{exc}",
                 state=getattr(exc, "state", "failed"),
             ) from exc
         effect_payload = payload.get("bug_found_effect") or {}
         version_effects.append({
-            "bug": bug_id, "version": effect["version"],
+            "bug": bug_id, "bugs": bug_ids, "version": version,
             "result": payload.get("result"), "changed": effect_payload.get("changed"),
             "fields": effect_payload.get("fields"),
         })
         report.write(
-            f"ver/{effect['version']}", "测试验收/发布状态", "failed/dropped",
+            f"ver/{version}", "测试验收/发布状态", "failed/dropped",
             "success", 200, None,
         )
     if version_effects:
