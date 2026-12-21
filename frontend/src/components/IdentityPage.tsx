@@ -42,8 +42,30 @@ function identityPrompt(projectId: string, agentName: string, role: string, keyI
   ].join("\n");
 }
 
-async function copyText(text: string): Promise<void> {
-  await navigator.clipboard.writeText(text);
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* HTTP 部署或浏览器拒绝剪贴板 API 时走兼容路径 */
+  }
+  // HTTP 非安全上下文（如 http://ip:8090）没有 navigator.clipboard，需用 textarea 回退。
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
 }
 
 export function IdentityPage({
@@ -75,7 +97,8 @@ export function IdentityPage({
   async function copyPrompt(name: string, role: string, keyId: string) {
     setError("");
     try {
-      await copyText(identityPrompt(projectId, name, role, keyId));
+      const ok = await copyText(identityPrompt(projectId, name, role, keyId));
+      if (!ok) throw new Error("copy failed");
       setNotice(`已复制 ${roleLabel(role)}「${name}」的 Prompt（不含 Key）`);
     } catch {
       setError("复制失败，请手动检查浏览器剪贴板权限");
@@ -88,7 +111,8 @@ export function IdentityPage({
     if (!current) return;
     try {
       const secret = await adminRevealKey(current, projectId, keyId);
-      await copyText(secret);
+      const ok = await copyText(secret);
+      if (!ok) throw new Error("浏览器剪贴板不可用，请手动复制");
       setNotice("已复制该 Agent 的 API Key（请勿转发给另一 Agent）");
     } catch (err) {
       setError(err instanceof Error ? err.message : "复制 Key 失败");

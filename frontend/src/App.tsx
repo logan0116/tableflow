@@ -210,7 +210,12 @@ export default function App() {
     if (overview.error) alerts.push(`项目发布状态读取失败：${overview.error}`);
   }
   if (page === "topology" && init.error) alerts.push(`项目拓扑读取失败：${init.error}`);
-  if (page === "topology" && init.data && init.data.readiness.problems.length > 0) {
+  if (
+    page === "topology" &&
+    init.data &&
+    !identity.data?.identity_model &&
+    init.data.readiness.problems.length > 0
+  ) {
     alerts.push(`项目拓扑待处理：${init.data.readiness.problems.join("；")}`);
   }
   if (tablePage && versionTable.error) alerts.push(`版本筛选读取失败：${versionTable.error}`);
