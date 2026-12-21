@@ -541,7 +541,7 @@ wheels = [
 
 [[package]]
 name = "tableflow"
-version = "1.23.12"
+version = "1.23.21"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
