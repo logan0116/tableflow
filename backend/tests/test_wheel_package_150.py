@@ -20,12 +20,10 @@ ADMIN = "admin-wheel150-secret-not-printed"
 
 
 def _build_wheel(out_dir: Path) -> Path:
-    """优先 uv build；在受限环境用缓存 hatchling 直接构建，保证离线可复现。"""
-    env = {
-        **os.environ,
-        "UV_CACHE_DIR": str(Path.home() / ".cache" / "uv"),
-        "UV_OFFLINE": "1",
-    }
+    """优先 uv build；离线失败时允许联网重试，受限环境再用缓存 hatchling 直接构建。"""
+    cache_dir = os.environ.get("UV_CACHE_DIR") or str(Path.home() / ".cache" / "uv")
+    base_env = {**os.environ, "UV_CACHE_DIR": cache_dir}
+    env = {**base_env, "UV_OFFLINE": "1"}
     proc = subprocess.run(
         [
             "uv", "build", "--offline", "--wheel",
@@ -36,8 +34,19 @@ def _build_wheel(out_dir: Path) -> Path:
     wheels = sorted(out_dir.glob("*.whl"))
     if proc.returncode == 0 and wheels:
         return wheels[0]
+    # CI 的临时 UV 缓存不一定预置构建后端；允许联网重试（本地隔离环境通常已离线命中）。
+    online = subprocess.run(
+        [
+            "uv", "build", "--wheel",
+            "--directory", str(BACKEND), "--out-dir", str(out_dir),
+        ],
+        capture_output=True, text=True, env=base_env, timeout=180,
+    )
+    wheels = sorted(out_dir.glob("*.whl"))
+    if online.returncode == 0 and wheels:
+        return wheels[0]
     # 受限沙箱中 uv 缓存只读时，使用同机 hatchling 缓存直接调用构建后端。
-    cache_root = Path.home() / ".cache" / "uv" / "archive-v0"
+    cache_root = Path(cache_dir) / "archive-v0"
     paths = [str(p) for p in cache_root.glob("*") if p.is_dir()] if cache_root.is_dir() else []
     if paths:
         env2 = {**os.environ, "PYTHONPATH": os.pathsep.join(paths)}
@@ -54,10 +63,14 @@ def _build_wheel(out_dir: Path) -> Path:
         if fallback.returncode == 0 and wheels:
             return wheels[0]
         raise AssertionError(
-            f"uv build 失败：{proc.stderr[-800:]}\n"
+            f"uv build 离线失败：{proc.stderr[-500:]}\n"
+            f"uv build 在线失败：{online.stderr[-500:]}\n"
             f"hatchling 回退失败：{fallback.stderr[-800:]}"
         )
-    raise AssertionError(f"uv build 失败且无可用 hatchling 缓存：{proc.stderr[-1200:]}")
+    raise AssertionError(
+        f"uv build 失败且无可用 hatchling 缓存："
+        f"离线={proc.stderr[-600:]}；在线={online.stderr[-600:]}"
+    )
 
 
 def test_150_delivery_review_records_evidence_and_pending_scope():
