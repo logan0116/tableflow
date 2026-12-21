@@ -85,19 +85,20 @@ def _run_id(version: str, raw: str) -> str:
 
 def _managed_version_view(client, report) -> dict | None:
     """受管/身份模型项目返回版本视图；老/未初始化项目返回 None（保持旧行为）。"""
+    # 112/115/116：身份模型项目通过 identity 视图识别；迁移项目遗留的旧
+    # project_inits 行只读保留，不能被当成旧受管试点来校委派状态。
+    try:
+        ident = client.get(f"/api/projects/{client.project}/identity")
+    except SkillFailure:
+        ident = None
+    if isinstance(ident, dict) and ident.get("identity_model"):
+        return {"initialized": True, "managed_pilot": True, "identity_model": True, "versions": {}}
     try:
         view = client.get(f"/api/projects/{client.project}/init")
     except SkillFailure:
         view = None
     if isinstance(view, dict) and view.get("initialized") and view.get("managed_pilot"):
         return view
-    # 112/115/116：身份模型项目无旧 project_inits，通过 identity 视图识别；服务端校验测试责任
-    try:
-        ident = client.get(f"/api/projects/{client.project}/identity")
-    except SkillFailure:
-        return None
-    if isinstance(ident, dict) and ident.get("identity_model"):
-        return {"initialized": True, "managed_pilot": True, "identity_model": True, "versions": {}}
     return None
 
 

@@ -3,16 +3,13 @@ import { useEffect, type ReactNode } from "react";
 import type { Field, ProjectInitView, Row } from "../types";
 import type { WorkspaceData } from "../workspace-data";
 import {
-  actionFor,
   agentName,
   conditionLabel,
   deliveryLabels,
   idsOf,
   outcomeLabels,
-  nameAgents,
   releaseLabel,
   valueOf,
-  workEventLabels,
   workStatusLabels,
 } from "../workspace";
 import { useFocusTrap } from "../hooks/useFocusTrap";
@@ -118,11 +115,6 @@ export function VersionModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const hint = actionFor(init, data, version.id);
-  const hintTitle = nameAgents(init, hint.title);
-  const hintReason = nameAgents(init, hint.reason);
-  const receiptWork = hint.workId ? data?.work.find((item) => item.work_id === hint.workId) : undefined;
-  const receipt = receiptWork?.last_receipt;
   const delivery = data?.deliveries.find((item) => item.version_id === version.id);
   const attempts = data?.attempts.filter((item) => item.version_id === version.id) ?? [];
   const blocks = data?.blocks.filter((item) => item.version_id === version.id) ?? [];
@@ -176,19 +168,6 @@ export function VersionModal({
           </button>
         </div>
         <div className="modal-body">
-          <div className="drawer-section" style={{ paddingTop: 14 }}>
-            <div className="next-panel">
-              <div className="next-label">下一步</div>
-              <div className="next-title">{hintTitle}</div>
-              <div className="next-reason">{hintReason}</div>
-              {receipt ? (
-                <div className="next-receipt">
-                  最近回执 · {agentName(init, receipt.subject_id) || "未署名"} {workEventLabels[receipt.kind] ?? receipt.kind} · {stamp(receipt.created_at)}
-                </div>
-              ) : null}
-            </div>
-          </div>
-
           <Section title="六节点进度">
             <StageRail row={version} init={init} />
           </Section>

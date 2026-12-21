@@ -176,6 +176,8 @@ def _project_of_write(conn: sqlite3.Connection, action: str, target: str) -> str
         return target.split("/", 1)[0]
     if action in ("version.spec.unlink", "version.bug_found.effect", "version.release", "version.release.preflight"):
         return target.split("/", 1)[0]
+    if action in ("version.carry_over", "version.remount"):
+        return target.split("/", 1)[0]
     if action == "table.create":
         return target
     if action.startswith("table."):
@@ -275,7 +277,10 @@ def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: st
         from . import identity
 
         identity.enforce_action(conn, caller, action, target)
-    record_write(conn, project_id)
+    # 顺延仅在真正写入新账本/关系时由 carry_flow 在事务末尾记一次代次；
+    # 幂等重放或失败回滚不递增。
+    if action not in ("version.carry_over", "version.remount"):
+        record_write(conn, project_id)
 
 
 def reject_generic_release(

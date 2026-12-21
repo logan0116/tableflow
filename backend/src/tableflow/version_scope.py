@@ -13,7 +13,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import init_flow, version_numbering, version_stage, write_service
+from . import contract_binding, identity, init_flow, version_alive, version_numbering, version_stage, write_service
 from .errors import WriteError
 
 _BODY_KEYS = frozenset({"requirements", "bugs"})
@@ -103,6 +103,15 @@ def _require_dev_owner(conn: sqlite3.Connection, project_id: str, caller) -> str
         raise WriteError("版本范围追加必须使用有效的项目 API Key", status=401, code="auth_required")
     if getattr(caller, "project_id", None) and caller.project_id != project_id:
         raise WriteError(f"该 API Key 未绑定项目 {project_id}", status=403, code="forbidden")
+    if contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT:
+        agent = identity.resolve_agent(conn, caller, project_id)
+        if agent["role"] != "dev":
+            raise WriteError(
+                f"只有开发 Agent 可以追加版本范围；{agent['id']} 不是开发 Agent",
+                status=403,
+                code="forbidden",
+            )
+        return agent["id"]
     state = init_flow._load_state(conn, project_id)
     if not state["exists"] or not state["managed_pilot"]:
         raise WriteError("项目未启用受管试点，不能追加版本范围", status=403)
@@ -142,20 +151,87 @@ def _validate_state(  # P11：追加窗口门禁
     if status != "planned":
         raise WriteError(f"只有发布状态为 planned 的版本可以追加范围；当前是 {status or '空'}")
     stage_values = {key: version_values.get(field["id"]) for key, field in by_key.items()}
-    if stage_values["dev_accept"] == "done":
-        raise WriteError("开发验收已通过，不能再向版本追加需求/bug")
-    if stage_values["dev_accept"] not in ("todo", "doing", "failed"):
-        raise WriteError(
-            f"开发验收状态 {stage_values['dev_accept'] or '空'} 不允许追加；只允许 todo/doing/failed"
-        )
     for key in ("test", "test_accept"):
         if stage_values[key] != "todo":
             raise WriteError(
                 f"版本已进入测试阶段（「{_REQUIRED_STAGE_LABELS[key]}」={stage_values[key] or '空'}），"
-                "不能再追加需求/bug"
+                "不能再追加需求/bug 或接收顺延/重挂载对象"
             )
+    if stage_values["dev_accept"] == "done":
+        raise WriteError(
+            "开发验收已通过（清单已冻结），不能再向版本追加需求/bug，"
+            "也不能接收顺延/重挂载对象"
+        )
+    if stage_values["dev_accept"] not in ("todo", "doing", "failed"):
+        raise WriteError(
+            f"开发验收状态 {stage_values['dev_accept'] or '空'} 不允许追加；只允许 todo/doing/failed"
+        )
     reset_fields = [by_key[key]["name"] for key in _DEV_STAGE_KEYS]
     return stage_values, reset_fields
+
+
+def validate_target_window(
+    conn: sqlite3.Connection,
+    project_id: str,
+    version_id: str,
+    fields: dict[str, sqlite3.Row],
+    version_values: dict[str, Any],
+    nodes: list[tuple[sqlite3.Row, str | None]],
+) -> tuple[dict[str, str], list[str]]:
+    """134：普通追加/顺延/重挂载共用的目标接收窗口与统一退灯判定。"""
+    status_field = _field(fields, "发布状态")
+    if status_field is None:
+        raise WriteError("版本表缺少「发布状态」字段")
+    status = version_values.get(status_field["id"])
+    if status == "released":
+        raise WriteError(
+            f"版本 {version_id} 已发布（released），历史只读，"
+            "不能追加范围或接收顺延/重挂载对象",
+            status=400,
+        )
+    if status == "dropped":
+        raise WriteError(
+            f"版本 {version_id} 已关闭（dropped），历史只读，"
+            "不能追加范围或接收顺延/重挂载对象",
+            status=409,
+        )
+    if status != "planned":
+        raise WriteError(
+            f"版本 {version_id} 发布状态为 {status or '空'}，必须为 planned 且未关闭/未发布",
+            status=409,
+        )
+    if conn.execute(
+        "SELECT 1 FROM deliveries WHERE project_id = ? AND version_id = ?",
+        (project_id, version_id),
+    ).fetchone() is not None:
+        raise WriteError(
+            f"版本 {version_id} 已封版/已发布，不能追加范围或接收顺延/重挂载对象",
+            status=409,
+        )
+    problems: list[str] = []
+    alive_blocked = (
+        contract_binding.binding(conn, project_id)["contract"]
+        == contract_binding.IDENTITY_CONTRACT
+        and not version_alive.is_alive(fields, version_values)
+    )
+    if alive_blocked:
+        problems.append(
+            "alive=false（已完成/已关闭/已发布），历史只读"
+        )
+    result: tuple[dict[str, str], list[str]] | None = None
+    try:
+        result = _validate_state(version_values, fields, nodes)
+    except WriteError as exc:
+        stage_problem = str(exc)
+        if stage_problem:
+            problems.append(stage_problem)
+    if problems:
+        raise WriteError(
+            f"版本 {version_id} 不可接收范围对象：" + "；".join(problems),
+            status=409 if alive_blocked else 400,
+        )
+    assert result is not None
+    return result
 
 
 def append_scope(
@@ -184,12 +260,13 @@ def append_scope(
     version_values = _row(conn, version_table_id, version_id)
     if version_values is None:
         raise WriteError(f"版本不存在：{version_id}", status=404)
-    _, reset_fields = _validate_state(version_values, fields, nodes)
-    if conn.execute(
-        "SELECT 1 FROM deliveries WHERE project_id = ? AND version_id = ?",
-        (project_id, version_id),
-    ).fetchone() is not None:
-        raise WriteError(f"版本 {version_id} 已封版，不能再追加需求/bug")
+    identity_project = (
+        contract_binding.binding(conn, project_id)["contract"]
+        == contract_binding.IDENTITY_CONTRACT
+    )
+    _, reset_fields = validate_target_window(
+        conn, project_id, version_id, fields, version_values, nodes
+    )
     latest = init_flow._latest_delegation(conn, project_id, version_id)
     if latest is None:
         raise WriteError(f"版本 {version_id} 尚未写入开发责任，不能追加范围")
@@ -197,13 +274,14 @@ def append_scope(
         raise WriteError(
             f"当前执行主体 {subject} 不是版本 {version_id} 的开发责任主体"
         )
-    state = init_flow._load_state(conn, project_id)
-    entry = next(
-        (item for item in state["entries"] if item.get("id") == latest.get("dev_entry")),
-        None,
-    )
-    if entry is None or entry.get("agent_id") != subject or not entry.get("active", True):
-        raise WriteError("版本开发责任入口无效或已停用，不能追加范围")
+    if contract_binding.binding(conn, project_id)["contract"] != contract_binding.IDENTITY_CONTRACT:
+        state = init_flow._load_state(conn, project_id)
+        entry = next(
+            (item for item in state["entries"] if item.get("id") == latest.get("dev_entry")),
+            None,
+        )
+        if entry is None or entry.get("agent_id") != subject or not entry.get("active", True):
+            raise WriteError("版本开发责任入口无效或已停用，不能追加范围")
 
     indep_field = _field(fields, "独立需求管理")
     dep_field = _field(fields, "依赖需求管理")
@@ -214,10 +292,6 @@ def append_scope(
     dep_table_id = _table_id(conn, project_id, "依赖变更需求")
     bug_table_id = _table_id(conn, project_id, "缺陷")
     bug_fields = write_service._fields_map(conn, bug_table_id)
-    bug_status_field = _field(bug_fields, "状态")
-    bug_found_field = _field(bug_fields, "发现版本号")
-    if bug_status_field is None or bug_found_field is None:
-        raise WriteError("缺陷表缺少「状态」或「发现版本号」字段")
 
     existing_indep = _ids_at(version_values, indep_field)
     existing_dep = _ids_at(version_values, dep_field)
@@ -265,6 +339,22 @@ def append_scope(
             "already": {"requirements": already_requirements, "bugs": already_bugs},
             "reset_stages": [],
         }
+    if identity_project:
+        for requirement_id in added_indep:
+            version_alive.raise_mount_conflicts(
+                conn, project_id, indep_table_id, requirement_id,
+                exclude_versions={version_id},
+            )
+        for requirement_id in added_dep:
+            version_alive.raise_mount_conflicts(
+                conn, project_id, dep_table_id, requirement_id,
+                exclude_versions={version_id},
+            )
+        for bug_id in added_bugs:
+            version_alive.raise_mount_conflicts(
+                conn, project_id, bug_table_id, bug_id,
+                exclude_versions={version_id},
+            )
 
     # P12：追加有新增时退回第一灯并保留用例/run；P13：历史bug校验
     values: dict[str, Any] = {}

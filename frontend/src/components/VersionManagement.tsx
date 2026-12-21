@@ -1,28 +1,16 @@
 import { useState } from "react";
 
 import type { Health } from "../api";
-import type { ProjectInitView, ProjectOverview, Row } from "../types";
+import type { ProjectOverview, Row } from "../types";
 import type { WorkspaceData } from "../workspace-data";
 import {
-  actionFor,
   conditionLabel,
   deployed,
-  agentName,
-  nameAgents,
   releaseLabel,
   valueOf,
-  workEventLabels,
 } from "../workspace";
 import { VersionLights } from "./VersionProgress";
 import { versionRangeItems } from "../version-range";
-
-function stamp(value?: string | null): string {
-  if (!value) return "时间未记录";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-}
 
 function ReleaseChip({ value, mini = false }: { value: unknown; mini?: boolean }) {
   return (
@@ -37,53 +25,6 @@ function Chevron() {
     <svg className="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <path d="m9 6 6 6-6 6" />
     </svg>
-  );
-}
-
-export function VersionNextBar({
-  version,
-  init,
-  data,
-  onOpenDetail,
-  onOpenTopology,
-}: {
-  version: Row;
-  init: ProjectInitView | null;
-  data: WorkspaceData | null;
-  onOpenDetail: (versionId: string) => void;
-  onOpenTopology: () => void;
-}) {
-  const hint = actionFor(init, data, version.id);
-  const hintTitle = nameAgents(init, hint.title);
-  const hintReason = nameAgents(init, hint.reason);
-  const receiptWork = hint.workId ? data?.work.find((item) => item.work_id === hint.workId) : undefined;
-  const receipt = receiptWork?.last_receipt;
-  return (
-    <div className="next-bar" data-tone="action">
-      <span className="next-label">
-        下一步 <span className="next-ver">{version.id}</span>
-      </span>
-      <div className="next-body">
-        <div className="next-title">{hintTitle}</div>
-        <div className="next-reason">{hintReason}</div>
-        {receipt ? (
-          <div className="next-receipt">
-            最近回执 · {agentName(init, receipt.subject_id) || "未署名"} {workEventLabels[receipt.kind] ?? receipt.kind} · {stamp(receipt.created_at)}
-          </div>
-        ) : null}
-      </div>
-      <div className="next-side">
-        {hint.target === "topology" ? (
-          <button type="button" className="btn" onClick={onOpenTopology}>
-            {hint.label} <span aria-hidden="true">→</span>
-          </button>
-        ) : (
-          <button type="button" className="btn" onClick={() => onOpenDetail(version.id)}>
-            {hint.label} <span aria-hidden="true">→</span>
-          </button>
-        )}
-      </div>
-    </div>
   );
 }
 

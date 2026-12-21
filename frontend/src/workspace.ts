@@ -3,11 +3,11 @@ import type { WorkspaceData, WorkspaceDeployment } from "./workspace-data";
 
 export const pages = {
   home: "版本管理",
-  topology: "项目拓扑",
   specs: "独立规格需求",
   deps: "依赖变更需求",
   bugs: "缺陷",
   cases: "测试用例",
+  topology: "项目拓扑",
 } as const;
 export type Page = keyof typeof pages;
 export type TablePage = "specs" | "deps" | "bugs" | "cases";

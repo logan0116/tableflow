@@ -49,10 +49,31 @@ def _create_version(client, key, version):
     return resp
 
 
+def _end_source(db, fids, row_id="v1.0.0", *, test_status="failed"):
+    vf = fids["t-ver"]
+    conn = sqlite3.connect(db)
+    try:
+        raw = conn.execute(
+            "SELECT data FROM row_records WHERE table_id='t-ver' AND id=?", (row_id,)
+        ).fetchone()[0]
+        data = json.loads(raw)
+        data[vf["测试验收"]] = test_status
+        if "alive" in vf:
+            data[vf["alive"]] = False
+        conn.execute(
+            "UPDATE row_records SET data=? WHERE table_id='t-ver' AND id=?",
+            (json.dumps(data, ensure_ascii=False), row_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def test_119_explicit_carryover_idempotent_and_rejections(tmp_path, monkeypatch):
     client, db, keys, fids = _env(tmp_path, monkeypatch)
     dev_key = keys["dev"]
     try:
+        _end_source(db, fids)
         _create_version(client, dev_key, "v1.1.0")
         _create_version(client, dev_key, "v1.2.0")
         url = f"/api/agent/projects/{PROJECT}/versions/v1.0.0/carry-over"
@@ -188,6 +209,7 @@ def test_119_release_and_close_require_valid_carryover(tmp_path, monkeypatch):
         assert "顺延" in close.text
         # 目标版本再顺延到 v1.2.0 后可关闭
         _create_version(client, dev_key, "v1.2.0")
+        _end_source(db, fids, "v1.1.0")
         r2 = client.post(
             f"/api/agent/projects/{PROJECT}/versions/v1.1.0/carry-over",
             json={"target_version": "v1.2.0", "object_id": "REQ-1", "reason": "继续顺延"},

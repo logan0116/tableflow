@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import admin, auth, contract_binding, dual_state
+from . import admin, auth, bootstrap, contract_binding, dual_state
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -22,6 +22,7 @@ DEV_ONLY_ACTIONS = {
     "version.scope.append",
     "version.spec.unlink",
     "version.carry_over",
+    "version.remount",
     "version.release.preflight",
     "version.release",
     "version.bug_found.effect",
@@ -124,11 +125,9 @@ def init_identity_project(conn: sqlite3.Connection, project_id: str, body: dict[
                     "请先执行显式契约迁移，identity/init 不会静默改绑",
                     status=409, code="contract_mismatch",
                 )
-    if not existed:
-        name = body.get("name")
-        if not isinstance(name, str) or not name.strip():
-            raise WriteError("项目不存在时必须提供 name（非空字符串）")
-        conn.execute("INSERT INTO projects (id, name) VALUES (?, ?)", (project_id, name.strip()))
+    project_name = body.get("name")
+    if not existed and (not isinstance(project_name, str) or not project_name.strip()):
+        raise WriteError("项目不存在时必须提供 name（非空字符串）")
     raw_agents = body.get("agents")
     if raw_agents is None:
         specs = [dict(item) for item in DEFAULT_AGENT_SPECS]
@@ -149,8 +148,24 @@ def init_identity_project(conn: sqlite3.Connection, project_id: str, body: dict[
     names = [item["name"] for item in specs]
     if len(names) != len(set(names)):
         raise WriteError("Agent 名称不能重复")
+    if existed and contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT:
+        for spec in specs:
+            existing = conn.execute(
+                "SELECT role FROM project_agents WHERE project_id = ? AND name = ?",
+                (project_id, spec["name"]),
+            ).fetchone()
+            if existing is not None and existing["role"] != spec["role"]:
+                raise WriteError(
+                    f"同名 Agent {spec['name']} 角色冲突：已有 {existing['role']}，请求 {spec['role']}"
+                )
 
+    if not existed:
+        conn.execute(
+            "INSERT INTO projects (id, name) VALUES (?, ?)",
+            (project_id, str(project_name).strip()),
+        )
     contract_binding.bind_identity_project(conn, project_id)
+    ensured = bootstrap.ensure_business_tables(conn, project_id)
     token = admin.admin_token()
     result_agents: list[dict[str, Any]] = []
     result_keys: list[dict[str, Any]] = []
@@ -225,11 +240,15 @@ def init_identity_project(conn: sqlite3.Connection, project_id: str, body: dict[
         ("admin", f"{project_id}/identity", _now()),
     )
     conn.commit()
+    readiness = project_readiness(conn, project_id)
     return {
         "project_id": project_id,
         "contract": contract_binding.IDENTITY_CONTRACT,
         "agents": result_agents,
         "keys": result_keys,
+        "business_tables": ensured,
+        "readiness": readiness,
+        "ready": readiness["ready"],
     }
 
 
@@ -318,6 +337,7 @@ def identity_view(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
         for item in keys_rows
         if item["subject_id"] in role_by_agent
     ]
+    readiness = project_readiness(conn, project_id)
     return {
         "project_id": project_id,
         "contract": current["contract"],
@@ -325,6 +345,45 @@ def identity_view(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
         "agents": agents,
         "keys": keys,
         "connectivity_checks": _connectivity_rows(conn, project_id),
+        "business_tables_ready": readiness["business_tables_ready"],
+        "ready": readiness["ready"],
+        "readiness": readiness,
+    }
+
+
+def project_readiness(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
+    """127：身份项目启动就绪检查；缺表/字段/Agent/Key 时 fail-closed。"""
+    current = contract_binding.binding(conn, project_id)
+    tables = bootstrap.business_readiness(conn, project_id)
+    problems: list[str] = []
+    if current["contract"] != contract_binding.IDENTITY_CONTRACT:
+        problems.append(
+            f"项目契约不是 {contract_binding.IDENTITY_CONTRACT}：{current['contract']}"
+        )
+    problems.extend(tables["problems"])
+    agents = list_agents(conn, project_id)
+    active_roles = {item["role"] for item in agents if item["status"] == "active"}
+    for role in ("dev", "test"):
+        if role not in active_roles:
+            problems.append(f"缺少活跃{ROLE_LABELS[role]} Agent")
+    for agent in agents:
+        if agent["status"] != "active":
+            continue
+        key_row = conn.execute(
+            "SELECT 1 FROM api_keys WHERE project_id = ? AND subject_id = ?"
+            " AND revoked_at IS NULL LIMIT 1",
+            (project_id, agent["id"]),
+        ).fetchone()
+        if key_row is None:
+            problems.append(f"Agent「{agent['name']}」缺少有效 API Key")
+    return {
+        "ready": not problems,
+        "contract": current["contract"],
+        "identity_model": current["contract"] == contract_binding.IDENTITY_CONTRACT,
+        "business_tables_ready": tables["tables_ready"],
+        "missing_tables": tables["missing_tables"],
+        "missing_fields": tables["missing_fields"],
+        "problems": problems,
     }
 
 
@@ -451,6 +510,7 @@ def validate_row_write(
     creating: bool,
     row_id: str | None = None,
     allow_version_scope_update: bool = False,
+    derived_stage_resets: frozenset[str] = frozenset(),
 ) -> None:
     row = conn.execute("SELECT name, project_id FROM tables WHERE id = ?", (table_id,)).fetchone()
     if row is None:
@@ -497,6 +557,8 @@ def validate_row_write(
             fid = name_to_id.get(name)
             if fid and merged.get(fid) != previous.get(fid):
                 if allow_version_scope_update and merged.get(fid) == "todo":
+                    continue
+                if name in derived_stage_resets and merged.get(fid) == "todo":
                     continue
                 if role != owner:
                     raise WriteError(

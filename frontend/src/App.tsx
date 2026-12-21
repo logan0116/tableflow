@@ -15,7 +15,7 @@ import { EmptyState } from "./components/EmptyState";
 import { RelationListModal } from "./components/RelationListModal";
 import { RelationModal } from "./components/RelationModal";
 import { TopologyPage } from "./components/TopologyPage";
-import { VersionManagement, VersionNextBar } from "./components/VersionManagement";
+import { VersionManagement } from "./components/VersionManagement";
 import { VersionModal } from "./components/VersionModal";
 import { useRead } from "./hooks/useRead";
 import { boardTables } from "./table-kind";
@@ -349,7 +349,6 @@ export default function App() {
             <path fill="#b9c8dd" d="M12 11h7v3h-7zM12 15h4v3h-4z" />
           </svg>
           TableFlow
-          <span className="readonly-tag">业务只读</span>
         </div>
         <span className="top-rule" />
         <span className="top-project">{project?.name ?? "未选择项目"}</span>
@@ -417,15 +416,6 @@ export default function App() {
               </h1>
             </div>
           </div>
-          {page === "home" && currentVersion && versionTable.data ? (
-            <VersionNextBar
-              version={currentVersion}
-              init={init.data}
-              data={workspace.data}
-              onOpenDetail={(versionId) => setDetailVersionId(versionId)}
-              onOpenTopology={() => go({ page: "topology", table: "", row: "" })}
-            />
-          ) : null}
           <div className="tabs" role="tablist" aria-label="页面">
             {pageOrder.map((key) => (
               <button

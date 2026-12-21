@@ -171,3 +171,24 @@ def test_prepare_managed_requires_selected_test_agent() -> None:
     except skill.SkillFailure as exc:
         assert "--select" in str(exc)
     assert client.calls == []
+
+
+class _MigratedIdentityClient:
+    project = "proj"
+
+    def get(self, path):
+        if path.endswith("/identity"):
+            return {"identity_model": True, "contract": "board@8/protocol@5"}
+        return {
+            "initialized": True,
+            "managed_pilot": True,
+            "versions": {
+                VERSION: {"test_agent": "agent-test", "status": "incomplete"},
+            },
+        }
+
+
+def test_managed_version_view_prefers_identity_for_migrated_project() -> None:
+    view = skill._managed_version_view(_MigratedIdentityClient(), _StubReport())
+    assert view is not None
+    assert view.get("identity_model") is True

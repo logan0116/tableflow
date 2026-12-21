@@ -12,7 +12,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import dual_state, init_flow, version_stage
+from . import contract_binding, dual_state, init_flow, version_stage
 from .errors import WriteError
 
 _BODY_KEYS = frozenset({"spec"})
@@ -186,6 +186,17 @@ def _caller_identity(conn: sqlite3.Connection, project_id: str, caller, purpose:
         raise WriteError(f"{purpose}需要有效身份", status=401)
     if getattr(caller, "project_id", None) and caller.project_id != project_id:
         raise WriteError(f"该 API Key 未绑定项目 {project_id}", status=403)
+    if contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT:
+        from . import version_scope
+
+        subject = version_scope._require_dev_owner(conn, project_id, caller)
+        caller_subject = getattr(caller, "subject_id", None) or subject
+        return (
+            subject,
+            getattr(caller, "key_id", None),
+            getattr(caller, "actor", subject),
+            caller_subject,
+        )
     state = init_flow._load_state(conn, project_id)
     if state["exists"] and state["managed_pilot"]:
         from . import version_scope

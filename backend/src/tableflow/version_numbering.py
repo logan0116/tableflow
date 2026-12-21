@@ -11,6 +11,7 @@ import re
 import sqlite3
 from typing import Any
 
+from . import dual_state
 from .errors import WriteError
 
 VERSION_RE = re.compile(r"^v?(\d+(?:\.\d+){2,})(?:[-+][0-9A-Za-z._-]+)?$")
@@ -60,7 +61,9 @@ def historical_bug_problems(
         }
     else:
         bug_fields_by_name = {row["name"]: row for row in bug_fields.values()}
-    status_field = bug_fields_by_name.get("状态")
+    legacy_status_field = bug_fields_by_name.get("状态")
+    dev_status_field = bug_fields_by_name.get("开发状态")
+    test_status_field = bug_fields_by_name.get("测试状态")
     found_field = bug_fields_by_name.get("发现版本号")
     for bug_id in bug_ids:
         row = conn.execute(
@@ -76,11 +79,54 @@ def historical_bug_problems(
             data = {}
         if not isinstance(data, dict):
             data = {}
-        status = data.get(status_field["id"]) if status_field is not None else None
-        if status not in ("open", "fixing"):
-            problems.append(
-                f"缺陷 {bug_id} 状态为 {status or '空'}；只允许挂状态为 open/fixing 的历史缺陷"
-            )
+        if dev_status_field is not None or test_status_field is not None:
+            if dev_status_field is None or test_status_field is None:
+                problems.append(
+                    f"缺陷 {bug_id} 双状态字段不完整：缺少「开发状态」或「测试状态」"
+                )
+            else:
+                dev_status = data.get(dev_status_field["id"])
+                test_status = data.get(test_status_field["id"])
+                if dev_status in (None, ""):
+                    dev_status = "pending"
+                if test_status in (None, ""):
+                    test_status = "pending"
+                if dev_status not in dual_state.DEV_STATUS_VALUES:
+                    problems.append(
+                        f"缺陷 {bug_id} 开发状态为 {dev_status or '空'}，无法判定历史缺陷"
+                    )
+                elif dev_status in ("rejected", "dropped"):
+                    problems.append(
+                        f"缺陷 {bug_id} 开发状态为 {dev_status}（不修复/放弃），"
+                        "不能挂到修复版本"
+                    )
+                if test_status not in dual_state.TEST_STATUS_VALUES:
+                    problems.append(
+                        f"缺陷 {bug_id} 测试状态为 {test_status or '空'}，无法判定历史缺陷"
+                    )
+                elif test_status == "passed":
+                    problems.append(
+                        f"缺陷 {bug_id} 测试状态为 passed（测试已关闭），"
+                        "不能挂到修复版本"
+                    )
+                elif test_status == "na":
+                    missing = dual_state.na_missing_fields(bug_fields, data)
+                    if missing:
+                        problems.append(
+                            f"缺陷 {bug_id} 测试状态为 na 但缺少本次裁决字段："
+                            + "、".join(missing)
+                        )
+                    else:
+                        problems.append(
+                            f"缺陷 {bug_id} 测试状态为 na（测试已关闭/不适用），"
+                            "不能挂到修复版本"
+                        )
+        else:
+            status = data.get(legacy_status_field["id"]) if legacy_status_field is not None else None
+            if status not in ("open", "fixing"):
+                problems.append(
+                    f"缺陷 {bug_id} 状态为 {status or '空'}；只允许挂状态为 open/fixing 的历史缺陷"
+                )
         if found_field is None:
             problems.append(f"缺陷表缺少「发现版本号」字段，无法校验缺陷 {bug_id}")
             continue

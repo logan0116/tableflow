@@ -24,10 +24,13 @@ def _load():
 class _Client:
     project = "p083"
 
-    def __init__(self, view):
+    def __init__(self, view, identity=None):
         self.view = view
+        self.identity = identity if identity is not None else {"identity_model": False}
 
     def get(self, path):
+        if path.endswith("/identity"):
+            return self.identity
         return self.view
 
 
@@ -54,3 +57,15 @@ def test_dev_check_keeps_seal_when_test_responsibility_exists() -> None:
         "versions": {"v1.20.4": {"status": "effective", "test_agent": "agent-test"}},
     }
     assert module._seal_required(_Client(view), _Args()) is True
+
+
+def test_dev_check_skips_legacy_managed_seal_for_migrated_identity_project() -> None:
+    module = _load()
+    # 迁移到 board@8 后旧 project_inits 行只读保留，不得据此自动进入旧受管封版。
+    view = {
+        "initialized": True,
+        "managed_pilot": True,
+        "versions": {"v1.20.4": {"status": "incomplete", "test_agent": "agent-test"}},
+    }
+    identity = {"identity_model": True, "contract": "board@8/protocol@5"}
+    assert module._seal_required(_Client(view, identity), _Args()) is False

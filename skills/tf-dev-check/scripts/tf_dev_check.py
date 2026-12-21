@@ -240,9 +240,21 @@ def _project_init_view(client) -> dict:
         return {}
 
 
+def _is_identity_project(client) -> bool:
+    try:
+        view = client.get(f"/api/projects/{client.project}/identity")
+    except SkillFailure:
+        return False
+    return isinstance(view, dict) and bool(view.get("identity_model"))
+
+
 def _seal_required(client, args) -> bool:
     if getattr(args, "seal", False):
         return True
+    if _is_identity_project(client):
+        # board@8 身份项目：迁移遗留的旧 project_inits 只读保留，不再自动进入
+        # 旧受管试点的“一次封版”；需要封版时由调用方显式 --seal。
+        return False
     view = _project_init_view(client)
     if not (view.get("initialized") and view.get("managed_pilot")):
         return False

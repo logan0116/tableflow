@@ -66,7 +66,7 @@ python3 scripts/tf_release.py --version v1.20.13 --drop-for-bug --reason "发现
 
 - 不构建软件包/镜像、不部署、不推镜像仓库。
 - 不推进六灯、不改节点、不改范围/用例/run。
-- 不删除版本行；不关闭`released`或已封版版本。
+- 不删除版本行；`dropped` 与 `released` 版本均不可物理删除且历史只读；不关闭`released`或已封版版本。
 - 不判断某条用例该不该失败——那是 `tf-test-check` 的事。
 
 
@@ -74,3 +74,5 @@ python3 scripts/tf_release.py --version v1.20.13 --drop-for-bug --reason "发现
 
 - 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
 - 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。
+- 133-AR：⑥终态/released/dropped 版本 `alive=false`；单活范围挂载约束与历史回填兼容；未通过对象仅显式 `version.remount` 重挂载。
+- 131-AR：发布预检/发布/普通关闭统一按有效范围判定，只有当前有效显式顺延/重挂载账本可排除未通过项；无有效账本或 125 过期仍严格阻断，不放宽门禁、不伪造完成或改写历史。

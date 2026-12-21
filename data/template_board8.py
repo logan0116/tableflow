@@ -55,6 +55,11 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
         "dep": ("回归状态", "d-regress", "d-dev-status", "d-test-status"),
         "bug": ("状态", "b-status", "b-dev-status", "b-test-status"),
     }
+    na_fields = (
+        ("na-reason", "测试不适用理由"),
+        ("na-adjudicator", "测试裁决人"),
+        ("na-evidence", "测试证据"),
+    )
     for table in tables:
         suffix = table["id"].rsplit("-", 1)[-1]
         if suffix not in specs:
@@ -76,6 +81,11 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                     test_fid, "测试状态", "enum",
                     {"items": TEST_STATUS, "constraints": {"required": True}, "default": "pending"},
                 ))
+                base_prefix = old_key.split("-", 1)[0]
+                for key_suffix, label in na_fields:
+                    fields.append((
+                        fprefix(f"{base_prefix}-{key_suffix}"), label, "text", None,
+                    ))
             else:
                 fields.append((fid, name, ftype, options))
         table["fields"] = fields
@@ -125,4 +135,12 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 options = _replace_value(options, old_to_new)
             new_fields.append((fid, name, ftype, options))
         table["fields"] = new_fields
+    for table in tables:
+        if str(table["id"]).endswith("-ver"):
+            table["fields"].append((
+                fprefix("v-alive"),
+                "alive",
+                "boolean",
+                {"default": True, "constraints": {"required": True}},
+            ))
     return tables

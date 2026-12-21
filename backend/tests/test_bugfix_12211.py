@@ -62,10 +62,30 @@ def _close(client, key, version, vfid):
     )
 
 
+def _end_source(db, fids):
+    vf = fids["t-ver"]
+    conn = sqlite3.connect(db)
+    try:
+        raw = conn.execute(
+            "SELECT data FROM row_records WHERE table_id='t-ver' AND id='v1.0.0'"
+        ).fetchone()[0]
+        data = json.loads(raw)
+        data[vf["测试验收"]] = "failed"
+        data[vf["alive"]] = False
+        conn.execute(
+            "UPDATE row_records SET data=? WHERE table_id='t-ver' AND id='v1.0.0'",
+            (json.dumps(data, ensure_ascii=False),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def test_bug_119_c04_carryover_not_double_counted(tmp_path, monkeypatch):
-    client, _db, keys, fids = _env(tmp_path, monkeypatch)
+    client, db, keys, fids = _env(tmp_path, monkeypatch)
     dev_key, test_key = keys["dev"], keys["test"]
     try:
+        _end_source(db, fids)
         _create_version(client, dev_key, "v1.1.0")
         for object_id, kind in (("REQ-1", "indep"), ("DEP-1", "dep")):
             r = client.post(

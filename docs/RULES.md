@@ -1038,6 +1038,131 @@ ver.found 按发现版本自动维护；ver.bugs 为人工挂载待清集合；
 
 把本版发现的缺陷再人工挂入关联的已知bug。
 
+#### R-VER-012　终态版本历史只读且不可物理删除
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_version_history_delete_126.py`
+
+**规则**
+
+dropped 与 released 版本属于终态历史，不可物理删除；通用 PATCH、批量写、
+生命周期/范围/顺延等入口对终态版本统一拒绝写入且失败零写入；原范围、处理记录、
+顺延账本、执行与验收证据必须完整保留，不因删除或改写产生悬空引用；planned
+未关闭版本的既有删除/更新规则保持不变，旧契约项目同样适用。
+
+**判定**
+
+version.release_status ∈ {dropped, released} ⇒ 更新/删除/批量/生命周期写入拒绝
+∧ 原范围/顺延账本/证据保留 ∧ 失败零写入
+
+**反例**
+
+已关闭 dropped 且持有顺延账本的版本仍被删除接口物理删除；终态版本被通用 PATCH
+或批量写改写；批量写含终态版本时部分写入未整批回滚。
+
+#### R-VER-013　版本 alive 状态、单活范围挂载与显式重挂载
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_version_alive_remount_133.py`
+
+**规则**
+
+board@8 版本表具有布尔 alive 字段，新建默认 true；⑥测试验收写入 done/failed 终态
+同事务置 alive=false（不要求六节点全 done），版本 released/dropped 同为非 alive；
+alive 由系统维护，不接受通用写直接改写。既有 board@8 项目幂等补齐并按终态回填
+（不改写已有历史），旧契约项目不强行迁入。仅版本范围挂载（独立需求管理/依赖需求
+管理/关联的已知bug）表示对象归属；同一需求/Bug 不能被新挂载到多个 alive 版本，
+建版/范围追加/顺延/重挂载统一校验，历史重复挂载只读保留不自动清理。alive=false
+的未通过对象只能在用户显式调用 version.remount 且目标为 planned/alive=true/
+未封版/普通范围追加窗口时，按 132 原子账本/重算/代次/审计路径重挂载；无自动挂载。
+
+**判定**
+
+alive 默认 true ∧ ⑥ done/failed 同事务 alive=false ∧ 单活范围挂载冲突拒绝零写入
+∧ 历史回填幂等保留历史 ∧ version.remount 显式/权限/窗口/幂等/原子 ∧ 无自动挂载
+
+**反例**
+
+同一需求同时新挂两个 alive 版本；历史重复挂载在迁移时被删除；⑥终态仍 alive=true；
+未显式调用重挂载就自动把未通过对象挂到后续版本。
+
+#### R-VER-014　原计划完整保留与有效交付范围统一门禁
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_carryover_delivery_gates_131.py`
+
+**规则**
+
+源版本原计划始终保留完整项数与真实完成数（如 8/10），未通过对象不得伪造完成或
+测试通过；仅持当前有效显式顺延/重挂载快照且未闭环的对象可从事源版本有效交付范围
+排除。③开发、④开发验收、⑤测试、⑥测试验收以及发布预检/发布/普通关闭统一使用
+该有效范围判定；无有效账本或 125 快照过期时恢复原严格阻断，不放宽原发布/关闭
+必要条件、不自动改灯或自动重挂载。目标版本完成未通过对象后，源版本历史计划、
+完成进度与证据保持不变；账本/重算/代次/审计复用 132 原子事务。
+
+**判定**
+
+原计划分母不变 ∧ 完成数仅计真实完成 ∧ 有效显式账本才排除 ∧ ③④⑤⑥/发布/关闭一致
+∧ 无有效账本或过期保持严格阻断 ∧ 目标完成后源历史 8/10 不变 ∧ 无自动重挂载
+
+**反例**
+
+把顺延/未通过项伪造成完成或 10/10；无有效账本却放行发布/关闭；目标完成后源版本
+历史进度被改写；未显式触发就自动重新挂载。
+
+#### R-VER-015　顺延/重挂载目标窗口与普通范围追加统一
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_carryover_target_window_134.py`
+
+**规则**
+
+普通范围追加、显式顺延（version.carry_over）与显式重挂载（version.remount）共用同一
+目标窗口：目标版本必须 planned、alive=true、未封版、④开发验收≠done（允许
+todo/doing/failed）、⑤测试与⑥测试验收均为 todo；不满足时统一拒绝并整批零写入，
+不静默扩大范围、不退回已 done 的④或改写终态历史。合法接收有实际新增时复用普通追加
+退灯规则把①/②/③/④置 todo（⑤⑥保持 todo），保留原用例清单、测试用例/run、测试
+版本号与历史证据；无新增幂等不改灯。旧契约保持原行为。
+
+**判定**
+
+target(planned ∧ alive=true ∧ 未封版 ∧ dev_accept∈{todo,doing,failed} ∧ test=test_accept=todo)
+∧ 三入口统一判定/退灯 ∧ 失败零写入 ∧ 原清单/run/证据保留 ∧ 旧契约不变
+
+**反例**
+
+④done/已封版/测试阶段/已发布/已关闭/alive=false 目标仍接收顺延或重挂载；顺延成功
+只写关系不退灯；三入口对同一目标状态判定不一致；失败留下部分关系/账本/灯位写入。
+
+#### R-VER-016　空白项目完整业务闭环可复验与独立验收分离
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_business_flow_validation_135.py`
+
+**规则**
+
+从真正空白项目（临时 SQLite + 环回服务）通过初始化、双 Agent 接入、登记需求/缺陷、
+建版、①②③④⑤⑥、追加用例自动退灯、失败返工、部分显式顺延/重挂载、发布预检、
+下一版本承接与历史回看形成可重复自动化闭环；逐项输出已修复/未复现/待确认清单、
+脱敏证据与可复跑报告。本地自动化回归与测试 Agent 独立验收按主体/凭据/入口/时间
+分离，不以全量测试通过替代独立验收；失败即停保留现场，不改历史/不伪造状态，
+不访问或修改协调端/生产/8091/155，不发布、不部署。
+
+**判定**
+
+空白项目闭环自动化可复跑且断言/证据齐全 ∧ 失败注入停下并保留现场 ∧
+证据脱敏无 Key/口令 ∧ 本地回归与独立验收分开标注 ∧ 不触碰协调端/生产/不发布部署
+
+**反例**
+
+用预置项目/预置业务行代替空白初始化；失败跳过或删除证据；把本地全量测试结果
+冒充测试 Agent 独立验收；自动化连接/修改生产或协调端；证据泄漏 Key/口令。
+
 #### R-WORK-001　工作状态与领取有效期
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine
@@ -1438,26 +1563,31 @@ append_scope(added≠∅) ⇒ 前四灯=todo ∧ 用例/清单/run 不清空
 
 追加后不退回第一灯，或清空已有用例/run 记录；只在用例库补用例却退灯。
 
-#### R-PLAN-003　追加 bug 只允许历史 open/fixing 缺陷
+#### R-PLAN-003　追加 bug 只允许历史未闭环缺陷（双状态/旧契约自适应）
 
 - 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
 - 来源文件：`docs/rules/current/process/plan.yaml`
 - 旧编号：`P13`
-- 校验测试：`backend/tests/test_version_scope_append_084.py`
+- 校验测试：`backend/tests/test_version_scope_append_084.py`, `backend/tests/test_historical_bug_dual_state_129.py`
 
 **规则**
 
 追加到版本的 bug 必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，
-状态只允许 open/fixing；不修改 bug 任何字段。发现版本仍保留首次登记时的版本。
+且缺陷尚未闭环；不修改 bug 任何字段，发现版本仍保留首次登记时的版本。旧契约缺陷按旧
+「状态」字段只允许 open/fixing；board@8 双状态按「开发状态」「测试状态」判定：开发状态
+rejected/dropped（不修复/放弃）或测试状态 passed/有效 na（测试已关闭）不可挂，开发状态
+done 仅表示开发已解决、测试未关闭时仍可按历史缺陷挂修复版；无效 na 拒绝。
 
 **判定**
 
 append_bug ⇒ found_version 存在 ∧ found_version < target
-∧ bug.status ∈ {open,fixing} ∧ bug 字段不变
+∧ (旧契约 bug.status ∈ {open,fixing}；board@8 测试未关闭 ∧ 开发未放弃/不修复)
+∧ bug 字段不变
 
 **反例**
 
-把发现版本为目标/未来版本或已关闭的 bug 挂到当前版本。
+把发现版本为目标/未来版本或测试已关闭/已放弃的 bug 挂到当前版本；
+把 board@8 开发已解决但测试未关闭的缺陷误当已关闭拒绝。
 
 #### R-PLAN-004　tf-dev-plan 执行 2/4 灯内部编排前四灯
 
@@ -2101,13 +2231,16 @@ evidence[k].startswith('reused:') ⇒ @<version> == 宪法版本
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/stages.yaml`
 - 旧编号：`P18`
-- 校验测试：`backend/tests/test_skill_test_plan_087.py`
+- 校验测试：`backend/tests/test_skill_test_plan_087.py`, `backend/tests/test_case_append_rollback_130.py`
 
 **规则**
 
 版本表以用例清单(→case)记录设计阶段用例、测试用例(→run)记录测试实施；tf-test-plan 内部
 调用 tf-create-case 并只写用例清单，不建 run；第四灯开发验收=done 后拒绝追加，四灯前追加
-保持第二灯 done、第三/四灯退回 todo。tf-dev-check 第四灯发布测试版本并闭合校验：每份独立
+保持第二灯 done、第三/四灯退回 todo。board@8 身份项目由服务端依据清单实际集合变化在同一
+事务自动派生退回开发/开发验收为 todo，测试 Agent 不能直接提交开发灯字段，技能不提交该
+字段；重复/无变化重放不退灯，④冻结/封版后拒绝且保留原清单与执行证据；旧契约保持原兼容
+路径。tf-dev-check 第四灯发布测试版本并闭合校验：每份独立
 规格至少一条来源用例、已知bug全部关联用例入清单；清单有效（每个编号在 case 存在），仅
 无独立规格且无已知缺陷允许空清单；④通过即闭合清单，闭合与封版分开判断，未选测试 Agent
 的版本可有测试版本号且未封版；选版/测试实施/测试验收不触发封版。仅创建用例或缺陷关联
@@ -2117,6 +2250,7 @@ evidence[k].startswith('reused:') ⇒ @<version> == 宪法版本
 
 test_plan ⇒ 写 ver.用例清单 ∧ 不写 run/测试用例 ∧ (dev_accept=done ⇒ 不新增 case)
 ∧ (dev_accept≠done ∧ 新增 ⇒ 测试设计保持 done ∧ 开发/开发验收=todo)
+∧ board@8 退灯由服务端按实际清单变化派生 ∧ 测试 Agent 直接改开发灯 403
 ∧ ④闭合时规格来源用例与已知bug关联用例全覆盖
 
 **反例**
@@ -2206,13 +2340,14 @@ fixing/verifying/doing 时③点绿；有规格或已知bug但空清单把⑤⑥
 - 状态：active ｜ 范围：new ｜ 执行方：engine
 - 来源文件：`docs/rules/current/process/stages.yaml`
 - 旧编号：`P38`
-- 校验测试：`backend/tests/test_audit_p1_104.py`
+- 校验测试：`backend/tests/test_audit_p1_104.py`, `backend/tests/test_historical_bug_dual_state_129.py`
 
 **规则**
 
 版本创建、追加、默认发现版、关闭与发布共用同一版本号定义（支持 v主.次.修、四段与后缀，
-按数字段元组比较）；创建/追加共用历史缺陷校验（存在、open/fixing、发现版本非空且存在且
-严格早于目标），失败零写入、重复追加幂等。①②当前范围/覆盖服务端门禁：①当前三类范围
+按数字段元组比较）；创建/追加共用历史缺陷校验（存在、旧契约 open/fixing 或 board@8 双状态
+未测试关闭/未开发放弃、发现版本非空且存在且严格早于目标），失败零写入、重复追加幂等。
+①②当前范围/覆盖服务端门禁：①当前三类范围
 非空且本版缺陷有复现证据；②重查范围非空并核对独立需求来源用例/已知缺陷关联用例纳入
 清单；退灯/拆分/追加后按当前范围重判，纯变更非空允许空清单，无变化重放不触发；
 旧 X-Agent-Id 兼容和缺清单旧契约保持旧行为。

@@ -12,7 +12,7 @@ from typing import Any
 
 from .db import connect_write, init_schema
 
-KNOWN_TYPES = {"text", "number", "datetime", "enum", "relation", "computed"}
+KNOWN_TYPES = {"text", "number", "datetime", "enum", "relation", "computed", "boolean"}
 TONES = {"neutral", "info", "success", "warning", "danger"}
 
 

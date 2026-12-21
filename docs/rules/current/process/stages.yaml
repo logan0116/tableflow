@@ -36,7 +36,9 @@
   scope: universal
   enforced_by: [skill, engine]
   aliases: [P18]
-  tests: [backend/tests/test_skill_test_plan_087.py]
+  tests:
+    - backend/tests/test_skill_test_plan_087.py
+    - backend/tests/test_case_append_rollback_130.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.4.2
     - RULES_v2.md@2bb5a06#2.4.4
@@ -44,7 +46,10 @@
   statement: |
     版本表以用例清单(→case)记录设计阶段用例、测试用例(→run)记录测试实施；tf-test-plan 内部
     调用 tf-create-case 并只写用例清单，不建 run；第四灯开发验收=done 后拒绝追加，四灯前追加
-    保持第二灯 done、第三/四灯退回 todo。tf-dev-check 第四灯发布测试版本并闭合校验：每份独立
+    保持第二灯 done、第三/四灯退回 todo。board@8 身份项目由服务端依据清单实际集合变化在同一
+    事务自动派生退回开发/开发验收为 todo，测试 Agent 不能直接提交开发灯字段，技能不提交该
+    字段；重复/无变化重放不退灯，④冻结/封版后拒绝且保留原清单与执行证据；旧契约保持原兼容
+    路径。tf-dev-check 第四灯发布测试版本并闭合校验：每份独立
     规格至少一条来源用例、已知bug全部关联用例入清单；清单有效（每个编号在 case 存在），仅
     无独立规格且无已知缺陷允许空清单；④通过即闭合清单，闭合与封版分开判断，未选测试 Agent
     的版本可有测试版本号且未封版；选版/测试实施/测试验收不触发封版。仅创建用例或缺陷关联
@@ -52,6 +57,7 @@
   check: |
     test_plan ⇒ 写 ver.用例清单 ∧ 不写 run/测试用例 ∧ (dev_accept=done ⇒ 不新增 case)
     ∧ (dev_accept≠done ∧ 新增 ⇒ 测试设计保持 done ∧ 开发/开发验收=todo)
+    ∧ board@8 退灯由服务端按实际清单变化派生 ∧ 测试 Agent 直接改开发灯 403
     ∧ ④闭合时规格来源用例与已知bug关联用例全覆盖
   counterexample: |
     第四灯绿后继续向版本追加用例；测试设计阶段直接创建 run；版本无显式用例清单；
@@ -128,12 +134,15 @@
   scope: new
   enforced_by: [engine]
   aliases: [P38]
-  tests: [backend/tests/test_audit_p1_104.py]
+  tests:
+    - backend/tests/test_audit_p1_104.py
+    - backend/tests/test_historical_bug_dual_state_129.py
   design_refs: [RULES_v2.md@2bb5a06#2.4.1]
   statement: |
     版本创建、追加、默认发现版、关闭与发布共用同一版本号定义（支持 v主.次.修、四段与后缀，
-    按数字段元组比较）；创建/追加共用历史缺陷校验（存在、open/fixing、发现版本非空且存在且
-    严格早于目标），失败零写入、重复追加幂等。①②当前范围/覆盖服务端门禁：①当前三类范围
+    按数字段元组比较）；创建/追加共用历史缺陷校验（存在、旧契约 open/fixing 或 board@8 双状态
+    未测试关闭/未开发放弃、发现版本非空且存在且严格早于目标），失败零写入、重复追加幂等。
+    ①②当前范围/覆盖服务端门禁：①当前三类范围
     非空且本版缺陷有复现证据；②重查范围非空并核对独立需求来源用例/已知缺陷关联用例纳入
     清单；退灯/拆分/追加后按当前范围重判，纯变更非空允许空清单，无变化重放不触发；
     旧 X-Agent-Id 兼容和缺清单旧契约保持旧行为。

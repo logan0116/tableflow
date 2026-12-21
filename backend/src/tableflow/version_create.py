@@ -11,7 +11,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import contract_binding, identity, init_flow, version_numbering, version_stage, write_service
+from . import contract_binding, identity, init_flow, version_alive, version_numbering, version_stage, write_service
 from .errors import WriteError
 
 _BODY_KEYS = frozenset({"version", "requirements", "bugs", "note"})
@@ -180,6 +180,19 @@ def create_version(
         version_table_id=version_table_id,
         bug_fields=bug_fields,
     )
+    if identity_mode:
+        for requirement_id in indep_ids:
+            version_alive.raise_mount_conflicts(
+                conn, project_id, indep_table_id, requirement_id
+            )
+        for requirement_id in dep_ids:
+            version_alive.raise_mount_conflicts(
+                conn, project_id, dep_table_id, requirement_id
+            )
+        for bug_id in bugs:
+            version_alive.raise_mount_conflicts(
+                conn, project_id, bug_table_id, bug_id
+            )
 
     values: dict[str, Any] = {
         version_no_field["id"]: version_id,

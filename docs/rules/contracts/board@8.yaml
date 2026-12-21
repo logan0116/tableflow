@@ -378,6 +378,13 @@ tables:
       name: 测试版本号
       type: text
       note: 050：开发验收通过后记录（正式版本号加 test 后缀），不单独建版本行
+    - key: ver.alive
+      name: alive
+      type: boolean
+      default: true
+      constraints:
+        required: true
+      note: 133：版本进行中状态；新建默认 true，⑥测试验收进入 done/failed 终态或版本 released/dropped 时由服务端置 false；仅显式重挂载入口可把非 alive 版本的未通过对象挂到后续 alive 版本
   indep:
     id: <前缀>-indep
     name: 独立规格需求
@@ -499,6 +506,18 @@ tables:
       required: true
       default: pending
       note: 测试 Agent 负责；passed 为测试通过/关闭，na 需理由
+    - key: spec.na_reason
+      name: 测试不适用理由
+      type: text
+      note: 测试状态置 na 时必填；本次不适用理由，不得以历史复现/开发证据替代
+    - key: spec.na_adjudicator
+      name: 测试裁决人
+      type: text
+      note: 测试状态置 na 时必填；本次裁决主体
+    - key: spec.na_evidence
+      name: 测试证据
+      type: text
+      note: 测试状态置 na 时必填；本次裁决的测试证据
     - key: spec.owner
       name: 负责人
       type: text
@@ -561,6 +580,18 @@ tables:
       required: true
       default: pending
       note: 测试 Agent 负责；passed 为测试通过/关闭，na 需理由
+    - key: change.na_reason
+      name: 测试不适用理由
+      type: text
+      note: 测试状态置 na 时必填；本次不适用理由，不得以历史复现/开发证据替代
+    - key: change.na_adjudicator
+      name: 测试裁决人
+      type: text
+      note: 测试状态置 na 时必填；本次裁决主体
+    - key: change.na_evidence
+      name: 测试证据
+      type: text
+      note: 测试状态置 na 时必填；本次裁决的测试证据
     - key: change.evidence
       name: 证据
       type: text
@@ -765,6 +796,18 @@ tables:
       required: true
       default: pending
       note: 测试 Agent 负责；passed 为测试通过/关闭，na 需理由
+    - key: bug.na_reason
+      name: 测试不适用理由
+      type: text
+      note: 测试状态置 na 时必填；本次不适用理由，不得以历史复现/开发证据替代
+    - key: bug.na_adjudicator
+      name: 测试裁决人
+      type: text
+      note: 测试状态置 na 时必填；本次裁决主体
+    - key: bug.na_evidence
+      name: 测试证据
+      type: text
+      note: 测试状态置 na 时必填；本次裁决的测试证据
     - key: bug.severity
       name: 严重度
       type: enum

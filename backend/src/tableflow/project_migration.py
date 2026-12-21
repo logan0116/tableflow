@@ -82,6 +82,11 @@ DUAL_TABLE_SPECS = {
     },
 }
 DUAL_REASON_FIELDS = ("证据", "阶段证据", "剩余事项", "放弃理由", "理由", "备注")
+NA_ADJUDICATION_FIELDS = (
+    ("na-reason", "测试不适用理由"),
+    ("na-adjudicator", "测试裁决人"),
+    ("na-evidence", "测试证据"),
+)
 
 
 def _dual_options(items: list[str]) -> str:
@@ -147,6 +152,13 @@ def _dual_migration_plan(conn: sqlite3.Connection, project_id: str) -> dict[str,
         ).fetchone()
         if existing is not None:
             problems.append(f"{table['name']} 测试状态字段 id 冲突：{test_field_id}")
+        na_fields = []
+        for suffix, name in NA_ADJUDICATION_FIELDS:
+            field_id = f"{table['id']}-{suffix}"
+            if conn.execute("SELECT 1 FROM fields WHERE id = ?", (field_id,)).fetchone() is not None:
+                problems.append(f"{table['name']} 字段 id 冲突：{field_id}")
+                continue
+            na_fields.append({"id": field_id, "name": name})
         plan.append({
             "table_id": table["id"],
             "table_name": table["name"],
@@ -156,6 +168,7 @@ def _dual_migration_plan(conn: sqlite3.Connection, project_id: str) -> dict[str,
             "dev_field_id": old_field["id"],
             "test_field_id": test_field_id,
             "test_field_order": int(old_field["order"] or 0) + 1,
+            "na_fields": na_fields,
             "rows": rows_plan,
         })
     return {"tables": plan, "problems": problems}
@@ -171,7 +184,9 @@ def _replace_option(value: Any, old_id: str, new_id: str) -> Any:
     return value
 
 
-def _apply_dual_migration(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
+def _apply_dual_migration(
+    conn: sqlite3.Connection, project_id: str, migration_id: str = ""
+) -> dict[str, Any]:
     """117：应用双状态字段与历史值映射；由迁移事务统一提交/失败回滚。"""
     plan = _dual_migration_plan(conn, project_id)
     if plan["problems"]:
@@ -189,15 +204,23 @@ def _apply_dual_migration(conn: sqlite3.Connection, project_id: str) -> dict[str
             (_dual_options(DUAL_DEV_ENUM), old_fid),
         )
         order_value = table["test_field_order"]
+        na_fields = table.get("na_fields") or []
+        shift = 1 + len(na_fields)
         conn.execute(
-            'UPDATE fields SET "order" = "order" + 1 WHERE table_id = ? AND "order" >= ?',
-            (table_id, order_value),
+            'UPDATE fields SET "order" = "order" + ? WHERE table_id = ? AND "order" >= ?',
+            (shift, table_id, order_value),
         )
         conn.execute(
             'INSERT INTO fields (id, table_id, name, type, options, "order", visible)'
             " VALUES (?, ?, '测试状态', 'enum', ?, ?, 1)",
             (test_fid, table_id, _dual_options(DUAL_TEST_ENUM), order_value),
         )
+        for offset, na_field in enumerate(na_fields, start=1):
+            conn.execute(
+                'INSERT INTO fields (id, table_id, name, type, options, "order", visible)'
+                " VALUES (?, ?, ?, 'text', NULL, ?, 1)",
+                (na_field["id"], table_id, na_field["name"], order_value + offset),
+            )
         for row_plan in table["rows"]:
             row = conn.execute(
                 "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
@@ -213,7 +236,11 @@ def _apply_dual_migration(conn: sqlite3.Connection, project_id: str) -> dict[str
                         'SELECT id, name FROM fields WHERE table_id = ?', (table_id,)
                     ).fetchall()
                 }
-                note = "迁移说明：历史未记录测试状态，按 110-AR 映射为 na"
+                note = (
+                    f"迁移说明：历史未记录测试状态，旧{table['old_field_name']}="
+                    f"{row_plan['old_value']}，按 110-AR 映射为 na"
+                    + (f"（迁移 {migration_id}）" if migration_id else "")
+                )
                 placed = False
                 for name in DUAL_REASON_FIELDS:
                     fid = text_fields.get(name)
@@ -224,6 +251,15 @@ def _apply_dual_migration(conn: sqlite3.Connection, project_id: str) -> dict[str
                         break
                 if not placed:
                     data["迁移说明"] = note
+                na_values = {
+                    "测试不适用理由": note,
+                    "测试裁决人": "迁移映射（历史记录）",
+                    "测试证据": f"旧{table['old_field_name']}={row_plan['old_value']}（迁移前历史状态）",
+                }
+                for na_field in na_fields:
+                    fid = text_fields.get(na_field["name"])
+                    if fid:
+                        data[fid] = na_values.get(na_field["name"], note)
             conn.execute(
                 "UPDATE row_records SET data = ? WHERE table_id = ? AND id = ?",
                 (json.dumps(data, ensure_ascii=False), table_id, row_plan["row_id"]),
@@ -371,6 +407,7 @@ def preflight(
                 "dev_field_id": table["dev_field_id"],
                 "test_field_id": table["test_field_id"],
                 "test_field_order": table["test_field_order"],
+                "na_fields": table.get("na_fields", []),
                 "mapping_rule": {
                     old: {"dev_status": pairs[0], "test_status": pairs[1]}
                     for old, pairs in spec["mapping"].items()
@@ -487,7 +524,11 @@ def apply_migration(
                 " VALUES (?, ?, ?, ?, 'active', ?)",
                 (agent["id"], project_id, agent.get("name") or agent["id"], role, timestamp),
             )
-        dual_summary = _apply_dual_migration(conn, project_id)
+        dual_summary = _apply_dual_migration(conn, project_id, migration_id)
+        from . import version_alive
+
+        version_alive.ensure_alive_field(conn, project_id)
+        version_alive.backfill_project(conn, project_id)
     else:
         dual_summary = {}
     conn.execute(
@@ -541,6 +582,10 @@ def _rollback_dual_migration(
         test_fid = table.get("test_field_id")
         if test_fid:
             conn.execute("DELETE FROM fields WHERE id = ?", (test_fid,))
+        for na_field in table.get("na_fields") or []:
+            na_fid = na_field.get("id") if isinstance(na_field, dict) else None
+            if na_fid:
+                conn.execute("DELETE FROM fields WHERE id = ?", (na_fid,))
         if old_fid:
             conn.execute(
                 "UPDATE fields SET name = ?, options = ? WHERE id = ?",
@@ -605,6 +650,9 @@ def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str,
             except ValueError:
                 preflight_data = {}
         _rollback_dual_migration(conn, project_id, preflight_data)
+        from . import version_alive
+
+        version_alive.remove_alive_field(conn, project_id)
         conn.execute("DELETE FROM project_agents WHERE project_id = ?", (project_id,))
     if row["from_contract"] == SOURCE:
         conn.execute("DELETE FROM project_contracts WHERE project_id = ?", (project_id,))

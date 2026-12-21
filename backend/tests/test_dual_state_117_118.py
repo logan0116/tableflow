@@ -338,13 +338,24 @@ def test_118_role_state_permissions_and_bug_flow(dual_env):
         json={"values": {indep["开发状态"]: "done"}}, headers=_h(test_key),
     )
     assert r.status_code == 403, r.text
-    # na 缺理由拒绝，带理由允许
+    # na 缺本次裁决三字段拒绝；历史阶段证据不得充数
     r = client.patch(
         "/api/agent/tables/t-indep/rows/REQ-1",
         json={"values": {indep["测试状态"]: "na"}}, headers=_h(test_key),
     )
     assert r.status_code == 400, r.text
     values = {indep["测试状态"]: "na", indep["阶段证据"]: "豁免理由：历史功能不适用"}
+    r = client.patch(
+        "/api/agent/tables/t-indep/rows/REQ-1",
+        json={"values": values}, headers=_h(test_key),
+    )
+    assert r.status_code == 400, r.text
+    values = {
+        indep["测试状态"]: "na",
+        indep["测试不适用理由"]: "本次功能不适用",
+        indep["测试裁决人"]: "测试 Agent",
+        indep["测试证据"]: "本次评审记录",
+    }
     r = client.patch(
         "/api/agent/tables/t-indep/rows/REQ-1",
         json={"values": values}, headers=_h(test_key),

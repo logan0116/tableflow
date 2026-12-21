@@ -93,6 +93,14 @@ def _include_bug_cases(args, report, client, ver) -> list[str]:
     return sorted(case_ids)
 
 
+def _is_identity_project(client) -> bool:
+    try:
+        view = client.get(f"/api/projects/{client.project}/identity")
+    except SkillFailure:
+        return False
+    return isinstance(view, dict) and bool(view.get("identity_model"))
+
+
 def split_scope(wanted: list[str], version_specs: list[str]) -> tuple[list[str], list[str]]:
     """035：交付范围与测试范围分离。"""
     version_set = set(version_specs)
@@ -322,6 +330,7 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
     )
 
     # 4) 写入版本用例清单（+第二灯done；有新增时第三/四灯退回todo）
+    identity_model = _is_identity_project(client)
     values: dict[str, object] = {}
     expected: dict[str, object] = {}
     if merged != sorted(current):
@@ -332,9 +341,11 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
         for name in ("开发", "开发验收"):
             field_id = ver.fid(name, required=False)
             if field_id is not None and ver.value(args.version, name) != "todo":
-                values[field_id] = "todo"
                 expected[name] = "todo"
                 reset_fields.append(name)
+                if not identity_model:
+                    # 旧契约兼容：旧服务端无自动退灯，继续随清单提交退灯字段。
+                    values[field_id] = "todo"
     if not args.no_stage and ver.value(args.version, NODE) != "done":
         values[ver.fid(NODE)] = "done"
         expected[NODE] = "done"

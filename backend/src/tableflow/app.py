@@ -1806,6 +1806,25 @@ def agent_carry_over(
     )
 
 
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/remount")
+def agent_remount_object(
+    project_id: str,
+    version_id: str,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """133：未通过对象由用户显式触发重新挂载到后续 alive 版本。"""
+    return _handle(
+        conn, identity, origin, "version.remount", f"{project_id}/{version_id}", body,
+        lambda caller: carry_flow.remount(
+            conn, project_id, version_id, body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
 @app.get("/api/projects/{project_id}/versions/{version_id}/carry-overs")
 def get_version_carry_overs(
     project_id: str,

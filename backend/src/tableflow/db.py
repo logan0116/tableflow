@@ -244,6 +244,7 @@ CREATE TABLE IF NOT EXISTS version_carryovers (
     reason TEXT NOT NULL,
     source_dev_status TEXT,
     source_test_status TEXT,
+    source_state_revision INTEGER,
     status TEXT NOT NULL DEFAULT 'active',
     created_at TEXT NOT NULL,
     created_by TEXT
@@ -638,6 +639,12 @@ def init_schema(conn: sqlite3.Connection) -> None:
         "write_epoch INTEGER NOT NULL DEFAULT 0",
     )
     _ensure_column(conn, "api_keys", "secret_blob", "secret_blob TEXT")
+    _ensure_column(
+        conn,
+        "version_carryovers",
+        "source_state_revision",
+        "source_state_revision INTEGER",
+    )
     conn.execute(
         "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)"
         " VALUES (1, 'managed_contract_baseline', ?)",

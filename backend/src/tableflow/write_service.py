@@ -56,6 +56,7 @@ from . import (
     run_protocol,
     spec_lifecycle,
     stage_evidence,
+    version_alive,
     version_stage,
 )
 from .errors import WriteError
@@ -63,7 +64,7 @@ from .errors import WriteError
 logger = logging.getLogger("tableflow")
 
 TZ = timezone(timedelta(hours=8))
-FIELD_TYPES = {"text", "number", "datetime", "enum", "relation", "computed"}
+FIELD_TYPES = {"text", "number", "datetime", "enum", "relation", "computed", "boolean"}
 TONES = {"neutral", "info", "success", "warning", "danger"}
 ORIGINS = {"agent", "human-request", "seed"}
 CONSTRAINT_KEYS = {"required", "min", "max", "enum_strict", "relation_must_exist"}
@@ -595,6 +596,12 @@ def _validate_default_spec(
                 f"字段「{label}」的 default 必须是文本，收到 {type(value).__name__}"
             )
         return
+    if field_type == "boolean":
+        if not isinstance(value, bool):
+            raise WriteError(
+                f"字段「{label}」的 default 必须是布尔值，收到 {type(value).__name__}"
+            )
+        return
     raise WriteError(f"字段「{label}」的类型 {field_type} 不支持 default")
 
 
@@ -653,6 +660,13 @@ def _validate_options(
 
     if field_type == "datetime":
         options = _validate_datetime_options(options)
+        _validate_constraints_spec(options, field_type)
+        _validate_default_spec(table_id, field_type, options, field_name)
+        return options
+
+    if field_type == "boolean":
+        if options is not None and not isinstance(options, dict):
+            raise WriteError("boolean 的 options 必须是对象或 null")
         _validate_constraints_spec(options, field_type)
         _validate_default_spec(table_id, field_type, options, field_name)
         return options
@@ -1046,6 +1060,10 @@ def _validate_scalar_type(field: sqlite3.Row, value: Any) -> None:
             datetime.fromisoformat(value)
         except ValueError:
             raise WriteError(f"字段「{name}」不是合法 ISO 时间：{value!r}") from None
+        return
+    if kind == "boolean":
+        if not isinstance(value, bool):
+            raise WriteError(f"字段「{name}」必须是布尔值，收到 {value!r}")
 
 
 def _validate_values(
@@ -1517,6 +1535,12 @@ def create_row(
         # 兼容期只有 key 鉴权的调用者填充负责人；旧 X-Agent-Id 调用保持原样。
         values = _fill_owner(fields, values, autofill_owner_by)
     _validate_values(conn, table_id, fields, values)
+    if version_stage.stage_nodes(fields) is not None:
+        alive_f = version_alive.alive_field(fields)
+        if alive_f is not None and alive_f["id"] in values:
+            raise WriteError(
+                "字段「alive」由系统维护，不接受直接写入；新版本默认进行中"
+            )
     values = {**values, **_missing_defaults(fields, values)}
     if not internal:
         identity.validate_row_write(
@@ -1613,6 +1637,7 @@ def update_row(
     internal: bool = False,
     allow_version_scope_update: bool = False,
     allow_sealed_test_runs: bool = False,
+    recompute: bool = True,
 ) -> str:
     if "id" in body:
         raise WriteError("行 id 不可变")
@@ -1626,22 +1651,31 @@ def update_row(
     if not isinstance(values, dict):
         raise WriteError("values 必须是对象")
     fields = _fields_map(conn, table_id)
+    old_values = _loads(row["data"]) or {}
+    if not internal:
+        status_field = next(
+            (field for field in fields.values() if field["name"] == "发布状态"), None
+        )
+        old_status = (
+            old_values.get(status_field["id"]) if status_field is not None else None
+        )
+        submits_status = (
+            status_field is not None and status_field["id"] in values
+        )
+        # released 的发布状态变更沿用既有冻结/释放不可变错误（400/403），
+        # 其余终态更新统一按历史只读拒绝。
+        if not (old_status == "released" and submits_status):
+            _reject_terminal_version_write(fields, row_id, old_values, "修改")
     contract_binding.ensure_version_stage_schema(conn, table_id, fields)
     _validate_values(conn, table_id, fields, values)
+    if version_stage.stage_nodes(fields) is not None and not internal:
+        alive_f = version_alive.alive_field(fields)
+        if alive_f is not None and alive_f["id"] in values:
+            raise WriteError(
+                "字段「alive」由系统维护，不接受直接改写；由⑥测试验收终态/版本关闭发布联动维护"
+            )
     if not internal:
         _reject_system_maintained(fields, values)
-    old_values = _loads(row["data"]) or {}
-    table_meta = conn.execute("SELECT name FROM tables WHERE id = ?", (table_id,)).fetchone()
-    release_status_field = next(
-        (f for f in fields.values() if f["name"] == "发布状态"), None
-    )
-    if (
-        table_meta is not None
-        and table_meta["name"] == "版本管理"
-        and release_status_field is not None
-        and old_values.get(release_status_field["id"]) == "dropped"
-    ):
-        raise WriteError("版本已关闭（dropped）：历史只读，不能再修改版本行")
     if version_stage.stage_nodes(fields) is not None and not internal:
         manifest_field = next(
             (field for field in fields.values() if field["name"] == "用例清单"), None
@@ -1667,6 +1701,14 @@ def update_row(
                         "开发验收已通过或版本已封版：用例清单已冻结，通用写不得修改设计清单；"
                         "⑤漏测请改用探索性测试并单独记录、创建新版本，或走显式变更流程；原清单与执行证据保留"
                     )
+    derived_stage_resets: set[str] = set()
+    if version_stage.stage_nodes(fields) is not None and not internal:
+        derived_updates, derived_stage_resets = _manifest_rollback_plan(
+            conn, table_id, fields, values, old_values,
+            key_id=key_id, subject=subject,
+        )
+        if derived_updates:
+            values = {**values, **derived_updates}
     if version_stage.stage_nodes(fields) is not None and not allow_version_scope_update:
         scope_ids = {
             field["id"] for field in fields.values()
@@ -1704,6 +1746,25 @@ def update_row(
     # 048：六节点回退联动。注入的字段随本次写入一起落库、记业务变更与审计；
     # 先复制一份，避免改动调用方传进来的请求体。
     values = dict(values)
+    stage_nodes = version_stage.stage_nodes(fields)
+    if stage_nodes is not None:
+        alive_f = version_alive.alive_field(fields)
+        if alive_f is not None:
+            by_key_now = {key: field for field, key in stage_nodes if key is not None}
+            merged_now = {**old_values, **values}
+            accept_now = by_key_now.get("test_accept")
+            status_now = next(
+                (f for f in fields.values() if f["name"] == "发布状态"), None
+            )
+            terminal_now = (
+                accept_now is not None
+                and merged_now.get(accept_now["id"]) in ("done", "failed")
+            ) or (
+                status_now is not None
+                and merged_now.get(status_now["id"]) in ("released", "dropped")
+            )
+            if terminal_now and merged_now.get(alive_f["id"]) is not False:
+                values[alive_f["id"]] = False
     version_stage.apply_rollback(fields, values, old_values)
     version_stage.apply_waiver_expiry(fields, values, old_values)
     merged = {**old_values, **values}
@@ -1716,6 +1777,7 @@ def update_row(
             conn, table_id, fields, merged=merged, previous=old_values,
             key_id=key_id, subject=subject, creating=False, row_id=row_id,
             allow_version_scope_update=allow_version_scope_update,
+            derived_stage_resets=frozenset(derived_stage_resets),
         )
     declared_bug = (
         _check_case_ownership(conn, table_id, fields, merged, body.get("link_bug"))
@@ -1800,7 +1862,8 @@ def update_row(
         conn, table_id, row_id, old_values, merged, actor=actor, origin=origin,
         key_id=key_id, subject=subject, caller_project_id=caller_project_id,
     )
-    calculation.recompute_for_write(conn, table_id, actor=actor, origin=origin)
+    if recompute:
+        calculation.recompute_for_write(conn, table_id, actor=actor, origin=origin)
     if "overrides" in body:
         calculation.apply_overrides(
             conn,
@@ -1916,13 +1979,128 @@ def apply_row_batch(
     return {"operations": results}
 
 
+def _version_history_status(
+    fields: dict[str, sqlite3.Row], values: dict[str, Any]
+) -> tuple[str | None, sqlite3.Row | None]:
+    status = next((field for field in fields.values() if field["name"] == "发布状态"), None)
+    if status is None:
+        return None, None
+    value = values.get(status["id"])
+    if value not in ("dropped", "released"):
+        return None, status
+    return value, status
+
+
+def _reject_terminal_version_write(
+    fields: dict[str, sqlite3.Row],
+    row_id: str,
+    values: dict[str, Any],
+    action: str,
+) -> None:
+    """126：dropped/released 版本历史只读，更新/删除/批量等入口统一先拒绝。"""
+    status, _field = _version_history_status(fields, values)
+    if status == "dropped":
+        raise WriteError(
+            f"版本 {row_id} 已关闭（dropped）：历史只读，不能{action}版本行；"
+            "原范围、顺延账本与证据必须保留"
+        )
+    if status == "released":
+        raise WriteError(
+            f"版本 {row_id} 已发布（released）：历史只读，发布状态与版本行不能{action}；"
+            "发布历史不可回写"
+        )
+
+
+def _manifest_id_set(value: Any) -> set[str]:
+    if isinstance(value, str):
+        return {value} if value else set()
+    if isinstance(value, list):
+        return {item for item in value if isinstance(item, str)}
+    return set()
+
+
+def _manifest_rollback_plan(
+    conn: sqlite3.Connection,
+    table_id: str,
+    fields: dict[str, sqlite3.Row],
+    values: dict[str, Any],
+    old_values: dict[str, Any],
+    *,
+    key_id: str | None,
+    subject: str | None,
+) -> tuple[dict[str, Any], set[str]]:
+    """130：测试 Agent 在④前实际改变用例清单时，由服务端派生退回开发/开发验收。"""
+    project_row = conn.execute(
+        "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    if project_row is None:
+        return {}, set()
+    project_id = project_row["project_id"]
+    if (
+        contract_binding.binding(conn, project_id)["contract"]
+        != contract_binding.IDENTITY_CONTRACT
+    ):
+        return {}, set()
+    if not key_id:
+        return {}, set()
+    key_row = conn.execute(
+        "SELECT subject_id, project_id FROM api_keys WHERE id = ? AND revoked_at IS NULL",
+        (key_id,),
+    ).fetchone()
+    if key_row is None or key_row["project_id"] != project_id:
+        return {}, set()
+    agent = identity.get_agent(
+        conn, project_id, subject or key_row["subject_id"] or ""
+    )
+    if agent is None or agent["status"] != "active" or agent["role"] != "test":
+        return {}, set()
+    nodes = version_stage.stage_nodes(fields)
+    if nodes is None:
+        return {}, set()
+    by_key = {key: field for field, key in nodes if key is not None}
+    dev = by_key.get("dev")
+    accept = by_key.get("dev_accept")
+    manifest_field = next(
+        (field for field in fields.values() if field["name"] == "用例清单"), None
+    )
+    if manifest_field is None or manifest_field["id"] not in values:
+        return {}, set()
+    if (
+        (dev is not None and dev["id"] in values)
+        or (accept is not None and accept["id"] in values)
+    ):
+        raise WriteError(
+            "测试 Agent 不能直接提交「开发」「开发验收」灯位；追加用例由服务端自动退灯",
+            status=403,
+            code="forbidden",
+        )
+    if _manifest_id_set(values.get(manifest_field["id"])) == _manifest_id_set(
+        old_values.get(manifest_field["id"])
+    ):
+        return {}, set()
+    status_field = next(
+        (field for field in fields.values() if field["name"] == "发布状态"), None
+    )
+    if status_field is not None and old_values.get(status_field["id"]) != "planned":
+        return {}, set()
+    if accept is not None and old_values.get(accept["id"]) == "done":
+        return {}, set()
+    updates: dict[str, Any] = {}
+    reset_names: set[str] = set()
+    for name, field in (("开发", dev), ("开发验收", accept)):
+        if field is None:
+            continue
+        if old_values.get(field["id"]) != "todo":
+            updates[field["id"]] = "todo"
+            reset_names.add(name)
+    return updates, reset_names
+
+
 def _reject_delete_of_released_version(
     fields: dict[str, sqlite3.Row], row_id: str, values: dict[str, Any]
 ) -> None:
-    """删除同样受发布冻结约束：已发布版本不可物理删除（090-16）。"""
-    status = next((field for field in fields.values() if field["name"] == "发布状态"), None)
-    if status is not None and values.get(status["id"]) == "released":
-        raise WriteError(f"L7：版本 {row_id} 已发布，不可删除；发布历史不可回写")
+    """删除同样受历史只读约束：已关闭/已发布版本不可物理删除。"""
+    _reject_terminal_version_write(fields, row_id, values, "删除")
 
 
 def delete_row(
@@ -1940,8 +2118,21 @@ def delete_row(
         raise WriteError("行不存在")
     fields = _fields_map(conn, table_id)
     old_values = _loads(row["data"]) or {}
-    delivery_flow.validate_delete(conn, table_id, row_id)
     _reject_delete_of_released_version(fields, row_id, old_values)
+    if any(field["name"] == "发布状态" for field in fields.values()):
+        proj = conn.execute(
+            "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+        ).fetchone()
+        if proj is not None and conn.execute(
+            "SELECT 1 FROM version_carryovers WHERE project_id = ?"
+            " AND (source_version = ? OR target_version = ?) LIMIT 1",
+            (proj["project_id"], row_id, row_id),
+        ).fetchone() is not None:
+            raise WriteError(
+                f"版本 {row_id} 仍持有顺延账本记录，历史事实不可删除；"
+                "请保留版本行、原范围、顺延记录与证据"
+            )
+    delivery_flow.validate_delete(conn, table_id, row_id)
     if run_protocol.is_run_table(fields):
         raise WriteError(
             "执行记录是验收证据，不可物理删除；重跑请 PATCH 状态/结果，"

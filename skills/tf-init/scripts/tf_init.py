@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 import tempfile
 from pathlib import Path
 import urllib.error
@@ -312,15 +311,30 @@ def cmd_identity_init(args) -> int:
             {"id": k.get("id"), "agent_id": k.get("agent_id"), "role": k.get("role"), "status": k.get("status")}
             for k in result_keys
         ],
+        "business_tables": payload.get("business_tables"),
+        "readiness": payload.get("readiness"),
         "credential_files": credential_files,
         "prompts": prompts,
     }
+    report["readiness"] = payload.get("readiness")
     report["credential_files"] = credential_files
     report["prompts"] = prompts
     report["checks"].append({
         "name": "双 Agent 凭据分离", "ok": True,
         "detail": "开发与测试各有独立 0600 凭据文件与 Prompt；未生成合并凭据文件",
     })
+    readiness = payload.get("readiness") or {}
+    report["checks"].append({
+        "name": "业务表与启动就绪",
+        "ok": bool(readiness.get("ready")),
+        "detail": (
+            "board@8 六张业务表与字段齐全，开发 Agent 可立即建版"
+            if readiness.get("ready")
+            else "；".join(readiness.get("problems") or ["就绪检查未通过"])
+        ),
+    })
+    if not readiness.get("ready"):
+        return _finish(report, "failed", "；".join(readiness.get("problems") or ["就绪检查未通过"]))
     return _finish(report, "success")
 
 

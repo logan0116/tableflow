@@ -506,6 +506,8 @@ def _run_result_problems(
     relation_field: sqlite3.Row,
     values: dict[str, Any],
     version_id: str,
+    *,
+    exempt_runs: set[str] | None = None,
 ) -> list[str]:
     """036：执行结果必须 pass，或带有效放行标记（批准人与理由都不为空）。
 
@@ -515,6 +517,8 @@ def _run_result_problems(
     submitted = values.get(relation_field["id"])
     ids = [str(item) for item in submitted] if isinstance(submitted, list) else []
     ids = sorted(set(ids) | set(_owned_run_ids(conn, target_id, version_id)))
+    if exempt_runs:
+        ids = [row_id for row_id in ids if row_id not in exempt_runs]
     if not ids:
         return []  # 空集为真：新版本尚无执行记录时不拦（与 computed 的 and 同口径）
     fields = _table_fields(conn, target_id)
@@ -541,6 +545,74 @@ def _run_result_problems(
             continue
         problems.append(f"{row_id}={outcome if outcome not in (None, '') else '空'}")
     return problems
+
+
+def _exempt_objects(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    merged: dict[str, Any],
+    row_id: str,
+) -> dict[str, set[str]]:
+    _tid, project_id = _fields_table_project(conn, fields)
+    result: dict[str, set[str]] = {"indep": set(), "dep": set(), "bug": set()}
+    if project_id is None:
+        return result
+    from . import dual_state
+
+    for item in dual_state.version_objects(conn, fields, merged):
+        if dual_state.carry_exempt(conn, project_id, row_id, item):
+            result.setdefault(item["kind"], set()).add(item["row_id"])
+    return result
+
+
+def _exempt_run_ids(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    run_table_id: str,
+    run_ids: list[str],
+    exempt: dict[str, set[str]],
+) -> set[str]:
+    if not any(exempt.values()) or not run_ids:
+        return set()
+    case_table = _case_table_id(conn, fields)
+    if case_table is None:
+        return set()
+    run_fields = _table_fields(conn, run_table_id) or {}
+    case_fields = _table_fields(conn, case_table) or {}
+    run_by_name = {field["name"]: field for field in run_fields.values()}
+    case_by_name = {field["name"]: field for field in case_fields.values()}
+    case_rel = run_by_name.get("用例")
+    case_no = run_by_name.get("用例号")
+    source_map = (
+        ("indep", case_by_name.get("来源独立需求") or case_by_name.get("来源规格")),
+        ("dep", case_by_name.get("来源依赖需求")),
+        ("bug", case_by_name.get("来源bug")),
+    )
+    run_rows = _fetch_values(conn, run_table_id, run_ids)
+    exempt_runs: set[str] = set()
+    for run_id in run_ids:
+        run_data = run_rows.get(run_id) or {}
+        case_id = None
+        if case_rel is not None:
+            refs = _ids_list(run_data.get(case_rel["id"]))
+            case_id = refs[0] if refs else None
+        if not case_id and case_no is not None:
+            raw = run_data.get(case_no["id"])
+            case_id = raw if isinstance(raw, str) and raw else None
+        if not case_id:
+            continue
+        case_data = (
+            _fetch_values(conn, case_table, [case_id]).get(case_id) or {}
+        )
+        references: list[tuple[str, str]] = []
+        for role, field in source_map:
+            if field is None:
+                continue
+            for ref in _ids_list(case_data.get(field["id"])):
+                references.append((role, ref))
+        if references and all(ref in exempt.get(role, set()) for role, ref in references):
+            exempt_runs.add(run_id)
+    return exempt_runs
 
 
 def apply_rollback(
@@ -971,6 +1043,7 @@ def _check_gate(
     *,
     strict_range_gates: bool = True,
 ) -> None:
+    exempt = _exempt_objects(conn, fields, merged, row_id)
     for field, key in nodes:
         if key is None:
             continue
@@ -1020,6 +1093,8 @@ def _check_gate(
                 continue  # 依赖来源认不出：不猜，由 019 门禁保证字段存在
             relation_field, target_id, completion = source
             ids = _completion_ids(conn, target_id, relation_field, merged, row_id)
+            if role in exempt:
+                ids = [item for item in ids if item not in exempt[role]]
             if role == "bug" and expected == "closed":
                 linked = _linked_verifying_bugs(conn, fields, row_id)
                 if linked:
@@ -1043,7 +1118,14 @@ def _check_gate(
         source = sources.get("run")
         if source is None:
             continue
-        quality = _run_result_problems(conn, source[1], source[0], merged, row_id)
+        run_ids = _completion_ids(conn, source[1], source[0], merged, row_id)
+        exempt_runs = _exempt_run_ids(
+            conn, fields, source[1], run_ids, exempt
+        )
+        quality = _run_result_problems(
+            conn, source[1], source[0], merged, row_id,
+            exempt_runs=exempt_runs,
+        )
         if quality:
             raise WriteError(
                 "「测试验收」置 done 前，本版执行结果必须全部 pass，"

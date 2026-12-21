@@ -97,3 +97,5 @@ python3 scripts/tf_test_check.py --version v1.20.12 --apply --confirm <confirmat
 
 - 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
 - 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。
+- 133-AR：⑥测试验收写入 done/failed 终态时服务端同事务把版本 `alive` 置 false；⑥失败/完成不自动重挂载，未通过对象仅用户显式 `version.remount` 到后续 alive 版本。
+- 131-AR：⑥验收门禁只按有效范围排除当前有效显式顺延/重挂载的未通过对象；无有效账本或快照过期保持严格阻断，不伪造 done/passed。

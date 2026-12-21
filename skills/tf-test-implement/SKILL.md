@@ -47,7 +47,7 @@ export TF_BASE=http://localhost:8090
 export TF_PROJECT=tableflow
 export TF_AGENT=agent-tf-role
 
-# 0) 测试Agent选版（前四灯done+联测通过；不写节点/不封版）
+# 0) 测试Agent选版（前四灯done；旧契约还需联测/入口有效，身份项目按 Key+role 校验；不写节点/不封版）
 python3 scripts/tf_test_implement.py --version v1.20.10 --select --apply
 python3 scripts/tf_test_implement.py --version v1.20.10 --select --dry-run
 
@@ -213,3 +213,4 @@ python3 scripts/tf_journey.py deploy --delivery-id <交付号> --expected-revisi
 
 - 新身份模型项目契约 `board@8/protocol@5`：项目双 Agent 独立 Key、六灯按开发/测试分段；双状态对象使用开发状态/测试状态。
 - 未闭环对象跨版本需显式顺延并留目标/原因；旧契约 `board@5/6/7` 保持只读兼容与显式迁移。
+- 128-AR：身份项目测试域命令不读取旧 `project_inits` 设备/入口/联测状态作为阻断；迁移项目旧拓扑记录只读保留。

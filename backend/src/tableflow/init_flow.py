@@ -17,7 +17,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import run_protocol, version_stage
+from . import contract_binding, run_protocol, version_stage
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -1153,6 +1153,10 @@ def validate_run_write(  # P37：受管run写入仅有效测试责任Agent在⑥
     project_id = _project_id_of_table(conn, table_id)
     if project_id is None:
         return
+    if contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT:
+        # board@8：版本/测试责任以 project_agents 与版本委派的新契约为准，
+        # 旧拓扑与联测记录仅保留只读，不再拦截新契约写路径。
+        return
     state = _load_state(conn, project_id)
     if not state["exists"] or not state["managed_pilot"]:
         return
@@ -1227,6 +1231,10 @@ def validate_version_write(
         return
     project_id = _project_id_of_table(conn, table_id)
     if project_id is None:
+        return
+    if contract_binding.binding(conn, project_id)["contract"] == contract_binding.IDENTITY_CONTRACT:
+        # board@8：六灯与测试责任由 identity/version_stage 校验；
+        # 迁移项目遗留的旧 project_inits 受管计划不得继续套用旧委派规则。
         return
     state = _load_state(conn, project_id)
     if not state["exists"] or not state["managed_pilot"]:

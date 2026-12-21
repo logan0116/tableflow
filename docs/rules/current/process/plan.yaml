@@ -42,22 +42,28 @@
     追加后不退回第一灯，或清空已有用例/run 记录；只在用例库补用例却退灯。
 
 - id: R-PLAN-003
-  title: 追加 bug 只允许历史 open/fixing 缺陷
+  title: 追加 bug 只允许历史未闭环缺陷（双状态/旧契约自适应）
   status: active
   scope: universal
   enforced_by: [engine, skill]
   aliases: [P13]
   tests:
     - backend/tests/test_version_scope_append_084.py
+    - backend/tests/test_historical_bug_dual_state_129.py
   design_refs: [RULES_v2.md@2bb5a06#2.3.2]
   statement: |
     追加到版本的 bug 必须已登记、至少有一个发现版本且所有发现版本严格早于目标版本，
-    状态只允许 open/fixing；不修改 bug 任何字段。发现版本仍保留首次登记时的版本。
+    且缺陷尚未闭环；不修改 bug 任何字段，发现版本仍保留首次登记时的版本。旧契约缺陷按旧
+    「状态」字段只允许 open/fixing；board@8 双状态按「开发状态」「测试状态」判定：开发状态
+    rejected/dropped（不修复/放弃）或测试状态 passed/有效 na（测试已关闭）不可挂，开发状态
+    done 仅表示开发已解决、测试未关闭时仍可按历史缺陷挂修复版；无效 na 拒绝。
   check: |
     append_bug ⇒ found_version 存在 ∧ found_version < target
-    ∧ bug.status ∈ {open,fixing} ∧ bug 字段不变
+    ∧ (旧契约 bug.status ∈ {open,fixing}；board@8 测试未关闭 ∧ 开发未放弃/不修复)
+    ∧ bug 字段不变
   counterexample: |
-    把发现版本为目标/未来版本或已关闭的 bug 挂到当前版本。
+    把发现版本为目标/未来版本或测试已关闭/已放弃的 bug 挂到当前版本；
+    把 board@8 开发已解决但测试未关闭的缺陷误当已关闭拒绝。
 
 - id: R-PLAN-004
   title: tf-dev-plan 执行 2/4 灯内部编排前四灯

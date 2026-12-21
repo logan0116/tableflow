@@ -1935,3 +1935,48 @@ rules:
   old_ids: []
   design_refs:
   - RULES_v2.md@2bb5a06#2.4.2
+- id: R-VER-012
+  title: 终态版本历史只读且不可物理删除
+  target: objects/version.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/126-version-history-delete-guard/spec.md
+- id: R-VER-013
+  title: 版本 alive 状态、单活范围挂载与显式重挂载
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/133-multi-active-version-ownership/spec.md
+- id: R-VER-014
+  title: 原计划完整保留与有效交付范围统一门禁
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/131-carryover-delivery-gates/spec.md
+- id: R-VER-015
+  title: 顺延/重挂载目标窗口与普通范围追加统一
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/134-carryover-target-window/spec.md
+- id: R-VER-016
+  title: 空白项目完整业务闭环可复验与独立验收分离
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/135-business-flow-validation/spec.md
