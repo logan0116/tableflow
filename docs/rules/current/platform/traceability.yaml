@@ -1,0 +1,160 @@
+- id: R-TRACE-28-001
+  title: 核实 R-BUG-011 规则语义到测试函数与实际断言的真实覆盖清单
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    逐条审计 R-BUG-011 规则/检查/反例与候选测试函数/断言，区分真实覆盖、部分覆盖、未覆盖与无关测试并给断言依据，不凭文件名/路径/注释字符串判定；核实只读可复核。
+  check: |
+    规则语义→测试文件/函数/断言核实清单 ∧ 真实/部分/未覆盖/无关分类与依据 ∧ 不只凭路径
+  counterexample: |
+    依据文件名/注释宣称覆盖；无断言清单；核实过程中改写规则/测试
+- id: R-TRACE-28-002
+  title: R-BUG-011 追踪映射仅登记真实覆盖测试文件与函数节点
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    补齐 R-BUG-011 高风险规则追踪映射，status/matched_nodes/evidence_level 与真实覆盖、规则源及审计矩阵一致；仅登记实际覆盖测试文件和测试函数节点，不包含无关路径/虚假节点/仅路径凑数，其他 59 条不批量改写。
+  check: |
+    R-BUG-011 mapped ∧ matched_nodes 仅真实覆盖函数 ∧ 映射/矩阵/规则源一致 ∧ 无无关路径/虚假节点
+  counterexample: |
+    缺失映射；填无关路径/虚假节点；批量改写其他映射
+- id: R-TRACE-28-003
+  title: 追踪检查通过且统计变化可解释不凑数
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    运行 rule_traceability.py --check 通过且 R-BUG-011 不再缺失；高风险总数/covered/path_only/gaps 变化与真实映射一致可解释；规则/契约静态检查与相关测试通过；不通过改规则总数/优先级/高风险域规避。
+  check: |
+    trace_check rc=0 ∧ R-BUG-011 present ∧ 统计变化可解释 ∧ 静态/相关测试通过 ∧ 未改规则定义规避
+  counterexample: |
+    检查失败；统计与映射不符；改高风险域/删除规则规避
+- id: R-TRACE-28-004
+  title: 关键语义仅有文件关联无断言时只补真实断言或标注不足不虚报覆盖
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    若核实发现 R-BUG-011 关键语义只有文件关联无实际断言，只补充最小针对性真实回归断言或如实标注覆盖不足/缺口；不把无断言路径冒充 covered、不虚增 evidence_level、不删弱既有断言或改变业务语义；映射节点只记录真实覆盖函数。
+  check: |
+    关键语义无断言 ⇒ 最小真实断言或如实标覆盖不足 ∧ 不虚报 covered/证据等级 ∧ 不删弱/不改语义
+  counterexample: |
+    无断言文件冒充 covered；虚增证据等级；删弱既有断言
+- id: R-TRACE-28-005
+  title: 评估59条path_only映射质量成因分类统计代表样例与判断依据
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    读取全部 59 条 path_only 高风险条目及测试文件，按成因分类（真实覆盖缺显式规则号、部分/宽泛覆盖、路径关联弱/映射可能过期等）统计并给代表样例与判断依据，区分不同质量差异，不简单以路径存在等同已覆盖。
+  check: |
+    59 条评估齐全 ∧ 分类统计+代表样例+判断依据 ∧ 区分真实覆盖/部分/弱关联 ∧ 不路径等同覆盖
+  counterexample: |
+    漏条目；无统计/代表样例；一刀切视为覆盖或未覆盖
+- id: R-TRACE-28-006
+  title: 给出另立规则覆盖质量提升专项结论及分类治理建议并限定本轮不逐一改写
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    在 spec/证据中给出是否另立规则覆盖质量提升专项的明确结论，及范围、优先级、分类处理方式、验收与复核口径；明确本需求只处理 R-BUG-011、不逐一改写 59 条 path_only、不批量补锚点/直接升级 covered，不改变规则语义。
+  check: |
+    评估结论含是否另立 ∧ 治理建议覆盖范围/优先级/处理策略/验收复核 ∧ 明确仅处理 R-BUG-011/不逐一改写 59
+  counterexample: |
+    无明确结论/建议不可执行；本轮批量改写 59 条映射；改变规则语义
+- id: R-TRACE-28-007
+  title: 修复R-BUG-011后其余59条path_only条目保持原样不批量改写/伪造节点
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    修复 R-BUG-011 映射后，除目标规则及脚本生成元数据/汇总统计外，其余 59 条 path_only 条目的规则编号、状态、tests/test_nodes/matched_nodes/gap 保持原样，不批量补路径、改写状态、伪造测试节点或升级 covered；无规则定义规避，diff 可审查。
+  check: |
+    diff 仅目标规则+生成元数据/统计 ∧ 其余 59 条 path_only 原样 ∧ 无批量补路径/伪造节点/升级 covered ∧ 生成可复现
+  counterexample: |
+    批量补路径/升级 covered/伪造节点；无关改写或改规则定义规避
+- id: R-TRACE-28-008
+  title: R-BUG-011规则源追踪矩阵生成文档与测试锚点一致且静态检查通过
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    R-BUG-011 在规则源（规则/检查/反例/测试引用/设计来源）、追踪映射（status/tests/test_nodes/matched_nodes/evidence_level/gap）、审计矩阵条目、docs/RULES.md 与测试锚点一致，未虚增证据等级/改规则语义；check_rules、rule_traceability --check、契约/漂移/技能字段/规则文档检查全通过。
+  check: |
+    R-BUG-011 源/映射/矩阵/RULES/锚点一致 ∧ check_rules/rule_traceability/契约/漂移/技能字段/规则文档检查 rc=0
+  counterexample: |
+    证据等级或条目不一致；虚增证据等级；改规则语义规避；静态检查失败
+- id: R-TRACE-28-009
+  title: R-BUG-011相关及DEP-25/155/094/096/097/098/100等全量回归通过且断言不删弱
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    R-BUG-011 相关测试及 DEP-25/155/094/096/097/098/100 等专项/全量回归通过；既有断言未删除/跳过/删弱，规则业务语义不因追踪映射修复改变；修复限于追踪映射/引用/锚点/证据，日志脱敏可重复，区分开发自动化与独立设计。
+  check: |
+    相关/全量回归通过 ∧ 既有断言未删弱 ∧ 无业务行为/规则语义变更 ∧ 日志脱敏 ∧ 不冒充独立设计
+  counterexample: |
+    测试失败/删弱/跳过；追踪修复扩大为实现改动；日志泄露凭据
+- id: R-TRACE-28-010
+  title: 旧契约历史数据与108-AR语义兼容且不新增字段契约或静默迁移
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_rule_traceability_dep28.py
+  design_refs:
+    - specs/DEP-28-BR-bug-rule-traceability/spec.md
+  statement: |
+    旧契约 board@5/6/7、未迁移历史项目与历史缺陷处置数据保持绑定/旧字段/历史事实兼容，不新增字段/表/契约、不静默迁移/补写/改写历史；旧契约缺字段按既有兼容不误套 R-BUG-011 新契约语义；新契约行为与追踪准确；108-AR 语义不变。
+  check: |
+    旧契约/历史数据兼容且历史不变 ∧ 无新增字段/契约/静默迁移 ∧ 旧新契约语义区分 ∧ 108-AR 不变
+  counterexample: |
+    新增字段/契约；静默迁移/改写历史；旧契约误套新语义或破坏 108-AR

@@ -10,6 +10,14 @@
 - 门禁：只检查版本 ``开发验收=done``（第四灯绿）——已有新增就拒绝；
   四灯前追加时第二灯保持 done，第三/四灯退回 todo。
 - ``--dry-run`` 只读预览；``--no-stage`` 只写清单不推进第二灯。
+
+170-AR 第二阶段（只读辅助，不写业务/不新增数据源或字段/第一阶段不新增阻断）：
+- ``--coverage-analysis``（别名 --analyze/--coverage-report/--report）：基于既有规格、规则、
+  用例与版本清单输出风险分级、覆盖维度适用性、覆盖矩阵与缺口报告；
+- ``--design-review``：输出确定性错误/需 Agent 或人工复核风险/需用户决定业务问题三类清单；
+- ``--reanalyze --change ...``：输出变化后受影响规格/规则/维度/已有用例/缺口与复用建议；
+- 分析类入口始终只读、可与 --dry-run 同用、不推进灯位/不改清单/不自动改规则追踪映射；
+  Agent/人工负责风险分级、适用性、业务判断与用户决策，脚本只做确定性统计/定位/提示。
 """
 
 from __future__ import annotations
@@ -24,6 +32,7 @@ from _tf_common import (
     make_client,
     readback_nodes,
     require_version,
+    resolve_repo_root,
     same_value,
 )
 
@@ -35,7 +44,8 @@ SOURCE_DEP_FIELD = "来源依赖需求"
 
 def build_parser():
     parser = base_parser(
-        "仅测试 Agent 执行②测试设计（开发只读）：关联已有用例到版本用例清单；第四灯绿后清单闭合拒绝追加，并提示探索性测试/新版本/显式变更流程"
+        "仅测试 Agent 执行②测试设计（开发只读）：关联已有用例到版本用例清单；第四灯绿后清单闭合拒绝追加，并提示探索性测试/新版本/显式变更流程；"
+        "170-AR 支持只读风险驱动覆盖分析/覆盖矩阵/缺口报告、第二灯设计评审三类分层与变化重分析（不新增强制阻断、不新增数据源/字段）"
     )
     parser.add_argument("--link-case", action="append", default=[], metavar="CASE_ID",
                         help="显式纳入本版的已有用例号；可重复；来源可不在本版交付范围")
@@ -45,6 +55,28 @@ def build_parser():
                         help="配合 --reuse-from：只复用源版本里的这些已有用例号；可重复")
     parser.add_argument("--select", action="store_true",
                         help="测试 Agent 为多测试 Agent 项目显式选版建立唯一测试责任（不写灯位）")
+    parser.add_argument(
+        "--coverage-analysis", "--analyze", "--analysis", "--risk-analysis",
+        "--coverage-report", "--report", "--risk-report",
+        dest="coverage_analysis", action="store_true",
+        help="只读输出 170-AR 风险驱动覆盖分析、覆盖矩阵与缺口报告（不写业务/不新增数据源）",
+    )
+    parser.add_argument(
+        "--design-review", "--review", "--review-design", dest="design_review",
+        action="store_true",
+        help="只读输出第二灯设计评审清单：确定性错误/需 Agent 或人工复核风险/需用户决定业务问题",
+    )
+    parser.add_argument(
+        "--reanalyze", "--reanalysis", "--impact-analysis", dest="reanalyze",
+        action="store_true",
+        help="只读输出变化后的受影响设计重分析与已有用例复用建议（不自动改清单）",
+    )
+    parser.add_argument(
+        "--change", "--changes", "--change-type", "--changed", dest="changes",
+        action="append", default=[],
+        metavar="CHANGE",
+        help="重分析变化来源，可重复或逗号分隔（如 requirement_added:NEW-AR、scope_changed、rule_changed、case_invalidated:CASE-1、test_responsibility_changed）；--change 也可独立触发重分析",
+    )
     return parser
 
 
@@ -241,10 +273,270 @@ def _preview_capabilities(client, report) -> dict:
         client.preview_read_only = previous_preview
 
 
+
+def _optional_relation(table, row_id: str, name: str) -> list[str]:
+    if table.field(name) is None:
+        return []
+    try:
+        return [str(item) for item in table.relation(row_id, name) if item]
+    except Exception:
+        return []
+
+
+def _optional_value(table, row_id: str, name: str, default=None):
+    if table.field(name) is None:
+        return default
+    try:
+        return table.value(row_id, name, default)
+    except Exception:
+        return default
+
+
+def _analysis_context(client, args):
+    ver = client.table("ver")
+    ver.require(["版本号", "发布状态"])
+    require_version(ver, args.version, report=_NoopReport(), require_planned=False)
+    version = {
+        "id": args.version,
+        "publish_status": _optional_value(ver, args.version, "发布状态"),
+        "dev_accept": _optional_value(ver, args.version, "开发验收"),
+        "manifest": _optional_relation(ver, args.version, "用例清单"),
+        "specs": _optional_relation(ver, args.version, "独立需求管理"),
+        "deps": _optional_relation(ver, args.version, "依赖需求管理"),
+        "known_bugs": _optional_relation(ver, args.version, "关联的已知bug"),
+        "found_bugs": _optional_relation(ver, args.version, "本版发现"),
+        "nodes": {
+            name: _optional_value(ver, args.version, name)
+            for name in ("版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收")
+        },
+    }
+    indep = client.table("indep")
+    dep = client.table("dep")
+    bug = client.table("bug")
+    case = client.table("case")
+    case.require(["用例号"])
+    source_indep = _source_indep_name(case)
+    case_fields = {name: case.field(name) for name in (
+        "用例号", "用例名", "前置条件", "操作步骤", "预期结果", "优先级",
+        source_indep, SOURCE_DEP_FIELD, "来源bug",
+    )}
+    specs = []
+    for spec_id in version["specs"]:
+        if not indep.row_exists(spec_id):
+            specs.append({
+                "id": spec_id, "clause": "", "title": spec_id,
+                "spec_dir": "", "spec_dir_field_exists": indep.field("规格目录") is not None,
+                "row_missing": True,
+            })
+            continue
+        specs.append({
+            "id": spec_id,
+            "title": spec_id,
+            "clause": _optional_value(indep, spec_id, "条款", ""),
+            "spec_dir": _optional_value(indep, spec_id, "规格目录", ""),
+            "spec_dir_field_exists": indep.field("规格目录") is not None,
+        })
+    deps = []
+    for dep_id in version["deps"]:
+        dep_row_exists = dep.row_exists(dep_id)
+        deps.append({
+            "id": dep_id,
+            "clause": _optional_value(dep, dep_id, "条款", "") if dep_row_exists else "",
+            "impact": _optional_value(dep, dep_id, "影响面", "") if dep_row_exists else "",
+            "affected": _optional_value(dep, dep_id, "受影响条款", "") if dep_row_exists else "",
+            "related_specs": _optional_relation(dep, dep_id, "关联的独立规格需求") if dep_row_exists else [],
+            "spec_dir": _optional_value(dep, dep_id, "规格目录", "") if dep_row_exists else "",
+        })
+    bug_ids = list(dict.fromkeys([*version["known_bugs"], *version["found_bugs"]]))
+    bugs = []
+    for bug_id in bug_ids:
+        if not bug.row_exists(bug_id):
+            bugs.append({
+                "id": bug_id, "title": bug_id, "status": "",
+                "statement": "", "evidence": "", "case_ids": [],
+            })
+            continue
+        linked_cases = _optional_relation(bug, bug_id, "关联用例")
+        if not linked_cases:
+            linked_cases = _optional_relation(bug, bug_id, "验证用例")
+        bugs.append({
+            "id": bug_id,
+            "title": _optional_value(bug, bug_id, "标题", bug_id),
+            "status": _optional_value(bug, bug_id, "状态", ""),
+            "test_status": _optional_value(bug, bug_id, "测试状态", ""),
+            "statement": _optional_value(bug, bug_id, "影响说明", "") or _optional_value(bug, bug_id, "标题", ""),
+            "evidence": _optional_value(bug, bug_id, "证据", ""),
+            "case_ids": linked_cases,
+        })
+    cases = []
+    for case_id, row in case.rows.items():
+        if not isinstance(row, dict):
+            continue
+        def cval(name: str, default=""):
+            field = case_fields.get(name)
+            if not field:
+                return default
+            return row.get(field.get("id"), default)
+        cases.append({
+            "id": str(case_id),
+            "case_no": cval("用例号", str(case_id)),
+            "name": cval("用例名", ""),
+            "precondition": cval("前置条件", ""),
+            "steps": cval("操作步骤", ""),
+            "expect": cval("预期结果", ""),
+            "priority": cval("优先级", ""),
+            "sources": {
+                "indep": sorted(_relations(case, row, source_indep)),
+                "dep": sorted(_relations(case, row, SOURCE_DEP_FIELD)),
+                "bug": sorted(_relations(case, row, "来源bug")),
+            },
+        })
+    targets = {
+        "indep": set(indep.rows),
+        "dep": set(dep.rows),
+        "bug": set(bug.rows),
+        "case": set(case.rows),
+    }
+    return {
+        "version": version,
+        "specs": specs,
+        "deps": deps,
+        "bugs": bugs,
+        "cases": cases,
+        "targets": targets,
+        "manifest": version["manifest"],
+        "version_id": args.version,
+    }
+
+
+class _NoopReport:
+    def check(self, *_args, **_kwargs):
+        return None
+
+    def write(self, *_args, **_kwargs):
+        return None
+
+    def readback(self, *_args, **_kwargs):
+        return None
+
+    def count(self, **_kwargs):
+        return None
+
+    def note(self, *_args, **_kwargs):
+        return None
+
+    def finish(self, *_args, **_kwargs):
+        return None
+
+
+def run_analysis_mode(args, report, client) -> None:
+    """170-AR 只读分析入口：不写业务、不写新字段、不阻断既有第二灯流程。"""
+    import risk_coverage
+
+    requested_modes = []
+    if getattr(args, "coverage_analysis", False):
+        requested_modes.append("coverage-analysis")
+    if getattr(args, "design_review", False):
+        requested_modes.append("design-review")
+    if getattr(args, "reanalyze", False) or getattr(args, "changes", None):
+        requested_modes.append("reanalysis")
+    if not requested_modes:
+        requested_modes.append("coverage-analysis")
+    report.data["mode"] = "dry-run"
+    report.note("read_only", True)
+    report.note("analysis_mode", requested_modes)
+    if getattr(args, "apply", False):
+        report.note("apply_ignored_read_only", True)
+    repo_root = resolve_repo_root(getattr(args, "repo_root", None))
+    if not (repo_root / "docs" / "rules" / "current").is_dir():
+        cwd = Path.cwd()
+        if (cwd / "docs" / "rules" / "current").is_dir():
+            repo_root = cwd
+    context = _analysis_context(client, args)
+    try:
+        analysis = risk_coverage.analyze_context(
+            repo_root, context, changes=list(getattr(args, "changes", None) or [])
+        )
+    except risk_coverage.AnalysisInputError as exc:
+        raise SkillFailure(str(exc), state="failed") from exc
+    report.note("analysis", analysis)
+    for key in (
+        "version", "summary", "data_sources", "risk_levels", "risk_analysis",
+        "high_risk_domains", "risk_tips", "coverage_dimensions",
+        "dimension_applicability", "coverage_matrix", "gap_report",
+        "duplicate_cases", "invalid_references", "unclear_scope",
+        "vague_expected_cases", "rule_evidence", "high_risk_rules",
+        "review_checklist", "deterministic_errors", "agent_review_risks",
+        "user_decisions", "responsibility_boundary", "non_blocking",
+        "new_blocking_gate", "blocking_impact", "manifest", "reanalysis",
+    ):
+        if key in analysis:
+            report.note(key, analysis[key])
+    report.note("writes_expected", [])
+    report.note("new_data_source", False)
+    report.note("test_plan_md_required", False)
+    report.note("new_business_fields_required", False)
+    report.check(
+        "只读分析/评审/重分析入口", True,
+        f"版本 {args.version}；不写业务、不写 test-plan.md/新字段/第二套数据源；"
+        "第一阶段不新增强制阻断",
+    )
+    report.check(
+        "规格与既有第二灯前置条件", True,
+        "已读取既有规格/规则/用例/版本清单；缺失规格目录或结构不合格按既有前置校验报错",
+    )
+    report.check(
+        "分级与职责边界", True,
+        "Agent/人工负责风险分级、维度适用性与业务决策；脚本仅做确定性统计、矩阵、定位与提示",
+    )
+    report.check(
+        "阻断口径", True,
+        "覆盖缺口/风险提示仅报告与评审提示，不阻断清单写入与第二灯推进；既有确认校验保持不变",
+    )
+    counts = analysis.get("summary") or {}
+    report.count(**{
+        "spec_items": counts.get("spec_items", 0),
+        "selected_cases": counts.get("selected_cases", 0),
+        "matrix_rows": counts.get("matrix_rows", 0),
+        "gaps": counts.get("gaps", 0),
+        "deterministic_errors": len(analysis.get("deterministic_errors") or []),
+        "agent_review_risks": len(analysis.get("agent_review_risks") or []),
+        "user_decisions": len(analysis.get("user_decisions") or []),
+        "writes": 0,
+    })
+    report.finish("success")
+
+
+def analyze_coverage(repo_root, context, changes=None):
+    """测试/调用方友好别名：调用 risk_coverage.analyze。"""
+    import risk_coverage
+    return risk_coverage.analyze(repo_root, context, changes)
+
+
 def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭合
     report.note("role", "软件测试")
     report.note("node", NODE)
     client = make_client(args, ALLOWED)
+    analysis_requested = bool(
+        getattr(args, "coverage_analysis", False)
+        or getattr(args, "design_review", False)
+        or getattr(args, "reanalyze", False)
+        or getattr(args, "changes", None)
+    )
+    if analysis_requested:
+        if (
+            getattr(args, "select", False)
+            or getattr(args, "link_case", None)
+            or getattr(args, "reuse_from", None)
+            or getattr(args, "case", None)
+        ):
+            raise SkillFailure(
+                "--coverage-analysis/--design-review/--reanalyze/--change 为只读分析入口，"
+                "不能与 --select/--link-case/--reuse-from/--case 同时使用",
+                state="failed",
+            )
+        run_analysis_mode(args, report, client)
+        return
     if getattr(args, "select", False):
         if getattr(args, "link_case", None) or getattr(args, "reuse_from", None) or getattr(args, "case", None):
             raise SkillFailure(

@@ -50,6 +50,8 @@ export default function App() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousPageRef = useRef<Page>(route.page);
   const [tick, setTick] = useState(0);
+  const [identityRetry, setIdentityRetry] = useState(0);
+  const [initRetry, setInitRetry] = useState(0);
   const [detailVersionId, setDetailVersionId] = useState<string | null>(null);
   const [relationList, setRelationList] = useState<ListTarget | null>(null);
 
@@ -140,11 +142,11 @@ export default function App() {
     () => fetchTable(pageTableId as string),
   );
   const init = useRead(
-    projectId ? `init:${projectId}:${tick}` : null,
+    projectId ? `init:${projectId}:${tick}:${initRetry}` : null,
     () => fetchProjectInit(projectId),
   );
   const identity = useRead(
-    projectId ? `identity:${projectId}:${tick}` : null,
+    projectId ? `identity:${projectId}:${tick}:${identityRetry}` : null,
     () => fetchProjectIdentity(projectId),
   );
   const workspace = useRead(
@@ -203,17 +205,26 @@ export default function App() {
   if (targetNotice) alerts.push(targetNotice);
   if (rangeNotice) alerts.push(rangeNotice);
   if (versionNotice) alerts.push(versionNotice);
+  const confirmedLegacy =
+    Boolean(identity.data) &&
+    !identity.loading &&
+    !identity.error &&
+    !identity.data?.identity_model;
   if (page === "home") {
     if (versionTable.error) alerts.push(`版本读取失败：${versionTable.error}`);
     if (workspace.error) alerts.push(`工作与交付读取失败：${workspace.error}`);
-    if (init.error) alerts.push(`项目拓扑读取失败：${init.error}`);
+    if (init.error && confirmedLegacy) alerts.push(`项目拓扑读取失败：${init.error}`);
     if (overview.error) alerts.push(`项目发布状态读取失败：${overview.error}`);
   }
-  if (page === "topology" && init.error) alerts.push(`项目拓扑读取失败：${init.error}`);
   if (
     page === "topology" &&
-    init.data &&
+    identity.data &&
     !identity.data?.identity_model &&
+    !identity.loading &&
+    !identity.error &&
+    !init.loading &&
+    !init.error &&
+    init.data &&
     init.data.readiness.problems.length > 0
   ) {
     alerts.push(`项目拓扑待处理：${init.data.readiness.problems.join("；")}`);
@@ -258,6 +269,8 @@ export default function App() {
         data={workspace.data}
         overview={overview.data}
         health={health.data}
+        identityModel={identity.data?.identity_model}
+        contract={identity.data?.contract ?? null}
         onFilterChange={changeFilter}
         onOpenVersion={(versionId) => setDetailVersionId(versionId)}
       />
@@ -268,6 +281,10 @@ export default function App() {
         init={init.data}
         error={init.error}
         identity={identity.data}
+        identityLoading={identity.loading}
+        identityError={identity.error}
+        onRetryIdentity={() => setIdentityRetry((value) => value + 1)}
+        onRetryInit={() => setInitRetry((value) => value + 1)}
         currentVersionId={currentVersion?.id}
         onRefresh={() => setTick((value) => value + 1)}
       />
@@ -455,6 +472,9 @@ export default function App() {
           init={init.data}
           data={workspace.data}
           versionFields={versionTable.data?.fields ?? []}
+          identityModel={identity.data?.identity_model}
+          contract={identity.data?.contract ?? null}
+          identityAgents={identity.data?.agents ?? null}
           onClose={() => setDetailVersionId(null)}
           onOpenRaw={() => {
             setDetailVersionId(null);

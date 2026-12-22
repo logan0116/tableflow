@@ -98,24 +98,35 @@ def bug_found_effect(
     if last is None or status_field is None:
         raise WriteError("版本表缺少「测试验收」或「发布状态」字段")
     current_last = data.get(last["id"])
-    found_field = by_name.get("本版发现")
-    found_ids: list[str] = []
-    if found_field is not None:
-        raw_found = data.get(found_field["id"])
-        if isinstance(raw_found, list):
-            found_ids = [str(item) for item in raw_found if item is not None]
-        elif isinstance(raw_found, str) and raw_found:
-            found_ids = [raw_found]
-    has_found_bug = bool(found_ids)
-    # 兼容旧契约/旧直接调用：本版发现为空时仅在⑥=done触发原转红/废弃。
-    if not has_found_bug and current_last != "done":
+    state = version_stage.classify_found_bugs(conn, table_id, version_id, fields, data)
+    kind = state["kind"]
+    if kind == "anomaly":
+        raise WriteError(state["problem"], status=409, code="found_bug_data_anomaly")
+    if kind == "none":
+        # 旧契约项目仍保留 094 兼容：无发现且⑥=done 时按原规则转红/废弃；
+        # 新契约（board@8）本版发现为空时 bug-found 不得关版。
+        from . import contract_binding
+
+        binding = contract_binding.binding(conn, project_id)
+        legacy_contract = (
+            binding["contract"] != contract_binding.IDENTITY_CONTRACT
+        )
+        if not (legacy_contract and current_last == "done"):
+            return {
+                "version": version_id, "changed": False,
+                "reason": "本版发现为空（新契约字段存在但无有效发现），缺陷处置不关版、不改状态",
+                "fields": {}, "found_bugs": [],
+            }
+    found_ids = state["ids"]
+    # 仅旧契约缺少本版发现字段时保留 094 兼容：仅在⑥=done 触发原转红/废弃。
+    if kind == "legacy" and current_last != "done":
         return {
             "version": version_id, "changed": False,
             "reason": f"测试验收={current_last or '空'}，非绿色，不触发转红/废弃",
             "fields": {},
         }
     current_status = data.get(status_field["id"])
-    if current_status not in ("planned", "released", "dropped"):
+    if current_status not in ("planned", "sealed", "released", "dropped"):
         raise WriteError(f"版本 {version_id} 发布状态异常：{current_status or '空'}")
     at_text = __import__("datetime").datetime.now().astimezone().isoformat(timespec="seconds")
     values: dict[str, Any] = {}

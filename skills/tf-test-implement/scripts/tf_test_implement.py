@@ -2,7 +2,13 @@
 """tf-test-implement：推进版本第 5 节点「测试」（软件测试角色）。
 
 把指定用例在目标版本里的 ``run`` 行写成 ``执行状态=done`` + ``执行结果`` + 证据/时间/执行人；
-本版全部 ``run`` 都 ``done`` 后，把 ``ver.测试`` 置 done。重跑就地更新同一行，不新建。
+本版当前闭合清单内每条 ``run`` 都 ``done``（pass/fail/blocked/skip 均算已执行）后，
+把 ``ver.测试`` 置 done；不要求对象测试状态全部 passed，也不要求⑥测试验收已 done。
+重跑就地更新同一行，不新建。
+
+158-AR：对象测试状态/不适用裁决只由对象当前有效挂载版本的最新有效测试委派责任人写入；
+来源版本历史责任人只读，目标版本未建立有效测试责任时拒绝全部写入且不回退来源责任；
+当前有效挂载存在歧义时拒绝并报告候选。普通/批量/受管入口判定一致。
 
 表作用域：读 ``ver``/``run``/``case``；写 ``run``/``ver``。
 """
@@ -60,7 +66,7 @@ def require_test_env(report) -> None:
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "仅测试 Agent 执行⑤测试：写 run 执行状态/结果/证据，全部执行后写 ver.测试=done；--to 2 仅测试域⑤⑥连续编排，不代做②/③④"
+        "仅测试 Agent 执行⑤测试：写 run 执行状态/结果/证据；⑤完成只要求当前闭合清单 run 全部执行状态=done（失败也算已执行，不要求全部 pass 或对象测试状态全 passed），--to 2 仅测试域⑤⑥连续编排，不代做②/③④"
     )
     parser.add_argument("--case", action="append", default=[], metavar="CASE_OR_RUN_ID",
                         help="要执行的用例号或执行记录 id；可重复")
@@ -261,6 +267,13 @@ def _implement_main(args, report) -> None:
 
     run_table = client.table("run")
     run_table.require(["执行编号", "用例号", "用例", "执行状态", "执行结果", "证据", "执行时间", "执行人", "备注"])
+    manifest = ver.relation(args.version, "用例清单") if ver.fid("用例清单", required=False) else []
+    if manifest:
+        expected_runs = [f"{args.version}--{case_id}" for case_id in manifest]
+        version_runs = [
+            run_id for run_id in expected_runs
+            if run_id in version_runs or run_table.row_exists(run_id)
+        ]
     case_table = client.table("case")
     case_table.require(["用例号"])
 

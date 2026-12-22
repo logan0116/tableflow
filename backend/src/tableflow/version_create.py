@@ -1,8 +1,11 @@
-"""受管版本创建领域命令（083）。
+"""受管版本创建领域命令（083 / 128 / 171）。
 
-版本只能由已完成联测、拥有唯一有效受管入口的开发 Agent 通过
-``POST /api/agent/projects/{project_id}/versions`` 创建。版本行、开发责任和
-需求/bug 关系在同一写事务内完成；测试责任留待后续场景的测试 Agent 选择。
+版本只能由开发 Agent 通过受管版本入口创建。board@8/protocol@5 身份模型项目仅按
+有效 API Key+项目+active 开发角色+版本窗口校验，不要求旧 project_inits/设备/入口/
+联测；旧契约受管试点保留 managed_pilot、唯一有效入口与当前有效联测校验。
+版本行、开发责任、范围关系与初始开发工作在同一写事务内完成；身份模型唯一 active
+测试 Agent 默认绑定 effective（多测试 Agent 待显式选版），旧契约测试责任留待后续场景
+的测试 Agent 选择。
 """
 
 from __future__ import annotations
@@ -11,7 +14,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import contract_binding, identity, init_flow, version_alive, version_numbering, version_stage, write_service
+from . import contract_binding, identity, init_flow, version_alive, version_numbering, version_stage, work_flow, write_service
 from .errors import WriteError
 
 _BODY_KEYS = frozenset({"version", "requirements", "bugs", "note"})
@@ -247,6 +250,9 @@ def create_version(
          state["config_revision"], "effective" if identity_mode and test_agent_id else "dev_ready",
          init_flow._now(), caller.actor),
     )
+    # 171-AR：建版成功在同一事务内按有效/可开工委派幂等生成初始开发工作；
+    # 已存在不重复创建，后续任何失败由受管写事务整体回滚，不留孤儿工作。
+    work_flow.ensure_initial_work(conn, project_id, version_id)
     return {
         "version": version_id,
         "dev_agent": subject,

@@ -286,13 +286,13 @@ tables:
     - key: ver.spec_ratio
       name: 独立需求已完成/总数
       type: computed
-      rule: ratio(ver.specs, original_plan(spec.test_status == passed or spec.dev_status == done when test unresolved))
-      note: 原计划完成率按真实测试结论（passed 计入；failed/na 不计入；未测试时按开发完成兜底），不随顺延/重挂载变化；展示字段，不参与 gate
+      rule: ratio(ver.specs, original_plan(spec.test_status == passed))
+      note: 原计划完成率按原计划完整成员真实测试结论（仅 passed 计入；failed/na/pending/doing 不计入，不用开发 done 兜底；分母不因顺延/重挂载缩减；来源版本使用首次结论快照）；测试未开始时显示未开始/0；展示字段，不参与 gate
     - key: ver.spec_done
       name: 独立需求是否完成
       type: computed
-      rule: rollup(ver.specs, original_plan(spec.test_status == passed or spec.dev_status == done when test unresolved), all)
-      note: 开发完成、测试通过、原计划完成率与有效交付范围分开；展示字段，不参与 gate
+      rule: rollup(ver.specs, original_plan(spec.test_status == passed), all)
+      note: 开发完成率（开发 done/原计划总数）、测试通过率（passed/原计划总数）、原计划完成率（原计划完整成员真实 passed/原计划总数）与有效交付范围完成率（当前有效范围单独计算）分列；有效 na 单列不冒充 passed；展示字段，不参与 gate
     - key: ver.changes
       name: 依赖需求管理
       type: relation
@@ -300,13 +300,13 @@ tables:
     - key: ver.change_ratio
       name: 依赖需求已完成/总数
       type: computed
-      rule: ratio(ver.changes, original_plan(change.test_status == passed or change.dev_status == done when test unresolved))
-      note: 原计划完成率按真实测试结论（passed 计入；failed/na 不计入；未测试时按开发完成兜底），不随顺延/重挂载变化
+      rule: ratio(ver.changes, original_plan(change.test_status == passed))
+      note: 原计划完成率按原计划完整成员真实测试结论（仅 passed 计入；failed/na/pending/doing 不计入，不用开发 done 兜底；分母不因顺延/重挂载缩减；来源版本使用首次结论快照）；测试未开始时显示未开始/0
     - key: ver.change_done
       name: 依赖需求是否完成
       type: computed
-      rule: rollup(ver.changes, original_plan(change.test_status == passed or change.dev_status == done when test unresolved), all)
-      note: 开发完成、测试通过、原计划完成率与有效交付范围分开；展示字段，不参与 gate
+      rule: rollup(ver.changes, original_plan(change.test_status == passed), all)
+      note: 开发完成率（开发 done/原计划总数）、测试通过率（passed/原计划总数）、原计划完成率（原计划完整成员真实 passed/原计划总数）与有效交付范围完成率（当前有效范围单独计算）分列；有效 na 单列不冒充 passed；展示字段，不参与 gate
     - key: ver.runs
       name: 测试用例
       type: relation

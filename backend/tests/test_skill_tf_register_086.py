@@ -37,7 +37,7 @@ def _preview_apply(base: str, *args: str):
 def _seed_case(base: str) -> str:
     code, report, raw = run_skill("tf-create-case", _case_payload([
         {"name": "可复用的规格场景用例", "source": "indep", "source_id": "085-REQ",
-         "steps": "执行操作", "expect": "结果正确"},
+         "steps": "执行操作", "expect": "用例写入用例库后回读来源为085-REQ且缺陷关联用例与版本表不变"},
     ]), base=base)
     assert code == 0, raw
     return "085-REQ-C01"

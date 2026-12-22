@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   AdminRequestError,
@@ -52,27 +52,64 @@ function formatTime(value: string): string {
 }
 
 async function copyText(value: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
+  const previousFocus =
+    typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+  const selection = typeof document !== "undefined" ? document.getSelection() : null;
+  const ranges =
+    selection && selection.rangeCount > 0
+      ? Array.from({ length: selection.rangeCount }, (_, index) =>
+          selection.getRangeAt(index).cloneRange(),
+        )
+      : [];
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
       await navigator.clipboard.writeText(value);
       return true;
+    } catch {
+      /* 安全上下文 Clipboard API 被拒绝时继续走 textarea 回退（若可用） */
     }
-  } catch {
-    /* HTTP 部署或浏览器拒绝剪贴板 API 时走兼容路径 */
   }
   const area = document.createElement("textarea");
-  area.value = value;
-  area.setAttribute("readonly", "");
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  document.body.appendChild(area);
-  area.select();
   try {
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.setAttribute("aria-hidden", "true");
+    area.tabIndex = -1;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    area.style.left = "-9999px";
+    area.style.top = "0";
+    document.body.appendChild(area);
+    area.focus({ preventScroll: true });
+    area.select();
+    area.setSelectionRange(0, area.value.length);
+    if (typeof document.execCommand !== "function") return false;
     return document.execCommand("copy");
   } catch {
     return false;
   } finally {
-    area.remove();
+    try {
+      area.remove();
+    } catch {
+      /* 临时节点已移除 */
+    }
+    try {
+      if (selection) {
+        selection.removeAllRanges();
+        for (const range of ranges) selection.addRange(range);
+      }
+    } catch {
+      /* 选区恢复失败不影响复制结果 */
+    }
+    try {
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    } catch {
+      /* 焦点恢复失败不覆盖本次复制结果 */
+    }
   }
 }
 
@@ -156,11 +193,13 @@ export function TopologyManagement({
   onRefresh,
   hero,
   children,
+  state,
 }: {
   init: ProjectInitView;
   onRefresh: () => void;
   hero?: ReactNode;
   children: ReactNode;
+  state?: "legacy" | "uninitialized";
 }) {
   const [token, setToken] = useState<string>(() => readToken());
   const [unlocked, setUnlocked] = useState(false);
@@ -180,9 +219,16 @@ export function TopologyManagement({
   const [agentName, setAgentName] = useState("");
   const [agentRole, setAgentRole] = useState<"dev" | "test">("dev");
   const [agentDevice, setAgentDevice] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [promptCopied, setPromptCopied] = useState(false);
+  const [copyState, setCopyState] = useState<{
+    kind: "success" | "error";
+    target: string;
+    text: string;
+  } | null>(null);
+  // 每次复制递增序号：异步取密文/写剪贴板乱序返回时以最新一次结果为准。
+  const copySeq = useRef(0);
+  useEffect(() => () => {
+    copySeq.current += 1;
+  }, []);
 
   // 打开时用已存口令自动恢复；失效则清掉，不让用户看到假解锁
   useEffect(() => {
@@ -214,9 +260,9 @@ export function TopologyManagement({
         setModal(null);
         setModalError(null);
       } else {
+        copySeq.current += 1;
+        setCopyState(null);
         setRevealed(null);
-        setCopied(false);
-        setPromptCopied(false);
         onRefresh();
       }
     };
@@ -230,7 +276,8 @@ export function TopologyManagement({
     setUnlocked(false);
     setKeys(null);
     setRevealed(null);
-    setPromptCopied(false);
+    copySeq.current += 1;
+    setCopyState(null);
     setModal(null);
     setModalError(null);
   }, []);
@@ -253,7 +300,13 @@ export function TopologyManagement({
     [],
   );
 
+  const clearCopyFeedback = () => {
+    copySeq.current += 1;
+    setCopyState(null);
+  };
+
   const openUnlock = () => {
+    clearCopyFeedback();
     setModal("unlock");
     setModalError(null);
     setUnlockDraft("");
@@ -261,6 +314,7 @@ export function TopologyManagement({
 
   const openDevice = () => {
     if (!unlocked) return;
+    clearCopyFeedback();
     setModal("device");
     setModalError(null);
     setDeviceName("");
@@ -269,6 +323,7 @@ export function TopologyManagement({
 
   const openAgent = () => {
     if (!unlocked || init.devices.length === 0) return;
+    clearCopyFeedback();
     setModal("agent");
     setModalError(null);
     setAgentName("");
@@ -278,6 +333,7 @@ export function TopologyManagement({
 
   const closeModal = () => {
     if (busy) return;
+    clearCopyFeedback();
     setModal(null);
     setModalError(null);
   };
@@ -352,8 +408,8 @@ export function TopologyManagement({
       setKeys((previous) => [...(previous ?? []), result.key]);
       setModal(null);
       setRevealed({ agent: result.agent, device, plaintext: result.plaintext });
-      setCopied(false);
-      setPromptCopied(false);
+      copySeq.current += 1;
+      setCopyState(null);
       setAgentName("");
     } catch (error) {
       handleAdminFailure(error, setModalError);
@@ -382,26 +438,99 @@ export function TopologyManagement({
     }
   };
 
+  const recordTitle = (record: ApiKeyRecord): string => {
+    const agent = record.subject_id
+      ? init.agents.find((item) => item.id === record.subject_id)
+      : undefined;
+    return agent ? `${agent.name} · ${agentRoleLabel(agent)}` : record.label;
+  };
+
+  const beginCopy = (): number => {
+    const seq = copySeq.current + 1;
+    copySeq.current = seq;
+    setCopyState(null);
+    setPageError(null);
+    return seq;
+  };
+
+  const finishCopy = (seq: number, state: { kind: "success" | "error"; target: string; text: string }) => {
+    if (seq !== copySeq.current) return;
+    setCopyState(state);
+  };
+
   const copyPlaintext = async () => {
     if (!revealed) return;
-    setCopied(await copyText(revealed.plaintext));
+    const seq = beginCopy();
+    let ok = false;
+    try {
+      ok = await copyText(revealed.plaintext);
+    } catch {
+      ok = false;
+    }
+    if (seq !== copySeq.current) return;
+    finishCopy(
+      seq,
+      ok
+        ? { kind: "success", target: "plaintext", text: "已复制明文 API Key" }
+        : {
+            kind: "error",
+            target: "plaintext",
+            text: "复制失败：浏览器剪贴板不可用，请手动复制明文 API Key",
+          },
+    );
   };
 
   const copyPrompt = async () => {
     if (!revealed) return;
-    setPromptCopied(
-      await copyText(buildOnboardingPrompt(init, revealed.agent, revealed.plaintext)),
+    const seq = beginCopy();
+    let ok = false;
+    try {
+      ok = await copyText(buildOnboardingPrompt(init, revealed.agent, revealed.plaintext));
+    } catch {
+      ok = false;
+    }
+    if (seq !== copySeq.current) return;
+    finishCopy(
+      seq,
+      ok
+        ? { kind: "success", target: "prompt", text: "已复制联测引导 prompt" }
+        : {
+            kind: "error",
+            target: "prompt",
+            text: "复制失败：浏览器剪贴板不可用，请手动复制联测引导 prompt",
+          },
     );
   };
 
   const copyRecord = async (record: ApiKeyRecord) => {
-    setPageError(null);
+    const seq = beginCopy();
+    const title = recordTitle(record);
     try {
       const secret = await adminRevealKey(token, init.project_id, record.id);
-      const ok = await copyText(secret);
-      if (!ok) throw new Error("浏览器没有允许写入剪贴板，请手动复制或重试");
-      setCopiedKey(record.id);
+      if (seq !== copySeq.current) return;
+      let ok = false;
+      try {
+        ok = await copyText(secret);
+      } catch {
+        ok = false;
+      }
+      if (seq !== copySeq.current) return;
+      if (!ok) {
+        finishCopy(seq, {
+          kind: "error",
+          target: `key:${record.id}`,
+          text: `复制失败：浏览器剪贴板不可用，请手动复制 ${title} 的 API Key`,
+        });
+        return;
+      }
+      finishCopy(seq, {
+        kind: "success",
+        target: `key:${record.id}`,
+        text: `已复制 ${title} 的 API Key`,
+      });
     } catch (error) {
+      if (seq !== copySeq.current) return;
+      setCopyState(null);
       handleAdminFailure(error, setPageError);
     }
   };
@@ -424,7 +553,7 @@ export function TopologyManagement({
   };
 
   return (
-    <div className="topology-page">
+    <div className="topology-page" data-topology-state={state ?? "legacy"}>
       {hero}
       <div
         className={`topo-admin ${unlocked ? "topo-admin-unlocked" : "topo-admin-readonly"}`}
@@ -471,6 +600,19 @@ export function TopologyManagement({
       {pageError ? (
         <p className="form-error topo-alert topo-alert-error" role="alert">
           {pageError}
+        </p>
+      ) : null}
+      {!revealed && copyState ? (
+        <p
+          className={
+            copyState.kind === "error"
+              ? "form-error topo-alert topo-alert-error copy-feedback"
+              : "quiet topo-notice copy-feedback"
+          }
+          role={copyState.kind === "error" ? "alert" : "status"}
+          aria-live="polite"
+        >
+          {copyState.text}
         </p>
       ) : null}
 
@@ -565,9 +707,7 @@ export function TopologyManagement({
                     const agent = record.subject_id
                       ? init.agents.find((item) => item.id === record.subject_id)
                       : undefined;
-                    const title = agent
-                      ? `${agent.name} · ${agentRoleLabel(agent)}`
-                      : record.label;
+                    const title = recordTitle(record);
                     return (
                       <tr key={record.id} className={record.revoked_at ? "is-revoked" : undefined}>
                         <td>
@@ -593,7 +733,10 @@ export function TopologyManagement({
                                   onClick={() => copyRecord(record)}
                                   disabled={busy}
                                 >
-                                  {copiedKey === record.id ? "已复制" : "复制"}
+                                  {copyState?.kind === "success" &&
+                                  copyState.target === `key:${record.id}`
+                                    ? "已复制"
+                                    : "复制"}
                                 </button>
                               ) : null}
                               <button
@@ -762,9 +905,9 @@ export function TopologyManagement({
           title="Agent 已创建"
           subtitle="API Key 可在项目内再次复制；关闭后列表显示 Key 标识、状态与签发时间。"
           onClose={() => {
+            copySeq.current += 1;
+            setCopyState(null);
             setRevealed(null);
-            setCopied(false);
-            setPromptCopied(false);
             onRefresh();
           }}
         >
@@ -784,7 +927,9 @@ export function TopologyManagement({
             <div className="key-reveal-label">API Key · 可在项目内重复复制</div>
             <code>{revealed.plaintext}</code>
             <button type="button" className="btn" onClick={copyPlaintext}>
-              {copied ? "已复制" : "复制"}
+              {copyState?.kind === "success" && copyState.target === "plaintext"
+                ? "已复制"
+                : "复制"}
             </button>
           </div>
           <p className="form-hint" style={{ marginTop: 10 }}>
@@ -794,9 +939,24 @@ export function TopologyManagement({
             <div className="key-reveal-label">联测引导 prompt · 包含本次 API Key</div>
             <pre>{buildOnboardingPrompt(init, revealed.agent, revealed.plaintext)}</pre>
             <button type="button" className="btn" onClick={copyPrompt}>
-              {promptCopied ? "已复制" : "复制 prompt"}
+              {copyState?.kind === "success" && copyState.target === "prompt"
+                ? "已复制"
+                : "复制 prompt"}
             </button>
           </div>
+          {copyState ? (
+            <p
+              className={
+                copyState.kind === "error"
+                  ? "form-error copy-feedback modal-copy-feedback"
+                  : "quiet copy-feedback modal-copy-feedback"
+              }
+              role={copyState.kind === "error" ? "alert" : "status"}
+              aria-live="polite"
+            >
+              {copyState.text}
+            </p>
+          ) : null}
           <div className="modal-foot" style={{ paddingLeft: 0, paddingRight: 0, marginTop: 10 }}>
             <span className="quiet">只读业务，管理配置单独留痕</span>
             <span className="spacer" />
@@ -804,9 +964,9 @@ export function TopologyManagement({
               type="button"
               className="btn primary"
               onClick={() => {
+                copySeq.current += 1;
+                setCopyState(null);
                 setRevealed(null);
-                setCopied(false);
-                setPromptCopied(false);
                 onRefresh();
               }}
             >

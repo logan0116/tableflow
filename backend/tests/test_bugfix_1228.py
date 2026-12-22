@@ -66,7 +66,7 @@ def test_bug_1226_01_identity_test_runs_materialize_and_execute(env):
     cfid = _fids(client, "t-case")
     case_values = {
         cfid["用例号"]: "CASE-1", cfid["用例名"]: "用例1",
-        cfid["来源独立需求"]: ["042-AR"], cfid["操作步骤"]: "步骤", cfid["预期结果"]: "预期",
+        cfid["来源独立需求"]: ["042-AR"], cfid["操作步骤"]: "步骤", cfid["预期结果"]: "用例写入后回读用例号、来源、操作步骤与预期结果一致且版本清单不变",
     }
     r = client.post(
         "/api/agent/tables/t-case/rows/CASE-1",

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { fetchProjectInit } from "../api";
+import { fetchProjectIdentity, fetchProjectInit } from "../api";
 import { buildProjectTopology, buildVersionTopology, stateLabel } from "../topology";
-import type { ProjectInitView } from "../types";
+import type { ProjectIdentityView, ProjectInitView } from "../types";
+import { IDENTITY_RESPONSIBILITY, isIdentityModel } from "../responsibility";
 import { TopologyGraphView } from "./TopologyGraphView";
 
 export function InitView({
@@ -15,12 +16,17 @@ export function InitView({
   const [state, setState] = useState<
     { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: ProjectInitView }
   >({ status: "loading" });
+  const [identity, setIdentity] = useState<ProjectIdentityView | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetchProjectInit(projectId)
-      .then((data) => {
+    Promise.all([
+      fetchProjectInit(projectId),
+      fetchProjectIdentity(projectId).catch(() => null),
+    ])
+      .then(([data, identityView]) => {
         if (!cancelled) {
+          setIdentity(identityView);
           setState({ status: "ready", data });
         }
       })
@@ -35,13 +41,39 @@ export function InitView({
   }, [projectId]);
 
   const data = state.status === "ready" ? state.data : null;
+  const identityModel = isIdentityModel(identity?.identity_model, identity?.contract);
+  const topologyView = useMemo(() => {
+    if (!data) return null;
+    if (!identityModel || !identity?.agents?.length) return data;
+    return {
+      ...data,
+      agents: identity.agents.map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        role: agent.role,
+        capabilities: [],
+      })),
+    };
+  }, [data, identity, identityModel]);
   const projectGraph = useMemo(
-    () => (data ? buildProjectTopology(data) : null),
-    [data],
+    () =>
+      topologyView
+        ? buildProjectTopology(topologyView, {
+            identityModel: identity?.identity_model,
+            contract: identity?.contract,
+          })
+        : null,
+    [topologyView, identity],
   );
   const versionGraph = useMemo(
-    () => (data ? buildVersionTopology(data) : null),
-    [data],
+    () =>
+      topologyView
+        ? buildVersionTopology(topologyView, undefined, {
+            identityModel: identity?.identity_model,
+            contract: identity?.contract,
+          })
+        : null,
+    [topologyView, identity],
   );
   const versionCount = data ? Object.keys(data.versions ?? {}).length : 0;
 
@@ -77,12 +109,17 @@ export function InitView({
                 {data.defaults.dev || data.defaults.test ? (
                   <p>
                     默认开发：{data.defaults.dev?.agent_id ?? "未设置"}（
-                    {data.defaults.dev?.entry_id ?? "—"}）；默认验收：
+                    {data.defaults.dev?.entry_id ?? "—"}）；
+                    {identityModel ? "默认测试 Agent" : "默认验收"}：
                     {data.defaults.test?.agent_id ?? "未设置"}（
                     {data.defaults.test?.entry_id ?? "—"}）
                   </p>
                 ) : (
-                  <p>项目层不设置默认开发/验收对；版本按需指定。</p>
+                  <p>
+                    {identityModel
+                      ? "项目层不设置默认开发/测试 Agent 对；版本按需指定。"
+                      : "项目层不设置默认开发/验收对；版本按需指定。"}
+                  </p>
                 )}
               </section>
 
@@ -126,6 +163,9 @@ export function InitView({
 
               <section>
                 <h3>版本 ↔ Agent 拓扑</h3>
+                {identityModel ? (
+                  <p className="quiet">{IDENTITY_RESPONSIBILITY}</p>
+                ) : null}
                 {versionGraph ? (
                   <TopologyGraphView graph={versionGraph} ariaLabel="版本与 Agent 拓扑图" />
                 ) : null}
@@ -135,8 +175,11 @@ export function InitView({
                     <ul>
                       {Object.entries(data.versions).map(([version, item]) => (
                         <li key={version}>
-                          {version}：开发 {item.dev_agent ?? "—"}（{item.dev_entry ?? "—"}）·
-                          验收 {item.test_agent ?? "—"}（{item.test_entry ?? "—"}）·
+                          {version}：
+                          {identityModel ? "开发 Agent" : "开发"} {item.dev_agent ?? "—"}（
+                          {item.dev_entry ?? "—"}）·
+                          {identityModel ? "测试 Agent" : "验收"} {item.test_agent ?? "—"}（
+                          {item.test_entry ?? "—"}）·
                           修订 {item.revision} · {stateLabel(item.status)}
                           {item.problems.length > 0 ? ` · ${item.problems.join("；")}` : ""}
                         </li>

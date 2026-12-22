@@ -169,18 +169,32 @@
   tests:
     - backend/tests/test_version_create_083.py
     - backend/tests/test_rules_v2_process_cases_106.py
+    - backend/tests/test_identity_scope_128.py
+    - backend/tests/test_identity_111_113.py
+    - backend/tests/test_tf_skill_rule_consistency_171.py
   design_refs: [RULES_v2.md@2bb5a06#2.3.1]
   statement: |
-    只有已联测、具有唯一有效受管入口的开发 Agent 能通过 tf-dev-plan 建版。读 project_inits.agents、
-    entries、managed_pilot，api_keys 与 init_connectivity_checks 核对当前主体为开发角色且联测有效；
-    读 ver.版本号、indep.编号、dep.编号、bug.编号与发现版本号，不得重复分配需求或挂入本版发现的
-    缺陷。建版本写 ver 版本号、发布状态=planned、六灯 todo，并按类型写独立需求管理、依赖需求管理、
-    关联的已知bug；version_delegations 写 project_id、version_id、revision、project_revision、
-    dev_agent、dev_entry、source=creator、status=dev_ready，test_agent/test_entry 暂空。
-    建版事务失败时，版本行、责任和关联一起回滚；此前已成功登记的需求仍可用原编号挂接。
+    建版资格按项目契约绑定分支判定，开发责任与建版事务统一：
+    board@8/protocol@5 身份模型项目：仅按有效 API Key 绑定的项目、active 开发 Agent 角色、
+    版本窗口与范围规则判定；不读取/不要求旧 project_inits、managed_pilot、设备、入口或联测。
+    版本委派写 dev_agent=建版开发 Agent、dev_entry=None；唯一 active 测试 Agent 默认绑定
+    test_agent=该 Agent、test_entry=None、source=creator、status=effective；存在多个 active
+    测试 Agent 时 test_agent 暂空、status=dev_ready，由测试 Agent 后续显式 --select 建立唯一责任。
+    旧契约 board@5/6/7 受管试点项目：保留既有校验——项目已启用受管试点、创建者有唯一有效受管
+    入口、已完成当前有效联测且为开发 Agent；缺任一拒绝并保持既有错误语义，不放宽、不回退无
+    Key/旧 X-Agent-Id 放行；version_delegations 写 dev_agent/dev_entry、source=creator、
+    status=dev_ready，test_agent/test_entry 暂空。
+    两类分支均读 ver.版本号、indep./dep./bug 编号与发现版本号，不得重复分配需求或把本版发现
+    缺陷挂入关联的已知bug；建版写 ver 版本号、发布状态=planned、六灯 todo，并按类型写独立需求
+    管理、依赖需求管理、关联的已知bug。建版成功后在同一事务内按有效委派幂等生成初始开发工作
+    W-first-<project>-<version>（已存在不重复创建）。建版事务失败时版本行、责任、范围与初始
+    工作整体回滚，不留孤儿记录；此前已成功登记的需求仍可用原编号挂接。
   check: |
-    create_version ⇒ caller.role=dev ∧ connectivity ∧ 唯一有效入口
-    ∧ ver 写 planned+六灯 todo ∧ version_delegations 写 creator/dev_ready/test 空
+    create_version ⇒ (identity_model ∧ Key项目匹配 ∧ active dev角色 ∧ 版本窗口/范围有效
+    ∧ dev_entry=None ∧ 唯一active测试Agent默认effective/多测试Agent待选dev_ready)
+    ∨ (legacy受管试点 ∧ dev角色 ∧ 唯一有效入口 ∧ 当前有效联测 ∧ version委派dev_ready)
+    ∧ ver写planned+六灯todo ∧ 范围关系同事务 ∧ 有效委派幂等生成W-first
     ∧ 失败整体回滚；不得重复分配需求/挂入本版发现缺陷
   counterexample: |
-    未联测或测试 Agent 建版；建版失败留下版本行或责任行；把本版发现缺陷挂入关联的已知bug。
+    身份模型建版仍要求旧 project_inits/联测/入口；旧契约缺 managed_pilot/入口/联测被放行；
+    测试 Agent 建版；建版失败留下版本/责任/孤儿工作；把本版发现缺陷挂入关联的已知bug。

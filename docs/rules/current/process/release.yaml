@@ -6,6 +6,7 @@
   aliases: [P27]
   tests:
     - backend/tests/test_release_close_092.py
+    - backend/tests/test_found_bug_empty_guard_155.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.6.1
     - RULES_v2.md@2bb5a06#2.6.2
@@ -21,14 +22,20 @@
     已发布或已封版拒绝，重复关闭已关闭版本不改记录。--close-drafts --before X 只关闭
     版本号低于 X 的过程稿（不含 X）； --close-drafts 不带 --before 时不限版本号，包含
     符合条件的未来计划；批量关闭不能与 --version 同用。--close/--close-drafts 需 --apply 和 --reason。
+    本版发现关系非空时，无论⑥为 todo/doing/failed/done，普通关闭与批量关闭均拒绝且零写入，
+    不得因⑥已 failed 放宽；关系/计数不一致视为数据异常拒绝并报告；批量关闭写入前整批校验，
+    任一版本阻断则整批零写入；仅专门缺陷处置可按 DEP-25-BR 关闭版本。
   check: |
     release_apply ⇒ gate ∧ 版本号一致 ∧ 干净树 ∧ tag+push ∧ GitHub Release
     ∧ released+发布时间 ∧ 自动关闭更低 planned 未封版过程稿
     ；close ⇒ planned ∧ 未封版 ∧ dropped+理由+时间；released/已封版拒绝
     ；close-drafts ⇒ --before 排除 X / 无 --before 含未来计划；不与 --version 同用
+    ；本版发现非空/关系计数异常 ⇒ close/close-drafts 拒绝零写入（不因⑥failed 放宽）
+    ；批量任一阻断 ⇒ 整批零写入
   counterexample: |
     发布仍构建镜像/软件包或部署；关闭已发布/已封版版本；关闭无理由/时间；
     重复关闭改写记录；重放已发布版本重复创建标签/Release；不清理更低过程稿。
+    本版发现非空且⑥failed 时普通关闭成功；批量关闭部分版本被关闭；关系计数异常被静默按空放行。
 
 - id: R-REL-002
   title: 发布写 released 必须经发布领域命令
@@ -39,6 +46,8 @@
   tests:
     - backend/tests/test_release_guard_115.py
     - backend/tests/test_audit_p0_097.py
+    - backend/tests/test_object_delete_scope_153.py
+    - backend/tests/test_found_bug_empty_guard_155.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.6.1
   statement: |
@@ -48,13 +57,20 @@
     computed_values 有效值（override 优先）并同时检查本版发现关系，本版发现数非 0 或关系非空
     则拒绝；查询 deliveries/by-version 的 HTTP200 裸交付对象即视为已封版，404 为未封版；
     通用行写仍不得置 released，released→planned 仍禁止。
+    新契约字段存在但关系空/无值且计数 0 时视为无发现正常版本；关系/计数不一致视为数据异常
+    拒绝并报告实际值；旧契约缺字段按兼容逻辑。版本范围/本版发现存在悬空引用时拒绝并列出
+    缺失对象类型与编号，不因六灯 done/0/0 放行。
   check: |
     tf_release_apply ⇒ git tag+push+GitHub Release ∧ POST version/release(领域命令)
     ∧ 六灯 done ∧ 有效发现数=0 ∧ 本版发现空 ⇒ released
     ；sealed 探查=HTTP200 交付对象；generic write released ⇒ 拒绝
+    ；悬空引用/发现关系非空/关系计数异常 ⇒ release 拒绝并报具体编号与值
+    ；新契约空/0 ⇒ 正常判定；旧契约缺字段 ⇒ 兼容
   counterexample: |
     tf-release 用通用 PATCH 写 released 被拒/绕过发布命令；只读 row_records 导致发现数校验失效；
     把 200 裸交付当 failed 导致封版跳过；released 改回 planned。
+    悬空范围对象被静默按 0/0 放行发布；关系非空计数 0 被当作无发现发布；
+    新契约空本版发现被误关版；旧契约缺字段被误判新契约异常。
 
 - id: R-REL-003
   title: 交付资格统一与发现数 fail-closed
@@ -65,28 +81,42 @@
   tests:
     - backend/tests/test_audit_p0_097.py
     - backend/tests/test_audit_p1_104.py
+    - backend/tests/test_manifest_lifecycle_152.py
+    - backend/tests/test_object_delete_scope_153.py
+    - backend/tests/test_found_bug_empty_guard_155.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.6.1
+    - specs/152-version-manifest-lifecycle-gates/spec.md
   statement: |
     封版交付资格由同一只读函数判定并被⑥、交付发布、版本发布共用：检查历史否决、未解除阻塞、
     全部失败尝试（含无 case_id 独立反例与⑥后新失败）、必测覆盖与有效通过证据、封版清单摘要、
     归档原件摘要；封版版本经版本发布命令同时写版本与交付 released。发现数字段缺失、无有效
     计算值、非整数、负值或发现关系非空一律拒绝发布；tf-release 在标签/GitHub Release 前调用
     后端只读预检，记账后刷新回读状态/时间，不一致或未知时不关闭过程稿。⑤⑥在用例清单非空时
-    逐条核对本版本执行记录覆盖、前缀/用例号/用例关联一致、无重复错链，清单外记录报告拒绝；
-    ④核对清单（缺失/重复/引用不存在拒绝，有范围且无 run 时不能为空），④后或封版后通用写
-    不得改用例清单/测试用例（仅授权测试执行命令 version.test_runs.materialize 可据闭合设计
-    清单追加 run 并窄放行更新版本.测试用例），已发布冻结含用例清单；封版 manifest 优先取
+    逐条核对当前版本.用例清单每个成员有执行记录覆盖（前缀/用例号/用例关联一致、无重复错链），
+    执行状态 done 且结果 pass 或有效放行；历史多余执行记录仅保留可查，不补当前缺项，也不因
+    数量相等放行；④核对清单（缺失/重复/引用不存在拒绝，有范围且无 run 时不能为空），④闭合后
+    普通追加永久冻结（普通退回④不解除历史冻结），仅授权测试命令 version.test_runs.materialize
+    可按闭合设计清单追加 run 并窄放行更新版本.测试用例，授权 manifest/adjust 仅用于未封版/
+    未发布版本且使⑤⑥及原⑥验收结论失效并写原因/预期修订；已封版/已发布默认拒绝调整，已发布
+    冻结含用例清单；封版 manifest 优先取
     设计清单用例与最低验收项。版本 gate = and(stage_done == true, found_count == 0)；
     spec_done/change_done/bug_clear 仅展示，不直接参与 gate。
+    新契约空/无值/计数 0 视为无发现可正常预检；关系/计数不一致为数据异常拒绝并报告双方值；
+    存量范围/本版发现悬空引用拒绝并列出全部缺失对象编号；旧契约缺字段按兼容及 096/097 口径。
   check: |
     ⑥/交付发布/版本发布 ⇒ 同一 delivery_eligibility_problems
     ；封版版本发布 ⇒ version+delivery 同事务 released
     ；缺/无效 found_count 或关系非空 ⇒ release 拒绝
-    ；tf-release 预检后 tag+Release+回读一致才清理；⑤⑥覆盖清单；④后用例清单冻结
+    ；tf-release 预检后 tag+Release+回读一致才清理；⑤⑥/发布按当前清单逐成员有效执行覆盖；
+    历史多余 run 保留不补缺；④后用例清单永久冻结，仅授权调整且⑤⑥失效重验
+    ；悬空引用/发现关系非空/关系计数异常 ⇒ 预检与发布拒绝报具体编号/值，状态不变
+    ；新契约空/0 ⇒ 不误拦；旧契约缺字段 ⇒ 兼容
   counterexample: |
     独立反例失败仍⑥done；⑥后失败仍发布；两个发布入口分叉；缺发现数字段发布；
-    设计清单 2 例只执行 1 例仍⑤done；④后改清单；封版按 run 而非设计清单。
+    设计清单 2 例只执行 1 例仍⑤done；设计1例执行1例但成员不同仍通过；历史多余 run 替代
+    当前清单缺项；④后或普通退回④后仍改清单；封版按 run 而非设计清单。
+    悬空版本六灯 done 仍发布；关系非空计数 0 被当无发现；新契约空本版发现被缺陷处置关版。
 
 - id: R-REL-004
   title: 发布状态写入边界

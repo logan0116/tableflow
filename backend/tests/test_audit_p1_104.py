@@ -46,7 +46,7 @@ def _create_case(client: TestClient, key: str, case_id: str, *, spec: str | None
     fields = _fields(client, "tf-case")
     values = {
         fields["用例号"]: case_id, fields["用例名"]: f"用例 {case_id}",
-        fields["操作步骤"]: "执行步骤", fields["预期结果"]: "预期结果",
+        fields["操作步骤"]: "执行步骤", fields["预期结果"]: "用例写入后回读用例名、来源、步骤与预期结果均与提交一致且版本表不变",
     }
     if spec:
         values[fields["来源独立需求"]] = [spec]
@@ -346,10 +346,11 @@ def test_r14_test_design_checks_spec_and_bug_coverage(env):
     assert no_link.status_code == 400 and "缺陷" in no_link.json()["error"]
     # 关联缺陷用例后，清单未纳入该案例仍拒绝；纳入后通过
     bug_fields = _fields(client, "tf-bug")
+    # v1.23.31 FIX-156-001：缺陷关联用例仅测试主体可维护
     link = client.patch(
         "/api/agent/tables/tf-bug/rows/BUG-COV",
         json={"values": {bug_fields["关联用例"]: ["104-BUG-P1"]}},
-        headers=KEY_HEADERS(key),
+        headers=KEY_HEADERS(env.keys["test"]["key"]),
     )
     assert link.status_code == 200, link.text
     not_manifest = _patch_ver(env, "v1.20.37", 用例清单=[], 测试设计="done")

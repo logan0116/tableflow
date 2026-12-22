@@ -31,6 +31,7 @@ from . import (
     board_rules,
     calculation,
     carry_flow,
+    confirmation,
     contract_binding,
     db,
     delivery_flow,
@@ -41,10 +42,12 @@ from . import (
     management_flow,
     overview,
     project_migration,
+    progress,
     repository,
     spec_lifecycle,
     stage_evidence,
     successor_flow,
+    template_upgrade,
     version_bug_flow,
     version_create,
     version_release,
@@ -430,6 +433,7 @@ def _handle(
     operation,
     *,
     require_key: bool = False,
+    record_epoch: bool = True,
 ) -> Any:
     try:
         caller = auth.resolve_caller(
@@ -449,7 +453,7 @@ def _handle(
             body=body, status=400, error=str(exc),
         )
     def checked_operation():
-        contract_binding.enforce_write(conn, caller, action, target)
+        contract_binding.enforce_write(conn, caller, action, target, record=record_epoch)
         return operation(caller)
 
     try:
@@ -471,7 +475,8 @@ def _handle(
             content["error_code"] = exc.code
         return JSONResponse(status_code=status, content=content)
     if isinstance(result, dict):
-        return {"result": "success", **result}
+        clean = {key: value for key, value in result.items() if not str(key).startswith("_")}
+        return {"result": "success", **clean}
     return {"result": "success", "id": result}
 
 
@@ -524,19 +529,119 @@ def agent_append_version_scope(
 
 
 @app.post("/api/agent/projects/{project_id}/versions/{version_id}/cleanup")
+@app.post("/api/agent/projects/{project_id}/versions/{version_id}/cleanup/preview")
 def agent_cleanup_version_requirements(
     project_id: str,
     version_id: str,
+    request: Request,
     body: dict[str, Any] = Body(default={}),
     identity: tuple[str | None, str | None] = Depends(caller_headers),
     origin: str = Depends(origin_header),
     conn: sqlite3.Connection = Depends(get_write_conn),
 ):
-    """036/139：受管范围去重清理（仅摘除跨版本重复挂载，不退灯）。"""
+    """036/139/154：受管范围去重清理（预览零写入、应用备份+审计，仅摘除后续重复挂载）。"""
+    target = f"{project_id}/{version_id}"
+    want_preview = isinstance(body, dict) and bool(
+        body.get("preview") or body.get("dry_run") or body.get("dryRun")
+        or str(body.get("mode") or "").lower() == "preview"
+        or str(body.get("action") or "").lower() == "preview"
+        or request.url.path.endswith("/cleanup/preview")
+    )
+    if want_preview:
+        try:
+            caller = auth.resolve_caller(
+                conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+            )
+            contract_binding.enforce_write(
+                conn, caller, "version.scope.cleanup", target, record=False
+            )
+            preview = lifecycle_flow.cleanup_preview_context(
+                conn, project_id, version_id, body, caller=caller
+            )
+            return {"result": "success", **preview, "mode": "preview"}
+        except auth.AuthError as exc:
+            return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+        except write_service.WriteError as exc:
+            return JSONResponse(
+                status_code=getattr(exc, "status", 400),
+                content={"result": "failed", "error": str(exc)},
+            )
+    # 154：已无重复挂载的幂等应用短路：零业务写入、零审计噪声；
+    # 合法应用把保留版本/对象清单加入写审计请求载荷，便于追溯。
+    audit_body = body
+    if isinstance(body, dict) and not body.get("targets") and not body.get("versions"):
+        try:
+            preview_caller = auth.resolve_caller(
+                conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+            )
+            contract_binding.enforce_write(
+                conn, preview_caller, "version.scope.cleanup", target, record=False
+            )
+            noop = lifecycle_flow.cleanup_preview_noop(
+                conn, project_id, version_id, body
+            )
+            if noop is not None:
+                return {"result": "success", **noop}
+            preview = lifecycle_flow.cleanup_preview_context(
+                conn, project_id, version_id, body, caller=preview_caller
+            )
+            if preview.get("ok"):
+                audit_body = dict(body)
+                audit_body.setdefault("keep_version", preview.get("keep_version"))
+                audit_body.setdefault("objects", preview.get("objects") or [])
+                audit_body["target_version"] = version_id
+        except Exception:  # noqa: BLE001 - 交由标准写路径给出鉴权/业务失败审计
+            pass
     return _handle(
-        conn, identity, origin, "version.scope.cleanup", f"{project_id}/{version_id}", body,
+        conn, identity, origin, "version.scope.cleanup", target, audit_body,
         lambda caller: lifecycle_flow.cleanup_requirements(
-            conn, project_id, version_id, body, caller=caller, origin=origin
+            conn, project_id, version_id, audit_body, caller=caller, origin=origin
+        ),
+        require_key=True,
+    )
+
+
+@app.post("/api/agent/projects/{project_id}/cleanup")
+@app.post("/api/agent/projects/{project_id}/cleanup/preview")
+def agent_cleanup_project_requirements(
+    project_id: str,
+    request: Request,
+    body: dict[str, Any] = Body(default={}),
+    identity: tuple[str | None, str | None] = Depends(caller_headers),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """154：项目级批量 cleanup（显式多目标；任一目标非法整批零写入）。"""
+    target = f"{project_id}/cleanup"
+    want_preview = isinstance(body, dict) and bool(
+        body.get("preview") or body.get("dry_run") or body.get("dryRun")
+        or str(body.get("mode") or "").lower() == "preview"
+        or str(body.get("action") or "").lower() == "preview"
+        or request.url.path.endswith("/cleanup/preview")
+    )
+    if want_preview:
+        try:
+            caller = auth.resolve_caller(
+                conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+            )
+            contract_binding.enforce_write(
+                conn, caller, "version.scope.cleanup", target, record=False
+            )
+            preview = lifecycle_flow.cleanup_batch_requirements(
+                conn, project_id, body, caller=caller, origin=origin, preview=True
+            )
+            return {"result": "success", **preview, "mode": "preview"}
+        except auth.AuthError as exc:
+            return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+        except write_service.WriteError as exc:
+            return JSONResponse(
+                status_code=getattr(exc, "status", 400),
+                content={"result": "failed", "error": str(exc)},
+            )
+    return _handle(
+        conn, identity, origin, "version.scope.cleanup", target, body,
+        lambda caller: lifecycle_flow.cleanup_batch_requirements(
+            conn, project_id, body, caller=caller, origin=origin
         ),
         require_key=True,
     )
@@ -1129,9 +1234,67 @@ def agent_batch_rows(
         if isinstance(first_table, str) and first_table:
             # 让契约绑定/项目归属检查按第一张业务表所属项目执行。
             target = f"{first_table}/batch"
+    # 157-AR：已成功确认单的只读幂等重放，不重复写业务行、不递增写代次。
+    if (
+        isinstance(body, dict)
+        and isinstance(body.get("confirmation"), dict)
+        and isinstance(operations, list)
+    ):
+        try:
+            preview_caller = auth.resolve_caller(
+                conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+            )
+            contract_binding.enforce_write(
+                conn, preview_caller, "row.batch", target, record=False
+            )
+        except Exception:
+            preview_caller = None
+        if preview_caller is not None:
+            replay = confirmation.confirmation_replay(
+                conn, body, actor=preview_caller.actor, operations=operations
+            )
+            if replay is not None:
+                return {"result": "success", **replay}
+    if (
+        isinstance(operations, list)
+        and operations
+        and all(
+            isinstance(op, dict)
+            and set(op) <= {"op", "table_id", "row_id", "values"}
+            and op.get("op") == "update"
+            and isinstance(op.get("table_id"), str)
+            and isinstance(op.get("row_id"), str)
+            and isinstance(op.get("values"), dict)
+            for op in operations
+        )
+    ):
+        try:
+            preview_caller = auth.resolve_caller(
+                conn, api_key=identity[1], agent_id=identity[0], allow_legacy=False
+            )
+        except Exception:
+            preview_caller = None
+        if preview_caller is not None and all(
+            write_service.is_manifest_noop(
+                conn, op["table_id"], op["row_id"], {"values": op["values"]},
+                preview_caller,
+            )
+            for op in operations
+        ):
+            return {
+                "result": "success",
+                "operations": [
+                    {
+                        "op": "update", "table_id": op["table_id"],
+                        "row_id": op["row_id"], "state": "success",
+                    }
+                    for op in operations
+                ],
+            }
     return _handle(
         conn, identity, origin, "row.batch", target, body,
-        lambda caller: write_service.apply_row_batch(
+        record_epoch=False,
+        operation=lambda caller: write_service.apply_row_batch(
             conn,
             body,
             actor=caller.actor,
@@ -1681,6 +1844,36 @@ def agent_delivery_deployment(
 
 # ---------- 111/113 项目身份模型与角色边界 ----------
 
+@app.get("/api/agent/projects/{project_id}/confirmations/{confirmation_id}")
+def agent_confirmation_status(
+    project_id: str,
+    confirmation_id: str,
+    identity_headers: tuple[str | None, str | None] = Depends(caller_headers),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """FIX-156-002/157-002：只读查询确认单成功/失败/未提交状态，供同主体幂等重放核对。"""
+    try:
+        caller = auth.resolve_caller(
+            conn,
+            api_key=identity_headers[1],
+            agent_id=identity_headers[0],
+            allow_legacy=False,
+        )
+    except auth.AuthError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    if caller.project_id and caller.project_id != project_id:
+        return JSONResponse(
+            status_code=403,
+            content={"result": "failed", "error": f"该 API Key 未绑定项目 {project_id}"},
+        )
+    if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+        return JSONResponse(status_code=404, content={"result": "failed", "error": f"项目不存在：{project_id}"})
+    data = confirmation.confirmation_status(
+        conn, project_id, confirmation_id, actor=caller.actor,
+    )
+    return {"result": "success", "data": data}
+
+
 @app.get("/api/projects/{project_id}/identity")
 def get_project_identity(project_id: str, conn: sqlite3.Connection = Depends(get_conn)):
     if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
@@ -1753,6 +1946,176 @@ def admin_reissue_identity_key(
         status = 503 if getattr(exc, "unknown", False) else getattr(exc, "status", 400)
         return JSONResponse(status_code=status, content={"result": "failed", "error": str(exc)})
     return {"result": "success", **result}
+
+
+@app.get("/api/projects/{project_id}/template-upgrade/preview")
+def get_template_upgrade_preview(
+    project_id: str,
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """159：同契约历史 board@8 项目模板语义只读识别/预览/差异检查（零写入）。"""
+    try:
+        data = template_upgrade.preview(conn, project_id)
+    except write_service.WriteError as exc:
+        content = {"result": "failed", "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
+    return {"result": "success", "data": data, **data}
+
+
+@app.get("/api/projects/{project_id}/template-upgrade/status")
+def get_template_upgrade_status(
+    project_id: str,
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """159：只读查看项目模板语义状态与备份/升级/回退记录。"""
+    try:
+        data = template_upgrade.status(conn, project_id)
+    except write_service.WriteError as exc:
+        content = {"result": "failed", "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
+    return {"result": "success", "data": data, **data}
+
+
+def _run_template_upgrade_action(
+    conn: sqlite3.Connection,
+    project_id: str,
+    x_admin_token: str | None,
+    origin: str,
+    action: str,
+    body: dict[str, Any],
+    operation,
+):
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return JSONResponse(status_code=503, content={"result": "failed", "error": str(exc)})
+    except admin.AdminError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        result = operation()
+    except write_service.WriteError as exc:
+        conn.rollback()
+        error_text = str(exc)
+        if getattr(exc, "unknown", False):
+            error_text = "执行结果未知，请先回读模板配置/备份状态对账"
+        write_service.record_auth_failure(
+            conn, agent_id="admin", origin=origin, action=action,
+            target=project_id, payload=write_service._payload_text(body), error=error_text,
+        )
+        content = {"result": "failed", "error": error_text}
+        if isinstance(exc, write_service.WriteError) and getattr(exc, "unknown", False):
+            # unknown: 不覆盖为 failed，保留按原状态回读对账语义
+            content["result"] = "unknown"
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
+    except Exception:  # noqa: BLE001 - 未预期失败整事务回滚并留脱敏审计
+        conn.rollback()
+        logger.exception("模板语义升级操作失败（事务已回滚）：action=%s project=%s", action, project_id)
+        error_text = "操作失败，已整事务回滚（详情见服务日志）"
+        write_service.record_auth_failure(
+            conn, agent_id="admin", origin=origin, action=action,
+            target=project_id, payload=write_service._payload_text(body), error=error_text,
+        )
+        return JSONResponse(
+            status_code=409,
+            content={"result": "failed", "error": error_text, "error_code": "template_upgrade_failed"},
+        )
+    return {"result": "success", "data": result, **result}
+
+
+@app.post("/api/admin/projects/{project_id}/template-upgrade/backup")
+def admin_template_upgrade_backup(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """159：显式授权后生成模板语义升级备份（备份失败不进入升级写入）。"""
+    return _run_template_upgrade_action(
+        conn, project_id, x_admin_token, origin, "template.upgrade.backup", body,
+        lambda: template_upgrade.prepare_backup(conn, project_id, body, actor="admin"),
+    )
+
+
+@app.post("/api/admin/projects/{project_id}/template-upgrade/apply")
+def admin_template_upgrade_apply(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """159：显式执行模板语义升级（授权/预览未过期/备份有效，失败整事务回滚）。"""
+    return _run_template_upgrade_action(
+        conn, project_id, x_admin_token, origin, "template.upgrade.apply", body,
+        lambda: template_upgrade.apply_upgrade(conn, project_id, body, actor="admin"),
+    )
+
+
+@app.post("/api/admin/projects/{project_id}/template-upgrade/rollback")
+def admin_template_upgrade_rollback(
+    project_id: str,
+    body: dict[str, Any] = Body(default={}),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    origin: str = Depends(origin_header),
+    conn: sqlite3.Connection = Depends(get_write_conn),
+):
+    """159：基于完整备份显式回退模板语义（失败整事务零写入）。"""
+    return _run_template_upgrade_action(
+        conn, project_id, x_admin_token, origin, "template.upgrade.rollback", body,
+        lambda: template_upgrade.rollback_upgrade(conn, project_id, body, actor="admin"),
+    )
+
+
+@app.get("/api/admin/projects/{project_id}/template-upgrade/backups")
+def admin_template_upgrade_backups(
+    project_id: str,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return JSONResponse(status_code=503, content={"result": "failed", "error": str(exc)})
+    except admin.AdminError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        data = template_upgrade.list_backups(conn, project_id)
+    except write_service.WriteError as exc:
+        content = {"result": "failed", "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
+    return {"result": "success", "data": data, **data}
+
+
+@app.get("/api/admin/projects/{project_id}/template-upgrade/backups/{backup_id}")
+def admin_template_upgrade_backup_detail(
+    project_id: str,
+    backup_id: int,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    try:
+        admin.verify_admin(x_admin_token)
+    except admin.AdminDisabled as exc:
+        return JSONResponse(status_code=503, content={"result": "failed", "error": str(exc)})
+    except admin.AdminError as exc:
+        return JSONResponse(status_code=401, content={"result": "failed", "error": str(exc)})
+    try:
+        data = template_upgrade.get_backup(conn, project_id, backup_id)
+    except write_service.WriteError as exc:
+        content = {"result": "failed", "error": str(exc)}
+        if getattr(exc, "code", None):
+            content["error_code"] = exc.code
+        return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
+    return {"result": "success", "data": data, **data}
 
 
 @app.post("/api/admin/projects/{project_id}/contract-migration/preflight")
@@ -1892,6 +2255,23 @@ def admin_migration_rollback(
         if getattr(exc, "code", None):
             content["error_code"] = exc.code
         return JSONResponse(status_code=getattr(exc, "status", 400), content=content)
+    except Exception:  # noqa: BLE001 - 回退失败整事务零写入并留脱敏审计
+        conn.rollback()
+        logger.exception("回退迁移失败（事务已回滚）：migration=%s", migration_id)
+        error = "回退事务失败，已整事务回滚（详情见服务日志）"
+        write_service.record_auth_failure(
+            conn, agent_id="admin", origin=origin,
+            action="contract.migration.rollback", target=f"{project_id}/{migration_id}",
+            payload=None, error=error,
+        )
+        return JSONResponse(
+            status_code=409,
+            content={
+                "result": "failed",
+                "error": error,
+                "error_code": "migration_rollback_failed",
+            },
+        )
     return {"result": "success", **result}
 
 @app.post("/api/agent/projects/{project_id}/versions/{version_id}/carry-over")
@@ -1930,6 +2310,37 @@ def agent_remount_object(
         ),
         require_key=True,
     )
+
+
+@app.get("/api/projects/{project_id}/versions/{version_id}/progress")
+def get_version_progress(
+    project_id: str,
+    version_id: str,
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """DEP-26：版本四类进度指标（开发完成/测试通过/原计划完成/有效交付范围完成）与有效 na。"""
+    data = progress.version_progress(conn, project_id, version_id)
+    if data is None:
+        return JSONResponse(
+            status_code=404, content={"result": "failed", "error": "项目或版本不存在"}
+        )
+    return {"result": "success", "data": data, **data}
+
+
+@app.get("/api/projects/{project_id}/progress")
+def get_project_progress(
+    project_id: str,
+    version: str | None = Query(default=None),
+    version_id: str | None = Query(default=None),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """DEP-26：项目/指定版本进度读接口；未指定版本时返回全部版本只读指标。"""
+    data = progress.project_progress(conn, project_id, version or version_id)
+    if data is None:
+        return JSONResponse(
+            status_code=404, content={"result": "failed", "error": "项目或版本不存在"}
+        )
+    return {"result": "success", "data": data, **data}
 
 
 @app.get("/api/projects/{project_id}/versions/{version_id}/carry-overs")

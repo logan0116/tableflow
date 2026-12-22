@@ -504,6 +504,7 @@ def preflight(
         "dual_state_mapping": detailed_mapping,
         "dual_state_field_options": field_options_backup,
         "dual_state_field_order": field_order_backup,
+        "dual_state_field_ids": sorted(field_options_backup.keys()),
         "write_epoch": current["write_epoch"],
         "counts": counts,
         "schema_versions": schema,
@@ -592,6 +593,9 @@ def apply_migration(
 
         version_alive.ensure_alive_field(conn, project_id)
         version_alive.backfill_project(conn, project_id)
+        _recompute_project_computed(
+            conn, project_id, actor="admin", origin="human-request"
+        )
     else:
         dual_summary = {}
     conn.execute(
@@ -674,6 +678,205 @@ def _rollback_dual_migration(
     for fid, order in (preflight_data.get("dual_state_field_order") or {}).items():
         conn.execute('UPDATE fields SET "order" = ? WHERE id = ?', (order, fid))
 
+def _recompute_project_computed(
+    conn: sqlite3.Connection, project_id: str, *, actor: str, origin: str
+) -> None:
+    """161：回退/迁移后按恢复后的字段与绑定重算全部计算字段与派生数据。"""
+    from . import calculation
+
+    tables = conn.execute(
+        "SELECT id FROM tables WHERE project_id = ? ORDER BY id", (project_id,)
+    ).fetchall()
+    seen: set[str] = set()
+    for table in tables:
+        table_id = str(table["id"])
+        if table_id in seen:
+            continue
+        if conn.execute(
+            "SELECT 1 FROM fields WHERE table_id = ? AND type = 'computed' LIMIT 1",
+            (table_id,),
+        ).fetchone() is None:
+            continue
+        affected = calculation.recompute_for_write(
+            conn, table_id, actor=actor, origin=origin
+        )
+        seen.update(calculation.affected_tables(conn, table_id))
+        _ = affected
+
+
+def _require_rollback_preflight(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
+    """161：回退必须基于完整可核对的迁移来源快照，缺失/损坏/不匹配一律拒绝，不猜默认值。"""
+    raw = row["preflight"]
+    if not raw:
+        raise WriteError(
+            f"迁移 {row['id']} 缺少来源快照/预检账本，拒绝猜测默认值回退",
+            status=409,
+            code="migration_snapshot_invalid",
+        )
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        raise WriteError(
+            f"迁移 {row['id']} 的来源快照损坏，无法回退",
+            status=409,
+            code="migration_snapshot_invalid",
+        ) from exc
+    if not isinstance(parsed, dict):
+        raise WriteError(
+            f"迁移 {row['id']} 的来源快照格式非法，无法回退",
+            status=409,
+            code="migration_snapshot_invalid",
+        )
+    source = parsed.get("source_binding")
+    if not isinstance(source, dict) or source.get("contract") != row["from_contract"]:
+        raise WriteError(
+            f"迁移 {row['id']} 的来源绑定快照缺失或与迁移来源 {row['from_contract']} 不匹配，"
+            "拒绝猜测回退",
+            status=409,
+            code="migration_snapshot_invalid",
+        )
+    if row["to_contract"] == contract_binding.IDENTITY_CONTRACT:
+        mapping = parsed.get("dual_state_mapping")
+        if not isinstance(mapping, list):
+            raise WriteError(
+                f"迁移 {row['id']} 缺少双状态字段/对象来源快照，无法恢复计算字段与派生数据",
+                status=409,
+                code="migration_snapshot_invalid",
+            )
+        # 空项目/没有双状态对象表的历史迁移可以映射为空；但只要当前库存在双状态对象表，
+        # 迁移账本缺少对应来源快照就视为损坏，拒绝猜测回退。
+        if not mapping:
+            has_dual_tables = any(
+                name in ("开发状态", "测试状态")
+                for (name,) in conn.execute(
+                    "SELECT f.name FROM fields f JOIN tables t ON t.id = f.table_id"
+                    " WHERE t.project_id = ?", (row["project_id"],)
+                ).fetchall()
+            )
+            if has_dual_tables:
+                raise WriteError(
+                    f"迁移 {row['id']} 缺少双状态字段/对象来源快照，无法恢复计算字段与派生数据",
+                    status=409,
+                    code="migration_snapshot_invalid",
+                )
+        for table in mapping:
+            if not isinstance(table, dict):
+                raise WriteError(
+                    f"迁移 {row['id']} 的双状态对象快照损坏，无法回退",
+                    status=409,
+                    code="migration_snapshot_invalid",
+                )
+            for key in ("table_id", "old_field_id", "old_field_name", "old_field_options"):
+                if key not in table or (key != "old_field_options" and not table.get(key)):
+                    raise WriteError(
+                        f"迁移 {row['id']} 的双状态对象快照缺少 {key}，无法回退",
+                        status=409,
+                        code="migration_snapshot_invalid",
+                    )
+            rows = table.get("rows")
+            if not isinstance(rows, list):
+                raise WriteError(
+                    f"迁移 {row['id']} 的双状态行快照缺失或损坏，无法回退",
+                    status=409,
+                    code="migration_snapshot_invalid",
+                )
+            seen_rows: set[str] = set()
+            for item in rows:
+                if not isinstance(item, dict) or not item.get("row_id") or not isinstance(item.get("old_data"), dict):
+                    raise WriteError(
+                        f"迁移 {row['id']} 的双状态行快照缺少原始数据，无法回退",
+                        status=409,
+                        code="migration_snapshot_invalid",
+                    )
+                if table["old_field_id"] not in item["old_data"]:
+                    raise WriteError(
+                        f"迁移 {row['id']} 的双状态行快照缺少来源状态字段 "
+                        f"{table['old_field_id']} 原始值，拒绝猜测/伪造回退",
+                        status=409,
+                        code="migration_snapshot_invalid",
+                    )
+                if str(item["row_id"]) in seen_rows:
+                    raise WriteError(
+                        f"迁移 {row['id']} 的双状态行快照存在重复对象，无法回退",
+                        status=409,
+                        code="migration_snapshot_invalid",
+                    )
+                seen_rows.add(str(item["row_id"]))
+            current_rows = {
+                str(r["id"]) for r in conn.execute(
+                    "SELECT id FROM row_records WHERE table_id = ?", (table["table_id"],)
+                ).fetchall()
+            }
+            if current_rows != seen_rows:
+                raise WriteError(
+                    f"迁移 {row['id']} 的双状态行快照与当前对象集合不一致，无法完整恢复，拒绝猜测回退",
+                    status=409,
+                    code="migration_snapshot_invalid",
+                )
+        options_backup = parsed.get("dual_state_field_options")
+        order_backup = parsed.get("dual_state_field_order")
+        stored_field_ids = parsed.get("dual_state_field_ids")
+        current_fields = {
+            str(r["id"]): str(r["name"])
+            for r in conn.execute(
+                "SELECT f.id, f.name FROM fields f JOIN tables t ON t.id = f.table_id"
+                " WHERE t.project_id = ?", (row["project_id"],)
+            ).fetchall()
+        }
+        new_field_ids: set[str] = {
+            fid for fid, name in current_fields.items() if name == "alive"
+        }
+        for table in mapping:
+            if table.get("test_field_id"):
+                new_field_ids.add(str(table["test_field_id"]))
+            for na_field in table.get("na_fields") or []:
+                if isinstance(na_field, dict) and na_field.get("id"):
+                    new_field_ids.add(str(na_field["id"]))
+        if not isinstance(options_backup, dict) or not isinstance(order_backup, dict):
+            raise WriteError(
+                f"迁移 {row['id']} 缺少字段配置来源快照，无法恢复计算字段配置",
+                status=409,
+                code="migration_snapshot_invalid",
+            )
+        if not isinstance(stored_field_ids, list) or any(
+            not isinstance(fid, str) for fid in stored_field_ids
+        ):
+            raise WriteError(
+                f"迁移 {row['id']} 缺少字段定义来源清单，无法核对计算字段配置快照",
+                status=409,
+                code="migration_snapshot_invalid",
+            )
+        expected_source_ids = set(stored_field_ids) - new_field_ids
+        if expected_source_ids and (
+            not expected_source_ids.issubset(options_backup.keys())
+            or not expected_source_ids.issubset(order_backup.keys())
+        ):
+            raise WriteError(
+                f"迁移 {row['id']} 字段配置/顺序来源快照不完整，无法恢复计算字段配置",
+                status=409,
+                code="migration_snapshot_invalid",
+            )
+        if stored_field_ids and not set(stored_field_ids).issubset(current_fields.keys()):
+            raise WriteError(
+                f"迁移 {row['id']} 字段定义来源快照与当前字段结构不匹配，拒绝猜测回退",
+                status=409,
+                code="migration_snapshot_invalid",
+            )
+        # 当前双状态迁移产生的 test 字段必须存在，否则快照与当前结构错配。
+        for table in mapping:
+            old_fid = table.get("old_field_id")
+            row_field = conn.execute(
+                "SELECT 1 FROM fields WHERE id = ?", (old_fid,)
+            ).fetchone()
+            if row_field is None:
+                raise WriteError(
+                    f"迁移 {row['id']} 的来源字段 {old_fid} 已不存在，拒绝猜测回退",
+                    status=409,
+                    code="migration_snapshot_invalid",
+                )
+    return parsed
+
+
 def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str, Any]:
     """无新写入时回退到旧契约；有新写入时拒绝，要求向前修复。"""
     row = conn.execute(
@@ -703,14 +906,8 @@ def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str,
             code="migration_identity_mismatch",
         )
     timestamp = now()
-    preflight_data: dict[str, Any] = {}
-    if row["preflight"]:
-        try:
-            parsed = json.loads(row["preflight"])
-            if isinstance(parsed, dict):
-                preflight_data = parsed
-        except ValueError:
-            preflight_data = {}
+    preflight_data = _require_rollback_preflight(conn, row)
+    source = preflight_data["source_binding"]
     try:
         if current["contract"] == contract_binding.IDENTITY_CONTRACT:
             _rollback_dual_migration(conn, project_id, preflight_data)
@@ -718,34 +915,26 @@ def rollback_migration(conn: sqlite3.Connection, migration_id: str) -> dict[str,
 
             version_alive.remove_alive_field(conn, project_id)
             conn.execute("DELETE FROM project_agents WHERE project_id = ?", (project_id,))
-        source = preflight_data.get("source_binding")
-        if isinstance(source, dict) and source.get("contract"):
-            if source.get("explicit"):
-                conn.execute(
-                    "UPDATE project_contracts SET contract = ?, contract_revision = ?,"
-                    " contract_digest = ?, bound_at = ?, migration_id = ?, write_epoch = ?"
-                    " WHERE project_id = ?",
-                    (
-                        source["contract"],
-                        int(source.get("contract_revision", source.get("revision", 1)) or 1),
-                        source.get("contract_digest", source.get("digest", "")) or "",
-                        source.get("bound_at") or timestamp,
-                        source.get("migration_id"),
-                        int(source.get("write_epoch", 0) or 0),
-                        project_id,
-                    ),
-                )
-            else:
-                conn.execute("DELETE FROM project_contracts WHERE project_id = ?", (project_id,))
-        elif row["from_contract"] == SOURCE:
-            conn.execute("DELETE FROM project_contracts WHERE project_id = ?", (project_id,))
-        else:
+        if source.get("explicit"):
             conn.execute(
-                "UPDATE project_contracts SET contract = ?, contract_revision = 1,"
-                " contract_digest = '', bound_at = ?, migration_id = NULL, write_epoch = 0"
+                "UPDATE project_contracts SET contract = ?, contract_revision = ?,"
+                " contract_digest = ?, bound_at = ?, migration_id = ?, write_epoch = ?"
                 " WHERE project_id = ?",
-                (row["from_contract"], timestamp, project_id),
+                (
+                    source["contract"],
+                    int(source.get("contract_revision", source.get("revision", 1)) or 1),
+                    source.get("contract_digest", source.get("digest", "")) or "",
+                    source.get("bound_at") or timestamp,
+                    source.get("migration_id"),
+                    int(source.get("write_epoch", 0) or 0),
+                    project_id,
+                ),
             )
+        else:
+            conn.execute("DELETE FROM project_contracts WHERE project_id = ?", (project_id,))
+        _recompute_project_computed(
+            conn, project_id, actor="admin", origin="human-request"
+        )
         conn.execute(
             "UPDATE project_migrations SET state = 'rolled_back', rolled_back_at = ? WHERE id = ?",
             (timestamp, migration_id),

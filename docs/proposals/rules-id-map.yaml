@@ -26,6 +26,7 @@ numbering:
     platform/contract-binding.yaml: CB
     platform/identity.yaml: ID
     platform/write-protocol.yaml: WRITE
+    platform/scope.yaml: SCOPE
     legacy/protocol@2.md: LEG
     docs/rules/deprecated.yaml: DEP
 decisions:
@@ -614,7 +615,7 @@ rules:
   design_refs:
   - RULES_v2.md@2bb5a06#2.1.1
 - id: R-INIT-005
-  title: 未联测Agent不得创建版本
+  title: 未联测 Agent 不得创建版本（旧契约受管试点；身份模型按 Key+角色）
   target: process/init.yaml
   status: active
   scope: universal
@@ -986,7 +987,7 @@ rules:
   - RULES_v2.md@2bb5a06#2.4
   - RULES_v2.md@2bb5a06#2.5
 - id: R-TEST-001
-  title: 测试Agent选版建立唯一测试责任，不封版不写节点
+  title: 测试 Agent 选版建立唯一测试责任
   target: process/test.yaml
   status: active
   scope: universal
@@ -997,6 +998,8 @@ rules:
   - V-04
   design_refs:
   - RULES_v2.md@2bb5a06#2.4.5
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md
 - id: R-TEST-002
   title: 测试实施从闭合用例清单生成run，不封版
   target: process/test.yaml
@@ -1020,6 +1023,7 @@ rules:
   - V-09
   design_refs:
   - RULES_v2.md@2bb5a06#2.4.6
+  - specs/BUG-v1.23.38-01-tf-test-check-progress-env-diagnosis/spec.md
 - id: R-TEST-004
   title: tf-test-implement --to 2 两灯编排
   target: process/test.yaml
@@ -1901,6 +1905,8 @@ rules:
   old_ids: []
   design_refs:
   - RULES_v2.md@2bb5a06#2.3.1
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md
 - id: R-TEST-006
   title: 失败用例缺陷的确认与登记
   target: process/test.yaml
@@ -2130,6 +2136,7 @@ rules:
   design_refs:
   - specs/118-dual-acceptance-gates/spec.md
   - specs/DEP-25-BR-found-bug-disposal/spec.md
+  - specs/BUG-v1.23.38-01-tf-test-check-progress-env-diagnosis/spec.md
 - id: R-ACCEPT-008
   title: 旧契约双状态门禁隔离
   target: platform/dual-state.yaml
@@ -2220,3 +2227,840 @@ rules:
   old_ids: []
   design_refs:
   - specs/121-skill-dual-state-adaptation/spec.md
+- id: R-DEL-153-001
+  title: 当前或历史版本范围引用对象禁止物理删除
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-002
+  title: 本版发现与首次发现/解决版本历史引用不可删除
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-003
+  title: 批量删除混合被引用对象整批前置校验零写入
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-004
+  title: 历史终态版本引用不因关闭发布或新版本未引用解除
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-005
+  title: 存量悬空引用在阶段推进与阶段 gate 明确报编号阻断
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-006
+  title: 存量悬空引用阻断发布预检与正式发布
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-007
+  title: 无悬空正常版本不被误伤且只读/无关编辑不修复
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-008
+  title: 生命周期动作保留历史对象行且 cleanup 不得物理删除
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-009
+  title: 未引用对象保持既有删除语义
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-010
+  title: 旧契约历史项目引用保护与只读兼容
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-DEL-153-011
+  title: 引用保护统一覆盖三类对象与历史状态回归
+  target: process/lifecycle.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/153-object-reference-delete-protection/spec.md
+- id: R-FND-155-001
+  title: 新契约本版发现空值空数组计数零视为无发现
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-002
+  title: 旧契约缺本版发现字段按旧兼容逻辑
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-003
+  title: 有效本版发现按 DEP-25-BR 原子处置且幂等
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-004
+  title: 本版发现非空任意六灯状态普通关闭与批量关闭拒绝
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-005
+  title: 本版发现非空发布预检与正式发布拒绝
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-006
+  title: 批量关闭写入前整批校验发现关系与计数
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-007
+  title: 发现非空且⑥failed 仅专门处置可转 dropped 并保留历史
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-008
+  title: 关系非空计数为空/零/负数/非整数为数据异常
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-009
+  title: 关系为空但计数非零或不可信冲突为数据异常
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-010
+  title: 缺陷通过关闭后关系计数历史保留且不可绕过守卫
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-FND-155-011
+  title: 规则文档技能与既有回归同步一致
+  target: objects/version.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/155-found-bug-empty-determination-close-guard/spec.md
+- id: R-DUP-154-001
+  title: 已验收/六灯 done 的较早持有版本不可作为 cleanup 目标
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-002
+  title: 技能端与服务端统一保留最早持有版本
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-003
+  title: 多后续版本逐一或批量 cleanup 仅移除显式目标
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-004
+  title: 已验收/已闭合原计划/sealed/released/dropped 版本 cleanup 只读边界
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-005
+  title: cleanup 预览与 dry-run 报告完整且零写入零备份
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-006
+  title: cleanup 应用先备份后审计再同事务清理且失败整批回滚
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-007
+  title: 预览后状态或基线变化时旧预览旧确认冲突拒绝
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-008
+  title: 最早持有或等价候选存在歧义时停止并报告交用户决策
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-009
+  title: 已验收/已闭合原计划版本不可经普通写、批量写或 unlink/drop 旁路摘除
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-010
+  title: 无重复挂载 cleanup 幂等且活动版本合法生命周期保持
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-DUP-154-011
+  title: 旧契约与迁移历史项目按显式绑定兼容 cleanup
+  target: process/lifecycle.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+- id: R-RSP-158-001
+  title: 重挂后仅目标当前有效测试责任人可写对象状态且来源甲不可推进目标灯位
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-002
+  title: 来源历史测试责任人写当前目标对象状态与裁决统一拒绝零写入
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-003
+  title: 目标版本未建立有效测试责任时拒绝所有测试状态写入不回退来源
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-004
+  title: 目标测试责任人变更后仅最新有效责任人可写且历史委派与裁决保留
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-005
+  title: 重挂前按来源有效责任人判定重挂后改按目标有效挂载判定
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-006
+  title: 独立需求依赖需求已知缺陷三类对象统一当前挂载与唯一责任判定
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-007
+  title: 来源验收 failed 或对象关闭/na 后重挂历史责任人不能改写目标结论
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-008
+  title: 当前有效挂载无法唯一确定时拒绝写入报告歧义与候选
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-009
+  title: 跨版本责任下有效 na 三字段与轮次规则保持且不冒充 passed
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-010
+  title: 开发或非当前责任人经普通批量受管入口写对象状态统一拒绝且灯位/run不代写
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-RSP-158-011
+  title: 旧契约与未迁移项目保持既有测试责任语义不误套 board@8 判定
+  target: platform/dual-state.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/158-remount-test-responsibility/spec.md
+- id: R-CASE-169-001
+  title: tf-create-case 给出可执行九步标准设计流程
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-002
+  title: 方法规范完整覆盖八类测试设计方法及适用条件示例
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-003
+  title: 预期结果八要素与标准用例正反例完整可套用
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-004
+  title: 高风险反向思考清单覆盖越权异常原子性幂等与历史下游并产出用例或缺口
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-005
+  title: 新增或更新空泛预期结果硬拒绝零写入批量原子并定位条目
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-006
+  title: 具体可判定预期通过且不因长度业务术语或轻微泛化误拒
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-007
+  title: 历史存量空泛预期读取与无关字段更新不回溯且显式新空泛仍拒绝
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-008
+  title: 前置条件缺失与重复近似用例输出分级警告且不阻断
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-009
+  title: 沿用现有用例字段与契约且既有来源优先级编号校验保持
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-010
+  title: 现有测试夹具空泛预期同步为具体可判定断言且不改弱测试
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-011
+  title: 旧契约和历史项目按显式绑定兼容不回溯不静默迁移
+  target: objects/case.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-012
+  title: Agent 与脚本职责边界清晰且不新增未确认硬拒绝或门禁
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-013
+  title: 清单调整缺陷处置跨版本与界面实际可用性验收案例可执行
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-014
+  title: 自动化回归与静态检查覆盖硬拒绝历史分级警告夹具与旧回归
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-169-015
+  title: 证据区分测试 Agent 独立设计样例与开发自动化测试结果
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/169-test-case-design-capability-phase1/spec.md
+- id: R-CASE-170-001
+  title: 风险驱动覆盖分析沿用现有规格规则用例清单且不新增数据源/文件/字段
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-002
+  title: 高风险八类业务识别合法成功非法拒绝临界状态历史一致失败恢复与下游判定
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-003
+  title: 普通查询提示文案低风险界面按实际风险匹配深度且保留必要可观察核对
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-004
+  title: 覆盖维度适用性区分适用/不适用/证据不足并回链可核对用例断言
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-005
+  title: 覆盖矩阵与缺口报告建立风险维度规则验收用例证据关系并定位问题
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-006
+  title: 第二灯设计评审三层清单区分确定性错误、风险复核与用户决定
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-007
+  title: 第一阶段缺口与风险提示不新增阻断且既有流程责任冻结历史不变
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-008
+  title: 评审与缺口报告可重复可定位且历史存量清单不被自动改写或回溯补字段
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-009
+  title: 新增需求变更历史缺陷拆分解除范围用例责任规则变化后输出受影响设计重分析
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-010
+  title: 重分析复用已有有效用例并保留来源且不自动改清单或绕过冻结
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-011
+  title: 历史版本冻结清单与旧契约项目只读重分析兼容不静默迁移补字段
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-012
+  title: 脚本与Agent人工职责边界清晰且不新增未确认硬拒绝门禁
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-013
+  title: tf-test-plan 文档提示词与报告示例覆盖全部第二阶段能力及旧契约兼容
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-014
+  title: 既有tf-test-plan行为保留含来源用例缺陷关联清单冻结调整责任与预览零副作用
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-CASE-170-015
+  title: 专项与全量自动化回归及静态检查覆盖170全部路径与既有回归
+  target: objects/case.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/170-test-case-design-capability-phase2/spec.md
+- id: R-TRACE-28-001
+  title: 核实 R-BUG-011 规则语义到测试函数与实际断言的真实覆盖清单
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+- id: R-TRACE-28-002
+  title: R-BUG-011 追踪映射仅登记真实覆盖测试文件与函数节点
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+- id: R-TRACE-28-003
+  title: 追踪检查通过且统计变化可解释不凑数
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+- id: R-TRACE-28-004
+  title: 关键语义仅有文件关联无断言时只补真实断言或标注不足不虚报覆盖
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+- id: R-TRACE-28-005
+  title: 评估59条path_only映射质量成因分类统计代表样例与判断依据
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+- id: R-TRACE-28-006
+  title: 给出另立规则覆盖质量提升专项结论及分类治理建议并限定本轮不逐一改写
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+- id: R-TRACE-28-007
+  title: 修复R-BUG-011后其余59条path_only条目保持原样不批量改写/伪造节点
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+- id: R-TRACE-28-008
+  title: R-BUG-011规则源追踪矩阵生成文档与测试锚点一致且静态检查通过
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+- id: R-TRACE-28-009
+  title: R-BUG-011相关及DEP-25/155/094/096/097/098/100等全量回归通过且断言不删弱
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+- id: R-TRACE-28-010
+  title: 旧契约历史数据与108-AR语义兼容且不新增字段契约或静默迁移
+  target: platform/traceability.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/DEP-28-BR-bug-rule-traceability/spec.md
+
+- id: R-SCOPE-128-001
+  title: 身份模型建版/范围追加仅按 Key+项目+角色+版本窗口与身份委派判定
+  target: platform/scope.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md
+- id: R-SCOPE-128-002
+  title: 显式迁移身份项目旧 project_inits/旧委派只读保留且不阻断新契约动作
+  target: platform/scope.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md
+- id: R-SCOPE-128-003
+  title: 身份模型测试域按身份 Agent/委派与能力校验且不读旧拓扑阻断
+  target: platform/scope.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md
+- id: R-SCOPE-128-004
+  title: 未迁移旧契约保持既有受管试点/设备/入口/联测/P5 严格校验
+  target: platform/scope.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md
+- id: R-SCOPE-128-005
+  title: 身份模型鉴权 fail-closed 且零写入无旧标签回退
+  target: platform/scope.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md
+- id: R-SCOPE-128-006
+  title: 身份模型 capabilities/就绪/契约绑定视图准确且旧状态不误报阻断
+  target: platform/scope.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md
+- id: R-SCOPE-128-007
+  title: 身份模型版本委派 dev_entry=None、唯一测试 Agent 默认 effective、多测试须显式选版
+  target: platform/scope.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md
+- id: R-SCOPE-128-008
+  title: 旧契约/其他绑定显式检查 contract_mismatch 不静默改绑或套新契约定性
+  target: platform/scope.yaml
+  status: active
+  scope: new
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/128-identity-scope-without-legacy/spec.md
+  - specs/171-tf-skill-rule-consistency/spec.md

@@ -870,6 +870,7 @@ def _latest_delegation(
         "test_entry": row["test_entry"],
         "project_revision": int(row["project_revision"]),
         "source": row["source"],
+        "status": row["status"],
         "created_at": row["created_at"],
         "created_by": row["created_by"],
     }

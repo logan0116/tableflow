@@ -13,6 +13,10 @@
 | 版本划分 | [version-policy.md](version-policy.md) |
 | 发布规程 | [release-process.md](release-process.md) |
 | 本轮改造需求清单 | [2026-12-20-redesign-requirements.md](product/next/2026-12-20-redesign-requirements.md) |
+| 测试用例设计方法规范（169-AR） | [test-case-design-method.md](product/test-case-design-method.md) |
+| 测试 Agent 用例设计提示词（169-AR） | [test-agent-design-prompt.md](product/test-agent-design-prompt.md) |
+| 测试设计风险驱动覆盖规范（170-AR） | [test-case-design-phase2-method.md](product/test-case-design-phase2-method.md) |
+| 测试 Agent 第二灯设计提示词（170-AR） | [test-agent-test-plan-prompt.md](product/test-agent-test-plan-prompt.md) |
 | 最高约束（宪法） | [.specify/memory/constitution.md](../.specify/memory/constitution.md) |
 | Agent 工作约定 | [AGENTS.md](../AGENTS.md) |
 

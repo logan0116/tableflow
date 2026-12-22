@@ -12,6 +12,12 @@ export interface CaseProgress {
   done: boolean | null;
   /** 界面“用例”列统一展示文案：设计清单与执行进度分离 */
   label: string;
+  /** 已设计数量独立行文案；无设计清单时为空字符串 */
+  designedLabel: string;
+  /** 执行进度独立行文案；无 run 且无设计时为 0/0 */
+  executionLabel: string;
+  /** 供可访问名称/读屏区分的完整设计+执行文案 */
+  ariaLabel: string;
 }
 
 function valueOf(row: Row | null | undefined, suffix: string): unknown {
@@ -41,14 +47,29 @@ export function caseProgress(row: Row | null | undefined): CaseProgress {
   const runTotal = Number.isFinite(totalRaw) && totalRaw >= 0 ? totalRaw : 0;
   const runDone = Number.isFinite(doneRaw) && doneRaw >= 0 ? doneRaw : 0;
   const hasRuns = runs.length > 0 || runTotal > 0;
-  let label: string;
+  const designedLabel = designed > 0 ? `已设计 ${designed} 条` : "";
+  let executionLabel: string;
   if (!hasRuns) {
-    label = designed > 0 ? `已设计 ${designed} 条 · 已执行 0 条` : "0/0";
+    executionLabel = designed > 0 ? "已执行 0 条" : "0/0";
   } else {
-    const execution = `${runDone}/${runTotal}`;
-    label = designed > 0
-      ? `已设计 ${designed} 条 · 已执行 ${execution}`
-      : `已执行 ${execution}`;
+    executionLabel = `已执行 ${runDone}/${runTotal}`;
   }
-  return { designed, runDone, runTotal, hasRuns, done, label };
+  // 162-AR：设计清单与执行进度分别成行展示，两者语义独立且不伪造 run/完成。
+  const label = designedLabel ? `${designedLabel} · ${executionLabel}` : executionLabel;
+  const ariaLabel = designedLabel
+    ? `${designedLabel}，${executionLabel}`
+    : executionLabel === "0/0"
+      ? "用例清单与执行记录均为 0/0"
+      : executionLabel;
+  return {
+    designed,
+    runDone,
+    runTotal,
+    hasRuns,
+    done,
+    label,
+    designedLabel,
+    executionLabel,
+    ariaLabel,
+  };
 }

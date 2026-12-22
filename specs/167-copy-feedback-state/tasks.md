@@ -1,0 +1,11 @@
+# 任务清单：复制操作每次独立管理反馈状态（HTTP 回退与连续操作）
+
+- **需求**：167-AR
+- **规格**：`specs/167-copy-feedback-state/spec.md`
+- **计划**：`specs/167-copy-feedback-state/plan.md`
+
+- [x] T001 身份页统一每次复制操作反馈：`actionSeq` 序号、`beginAction/finishNotice/finishError` 成功失败互斥、`copiedTarget` 按钮归属、失败手动复制提示、卸载失效（覆盖场景：167-US1-AS1、167-US1-AS2、167-US1-AS3、167-US1-AS4）｜证据：`frontend/src/components/IdentityPage.tsx`；真实浏览器 `release/_ops-8090-tableflow2-v12335/browser/browser-verification.json`（http_fallback_sequence/secure_async）。
+- [x] T002 HTTP 非安全上下文回退与安全上下文 Clipboard 优先/拒绝回退；临时 textarea、选区、焦点与滚动在成功/失败/异常路径均清理；模拟文本验证不接触真实凭据（覆盖场景：167-US3-AS1、167-US3-AS4）｜证据：`frontend/src/components/IdentityPage.tsx`、`frontend/src/components/TopologyManagement.tsx`；`browser/browser-verification.json`（secure=[false,"undefined"]、clipboard_priority/fallback_on_reject、cleanup）；`frontend/tests/copy-feedback-responsibility-167-168.test.ts`。
+- [x] T003 拓扑管理/旧契约页面：单一 `copyState` + `copySeq` 管理行内复制与弹窗明文 Key/引导 Prompt；A 成功后 B 失败清旧成功、B 不误标成功；关闭重开/退出管理/卸载清理；错误与成功 role/aria 互斥（覆盖场景：167-US2-AS1、167-US2-AS2、167-US2-AS3、167-US2-AS4）｜证据：`frontend/src/components/TopologyManagement.tsx`；`browser/browser-verification.json`（http_objects/legacy_rows_modal/legacy_mock）；`browser/167-copy-modal-1440.png`。
+- [x] T004 可访问性/响应式/安全回归：成功/失败提示语义、键盘触发/焦点可见、长名称与提示在 1440/1280/390/768 换行不溢出，错误不回显凭据、无额外业务写入/审计；保留管理口令/换发/吊销/reveal 流程（覆盖场景：167-US3-AS2、167-US3-AS3）｜证据：`frontend/src/workspace.css`；`browser/browser-verification.json`（layout、zero_write、http_requests）；`browser/167-copy-1440.png`/`167-copy-1280.png`/`167-copy-390.png`/`167-copy-768.png`、`167-copy-http-fallback.png`；`release/_ops-8090-tableflow2-v12335/contrast-check.log`。
+- [x] T005 验证与证据收口：新增/更新 167 回归测试与既有身份/拓扑/管理回归通过；前端 tsc/73 tests/build/对比度、后端全量/静态 6 项通过；未改 v1.23.35 用例/第二灯清单/其他版本/后端接口契约规则技能（覆盖场景：167-US1-AS1、167-US1-AS2、167-US1-AS3、167-US1-AS4、167-US2-AS1、167-US2-AS2、167-US2-AS3、167-US2-AS4、167-US3-AS1、167-US3-AS2、167-US3-AS3、167-US3-AS4）｜证据：`release/_ops-8090-tableflow2-v12335/fix-verify-summary.md`、`frontend-test.log`（73 passed）、`frontend-build.log`、`contrast-check.log`、`ruff.log`、`check-contracts.log`、`check-contract-drift.log`、`check-skill-fields.log`、`check-rules.log`、`build-rules-doc.log`、`backend-targeted.log`、`pytest-full.log`（1093 passed）。

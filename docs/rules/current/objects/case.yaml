@@ -33,3 +33,568 @@
   check: |
     一条 Acceptance Scenario 对应一条用例；同步脚本按场景号幂等更新；
     看板不得手工改写步骤与预期；自定义用例不修改 spec
+
+- id: R-CASE-169-001
+  title: tf-create-case 给出可执行九步标准设计流程
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    tf-create-case SKILL.md 与测试 Agent 设计提示词/方法规范必须完整给出“理解目标→识别
+    实体角色状态→提取规则验收与不可破坏事实→识别潜在错误结果及影响→选择适用方法→设计
+    正常/异常/边界/组合/关联场景→编写可观察可复核预期→复核已有用例复用与缺口→记录”
+    九步标准流程，每步有输入、判断要点与可产出物，流程可实际执行而非关键词罗列。
+  check: |
+    docs/SKILL/prompt 含完整九步顺序与每步输入/判断/产出
+    ∧ 测试 Agent 可按流程产出目标/实体状态/规则/风险/方法/场景/预期/复核记录
+  counterexample: |
+    仅罗列方法关键词无流程；缺少步骤/输入/产出；无法据文档实际设计交付。
+
+- id: R-CASE-169-002
+  title: 方法规范完整覆盖八类测试设计方法及适用条件示例
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    方法规范必须覆盖等价类划分、边界值分析、决策表、状态迁移、业务场景串联、异常恢复、
+    数据一致性、探索性测试八类方法，逐类写明适用条件、选择建议/判断问题与可理解示例；
+    Agent 能按规格特征选择组合并解释不适用理由，而非只按既有验收场景抄录。
+  check: |
+    八类方法均有适用条件/选择建议/示例 ∧ 可按规格特征选择方法组合并记录依据
+    ∧ 不适用方法说明理由
+  counterexample: |
+    缺任一方法；只给方法名无适用条件/示例；仅逐条抄录既有场景无方法选择依据。
+
+- id: R-CASE-169-003
+  title: 预期结果八要素与标准用例正反例完整可套用
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    文档必须明确预期结果覆盖应变化、必须保持不变、关联对象、计算结果、历史事实、下游
+    业务、失败原子性、幂等八类观察维度，并提供可直接套用的标准用例模板、具体可判定
+    正例与空泛反例；示例只使用现有用例字段，强调可观察可复核、避免主观结论。
+  check: |
+    预期结果细则含八要素 ∧ 标准用例模板可用现有字段 ∧ 正例具体可判定、反例为空泛短语
+    ∧ 明确应变化与必须保持不变
+  counterexample: |
+    只说“预期具体”未列八要素；无模板/正反例；示例要求新增字段或依赖主观结论。
+
+- id: R-CASE-169-004
+  title: 高风险反向思考清单覆盖越权异常原子性幂等与历史下游并产出用例或缺口
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    方法规范/SKILL.md 的高风险反向思考清单必须要求主动考虑越权/非法输入、边界与异常、
+    失败原子性与回滚、幂等/重复操作、历史事实与下游业务影响；按清单可产出对应用例，
+    对确实不适用项写明缺口/排除理由，不局限于正常路径或正向验收场景。
+  check: |
+    清单覆盖越权/非法输入、边界异常、失败原子性回滚、幂等重复、历史下游
+    ∧ 高风险片段可产出对应用例或明确缺口/排除理由 ∧ 设计不止于正常路径
+  counterexample: |
+    只设计正常路径；清单缺幂等/回滚/历史下游；不适用项无理由或静默跳过。
+
+- id: R-CASE-169-005
+  title: 新增或更新空泛预期结果硬拒绝零写入批量原子并定位条目
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    新增用例或更新时本次显式提交/修改预期结果，若为空、空白、仅标点或仅由“结果正确/
+    操作正常/符合预期/正常/成功”等已确认空泛短语及其标点/斜杠组合构成，tf-create-case
+    必须在写入前硬拒绝并给出清晰原因（预期结果不具体/需写明可观察对象与判定依据），
+    业务表零写入且既有记录不变；批量任一项空泛时整批零写入并定位拒绝项。
+  check: |
+    create/update_vague_expect ⇒ 写入前拒绝 ∧ 明确原因 ∧ 业务零写入/既有不变
+    ∧ 批量任一项空泛 ⇒ 整批零写入 ∧ 定位条目；dry-run 同样预检拒绝
+  counterexample: |
+    空泛预期被写入；批量部分写入；错误无原因/定位；dry-run 不校验却 apply 拒绝。
+
+- id: R-CASE-169-006
+  title: 具体可判定预期通过且不因长度业务术语或轻微泛化误拒
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    预期结果包含可观察的具体对象、字段/状态变化、HTTP 状态/错误码、权限/越权、历史或
+    下游结果等可判定信息时，脚本必须通过校验并正常记录/更新；长文本、业务术语及“具体
+    可观察结果+轻微泛化措辞”（如提示错误且历史记录保持不变）不得被长度阈值或禁用词误拒；
+    仅空泛短语对照仍被拒绝。
+  check: |
+    concrete_expect ⇒ 通过写入/更新 ∧ 回读一致
+    ∧ 长文本/业务术语/具体+轻微泛化不误拒 ∧ 仅空泛仍拒绝
+  counterexample: |
+    按长度或关键词误拒具体断言；具体+轻微泛化被拒；空泛对照被放行。
+
+- id: R-CASE-169-007
+  title: 历史存量空泛预期读取与无关字段更新不回溯且显式新空泛仍拒绝
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    历史存量空泛预期用例必须可正常读取；通过 tf-create-case 更新标题、操作步骤、前置
+    条件或优先级等未提交预期结果的字段时不得回溯拒绝或改写旧预期，允许只提交 case_id
+    与变更字段；本次显式提交新空泛预期仍拒绝且旧值不变；将历史空泛预期显式改为具体
+    可判定断言允许通过并保留历史其他字段。
+  check: |
+    read_history_vague ⇒ 正常返回不改写；update_unrelated_without_expect ⇒ 成功 ∧ 旧预期原样
+    ∧ 显式新空泛 ⇒ 拒绝 ∧ 旧值不变；update_history_to_concrete ⇒ 成功
+  counterexample: |
+    读取历史用例被拒；更新无关字段被回溯拒绝或改写旧预期；显式新空泛被放行。
+
+- id: R-CASE-169-008
+  title: 前置条件缺失与重复近似用例输出分级警告且不阻断
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    前置条件缺失、与已有用例完全重复、或标题/步骤/预期近似但不同的用例，以及同批内
+    重复/近似，tf-create-case 必须输出可定位的分级警告：缺失前置条件为中等级、完全重复
+    为高等级、近似重复为低等级（至少区分较高与较低等级），警告指向用例位置/字段或
+    重复目标；均不得阻断新增/更新、不得升级为强制门禁。
+  check: |
+    missing_precondition ⇒ 中等级 warning 定位用例/字段 ∧ 写入成功
+    ；exact_duplicate ⇒ 高等级 warning 指向目标 ∧ 写入成功
+    ；near_duplicate ⇒ 低等级 warning 指向目标 ∧ 写入成功；warnings 不入 errors
+  counterexample: |
+    缺前置条件被拒或静默；重复/近似无警告或等级不区分；警告阻断写入或成强制门禁；
+    批量同批重复漏报。
+
+- id: R-CASE-169-009
+  title: 沿用现有用例字段与契约且既有来源优先级编号校验保持
+  status: active
+  scope: new
+  enforced_by: [skill, engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    本轮能力建设只能沿用现有用例字段（用例号、用例名、来源三选一、前置条件、操作步骤、
+    预期结果、优先级等），不新增业务表、不新增必填字段、不修改契约；既有来源唯一且
+    存在、优先级 P0/P1/P2、编号/用例号与必需字段校验、来源多选/缺失拒绝等语义保持，
+    不因预期校验改变旧行为。
+  check: |
+    无新增业务表/必填字段/契约字段 ∧ 现有用例字段与来源/优先级/编号/来源存在校验保持
+    ∧ 空泛预期边界与具体预期语义正确
+  counterexample: |
+    新增第二套用例表/必填字段/契约；来源多选或非法优先级被放行；编号规则退化。
+
+- id: R-CASE-169-010
+  title: 现有测试夹具空泛预期同步为具体可判定断言且不改弱测试
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+    - backend/tests/test_skill_tf_register_086.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    必须扫描并同步调整现有测试夹具中空泛预期结果（如“预期/预期结果/结果正确/回归通过/
+    不再复现/e”等）为与场景一致的具体可观察、可判定断言，保留并增强原断言，不删除测试、
+    不降低覆盖，不改变来源唯一性/优先级/契约；不把开发自动化测试结果当作测试 Agent
+    独立设计结论。
+  check: |
+    现有夹具 vague expected 同步为具体断言 ∧ 原断言不删弱 ∧ 来源/优先级/契约不变
+    ∧ 自动化测试与测试 Agent 独立设计分别记录
+  counterexample: |
+    夹具仍大量写“预期/结果正确”；为通过校验删除断言或测试；把开发自动化当独立设计。
+
+- id: R-CASE-169-011
+  title: 旧契约和历史项目按显式绑定兼容不回溯不静默迁移
+  status: active
+  scope: universal
+  enforced_by: [skill, engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    旧契约 board@5/6/7 或未迁移/历史项目继续按既有字段与显式绑定读取/执行既有流程，
+    不因新增空泛预期校验回溯拒绝历史存量、不静默补救或迁移数据、不误写新字段；
+    兼容说明明确新增硬拒绝仅作用新增或更新时本次显式提交的预期结果。
+  check: |
+    legacy_contract/history ⇒ 读取与既有流程兼容 ∧ 历史空泛不回溯 ∧ 不补写/迁移字段
+    ∧ 兼容说明写清作用边界
+  counterexample: |
+    旧项目历史数据被新校验拒绝或改写；静默补写新字段/迁移；兼容说明缺失或与行为矛盾。
+
+- id: R-CASE-169-012
+  title: Agent 与脚本职责边界清晰且不新增未确认硬拒绝或门禁
+  status: active
+  scope: new
+  enforced_by: [skill, human]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    文档必须明确 Agent 负责业务目标理解、实体角色状态识别、规则/不可破坏事实提取、
+    方法选择、高风险判断与业务断言正确性；脚本仅执行已确认确定性规则（空泛预期硬拒绝、
+    缺失前置条件与重复/近似分级警告、既有必需/来源/优先级校验），不得在未确认范围外新增
+    硬拒绝或强制门禁，不用脚本/开发自动化测试替代测试 Agent 独立设计。
+  check: |
+    文档列明 Agent/脚本分工 ∧ 脚本硬拒绝仅限已确认口径（空泛预期）∧ 警告不阻断
+    ∧ 无未确认新增门禁/强制字段
+  counterexample: |
+    脚本代替业务判断；新增未确认阻断条件；把自动化测试结果冒充独立设计。
+
+- id: R-CASE-169-013
+  title: 清单调整缺陷处置跨版本与界面实际可用性验收案例可执行
+  status: active
+  scope: new
+  enforced_by: [skill]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    方法规范/验收案例必须至少覆盖清单调整、缺陷处置决策表、跨版本进度、界面实际可用性
+    四类场景，展示适用方法、具体预期结果（应变化与必须保持不变）、正例/反例及已有用例
+    复用/缺口复核；不得用当前实现行为反推业务需求。
+  check: |
+    四类案例均含方法选择、应变化、必须保持不变、正反例、复用/缺口复核
+    ∧ 预期可观察可判定 ∧ 不依赖当前实现细节反推需求
+  counterexample: |
+    缺任一案例；只有方法名无具体预期；正反例模糊；照抄当前实现代替业务需求设计。
+
+- id: R-CASE-169-014
+  title: 自动化回归与静态检查覆盖硬拒绝历史分级警告夹具与旧回归
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+    - backend/tests/test_skill_tf_register_086.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    必须补充自动化回归覆盖空泛预期硬拒绝零写入/批量原子定位、具体预期通过、历史存量
+    不回溯与无关字段局部更新、缺失前置条件与重复/近似分级警告、夹具具体断言同步、
+    旧契约与既有来源/优先级/编号行为；静态检查（ruff、契约/漂移/规则/技能字段/规则
+    文档）与后端全量/前端测试构建保持通过，既有断言不删弱。
+  check: |
+    专项回归覆盖确认硬拒绝/历史/警告/夹具/旧契约路径 ∧ 旧回归与静态/前端检查全绿
+    ∧ 未删弱既有断言
+  counterexample: |
+    只测单个函数漏批量/历史/警告；既有测试被删弱；静态/全量检查失败。
+
+- id: R-CASE-169-015
+  title: 证据区分测试 Agent 独立设计样例与开发自动化测试结果
+  status: active
+  scope: new
+  enforced_by: [human]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_169.py
+    - backend/tests/test_skill_tf_case_085.py
+  design_refs:
+    - specs/169-test-case-design-capability-phase1/spec.md
+  statement: |
+    验收证据必须分别记录测试 Agent 独立设计样例与开发自动化测试结果，互不冒充；
+    说明已确认硬拒绝/警告范围之外无新增门禁，历史与失败证据保持可追溯且日志脱敏；
+    不以开发自动化测试通过代替测试 Agent 独立设计验收。
+  check: |
+    独立设计证据与开发自动化证据分别归档/标注 ∧ 未冒充 ∧ 未新增确认外门禁
+    ∧ 证据可核对、失败/历史脱敏保留
+  counterexample: |
+    用开发自动化测试日志充当测试 Agent 独立设计验收；证据混在一起无法区分；
+    未确认门禁被静默加入。
+
+- id: R-CASE-170-001
+  title: 风险驱动覆盖分析沿用现有规格规则用例清单且不新增数据源/文件/字段
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    覆盖分析只使用现有规格、规则源、用例库与版本用例清单，不强制新增第二套数据源、test-plan.md 或新业务字段，重复只读运行可复核；不破坏唯一来源与既有字段。
+  check: |
+    仅用既有规格/规则/用例/清单输出风险分级/矩阵；无新增数据源/test-plan.md/字段，重复运行一致
+  counterexample: |
+    强制新增第二套数据源/test-plan.md/业务字段；改写清单或唯一来源
+- id: R-CASE-170-002
+  title: 高风险八类业务识别合法成功非法拒绝临界状态历史一致失败恢复与下游判定
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    发布/关闭、缺陷处置、六灯推进、清单冻结/调整、测试结论与责任归属、数据迁移恢复、历史事实保留、跨版本顺延/重挂八类高风险业务需识别并核对六方向，给出可定位风险提示与覆盖项，不以数量替代判断。
+  check: |
+    八类高风险域命中 ⇒ 六方向检查/风险提示/定位；业务风险判断由 Agent/人工复核
+  counterexample: |
+    仅统计用例数量；漏高风险域或方向；把风险判断包装成机器定论
+- id: R-CASE-170-003
+  title: 普通查询提示文案低风险界面按实际风险匹配深度且保留必要可观察核对
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    普通查询/列表/提示文案/低风险界面按风险匹配设计深度，保留基本验收与可观察结果核对，不机械套用高风险数量/深度，不把不适用维度误报为缺口，也不跳过必要结果验证。
+  check: |
+    低风险 ⇒ basic 深度 ∧ 基本验收可观察证据 ∧ 非必要高风险维度标 not_applicable 不列缺口
+  counterexample: |
+    低风险机械套高风险深度；或跳过基本可观察结果验证；不适用误报缺口
+- id: R-CASE-170-004
+  title: 覆盖维度适用性区分适用/不适用/证据不足并回链可核对用例断言
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    覆盖分析对业务规则、验收条件、异常分支、边界、状态组合、生命周期、跨对象/跨版本、历史数据、失败恢复、界面实际可用性逐维标注适用/不适用/证据不足及理由；不适用不列缺口，无实际断言不报已覆盖，适用项回链具体用例/证据。
+  check: |
+    维度状态 ∈ covered/gap/insufficient_evidence/not_applicable ∧ 有理由/定位；仅真实断言计 covered
+  counterexample: |
+    把不适用报缺口；把无证据/空泛预期报 covered；仅凭路径存在宣称覆盖
+- id: R-CASE-170-005
+  title: 覆盖矩阵与缺口报告建立风险维度规则验收用例证据关系并定位问题
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    覆盖矩阵回链风险/维度/规格或规则/验收条件/已有用例/证据；缺口报告逐项列出缺覆盖、证据不足、重复/近似用例、无效/断链引用、适用范围不明及定位与建议动作，不以单一百分比替代，不自动删改用例。
+  check: |
+    矩阵行含风险/维度/规格规则/验收/用例/断言/定位；缺口明细含问题/定位/建议；no auto modify
+  counterexample: |
+    仅给数量/百分比；缺口无定位/建议；自动删改用例或伪造覆盖
+- id: R-CASE-170-006
+  title: 第二灯设计评审三层清单区分确定性错误、风险复核与用户决定
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    设计评审清单分层输出确定性错误（仅既有已确认格式/来源/清单/引用一致性校验）、需 Agent/人工复核风险提示、需用户决定业务问题，互不混淆；每项含依据、责任方、建议动作与定位，风险不是确定失败，用户决策列候选/影响/需拍板点。
+  check: |
+    review_checklist 三列表互斥分层 ∧ 每项 basis/owner/action/locator ∧ 用户决策含候选/影响/拍板点
+  counterexample: |
+    把业务判断包装成确定性错误；风险提示与用户决策混淆；缺依据/责任方/动作
+- id: R-CASE-170-007
+  title: 第一阶段缺口与风险提示不新增阻断且既有流程责任冻结历史不变
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    第一阶段缺口/风险提示仅为报告与评审提示，不阻断清单写入或第二灯推进；既有已确认校验、六节点流程、唯一测试责任、清单冻结/退灯、历史保留保持不变；未来新增阻断须另提具体规则/影响/回退经用户确认。
+  check: |
+    gap/risk ⇒ 不阻断既有清单写入/②推进 ∧ 既有确认校验仍生效 ∧ 无未确认新增门禁/字段
+  counterexample: |
+    以新增风险报告阻断写入/②；放松既有校验；擅自新增未确认强制门禁
+- id: R-CASE-170-008
+  title: 评审与缺口报告可重复可定位且历史存量清单不被自动改写或回溯补字段
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    风险覆盖/缺口/评审入口可重复只读运行，输出稳定可定位；不自动改写历史存量、既有清单、用例、字段/契约，不回溯补写新字段或第二数据源；可在现有查询/回执输出复核。
+  check: |
+    重复运行结果稳定 ∧ 定位到规格/规则/用例/缺口/动作 ∧ 运行前后历史/清单/用例/契约不变
+  counterexample: |
+    运行改写业务数据/历史；要求维护第二套文件；输出不稳定或不可定位
+- id: R-CASE-170-009
+  title: 新增需求变更历史缺陷拆分解除范围用例责任规则变化后输出受影响设计重分析
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    新增/变更需求、历史缺陷、拆分解除、范围调整、用例新增/修改/失效、测试责任变化、规则更新后，重分析列出受影响规格/规则/维度/已有用例/需补充或复核缺口与依据，支持复用避免重复设计，不误报未受影响项、不遗漏明显受影响项，不篡改业务事实。
+  check: |
+    change ⇒ affected specs/rules/dimensions/cases + gaps + reuse basis ∧ 未受影响项不误报 ∧ 不改写事实
+  counterexample: |
+    重分析无输出/漏受影响项/全量误报；自动改业务事实
+- id: R-CASE-170-010
+  title: 重分析复用已有有效用例并保留来源且不自动改清单或绕过冻结
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    重分析优先复用已有可判定用例并保留来源、优先级、唯一来源与编号，不强制重复新建；不自动创建/修改用例或版本清单；冻结/④done 版本仅报告并沿用既有受权 manifest/adjust 权限/预期修订/原因/审计/历史语义，不绕过冻结。
+  check: |
+    复用建议含 case_id/source/依据 ∧ 不强制新建 ∧ no auto manifest write ∧ 冻结仅提示既有受权入口
+  counterexample: |
+    为受影响规则强制重复建例；自动改清单/绕过冻结；破坏唯一来源/优先级
+- id: R-CASE-170-011
+  title: 历史版本冻结清单与旧契约项目只读重分析兼容不静默迁移补字段
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    历史版本、冻结清单与旧契约 board@5/6/7/未迁移项目可只读重分析，按既有绑定/历史语义解释，不误套新字段/数据源，不静默迁移/补写字段或改写历史清单/用例/版本状态；清单变更仅走既有受管入口；新契约项目分析正常。
+  check: |
+    历史/旧契约 ⇒ 只读分析可用 ∧ 不误套/不迁移/不补写/不改写历史 ∧ 清单变更仅既有受权路径
+  counterexample: |
+    历史项目分析报缺新字段；静默迁移/补写；自动改历史清单
+- id: R-CASE-170-012
+  title: 脚本与Agent人工职责边界清晰且不新增未确认硬拒绝门禁
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    文档与实现明确 Agent/人工负责业务理解、风险分级、维度适用性、方法选择、设计质量与用户决策；脚本仅做既有数据上的确定性统计/矩阵/定位/提示/既有规格前置校验与报告，不新增未确认硬拒绝/强制门禁/字段/表，不改变流程/冻结/历史，不把开发自动化测试当独立设计。
+  check: |
+    Agent/脚本职责写入文档 ∧ 脚本无未确认硬拒绝/门禁/字段/表 ∧ 帮助/docstring/SKILL/提示词一致
+  counterexample: |
+    脚本代替业务判断；新增未确认门禁；自动化测试冒充独立设计
+- id: R-CASE-170-013
+  title: tf-test-plan 文档提示词与报告示例覆盖全部第二阶段能力及旧契约兼容
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    更新 tf-test-plan SKILL/提示词/方法规范/报告示例，覆盖风险驱动、维度适用性、矩阵/缺口、评审三层、重分析/复用、报告字段示例、脚本/Agent 边界与旧契约兼容；示例可套用且与输出一致，不要求新增第二数据源/test-plan.md/字段，不反推需求或混淆自动化与独立设计。
+  check: |
+    文档/示例含全部能力与字段 ∧ 与脚本输出结构一致 ∧ 无新增数据源/文件/字段要求 ∧ 旧契约说明完整
+  counterexample: |
+    文档缺能力/示例与输出不一致；要求新数据源/文件/字段；删弱既有流程说明
+- id: R-CASE-170-014
+  title: 既有tf-test-plan行为保留含来源用例缺陷关联清单冻结调整责任与预览零副作用
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    保留既有第二灯行为：每份独立规格至少一条来源用例、已知缺陷关联用例全部纳入、版本用例清单安全写入与顺序/重复/非法项语义、④done 冻结/普通追加拒绝、授权 manifest/adjust、唯一测试责任、--select --dry-run 零副作用与旧契约兼容；不因新增分析改变拒绝/放行或删弱断言。
+  check: |
+    既有 ② 来源/缺陷关联/清单/冻结/授权/责任/预览零副作用/旧契约行为回归全绿 ∧ 未删弱断言
+  counterexample: |
+    分析入口旁路或改变既有门禁；删弱断言；破坏预览零副作用/旧契约
+- id: R-CASE-170-015
+  title: 专项与全量自动化回归及静态检查覆盖170全部路径与既有回归
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_case_design_170.py
+  design_refs:
+    - specs/170-test-case-design-capability-phase2/spec.md
+  statement: |
+    新增专项回归覆盖风险分级/八域六方向/低风险匹配/维度适用性/矩阵缺口/评审三层/无新增阻断/变化重分析复用/旧契约/边界非法；运行既有 146/148/152/118/142 等回归、后端全量、ruff、契约/漂移/规则/技能字段/规则文档与前端测试构建，断言不删弱、证据可核对、独立设计不被自动化冒充。
+  check: |
+    170 专项测试与既有回归/静态/前端检查全绿 ∧ 关键路径覆盖 ∧ 未删弱/跳过/伪造 ∧ 证据区分独立设计
+  counterexample: |
+    漏关键路径；测试删弱/跳过；静态或全量失败；自动化冒充独立设计

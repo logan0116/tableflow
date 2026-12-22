@@ -1,21 +1,35 @@
 #!/usr/bin/env python3
 """tf-test-check：推进版本第 6 节点「测试验收」（软件测试角色）。
 
-只检查测试工作：本版 run 全部 done，且每条执行结果为 pass 或带有效放行标记；
-全部通过且本版发现为空时⑥可 done；本版发现非空时⑥不得 done（DEP-25-BR：版本应转
-failed+dropped 并写关闭理由/时间，失败用例确认登记新 bug 同样处置）。
-不读依赖需求/缺陷旁证，不自动登记“变更回归未通过”bug。
+只检查测试工作：本版当前闭合清单 run 全部 done，且每条执行结果为 pass 或带有效放行
+标记；全部通过且必测旅程独立通过、本版发现为空时⑥才可 done（⑤只要求执行状态 done，
+失败也算已执行；有效 na 不冒充 passed且不替代必测旅程/run 通过结论）；本版发现非空时
+⑥不得 done（DEP-25-BR：版本应转 failed+dropped 并写关闭理由/时间，失败用例确认登记
+新 bug 同样处置）。dry-run 与 apply 使用同一判据：按 R-ACCEPT-007 只读查询版本进度视图，
+检查 board@8 有效范围内对象测试状态全部 passed 或有效 na（范围外/有效顺延豁免不误报，
+未闭环/非法 na 列出对象并失败，不写⑥done）；不把对象状态当做 run 通过/放行/必测旅程
+的替代旁证，不读依赖需求/缺陷作为 run 通过/放行旁证，不自动登记“变更回归未通过”bug。
+版本进度只读接口 /progress 读取失败（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、
+缺必要字段/响应格式异常）属于环境/接口读取错误，不是对象测试状态未闭环或验收失败结论：
+dry-run 与 apply 均保持零灯位/业务写入（不写 ver.测试验收=failed/done），返回失败/未知
+三态语义并给出接口路径/HTTP 状态、协调端 health/version 与 OpenAPI 检查、升级到包含
+该只读路由的当前构建或切换兼容协调端的提示；不输出凭据、不自动升级协调端。
 不通过时先写 ``ver.测试验收=failed``；对已完成但未通过的 run 逐条生成 bug候选，
 经独立 skill ``tf-register`` 生成确认单（不写）；用户确认后带 ``--confirm <id>``
 再调用 ``tf-register`` 写入（来源 test）。确认号不一致/未确认不写bug。
 
-表作用域：读 ``ver``/``run``/``case``；写 ``ver`` 节点；bug 由 tf-register 写。
+158-AR：⑥测试验收与 run 推进不自动代写对象测试状态/passed/关闭；对象测试状态与
+不适用裁决只由当前有效挂载版本的最新有效测试责任人按 142-AR 规则写入，来源历史责任只读。
+
+表作用域：读 ``ver``/``run``/``case``，并只读版本进度视图核对有效范围对象测试状态；
+写 ``ver`` 节点；不写对象测试状态/测试裁决；bug 由 tf-register 写。
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -62,7 +76,7 @@ def is_waived(flag, approver, reason) -> bool:
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "仅测试 Agent 执行⑥测试验收：需②测试设计及①-⑤完成；只校验测试工作，不通过先写failed，失败用例经tf-register确认后登记bug，全部通过且本版发现为空写 ver.测试验收=done；本版发现非空不得done"
+        "仅测试 Agent 执行⑥测试验收：需②测试设计及①-⑤完成；dry-run/apply 同判据——校验当前闭合清单 run 全部 done 且每条 pass 或有效放行、必测旅程独立通过、本版发现为空，并按 R-ACCEPT-007 只读检查 board@8 有效范围对象测试状态全部 passed 或有效 na（范围外/有效顺延豁免不误报，未闭环/非法na列出对象并失败）才写 ver.测试验收=done；⑤不要求全部 pass/对象测试状态全 passed；对象状态不作 run 旁证；版本进度只读接口 /progress 读取失败（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺必要字段）按环境/接口读取错误处理，不归类为对象未闭环或验收失败结论，dry-run/apply 零灯位写入（不写⑥failed/done）并输出接口/HTTP、协调端 health/version 与 OpenAPI 检查、升级到含该路由当前构建或切换兼容协调端的提示；不输出凭据、不自动升级；不通过先写failed，失败用例经tf-register确认后登记bug；本版发现非空不得done"
     )
     parser.add_argument(
         "--severity",
@@ -172,6 +186,322 @@ def _write_failed(client, ver, version: str, report, *, dry_run: bool, no_stage:
     report.check("测试验收失败状态", True, "已写 failed")
 
 
+class ProgressReadError(Exception):
+    """版本进度只读接口读取失败：环境/接口错误，不是对象未闭环或验收失败结论。"""
+
+    def __init__(self, message: str, *, state: str = "failed", diagnostic: dict | None = None):
+        super().__init__(message)
+        self.state = state if state in ("failed", "unknown") else "failed"
+        self.diagnostic = diagnostic or {}
+
+
+def _safe_diag_text(value: object, limit: int = 240) -> str:
+    """错误诊断只保留有限文本并脱敏，绝不回显请求头/凭据。"""
+    text = str(value or "")
+    for name in ("TF_API_KEY", "TABLEFLOW_ADMIN_TOKEN", "TF_ADMIN_TOKEN"):
+        secret = os.environ.get(name) or ""
+        if len(secret) >= 4 and secret in text:
+            text = text.replace(secret, "[REDACTED]")
+    text = re.sub(r"tfk_[A-Za-z0-9_-]+", "[REDACTED]", text)
+    text = re.sub(r"(?i)(x-api-key|x-admin-token|authorization)\s*[:=]\s*\S+", r"\1=[REDACTED]", text)
+    return text[:limit]
+
+
+def _progress_failure_message(endpoint: str, reason: str) -> str:
+    return (
+        f"环境/接口读取失败：版本进度只读接口 GET {endpoint} 读取失败（{reason}）；"
+        "这是协调端接口/环境问题，不作为对象状态或测试验收结论；"
+        "保持零灯位/业务写入（不写 ver.测试验收=failed/done，即不写⑥failed/⑥done）。"
+        "请检查协调端 health/version 与 OpenAPI（/openapi.json）是否提供该只读路由；"
+        "若协调端版本不匹配（例如旧协调端 1.23.12 无 /progress 路由），请升级到包含该只读路由的"
+        "当前构建或切换兼容协调端后重试。本技能不会自动升级协调端，也不会输出任何 API Key/"
+        "管理口令等凭据。"
+    )
+
+
+def _progress_error(
+    endpoint: str, reason: str, *, category: str, state: str, http: int | None = None,
+    detail: str = "",
+) -> ProgressReadError:
+    diagnostic = {
+        "endpoint": endpoint,
+        "category": category,
+        "http_status": http,
+        "state": state if state in ("failed", "unknown") else "failed",
+        "detail": _safe_diag_text(reason),
+        "hint": (
+            "检查协调端 health/version 与 OpenAPI（/openapi.json）是否包含该只读路由；"
+            "旧协调端版本不匹配时升级到包含 /progress 路由的当前构建或切换兼容协调端后重试；"
+            "不自动升级协调端。"
+        ),
+    }
+    return ProgressReadError(
+        _progress_failure_message(endpoint, _safe_diag_text(reason, 400)),
+        state=diagnostic["state"],
+        diagnostic=diagnostic,
+    )
+
+
+def _progress_http_reason(http: int, state: str, detail: str) -> tuple[str, str, str]:
+    detail = _safe_diag_text(detail)
+    suffix = f"；服务端说明：{detail}" if detail else ""
+    if http in (401, 403):
+        return f"HTTP {http}（鉴权/权限失败或接口不可用）{suffix}", "http_auth", "failed"
+    if 500 <= http < 600:
+        return f"HTTP {http}（协调端服务异常/暂不可用）{suffix}", "http_server_error", "unknown"
+    if http == 404:
+        return f"HTTP 404（接口不可用/路由不存在或协调端版本不匹配）{suffix}", "http_not_found", "failed"
+    return f"HTTP {http}（接口读取失败）{suffix}", "http_error", "failed"
+
+
+def _service_detail(resp: dict) -> str:
+    payload = resp.get("payload")
+    if isinstance(payload, dict):
+        for key in ("detail", "error"):
+            value = payload.get(key)
+            if isinstance(value, str) and value:
+                return _safe_diag_text(value)
+            if isinstance(value, list):
+                return _safe_diag_text(json.dumps(value, ensure_ascii=False))
+    return _safe_diag_text(resp.get("error") or "")
+
+
+def _fetch_progress_payload(client, endpoint: str) -> dict:
+    raw_request = getattr(client, "_request", None)
+    if callable(raw_request):
+        try:
+            resp = raw_request("GET", endpoint)
+        except Exception as exc:  # noqa: BLE001 - 网络/超时统一归类环境错误
+            detail = _safe_diag_text(f"{type(exc).__name__}: {exc}")
+            low = detail.lower()
+            if "timeout" in low or "timed out" in low or "超时" in detail:
+                raise _progress_error(
+                    endpoint, f"请求超时（timeout）{detail}", category="timeout",
+                    state="unknown", http=None,
+                ) from exc
+            raise _progress_error(
+                endpoint, f"连接异常/网络不可达（{detail}）", category="connection",
+                state="unknown", http=None,
+            ) from exc
+        if not isinstance(resp, dict):
+            raise _progress_error(
+                endpoint, "响应格式异常（读取客户端未返回结构化响应）",
+                category="invalid_payload", state="failed",
+            )
+        http = resp.get("http")
+        if isinstance(http, bool) or not isinstance(http, int):
+            http = 0
+        if http <= 0:
+            detail = _safe_diag_text(resp.get("error") or "")
+            low = detail.lower()
+            if "timeout" in low or "timed out" in low or "超时" in detail:
+                raise _progress_error(
+                    endpoint, f"请求超时（timeout）{detail}", category="timeout",
+                    state="unknown", http=None,
+                )
+            raise _progress_error(
+                endpoint, f"连接异常/网络不可达（{detail or '无 HTTP 响应'}）",
+                category="connection", state="unknown", http=None,
+            )
+        if http != 200:
+            reason, category, err_state = _progress_http_reason(
+                http, str(resp.get("state") or "failed"), _service_detail(resp)
+            )
+            raise _progress_error(
+                endpoint, reason, category=category, state=err_state, http=http,
+                detail=_service_detail(resp),
+            )
+        payload = resp.get("payload")
+        if payload is None:
+            raise _progress_error(
+                endpoint, "HTTP 200 但响应为非 JSON 或无效 JSON（JSON 解析失败/空响应）",
+                category="invalid_json", state="failed", http=http,
+            )
+        if not isinstance(payload, dict):
+            raise _progress_error(
+                endpoint, "响应格式异常（JSON 顶层不是对象）",
+                category="invalid_payload", state="failed", http=http,
+            )
+        return payload
+
+    getter = getattr(client, "get", None)
+    if not callable(getter):
+        raise _progress_error(
+            endpoint, "读取客户端不可用（缺少 GET 能力）", category="interface_error",
+            state="failed",
+        )
+    try:
+        payload = getter(endpoint)
+    except SkillFailure as exc:
+        msg = _safe_diag_text(exc)
+        match = re.search(r"HTTP\s+(\d+)", msg)
+        http = int(match.group(1)) if match else 0
+        state = getattr(exc, "state", "failed")
+        if http > 0 and http != 200:
+            reason, category, err_state = _progress_http_reason(http, str(state), msg)
+            raise _progress_error(
+                endpoint, reason, category=category, state=err_state, http=http,
+            ) from exc
+        low = msg.lower()
+        if "timeout" in low or "timed out" in low or "超时" in msg:
+            raise _progress_error(
+                endpoint, f"请求超时（timeout）{msg}", category="timeout",
+                state="unknown", http=None,
+            ) from exc
+        if "json" in low or "非 json" in msg:
+            raise _progress_error(
+                endpoint, f"响应为非 JSON 或无效 JSON（JSON 解析失败）{msg}",
+                category="invalid_json", state="failed", http=200,
+            ) from exc
+        if any(token in low for token in ("urlopen", "connection", "refused", "network", "urlerror", "连接")):
+            raise _progress_error(
+                endpoint, f"连接异常/网络不可达（{msg}）", category="connection",
+                state="unknown", http=None,
+            ) from exc
+        raise _progress_error(
+            endpoint, f"读取失败（{msg}）", category="interface_error",
+            state="unknown" if state == "unknown" else "failed", http=None,
+        ) from exc
+    except Exception as exc:  # noqa: BLE001 - 未预期传输异常按环境/接口错误处理
+        raise _progress_error(
+            endpoint, f"连接异常/读取失败（{type(exc).__name__}: {_safe_diag_text(exc)}）",
+            category="connection", state="unknown", http=None,
+        ) from exc
+    if not isinstance(payload, dict):
+        raise _progress_error(
+            endpoint, "响应格式异常（JSON 顶层不是对象）",
+            category="invalid_payload", state="failed", http=200,
+        )
+    return payload
+
+
+def _validate_progress_payload(payload: dict, endpoint: str) -> tuple[dict | None, str]:
+    if "result" in payload and payload.get("result") not in ("success", None):
+        raise _progress_error(
+            endpoint, f"响应 result={_safe_diag_text(payload.get('result'))}（非成功响应）",
+            category="invalid_payload", state="failed", http=200,
+        )
+    if "data" in payload:
+        data = payload.get("data")
+        if not isinstance(data, dict):
+            raise _progress_error(
+                endpoint, "响应缺少必要字段或类型异常：data 必须为对象",
+                category="missing_field", state="failed", http=200,
+            )
+    else:
+        if "mode" not in payload:
+            raise _progress_error(
+                endpoint, "响应缺少必要字段：data/mode",
+                category="missing_field", state="failed", http=200,
+            )
+        data = payload
+    mode = data.get("mode")
+    if not isinstance(mode, str) or mode not in ("board8", "legacy"):
+        raise _progress_error(
+            endpoint,
+            f"响应缺少必要字段或字段不支持：mode={_safe_diag_text(mode)!r}（期望 board8/legacy）",
+            category="missing_field", state="failed", http=200,
+        )
+    if mode == "legacy":
+        return None, "legacy"
+    if "objects" not in data or not isinstance(data.get("objects"), list):
+        raise _progress_error(
+            endpoint, "响应缺少必要字段或类型异常：objects 必须为数组",
+            category="missing_field", state="failed", http=200,
+        )
+    bugs = data.get("bugs", {})
+    if not isinstance(bugs, dict):
+        raise _progress_error(
+            endpoint, "响应字段类型异常：bugs 必须为对象",
+            category="invalid_payload", state="failed", http=200,
+        )
+    bug_objects = bugs.get("objects", [])
+    if not isinstance(bug_objects, list):
+        raise _progress_error(
+            endpoint, "响应缺少必要字段或类型异常：bugs.objects 必须为数组",
+            category="missing_field", state="failed", http=200,
+        )
+    for index, item in enumerate(list(data["objects"]) + list(bug_objects), start=1):
+        if not isinstance(item, dict):
+            raise _progress_error(
+                endpoint, f"响应对象项格式异常：第 {index} 项不是对象",
+                category="invalid_payload", state="failed", http=200,
+            )
+        has_id = (
+            isinstance(item.get("row_id"), str) and bool(item.get("row_id"))
+        ) or (
+            isinstance(item.get("id"), str) and bool(item.get("id"))
+        )
+        if not has_id:
+            raise _progress_error(
+                endpoint, f"响应对象项缺少必要字段：row_id/id（第 {index} 项）",
+                category="missing_field", state="failed", http=200,
+            )
+        for key in ("dev_status", "test_status", "effective_scope"):
+            if key not in item:
+                raise _progress_error(
+                    endpoint, f"响应对象项缺少必要字段：{key}（第 {index} 项）",
+                    category="missing_field", state="failed", http=200,
+                )
+        if not isinstance(item.get("effective_scope"), bool):
+            raise _progress_error(
+                endpoint,
+                f"响应对象项字段类型异常：effective_scope 必须为布尔值（第 {index} 项）",
+                category="invalid_payload", state="failed", http=200,
+            )
+    return data, "board8"
+
+
+def _object_closure_check(client, version):
+    """R-ACCEPT-007：只读检查 board@8 有效范围对象测试状态闭环；旧契约不套双状态。
+
+    读取失败/响应畸形抛 ProgressReadError（环境/接口错误，不归类为对象未闭环）；
+    正常 board@8 返回未闭环对象列表；legacy 跳过双状态对象闭环。
+    """
+    path = f"/api/projects/{client.project}/versions/{version}/progress"
+    payload = _fetch_progress_payload(client, path)
+    data, mode = _validate_progress_payload(payload, path)
+    if mode == "legacy":
+        return [], {"mode": "legacy", "skipped": True}
+    assert data is not None
+    raw_objects = list(data.get("objects") or [])
+    bugs = data.get("bugs") or {}
+    if isinstance(bugs, dict):
+        raw_objects.extend(bugs.get("objects") or [])
+    problems = []
+    checked = 0
+    for item in raw_objects:
+        if not isinstance(item, dict):
+            continue
+        if item.get("effective_scope") is False:
+            continue
+        checked += 1
+        row_id = item.get("row_id") or item.get("id") or "?"
+        kind = item.get("kind") or "object"
+        dev = item.get("dev_status")
+        test = item.get("test_status")
+        if dev != "done":
+            problems.append(f"{kind}/{row_id}(开发状态={dev or '空'}，未完成)")
+            continue
+        if test == "na":
+            if (
+                item.get("na_kind") not in ("valid", "historical")
+                or item.get("na_missing")
+                or item.get("na_round_valid") is not True
+            ):
+                problems.append(
+                    f"{kind}/{row_id}(测试状态=na，缺少当轮有效不适用裁决三字段或裁决已失效)"
+                )
+        elif test != "passed":
+            problems.append(f"{kind}/{row_id}(测试状态={test or '空'}，未闭环)")
+    return problems, {
+        "mode": "board8",
+        "effective_objects_checked": checked,
+        "effective_scope_total": data.get("effective_scope_total"),
+        "excluded_members": data.get("effective_scope_excluded_members") or [],
+    }
+
+
 def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug经确认后由tf-register登记
     report.note("role", "软件测试")
     report.note("node", NODE)
@@ -186,7 +516,21 @@ def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug
     run_table.require(["执行编号", "执行状态", "执行结果"])
     case_table = client.table("case")
 
-    run_ids = ver.relation(args.version, "测试用例")
+    all_run_ids = ver.relation(args.version, "测试用例")
+    manifest = ver.relation(args.version, "用例清单") if ver.fid("用例清单", required=False) else []
+    missing_manifest_runs: list[str] = []
+    if manifest:
+        expected_runs = [f"{args.version}--{case_id}" for case_id in manifest]
+        linked = set(all_run_ids)
+        run_ids = [
+            run_id for run_id in expected_runs
+            if run_id in linked or run_table.row_exists(run_id)
+        ]
+        missing_manifest_runs = [
+            run_id for run_id in expected_runs if run_id not in run_ids
+        ]
+    else:
+        run_ids = all_run_ids
     run_states = {run_id: run_table.value(run_id, "执行状态") for run_id in run_ids}
     # 036：执行结果为主判据；放行标记三字段在 board@5 才有，缺字段时视为不可放行
     has_waiver = run_table.fid("放行标记", required=False) is not None
@@ -207,6 +551,9 @@ def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug
     }
 
     pending_runs = [run_id for run_id, state in run_states.items() if state != "done"]
+    if missing_manifest_runs:
+        pending_runs.extend(missing_manifest_runs)
+        run_states.update({run_id: "missing" for run_id in missing_manifest_runs})
     kinds = {
         run_id: classify_run(
             run_states[run_id], run_results.get(run_id),
@@ -248,6 +595,29 @@ def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug
         blockers.append(f"执行结果未通过且未放行：{not_passed_runs}")
     if pending_runs:
         blockers.append(f"用例未全部执行：{pending_runs}")
+    try:
+        object_problems, object_info = _object_closure_check(client, args.version)
+    except ProgressReadError as exc:
+        report.note("progress_read_error", exc.diagnostic)
+        report.check("版本进度只读接口可用", False, str(exc))
+        raise SkillFailure(str(exc), state=exc.state) from exc
+    if object_info:
+        report.note("object_test_status_check", object_info)
+    if object_info.get("skipped"):
+        object_detail = "旧契约 mode=legacy：不套用 board@8 双状态对象闭环"
+    else:
+        object_detail = (
+            "全部 passed 或有效 na（范围外/有效顺延豁免不误报）"
+            if not object_problems
+            else "未闭环：" + "、".join(object_problems)
+        )
+    report.check(
+        "有效范围对象测试状态闭环",
+        not object_problems,
+        object_detail,
+    )
+    if object_problems:
+        blockers.append("有效范围内对象测试状态未闭环：" + "、".join(object_problems))
     if blockers:
         # 先写 failed：todo 表示「还没验收」，failed 才是「验收没过」。
         _write_failed(client, ver, args.version, report, dry_run=args.dry_run, no_stage=args.no_stage)
@@ -295,22 +665,46 @@ def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug
     if args.confirm:
         raise SkillFailure("测试验收已满足，没有待确认登记的失败用例bug")
 
-    # DEP-25-BR：本版发现非空时⑥不得为 done；应按缺陷处置转 failed/dropped。
-    found_ids = (
-        list(ver.relation(args.version, "本版发现"))
-        if ver.fid("本版发现", required=False) is not None else []
-    )
-    found_raw = ver.value(args.version, "本版发现数", default=None)
-    found_count_positive = (
-        isinstance(found_raw, (int, float))
-        and not isinstance(found_raw, bool)
-        and found_raw > 0
-    )
-    if found_ids or found_count_positive:
-        raise SkillFailure(
-            f"版本 {args.version} 本版发现非空（{'、'.join(found_ids) or found_raw}）："
-            "测试验收不得置 done；版本应转为测试验收 failed、发布状态 dropped 并写入关闭理由/关闭时间"
-        )
+    # 155：区分旧契约缺字段、新契约无发现、有效发现与关系/计数数据异常。
+    if ver.fid("本版发现", required=False) is not None:
+        found_ids = list(ver.relation(args.version, "本版发现"))
+        if ver.fid("本版发现数", required=False) is None:
+            raise SkillFailure(
+                f"版本 {args.version} 本版发现数据异常：本版发现={found_ids}，"
+                "本版发现数=空（缺少字段）；拒绝置⑥done，不擅自清空关系或计数"
+            )
+        found_raw = ver.value(args.version, "本版发现数", default=None)
+        def _count_value(raw):
+            if raw is None or isinstance(raw, bool):
+                return None, False
+            if isinstance(raw, int):
+                return raw, True
+            if isinstance(raw, float) and raw == int(raw):
+                return int(raw), True
+            if isinstance(raw, str) and raw.strip():
+                try:
+                    return int(raw.strip()), True
+                except ValueError:
+                    return None, False
+            return None, False
+        if found_ids:
+            count, ok = _count_value(found_raw)
+            if not ok or count != len(found_ids):
+                raise SkillFailure(
+                    f"版本 {args.version} 本版发现数据异常：本版发现={found_ids}，"
+                    f"本版发现数={found_raw}；关系与计数不一致，拒绝置⑥done且不清空关系/计数"
+                )
+            raise SkillFailure(
+                f"版本 {args.version} 本版发现非空（{'、'.join(found_ids)}）："
+                "测试验收不得置 done；版本应转为测试验收 failed、发布状态 dropped 并写入关闭理由/关闭时间"
+            )
+        if found_raw is not None and not (isinstance(found_raw, str) and not found_raw.strip()):
+            count, ok = _count_value(found_raw)
+            if not ok or count != 0:
+                raise SkillFailure(
+                    f"版本 {args.version} 本版发现数据异常：本版发现=[]，"
+                    f"本版发现数={found_raw}（关系为空但计数非 0 或不是有效整数）；拒绝置⑥done"
+                )
 
     # 对照看板计算字段（存在才比，不依赖）。
     board_case_done = ver.value(args.version, "用例是否完成", default=None)

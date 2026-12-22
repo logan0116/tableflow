@@ -17,7 +17,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import init_flow
+from . import contract_binding, init_flow
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -139,6 +139,77 @@ def _delegation_info(
         }
         cache[key] = info
         return info
+    # 128-AR：身份模型项目没有旧 project_inits/设备/入口，按身份项目 Agent 与
+    # version_delegations 解析当前责任；迁移项目遗留的旧拓扑记录不作为阻断。
+    if (
+        contract_binding.binding(conn, project_id)["contract"]
+        == contract_binding.IDENTITY_CONTRACT
+    ):
+        row = init_flow._latest_delegation(conn, project_id, version_id)
+        if row is None:
+            info = {
+                "status": "uninitialized",
+                "problems": [f"版本 {version_id} 尚未初始化分工"],
+                "revision": 0, "dev_agent": None, "test_agent": None,
+                "dev_entry": None, "test_entry": None, "roles": {},
+            }
+            cache[key] = info
+            return info
+        dev_agent = row.get("dev_agent")
+        test_agent = row.get("test_agent")
+        problems: list[str] = []
+
+        def _agent_active(agent_id: object, wanted_role: str) -> bool:
+            if not isinstance(agent_id, str) or not agent_id:
+                return False
+            agent_row = conn.execute(
+                "SELECT role, status FROM project_agents WHERE project_id = ? AND id = ?",
+                (project_id, agent_id),
+            ).fetchone()
+            return (
+                agent_row is not None
+                and agent_row["role"] == wanted_role
+                and agent_row["status"] == "active"
+            )
+
+        if not dev_agent or not _agent_active(dev_agent, "dev"):
+            status = "incomplete" if not dev_agent else "needs_replacement"
+            problems.append("缺少有效开发责任主体")
+        elif test_agent and not _agent_active(test_agent, "test"):
+            status = "needs_replacement"
+            problems.append("测试责任主体无效或已停用")
+        elif test_agent and test_agent == dev_agent:
+            status = "conflict"
+            problems.append("开发与测试为同一主体：同一交付两域必须分属不同主体")
+        elif test_agent:
+            status = "effective"
+        else:
+            status = "dev_ready"
+        roles = {
+            "dev": {
+                "agent_id": dev_agent, "entry_id": None,
+                "state": "已绑定" if dev_agent and _agent_active(dev_agent, "dev") else "未编组",
+            },
+            "test": {
+                "agent_id": test_agent, "entry_id": None,
+                "state": (
+                    "已绑定" if test_agent and _agent_active(test_agent, "test")
+                    else "待选择"
+                ),
+            },
+        }
+        info = {
+            "status": status,
+            "problems": problems,
+            "revision": int(row["revision"]),
+            "dev_agent": dev_agent,
+            "test_agent": test_agent,
+            "dev_entry": None,
+            "test_entry": None,
+            "roles": roles,
+        }
+        cache[key] = info
+        return info
     state = init_flow._load_state(conn, project_id)
     if not state["exists"]:
         info = {
@@ -179,10 +250,15 @@ def _delegation_info(
 
 
 def _role_subject(info: dict[str, Any], role: str) -> str | None:
-    if info.get("status") != "effective":
+    status = info.get("status")
+    if status == "effective":
+        value = info.get(f"{role}_agent")
+        return value if isinstance(value, str) and value else None
+    if status == "dev_ready" and role == "dev":
+        value = info.get("dev_agent")
+        return value if isinstance(value, str) and value else None
+    else:
         return None
-    value = info.get(f"{role}_agent")
-    return value if isinstance(value, str) and value else None
 
 
 def _role_entry(info: dict[str, Any], role: str) -> str | None:
@@ -395,11 +471,13 @@ def next_view(
     for row in rows:
         info = _delegation_info(conn, project_id, row["version_id"], cache)
         view = _work_view(conn, row, info, now)
-        if info["status"] != "effective":
+        role = row["required_role"]
+        if info["status"] not in ("effective", "dev_ready") or (
+            info["status"] == "dev_ready" and role == "test"
+        ):
             for problem in info["problems"] or ["版本委派未生效"]:
                 add_gap(row["version_id"], row["id"], problem)
             continue
-        role = row["required_role"]
         assignee = _role_subject(info, role)
         if not assignee:
             add_gap(row["version_id"], row["id"], f"缺少{ROLE_LABEL.get(role, role)}责任主体")
@@ -529,7 +607,9 @@ def project_work_summary(conn: sqlite3.Connection, project_id: str) -> dict[str,
             counts["waiting_answer"] += 1
         else:
             counts["ready"] += 1
-        if info["status"] != "effective":
+        if info["status"] not in ("effective", "dev_ready") or (
+            info["status"] == "dev_ready" and row["required_role"] == "test"
+        ):
             for problem in info["problems"] or ["版本委派未生效"]:
                 key = (row["version_id"], problem)
                 if key not in gap_seen:
@@ -626,7 +706,9 @@ def _check_revision(actual: int, expected: int, label: str = "工作") -> None:
 def _require_actor_for_role(
     subject: str, info: dict[str, Any], role: str, label: str
 ) -> str:
-    if info["status"] != "effective":
+    if info["status"] not in ("effective", "dev_ready") or (
+        info["status"] == "dev_ready" and role == "test"
+    ):
         problems = "；".join(info["problems"]) or "版本委派未生效"
         raise WriteError(f"配置缺口：{problems}", status=409)
     assignee = _role_subject(info, role)
@@ -785,7 +867,7 @@ def ensure_initial_work(
         return None
     cache: dict[tuple[str, str | None], dict[str, Any]] = {}
     info = _delegation_info(conn, project_id, version_id, cache)
-    if info["status"] != "effective":
+    if info["status"] not in ("effective", "dev_ready") or not info.get("dev_agent"):
         return None
     now = _now()
     conn.execute(
@@ -867,7 +949,9 @@ def create_work(
 
     cache: dict[tuple[str, str | None], dict[str, Any]] = {}
     info = _delegation_info(conn, project_id, version_id, cache)
-    if info["status"] != "effective":
+    if info["status"] not in ("effective", "dev_ready") or (
+        info["status"] == "dev_ready" and role == "test"
+    ):
         problems = "；".join(info["problems"]) or "版本委派未生效"
         raise WriteError(f"配置缺口：{problems}", status=409)
     _check_revision(info["revision"], expected, "版本委派")

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { adminReissueIdentityKey, adminRevealKey, adminRevokeKey } from "../api";
 import type { ProjectIdentityView } from "../types";
 import { TopologyHero } from "./TopologyHero";
+import { IDENTITY_RESPONSIBILITY } from "../responsibility";
 
 const TOKEN_KEY = "tableflow.admin.token";
 
@@ -43,28 +44,65 @@ function identityPrompt(projectId: string, agentName: string, role: string, keyI
 }
 
 async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
+  const previousFocus =
+    typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+  const selection = typeof document !== "undefined" ? document.getSelection() : null;
+  const ranges =
+    selection && selection.rangeCount > 0
+      ? Array.from({ length: selection.rangeCount }, (_, index) =>
+          selection.getRangeAt(index).cloneRange(),
+        )
+      : [];
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
       await navigator.clipboard.writeText(text);
       return true;
+    } catch {
+      /* 安全上下文 Clipboard API 被拒绝时继续走 textarea 回退（若可用） */
     }
-  } catch {
-    /* HTTP 部署或浏览器拒绝剪贴板 API 时走兼容路径 */
   }
   // HTTP 非安全上下文（如 http://ip:8090）没有 navigator.clipboard，需用 textarea 回退。
   const area = document.createElement("textarea");
-  area.value = text;
-  area.setAttribute("readonly", "");
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  document.body.appendChild(area);
-  area.select();
   try {
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.setAttribute("aria-hidden", "true");
+    area.tabIndex = -1;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    area.style.left = "-9999px";
+    area.style.top = "0";
+    document.body.appendChild(area);
+    area.focus({ preventScroll: true });
+    area.select();
+    area.setSelectionRange(0, area.value.length);
+    if (typeof document.execCommand !== "function") return false;
     return document.execCommand("copy");
   } catch {
     return false;
   } finally {
-    area.remove();
+    try {
+      area.remove();
+    } catch {
+      /* 临时节点已移除 */
+    }
+    try {
+      if (selection) {
+        selection.removeAllRanges();
+        for (const range of ranges) selection.addRange(range);
+      }
+    } catch {
+      /* 选区恢复失败不影响复制结果 */
+    }
+    try {
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    } catch {
+      /* 焦点恢复失败不覆盖本次复制结果 */
+    }
   }
 }
 
@@ -80,68 +118,113 @@ export function IdentityPage({
   const [token, setToken] = useState(storedToken);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
+  // 每次操作递增序号：较慢的旧复制/取 Key 结果不得覆盖较新的操作反馈。
+  const actionSeq = useRef(0);
+  useEffect(() => () => {
+    // 组件卸载后让在途请求结果失效，避免旧提示写回。
+    actionSeq.current += 1;
+  }, []);
 
   function updateToken(value: string) {
     setToken(value);
     saveToken(value);
   }
 
+  function beginAction(): number {
+    const seq = actionSeq.current + 1;
+    actionSeq.current = seq;
+    setNotice("");
+    setError("");
+    setCopiedTarget(null);
+    return seq;
+  }
+
+  function finishNotice(seq: number, message: string, target: string | null = null) {
+    if (seq !== actionSeq.current) return;
+    setNotice(message);
+    setError("");
+    setCopiedTarget(target);
+  }
+
+  function finishError(seq: number, message: string) {
+    if (seq !== actionSeq.current) return;
+    setNotice("");
+    setError(message);
+    setCopiedTarget(null);
+  }
+
   function requireToken(): string | null {
     if (!token.trim()) {
       setError("需要先输入管理口令并解锁，才能复制或管理 API Key");
+      setNotice("");
+      setCopiedTarget(null);
       return null;
     }
     return token.trim();
   }
 
-  async function copyPrompt(name: string, role: string, keyId: string) {
-    setError("");
+  async function copyPrompt(name: string, role: string, keyId: string, target: string) {
+    const seq = beginAction();
     try {
       const ok = await copyText(identityPrompt(projectId, name, role, keyId));
-      if (!ok) throw new Error("copy failed");
-      setNotice(`已复制 ${roleLabel(role)}「${name}」的 Prompt（不含 Key）`);
+      if (seq !== actionSeq.current) return;
+      if (!ok) throw new Error("浏览器剪贴板不可用，请手动复制");
+      finishNotice(seq, `已复制 ${roleLabel(role)}「${name}」的 Prompt（不含 Key）`, target);
     } catch {
-      setError("复制失败，请手动检查浏览器剪贴板权限");
+      finishError(
+        seq,
+        `复制失败：浏览器剪贴板不可用，请手动复制 ${roleLabel(role)}「${name}」的 Prompt（不含 Key）`,
+      );
     }
   }
 
-  async function copyKey(keyId: string) {
-    setError("");
+  async function copyKey(keyId: string, target: string) {
+    const seq = beginAction();
     const current = requireToken();
     if (!current) return;
     try {
       const secret = await adminRevealKey(current, projectId, keyId);
+      if (seq !== actionSeq.current) return;
       const ok = await copyText(secret);
+      if (seq !== actionSeq.current) return;
       if (!ok) throw new Error("浏览器剪贴板不可用，请手动复制");
-      setNotice("已复制该 Agent 的 API Key（请勿转发给另一 Agent）");
+      finishNotice(seq, "已复制该 Agent 的 API Key（请勿转发给另一 Agent）", target);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "复制 Key 失败");
+      if (seq !== actionSeq.current) return;
+      const raw = err instanceof Error ? err.message : "复制 Key 失败";
+      finishError(
+        seq,
+        /剪贴板|手动复制/.test(raw) ? `复制失败：${raw}` : raw,
+      );
     }
   }
 
   async function reissue(agentId: string, role: string) {
-    setError("");
+    const seq = beginAction();
     const current = requireToken();
     if (!current) return;
     try {
       await adminReissueIdentityKey(current, projectId, agentId);
-      setNotice(`${roleLabel(role)} 的 API Key 已换发，旧 Key 已失效；请重新复制新 Key`);
+      finishNotice(seq, `${roleLabel(role)} 的 API Key 已换发，旧 Key 已失效；请重新复制新 Key`);
       onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "换发 Key 失败");
+      if (seq !== actionSeq.current) return;
+      finishError(seq, err instanceof Error ? err.message : "换发 Key 失败");
     }
   }
 
   async function revoke(keyId: string) {
-    setError("");
+    const seq = beginAction();
     const current = requireToken();
     if (!current) return;
     try {
       await adminRevokeKey(current, projectId, keyId);
-      setNotice("API Key 已吊销，旧 Key 立即失效");
+      finishNotice(seq, "API Key 已吊销，旧 Key 立即失效");
       onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "吊销 Key 失败");
+      if (seq !== actionSeq.current) return;
+      finishError(seq, err instanceof Error ? err.message : "吊销 Key 失败");
     }
   }
 
@@ -165,6 +248,13 @@ export function IdentityPage({
           { label: "有效 Key", value: activeKeyCount, hint: "仅显示凭据引用" },
         ]}
       />
+      <section
+        className="card topo-card identity-responsibility"
+        aria-label="六节点责任"
+      >
+        <h3>六节点责任</h3>
+        <p>{IDENTITY_RESPONSIBILITY}</p>
+      </section>
       <section className="card topo-admin topo-admin-identity" aria-label="管理操作">
         <div className="topo-admin-field field">
           <label htmlFor="identity-admin-token">管理口令</label>
@@ -181,12 +271,12 @@ export function IdentityPage({
         </div>
       </section>
       {error ? (
-        <p className="empty-row topo-alert topo-alert-error" role="alert">
+        <p className="empty-row topo-alert topo-alert-error" role="alert" aria-live="assertive">
           {error}
         </p>
       ) : null}
       {notice ? (
-        <p className="quiet topo-notice" role="status">
+        <p className="quiet topo-notice" role="status" aria-live="polite">
           {notice}
         </p>
       ) : null}
@@ -226,17 +316,19 @@ export function IdentityPage({
                 <button
                   type="button"
                   className="btn ghost"
-                  onClick={() => copyPrompt(agent.name, agent.role, key?.id ?? "")}
+                  onClick={() =>
+                    copyPrompt(agent.name, agent.role, key?.id ?? "", `prompt:${agent.id}`)
+                  }
                 >
-                  复制 Prompt
+                  {copiedTarget === `prompt:${agent.id}` ? "已复制" : "复制 Prompt"}
                 </button>
                 <button
                   type="button"
                   className="btn primary"
                   disabled={!key}
-                  onClick={() => key && copyKey(key.id)}
+                  onClick={() => key && copyKey(key.id, `key:${key.id}`)}
                 >
-                  复制 Key
+                  {copiedTarget === `key:${key?.id ?? ""}` ? "已复制" : "复制 Key"}
                 </button>
                 <button
                   type="button"

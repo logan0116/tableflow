@@ -1,6 +1,6 @@
 ---
 name: tf-dev-check
-description: "推进 tableflow 版本第 4 节点「开发验收」（开发 Agent；board@8/protocol@5 与旧契约兼容）：只校验不写三类状态——检查本版规格 speckit 流程完备、规格/依赖/已知bug 开发侧状态就绪（旧契约按旧状态字段；board@8 开发状态=done，不要求缺陷测试状态闭环）；校验并闭合版本用例清单；发布测试版本（测试版本号）并推进第四灯；受管试点/显式封版提交一次封版。不写三类业务状态、不写测试验收，不重跑单测。触发词：tf-dev-check、开发验收、第4节点、规格验收、验收清单、speckit完备、用例清单闭合、封版、交付凭证。"
+description: "推进 tableflow 版本第 4 节点「开发验收」（开发 Agent；board@8/protocol@5 与旧契约兼容）：只校验不写三类状态——检查本版规格 speckit 流程完备、规格/依赖/已知bug 开发侧状态就绪（旧契约按旧状态字段；board@8 开发状态=done，不要求缺陷测试状态闭环）；校验并闭合版本用例清单；发布测试版本（测试版本号）并推进第四灯；旧契约受管试点或显式 --seal 提交一次封版（身份模型/迁移 board@8 即使遗留旧 managed_pilot=true 也需显式 --seal）。不写三类业务状态、不写测试验收，不重跑单测。触发词：tf-dev-check、开发验收、第4节点、规格验收、验收清单、speckit完备、用例清单闭合、封版、交付凭证。"
 ---
 
 # tf-dev-check：开发说的「做完了」成立吗？
@@ -22,7 +22,7 @@ description: "推进 tableflow 版本第 4 节点「开发验收」（开发 Age
 
 - 角色：开发 Agent
 - 节点：`ver.stage.dev_accept`（字段名「开发验收」）
-- 表作用域：读/写`版本管理`，读`独立规格需求`/`依赖需求`/`缺陷`/`测试用例`
+- 表作用域：读/写`版本管理`（节点/测试版本/清单闭合）；读`独立规格需求`/`依赖需求`/`缺陷`/`测试用例`；封版/一次交付经受管 `deliveries`/待办动作写入（不在通用表写入范围）；不写三类对象开发侧状态、不写测试验收
 - 口径来源：`docs/RULES.md`（R-STAGE/R-SKILL-121/R-ACCEPT 等现行规则）与对应契约
 
 ## 判据清单
@@ -43,11 +43,13 @@ description: "推进 tableflow 版本第 4 节点「开发验收」（开发 Age
 
 ## 073 一次封版（受管项目 / `--seal`）
 
-受管试点项目（`project_inits.managed_pilot=true`）或显式 `--seal` 时，第四灯不再只点灯：
+旧契约受管试点项目（`project_inits.managed_pilot=true`）或显式 `--seal` 时，第四灯不再只点灯：
 先在构建与归档都完成后预检，再向 `POST /api/agent/v3/projects/{project}/deliveries`
 提交一次封版。服务端在同一事务内冻结清单、完成第四灯、生成唯一主验收待办
 （`tf-work next` 可见）；缺构建回执、归档不可取用或摘要不一致时第四灯不完成，
 不创建验收待办。
+
+`board@8/protocol@5` 身份模型项目（含显式迁移到 board@8 但保留旧 `project_inits.managed_pilot=true` 的项目）不因遗留旧 `managed_pilot` 自动封版，即使旧记录为真也需显式 `--seal` 才走一次封版预检；不迁移/不删除旧 `project_inits` 历史数据。旧契约项目继续按受管试点规则自动启用一次封版。
 
 ```bash
 python3 scripts/tf_dev_check.py --version v1.9.0 --seal \

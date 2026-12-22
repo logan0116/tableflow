@@ -57,6 +57,13 @@ def _check_common(
     nodes = version_stage.stage_nodes(fields)
     if nodes is None:
         raise WriteError("版本表缺少六节点结构")
+    coverage = version_stage.manifest_release_coverage_problems(
+        conn, fields, data, version_id
+    )
+    if coverage:
+        raise WriteError(
+            "发布条件不成立：当前清单有效执行覆盖不足：" + "；".join(coverage)
+        )
     by_key = {key: field for field, key in nodes if key is not None}
     for key in ("plan", "test_design", "dev", "dev_accept", "test", "test_accept"):
         field = by_key.get(key)
@@ -114,6 +121,15 @@ def preflight_version_release(
     status_field = _field(fields, "发布状态")
     if status_field is None:
         raise WriteError("版本表缺少「发布状态」字段")
+    dangling = version_stage.dangling_reference_problems(
+        conn, table_id, version_id, fields, data
+    )
+    if dangling:
+        raise WriteError(
+            "发布条件不成立：版本范围/本版发现存在悬空引用：" + "；".join(dangling),
+            status=409,
+            code="dangling_reference",
+        )
     status = data.get(status_field["id"])
     if status in ("planned", "released"):
         problem = version_stage.found_bug_problem(conn, table_id, version_id, fields, data)
@@ -157,6 +173,15 @@ def release_version(
     status_field = _field(fields, "发布状态")
     if status_field is None:
         raise WriteError("版本表缺少「发布状态」字段")
+    dangling = version_stage.dangling_reference_problems(
+        conn, table_id, version_id, fields, data
+    )
+    if dangling:
+        raise WriteError(
+            "发布条件不成立：版本范围/本版发现存在悬空引用：" + "；".join(dangling),
+            status=409,
+            code="dangling_reference",
+        )
     status = data.get(status_field["id"])
     if status in ("planned", "released"):
         problem = version_stage.found_bug_problem(conn, table_id, version_id, fields, data)

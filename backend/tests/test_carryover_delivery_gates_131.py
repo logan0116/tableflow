@@ -39,10 +39,9 @@ def _ten_seed(*, all_stages_done: bool = False):
         vals[rf["条款"]] = f"条款 {index}"
         vals[rf["规格目录"]] = "specs/x"
         vals[rf["开发状态"]] = "done" if index <= 8 else "pending"
-        if all_stages_done:
-            vals[rf["测试状态"]] = "passed" if index <= 8 else "failed"
-        else:
-            vals[rf["测试状态"]] = "pending"
+        # DEP-26：测试口径统一后夹具必须有真实测试结论（8 passed/2 failed），
+        # 不以开发 done 兜底原计划完成率；保留原有 8/10 断言强度。
+        vals[rf["测试状态"]] = "passed" if index <= 8 else "failed"
         tables["t-indep"]["rows"].append({"id": rid, "values": vals})
         vv[vf["独立需求管理"]].append(rid)
     tables["t-dep"]["rows"] = []

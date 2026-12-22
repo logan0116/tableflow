@@ -605,7 +605,7 @@ def _active_carry_progress_snapshot(
         return conn.execute(
             "SELECT source_dev_status, source_test_status FROM version_carryovers"
             " WHERE project_id = ? AND source_version = ? AND object_table = ?"
-            " AND object_id = ? ORDER BY id DESC LIMIT 1",
+            " AND object_id = ? ORDER BY id ASC LIMIT 1",
             (table["project_id"], row_id, target_table, object_id),
         ).fetchone()
     except sqlite3.OperationalError:
@@ -617,18 +617,17 @@ def _progress_completed(
     snapshot: sqlite3.Row | None,
     policy: dict[str, Any],
 ) -> bool:
-    dev_fid = policy.get("dev_field_id")
+    """DEP-26：原计划完成率只按真实测试通过结论计算。
+
+    来源版本存在首次顺延/重挂载快照时使用首次快照；无快照时使用当前测试状态。
+    ``failed``/``na``/``pending``/``doing`` 一律不计入完成，不以开发 done 兜底。
+    """
     test_fid = policy.get("test_field_id")
     if snapshot is not None:
-        dev = snapshot["source_dev_status"]
         test = snapshot["source_test_status"]
     else:
-        dev = values.get(dev_fid) if dev_fid else None
         test = values.get(test_fid) if test_fid else None
-    resolved = policy.get("test_resolved") or ["passed", "failed", "na"]
-    if test in resolved:
-        return test == policy.get("test_passed", "passed")
-    return dev in (policy.get("dev_done_values") or ["done"])
+    return test == policy.get("test_passed", "passed")
 
 
 def _compute_relation_kind(

@@ -122,6 +122,9 @@ def test_132_carryover_recomputes_immediately_increments_epoch_and_audits(make_e
     dev, test = keys["dev"], keys["test"]
     vf = fids["t-ver"]
     _set_status(client, fids, dev, "开发状态", "done")
+    # DEP-26：测试未开始不以开发 done 兜底；先记录真实 passed 再改为 failed，
+    # 保留既有原计划 1/1→0/1 业务变更断言强度。
+    _set_status(client, fids, test, "测试状态", "passed")
     _set_status(client, fids, test, "测试状态", "failed")
     _end_source(db, fids)
     before_source = _row(client, "t-ver", "v1.0.0")
@@ -169,6 +172,9 @@ def test_132_idempotent_replay_does_not_duplicate_or_shift_computed_values(make_
     client, db, keys, fids = make_env()
     dev, test = keys["dev"], keys["test"]
     _set_status(client, fids, dev, "开发状态", "done")
+    # DEP-26：测试未开始不以开发 done 兜底；先记录真实 passed 再改为 failed，
+    # 保留既有原计划 1/1→0/1 业务变更断言强度。
+    _set_status(client, fids, test, "测试状态", "passed")
     _set_status(client, fids, test, "测试状态", "failed")
     _end_source(db, fids)
     first = _carry(client, dev)
@@ -209,6 +215,9 @@ def test_132_failure_rolls_back_ledger_relation_epoch_and_leaves_failed_audit(ma
     client, db, keys, fids = make_env()
     dev, test = keys["dev"], keys["test"]
     _set_status(client, fids, dev, "开发状态", "done")
+    # DEP-26：测试未开始不以开发 done 兜底；先记录真实 passed 再改为 failed，
+    # 保留既有原计划 1/1→0/1 业务变更断言强度。
+    _set_status(client, fids, test, "测试状态", "passed")
     _set_status(client, fids, test, "测试状态", "failed")
     _end_source(db, fids)
     vf = fids["t-ver"]
@@ -249,6 +258,9 @@ def test_132_stale_recarry_keeps_history_and_recomputes_immediately(make_env):
     dev, test = keys["dev"], keys["test"]
     vf = fids["t-ver"]
     _set_status(client, fids, dev, "开发状态", "done")
+    # DEP-26：测试未开始不以开发 done 兜底；先记录真实 passed 再改为 failed，
+    # 保留既有原计划 1/1→0/1 业务变更断言强度。
+    _set_status(client, fids, test, "测试状态", "passed")
     _set_status(client, fids, test, "测试状态", "failed")
     _end_source(db, fids)
     assert _carry(client, dev).status_code == 200

@@ -126,6 +126,7 @@ def dual_env(tmp_path, monkeypatch):
 
 
 def test_dep25_bug_found_disposes_found_version_and_is_idempotent(dual_env):
+    """R-BUG-011：发现版本处置⑥failed/dropped/关闭理由时间/发布条件与幂等，保留其他灯/范围/历史。"""
     client, db, fids = dual_env(found=True, last="done", status="planned")
     with client:
         resp = client.post(
@@ -193,6 +194,7 @@ def test_dep25_bug_found_disposes_found_version_and_is_idempotent(dual_env):
 
 @pytest.mark.parametrize("last", ["todo", "doing", "failed"])
 def test_dep25_found_bug_blocks_or_disposes_before_last_done(dual_env, last):
+    """R-BUG-011：本版发现非空时⑥todo/doing/failed 均触发处置且⑥done 绕过被拒。"""
     client, db, fids = dual_env(found=True, last=last, status="planned")
     with client:
         resp = client.post(
@@ -223,6 +225,7 @@ def test_dep25_found_bug_blocks_or_disposes_before_last_done(dual_env, last):
 
 
 def test_dep25_dropped_done_preserves_close_fields_and_missing_close_safe(dual_env):
+    """R-BUG-011：已 dropped/⑥done 补失败并保留首次关闭字段；旧契约缺关闭字段兼容。"""
     client, db, fids = dual_env(
         found=True, last="done", status="dropped",
         close_reason="已有理由", close_at="2026-01-01T00:00:00+08:00",
@@ -269,6 +272,7 @@ def test_dep25_dropped_done_preserves_close_fields_and_missing_close_safe(dual_e
 
 
 def test_dep25_release_and_generic_gates_reject_bypass(dual_env):
+    """R-BUG-011：本版发现非空时通用写⑥done/删除发现/普通关闭/挂已知bug/发布预检与发布均不得绕过。"""
     client, db, fids = dual_env(found=True, last="done", status="planned")
     with client:
         resp = client.post(
@@ -381,6 +385,7 @@ def _bugs(db: Path) -> dict[str, dict]:
 
 
 def test_dep25_register_effect_done_todo_doing_failed_and_replay(tmp_path):
+    """R-BUG-011：登记新 bug 命中发现版本触发处置，⑥各状态一致且重放幂等保留历史。"""
     for last in ("done", "todo", "doing", "failed"):
         with running_board(_skill_board(last_light=last), tmp_path / last) as (base, db):
             args = [
@@ -425,6 +430,7 @@ def test_dep25_register_effect_done_todo_doing_failed_and_replay(tmp_path):
 
 
 def test_dep25_register_multi_bug_same_version_single_disposition(tmp_path):
+    """R-BUG-011：同批多 bug 命中同版只处置一次且旧确认失效。"""
     with running_board(_skill_board(), tmp_path) as (base, db):
         items = [
             {"type": "bug", "id": "BUG-v0.8.3-11", "title": "同批缺陷1", "severity": "major",
@@ -498,6 +504,7 @@ def test_dep25_register_confirmation_binds_version_state(tmp_path):
 
 
 def test_dep25_register_old_contract_and_append_boundaries(tmp_path):
+    """R-BUG-011：旧契约缺本版发现/关闭字段兼容，追加已有 bug 不触发处置。"""
     # 旧契约缺本版发现字段：⑥failed 不触发，⑥done 保持 094 兼容
     with running_board(_skill_board(last_light="failed", with_found_field=False),
                        tmp_path / "old-failed") as (base, db):
@@ -543,6 +550,7 @@ def test_dep25_register_old_contract_and_append_boundaries(tmp_path):
 
 
 def test_dep25_tf_release_drop_close_and_release_gates(tmp_path):
+    """R-BUG-011：drop-for-bug 处置/幂等/关闭发布门禁及批量关闭整批拒绝。"""
     with running_board(_skill_board(last_light="todo", found=True),
                        tmp_path / "drop") as (base, db):
         code, rep, raw = run_skill(
@@ -591,6 +599,7 @@ def test_dep25_tf_release_drop_close_and_release_gates(tmp_path):
 
 
 def test_dep25_tf_test_check_failed_registers_and_drops(tmp_path):
+    """R-BUG-011：失败登记触发发现版本处置且发现非空时⑥不得 done。"""
     # 用失败 run 夹具触发 tf-test-check 失败 -> failed + bug确认 -> 登记后版本 dropped
     from test_skill_e2e_083 import _rejected_board  # 复用既有夹具
 

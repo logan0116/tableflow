@@ -30,7 +30,7 @@ def env(tmp_path, monkeypatch):
                     "c-name": "用例1",
                     "c-pre": "前置",
                     "c-steps": "步骤",
-                    "c-expect": "预期",
+                    "c-expect": "用例写入后回读用例号、来源与预期结果一致且版本清单不变",
                     "c-priority": "P0",
                 },
             }

@@ -241,7 +241,14 @@ def assert_not_frozen(conn: sqlite3.Connection, project_id: str) -> None:
         )
 
 
-def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: str) -> None:
+def enforce_write(
+    conn: sqlite3.Connection,
+    caller: Any,
+    action: str,
+    target: str,
+    *,
+    record: bool = True,
+) -> None:
     """新契约项目的旧写入口拒绝：必须是绑定该项目的 API Key，并满足 action 范围。
 
     旧项目没有绑定行，整个检查直接跳过，保持旧行为。这里不判断 action 的业务语义；
@@ -282,7 +289,7 @@ def enforce_write(conn: sqlite3.Connection, caller: Any, action: str, target: st
         identity.enforce_action(conn, caller, action, target)
     # 顺延仅在真正写入新账本/关系时由 carry_flow 在事务末尾记一次代次；
     # 幂等重放或失败回滚不递增。
-    if action not in ("version.carry_over", "version.remount"):
+    if record and action not in ("version.carry_over", "version.remount"):
         record_write(conn, project_id)
 
 

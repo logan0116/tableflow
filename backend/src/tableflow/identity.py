@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -550,6 +551,98 @@ def _field_name_map(fields: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+def _legacy_caller_role(
+    conn: sqlite3.Connection,
+    project_id: str,
+    key_row: sqlite3.Row | None,
+    *,
+    subject: str | None,
+) -> str | None:
+    """旧契约/未迁移项目调用者角色：沿用既有名册/入口映射，不新增业务字段。
+
+    已配置的 project_agents / project_inits 名册与入口凭据映射优先；
+    旧夹具未配置角色时仅对明确带有开发/测试语义的凭据标签做保守识别，
+    其余保持旧契约兼容（返回 None，不误伤历史兼容键）。
+    """
+    subject_id = str(subject or (key_row["subject_id"] if key_row is not None else "") or "")
+    label = str(key_row["label"] if key_row is not None else "") or ""
+    key_id = str(key_row["id"] if key_row is not None else "") or ""
+
+    if subject_id:
+        row = conn.execute(
+            "SELECT role FROM project_agents WHERE project_id = ? AND id = ? AND status = 'active'",
+            (project_id, subject_id),
+        ).fetchone()
+        if row is not None and row["role"] in ("dev", "test"):
+            return str(row["role"])
+    try:
+        init = conn.execute(
+            "SELECT agents, entries FROM project_inits WHERE project_id = ?", (project_id,)
+        ).fetchone()
+    except sqlite3.OperationalError:
+        init = None
+    if init is not None:
+        try:
+            agents = json.loads(init["agents"] or "[]")
+        except (TypeError, ValueError):
+            agents = []
+        try:
+            entries = json.loads(init["entries"] or "[]")
+        except (TypeError, ValueError):
+            entries = []
+        by_id = {
+            str(item.get("id")): item
+            for item in agents
+            if isinstance(item, dict) and item.get("id")
+        }
+        matched: dict[str, Any] | None = None
+        if key_id and entries:
+            for entry in entries:
+                if isinstance(entry, dict) and entry.get("credential_ref") == key_id:
+                    matched = by_id.get(str(entry.get("agent_id") or ""))
+                    if matched is not None:
+                        break
+        if matched is None and subject_id:
+            matched = by_id.get(subject_id)
+        if matched is None and label:
+            matched = next(
+                (item for item in agents if isinstance(item, dict) and item.get("name") == label),
+                None,
+            )
+        if matched is not None:
+            role = str(matched.get("role") or "").strip().lower()
+            if role in ("dev", "test"):
+                return role
+            if role in ("开发",):
+                return "dev"
+            if role in ("测试", "验收"):
+                return "test"
+            caps = matched.get("capabilities") or []
+            if isinstance(caps, list):
+                if "dev" in caps and "test" not in caps:
+                    return "dev"
+                if "test" in caps and "dev" not in caps:
+                    return "test"
+
+    text = f"{subject_id} {label}".lower()
+    if any(token in text for token in ("开发", "dev")):
+        return "dev"
+    if any(token in text for token in ("测试", "验收", "test", "qa")):
+        return "test"
+    return None
+
+
+def _bug_link_forbidden(table_id: str, row_id: str, role: str | None, agent_id: str) -> WriteError:
+    role_label = {"dev": "dev/开发主体", "test": "test/测试主体"}.get(role or "", role or "未核实角色")
+    return WriteError(
+        f"缺陷关联用例由测试主体维护；当前角色 {role_label}（{agent_id or '-'}）对 "
+        f"{table_id}/{row_id or '-'} 的字段「关联用例」只读，修改动作被拒绝，"
+        "本次未写入任何字段（需测试主体角色与凭据）",
+        status=403,
+        code="forbidden",
+    )
+
+
 def validate_row_write(
     conn: sqlite3.Connection,
     table_id: str,
@@ -569,20 +662,46 @@ def validate_row_write(
     if row is None:
         return
     project_id = row["project_id"]
-    if contract_binding.binding(conn, project_id)["contract"] != contract_binding.IDENTITY_CONTRACT:
-        return
-    if not key_id:
-        raise WriteError("新身份项目写入必须使用有效 API Key", status=403, code="auth_required")
-    key_row = conn.execute(
-        "SELECT id, subject_id, project_id FROM api_keys WHERE id = ?", (key_id,)
-    ).fetchone()
-    if key_row is None or key_row["project_id"] != project_id:
-        raise WriteError("API Key 无效或不属于当前项目", status=403, code="forbidden")
-    agent = get_agent(conn, project_id, (subject or key_row["subject_id"]) or "")
-    if agent is None or agent["status"] != "active":
-        raise WriteError("API Key 未绑定有效 Agent", status=403, code="forbidden")
-    role = agent["role"]
     table_name = row["name"]
+    is_identity = (
+        contract_binding.binding(conn, project_id)["contract"]
+        == contract_binding.IDENTITY_CONTRACT
+    )
+    key_row = conn.execute(
+        "SELECT id, label, subject_id, project_id FROM api_keys WHERE id = ?", (key_id,)
+    ).fetchone() if key_id else None
+    agent: dict[str, Any] | None = None
+    role: str | None = None
+    if is_identity:
+        if not key_id:
+            raise WriteError("新身份项目写入必须使用有效 API Key", status=403, code="auth_required")
+        if key_row is None or key_row["project_id"] != project_id:
+            raise WriteError("API Key 无效或不属于当前项目", status=403, code="forbidden")
+        agent = get_agent(conn, project_id, (subject or key_row["subject_id"]) or "")
+        if agent is None or agent["status"] != "active":
+            raise WriteError("API Key 未绑定有效 Agent", status=403, code="forbidden")
+        role = str(agent["role"])
+    else:
+        if key_row is not None and key_row["project_id"] not in (None, project_id):
+            # 旧契约保持原跨项目兼容，不在此新增拒绝；角色解析只使用本项目名册。
+            role = _legacy_caller_role(conn, project_id, None, subject=subject)
+        else:
+            role = _legacy_caller_role(conn, project_id, key_row, subject=subject)
+
+    # FIX-156-001：缺陷「关联用例」仅测试主体维护；必须在双状态分支/旧契约兼容前校验，
+    # 不得因双状态字段早退或旧契约无身份模型而绕过；旧契约未配置角色的历史兼容键保持原行为。
+    if "缺陷" in str(table_name):
+        name_to_id = _field_name_map(fields)
+        link_fid = name_to_id.get("关联用例")
+        if link_fid and (
+            merged.get(link_fid) != previous.get(link_fid)
+            or (submitted is not None and link_fid in submitted)
+        ):
+            if role != "test" and (is_identity or role is not None):
+                raise _bug_link_forbidden(table_id, row_id or "", role, subject or (key_row["subject_id"] if key_row is not None else "") or "")
+    if not is_identity:
+        return
+    assert agent is not None and role is not None
     # 117/118：双状态对象表按字段归属校验开发/测试状态
     if dual_state.validate_row_write(
         conn, table_id, fields,
@@ -619,11 +738,18 @@ def validate_row_write(
                         f"灯位「{name}」仅{ROLE_LABELS[owner]} Agent 可写；当前角色 {ROLE_LABELS[role]}",
                         status=403, code="forbidden",
                     )
-                if owner == "test" and delegation is not None and delegation.get("test_agent") != agent["id"]:
-                    raise WriteError(
-                        f"版本 {row_id} 尚未建立当前测试 Agent {agent['id']} 的唯一测试责任，不能推进测试灯位",
-                        status=403, code="forbidden",
-                    )
+                if owner == "test" and delegation is not None:
+                    if delegation.get("status") != "effective":
+                        raise WriteError(
+                            f"版本 {row_id} 的测试责任委派未生效（status={delegation.get('status')}），"
+                            "不能推进测试灯位",
+                            status=403, code="forbidden",
+                        )
+                    if delegation.get("test_agent") != agent["id"]:
+                        raise WriteError(
+                            f"版本 {row_id} 尚未建立当前测试 Agent {agent['id']} 的唯一测试责任，不能推进测试灯位",
+                            status=403, code="forbidden",
+                        )
         manifest_fid = name_to_id.get("用例清单")
         if manifest_fid and (
             merged.get(manifest_fid) != previous.get(manifest_fid)
@@ -646,6 +772,25 @@ def validate_row_write(
                     "版本执行记录关联仅当前测试责任 Agent 可维护",
                     status=403, code="forbidden",
                 )
+        test_fid = name_to_id.get("测试")
+        if (
+            test_fid
+            and merged.get(test_fid) == "doing"
+            and previous.get(test_fid) != "doing"
+        ):
+            # DEP-27 FR-001：进入⑤前即按有效范围/顺延/对象开发状态重核，
+            # 不要求对象测试状态全部 passed，也不要求⑥已完成。
+            probe_merged = dict(merged)
+            probe_merged[test_fid] = "done"
+            probe_previous = dict(previous)
+            probe_previous[test_fid] = "todo"
+            dual_state.raise_if_problems(
+                dual_state.version_stage_problems(
+                    conn, fields, probe_merged,
+                    merged=probe_merged, previous=probe_previous,
+                    project_id=project_id, version_id=row_id,
+                )
+            )
         dual_state.raise_if_problems(
             dual_state.version_stage_problems(
                 conn, fields, merged, merged=merged, previous=previous,
@@ -699,6 +844,16 @@ def validate_row_write(
                 fname = getattr(field, "get", lambda _k, _d=None: None)("name")
             if fname:
                 name_to_id[fname] = fid
+        link_fid = name_to_id.get("关联用例")
+        if link_fid and (
+            merged.get(link_fid) != previous.get(link_fid)
+            or (submitted is not None and link_fid in submitted)
+        ):
+            if role != "test":
+                raise WriteError(
+                    "缺陷关联用例由测试主体维护；当前角色对缺陷关联用例只读（需测试主体角色与凭据）",
+                    status=403, code="forbidden",
+                )
         status_fid = name_to_id.get("状态")
         if status_fid and merged.get(status_fid) != previous.get(status_fid):
             new_status = merged.get(status_fid)

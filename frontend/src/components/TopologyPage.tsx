@@ -8,6 +8,7 @@ import { agentName } from "../workspace";
 import { TopologyGraphView } from "./TopologyGraphView";
 import { TopologyHero } from "./TopologyHero";
 import { TopologyManagement } from "./TopologyManagement";
+import { resolveTopologyReadState } from "../read-state";
 
 export function TopologyPage({
   init,
@@ -15,16 +16,22 @@ export function TopologyPage({
   currentVersionId,
   onRefresh,
   identity,
+  identityLoading,
+  identityError,
+  onRetryIdentity,
+  onRetryInit,
 }: {
   init: ProjectInitView | null;
   error?: string | null;
   currentVersionId?: string;
   onRefresh: () => void;
   identity?: ProjectIdentityView | null;
+  identityLoading?: boolean;
+  identityError?: string | null;
+  onRetryIdentity?: () => void;
+  onRetryInit?: () => void;
 }) {
-  if (identity?.identity_model) {
-    return <IdentityPage projectId={identity.project_id} identity={identity} onRefresh={onRefresh} />;
-  }
+  // 所有 hooks 在分支前调用，保证加载态/失败态/确认态切换时 hooks 顺序稳定。
   const versionIds = useMemo(
     () => Object.keys(init?.versions ?? {}).sort((a, b) => compareVersion(b, a)),
     [init],
@@ -43,52 +50,139 @@ export function TopologyPage({
     return buildVersionTopology(init, versionId || null);
   }, [init, versionId]);
 
-  if (error) {
+  const readState = resolveTopologyReadState({
+    identity,
+    identityError,
+    identityLoading,
+    init,
+    initError: error,
+  });
+
+  // 状态 3：已确认身份模型项目（以 identity_model=true 为准，旧 init 未初始化/失败均不覆盖）。
+  if (identity?.identity_model) {
+    return <IdentityPage projectId={identity.project_id} identity={identity} onRefresh={onRefresh} />;
+  }
+
+  if (readState.state === "error") {
+    if (readState.source === "identity") {
+      // 状态 2（身份）：只展示失败原因 + 重试，不展示旧拓扑/未初始化告警。
+      return (
+        <div
+          className="topology-page topology-legacy-page topology-state-error"
+          data-topology-state="error"
+        >
+          <TopologyHero
+            title="拓扑总览"
+            subtitle="项目身份读取失败"
+            badges={[{ label: "读取失败", tone: "bad" }]}
+          />
+          <div className="card page-card" role="alert">
+            <p className="empty-row topo-alert topo-alert-error">
+              项目身份读取失败：{readState.error}
+            </p>
+            <button
+              type="button"
+              className="btn topo-retry-button"
+              aria-label="重试读取项目身份"
+              onClick={onRetryIdentity ?? onRefresh}
+            >
+              重试
+            </button>
+          </div>
+        </div>
+      );
+    }
+    // 身份已确认旧契约但旧 init 失败：不提前展示旧入口/告警。
     return (
-      <div className="topology-page topology-legacy-page">
+      <div
+        className="topology-page topology-legacy-page topology-state-error"
+        data-topology-state="error"
+      >
         <TopologyHero
           title="拓扑总览"
           subtitle="设备、Agent 与版本责任"
           badges={[{ label: "读取失败", tone: "bad" }]}
         />
-        <div className="card page-card">
-          <p className="empty-row topo-alert topo-alert-error" role="alert">
-            项目拓扑读取失败：{error}
+        <div className="card page-card" role="alert">
+          <p className="empty-row topo-alert topo-alert-error">
+            项目拓扑读取失败：{readState.error}
           </p>
+          <button
+            type="button"
+            className="btn topo-retry-button"
+            aria-label="重试读取项目拓扑"
+            onClick={onRetryInit ?? onRefresh}
+          >
+            重试
+          </button>
         </div>
       </div>
     );
   }
-  if (!init) {
+
+  if (readState.state === "loading") {
+    if (readState.source === "identity") {
+      // 状态 1：正在读取身份/拓扑；只展示加载语义，不显示旧入口/告警。
+      return (
+        <div
+          className="topology-page topology-legacy-page topology-state-loading"
+          data-topology-state="loading"
+          data-identity-loading={identityLoading ? "true" : "false"}
+        >
+          <TopologyHero
+            title="拓扑总览"
+            subtitle="正在读取项目身份与拓扑"
+            badges={[{ label: "读取中", tone: "neutral" }]}
+          />
+          <div className="card page-card" role="status" aria-live="polite" aria-busy="true">
+            <p className="empty-row">正在读取项目身份与拓扑…</p>
+          </div>
+        </div>
+      );
+    }
     return (
-      <div className="topology-page topology-legacy-page">
+      <div
+        className="topology-page topology-legacy-page topology-state-loading"
+        data-topology-state="loading"
+      >
         <TopologyHero
           title="拓扑总览"
           subtitle="正在读取设备、Agent 与版本责任"
           badges={[{ label: "读取中", tone: "neutral" }]}
         />
-        <div className="card page-card">
+        <div className="card page-card" role="status" aria-live="polite" aria-busy="true">
           <p className="empty-row">正在读取项目拓扑…</p>
         </div>
       </div>
     );
   }
+  if (!init) return null;
   const selectedVersion = init.versions[versionId];
   const versionCount = Object.keys(init.versions ?? {}).length;
   const readinessProblems = init.readiness?.problems ?? [];
+  // 状态 5：已确认尚未初始化（仅身份非身份模型且旧 init 成功确认空名册）。
+  const confirmedUninitialized = readState.state === "uninitialized";
   return (
     <TopologyManagement
       init={init}
       onRefresh={onRefresh}
+      state={confirmedUninitialized ? "uninitialized" : "legacy"}
       hero={
         <TopologyHero
           title="拓扑总览"
-          subtitle="设备、入口、Agent 与版本责任的只读关系"
+          subtitle={
+            confirmedUninitialized
+              ? "已确认尚未初始化：尚未配置设备与 Agent 名册"
+              : "设备、入口、Agent 与版本责任的只读关系"
+          }
           badges={[
             {
               label: init.initialized ? "配置已保存" : "配置未完成",
               tone: init.initialized ? "ok" : "warn",
             },
+            ...(confirmedUninitialized
+              ? [{ label: "已确认尚未初始化", tone: "warn" as const }]
+              : []),
             {
               label:
                 readinessProblems.length > 0
@@ -111,6 +205,11 @@ export function TopologyPage({
         />
       }
     >
+      {confirmedUninitialized ? (
+        <p className="topology-state-banner" role="status">
+          已确认尚未初始化：尚未配置设备与 Agent 名册，请按下方引导完成项目初始化。
+        </p>
+      ) : null}
       <div className="init-grid topology-grid">
         <section className="card topo-card topology-card" aria-label="设备与 Agent 拓扑">
           <div className="topo-head">

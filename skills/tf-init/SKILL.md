@@ -51,7 +51,8 @@ python3 scripts/tf_init.py connect --entry e-a --apply
 
 ## 规则与边界
 
-- **受管强制**：`onboard` 创建即受管；保存项目不再接受 `managed_pilot=false`。项目不要求全员联测，但未联测的 Agent 不能创建版本。
+- **受管强制（旧契约）**：旧契约 `onboard` 创建即受管；保存项目不再接受 `managed_pilot=false`；旧契约受管项目不要求全员联测，但未联测的 Agent 不能创建版本（P5 旧校验原样保留）。
+- **身份模型 init**：`board@8/protocol@5` 身份模型项目由 `init` 登记项目 Agent（开发/测试角色）与独立 Key，不建设备/IP/入口、不要求旧 `managed_pilot`/联测/`project_inits`；建版与测试域仅按有效 Key+项目+角色+版本窗口+身份委派判定，不在 init 阶段建版本或点灯。
 - **身份初始化就绪（127-AR）**：`init` 对不存在的项目一次事务创建项目、绑定 `board@8/protocol@5`、按 board@8 模板补齐六张业务表与字段、登记开发/测试 Agent 与各自独立 Key；返回 `readiness.ready` 与缺口列表。重复初始化幂等复用绑定/Agent/既有有效 Key，缺表/缺字段可重跑补齐，同名角色冲突拒绝零写入；旧契约项目拒绝静默改绑（先显式迁移）。
 - **凭据**：`onboard` 用管理口令创建 Agent 并签发每 Agent 的项目 Key，输出对应 prompt；`connect` 必须使用 Agent 自己的项目 Key，不能用管理员、其他 Agent 或 `X-Agent-Id` 代发。
 - **onboard 边界**：只接受空拓扑项目；设备可以为空，所有 Agent 必须挂在一台设备上；至少一个开发 Agent 和一个测试 Agent；创建隔离披露并启用受管；不写版本或业务行。

@@ -37,3 +37,451 @@
   counterexample: |
     split 绕过 tf-register/确认单直接写；两段写入非原子；确认号不匹配仍写；
     split 自动改版本关联。
+
+- id: R-DEL-153-001
+  title: 当前或历史版本范围引用对象禁止物理删除
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+    - backend/tests/test_gate_integrity_064.py
+    - backend/tests/test_bug_fields_057.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    独立需求、依赖需求或已知缺陷被任一版本（含 planned/sealed/released/dropped、六灯历史
+    done）的「独立需求管理」「依赖需求管理」「关联的已知bug」或「本版发现」引用时禁止
+    物理删除；单条删除、批量删除与生命周期入口在任何落库前统一拒绝，错误按对象类型与
+    编号说明原因且零业务写入。
+  check: |
+    referenced(object, current_or_historical_version) ⇒ delete 拒绝 ∧ 零写入
+    ∧ 错误含对象类型与编号；批量任一项被引用 ⇒ 整批回滚
+  counterexample: |
+    删除被引用对象后需求回读 404；版本范围悬空；未引用项先被批量部分删除；
+    仅拒绝当前版本引用而放过历史版本引用。
+
+- id: R-DEL-153-002
+  title: 本版发现与首次发现/解决版本历史引用不可删除
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+    - backend/tests/test_gate_integrity_064.py
+    - backend/tests/test_found_bug_empty_guard_155.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    缺陷被任一版本「本版发现」关系、缺陷发现版本号或解决版本号引用时，无论处置前、
+    处置后、缺陷测试 passed/closed 或版本状态如何，均禁止物理删除；不得静默脱钩或
+    使本版发现关系、⑥与发布条件由阻断变通过；关系与首次发现版本保留。
+  check: |
+    bug referenced_by found/version_history ⇒ delete 拒绝 ∧ 本版发现关系保留
+    ∧ ⑥/发布条件/发布状态不变；删缺陷不触发脱钩
+  counterexample: |
+    删除缺陷时自动移出本版发现使发布条件变真；缺陷关闭后解除保护；
+    登记失败后删除缺陷清空发现关系。
+
+- id: R-DEL-153-003
+  title: 批量删除混合被引用对象整批前置校验零写入
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    批量删除包含被引用与未引用对象时，写入前统一校验所有删除目标；任一目标被引用则整批
+    拒绝/回滚，不得先删除未引用对象或留下半成品；全部未引用对象批量删除保持成功。
+  check: |
+    batch_delete ∧ any(referenced) ⇒ 整批拒绝 ∧ 零写入；all(unreferenced) ⇒ 成功
+  counterexample: |
+    批量中未引用对象先被删除后被引用对象报错；正常项部分成功。
+
+- id: R-DEL-153-004
+  title: 历史终态版本引用不因关闭发布或新版本未引用解除
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    对象仅被已 dropped、released、sealed 或六灯完成的旧版本引用、当前活动版本未引用时，
+    仍按当前或历史版本引用保护拒绝物理删除；历史引用、首次发现/解决版本与交付发布
+    封存事实不因版本关闭/发布/新版本未引用而解除。
+  check: |
+    referenced_by historical_version ⇒ delete 拒绝 ∧ 历史关系/首次发现/交付发布事实不变
+  counterexample: |
+    历史 dropped/released/sealed 版本引用对象被删除；新版本未引用即解除旧引用保护。
+
+- id: R-DEL-153-005
+  title: 存量悬空引用在阶段推进与阶段 gate 明确报编号阻断
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    版本范围字段（独立需求管理/依赖需求管理/关联的已知bug）或本版发现指向不存在对象的
+    存量悬空引用存在时，推进任一受影响阶段或调用阶段 gate 均拒绝并明确报出缺失对象的
+    类型与具体编号；不得静默按 0/0、空集合或已满足处理，灯位保持不变；正常无悬空版本
+    仍按既有规则推进。
+  check: |
+    dangling_reference ∧ stage_advance/gate ⇒ 拒绝 ∧ 错误含缺失类型+编号
+    ∧ 灯位不变；no_dangling ⇒ 既有判定不变
+  counterexample: |
+    悬空引用被计算字段忽略后阶段仍 done；错误只报总数不报缺失编号；
+    正常版本被误伤阻断。
+
+- id: R-DEL-153-006
+  title: 存量悬空引用阻断发布预检与正式发布
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    版本存在范围对象缺失或本版发现指向缺失对象时，发布预检与正式发布均拒绝并列出全部
+    可识别悬空对象编号；不得因六灯历史 done、完成率 0/0、非零执行数量或历史版本形态
+    放行；发布状态、交付状态与封存原件保持不变。
+  check: |
+    dangling_reference ⇒ release_preflight/release 均拒绝 ∧ 报全部可识别编号
+    ∧ 发布/交付状态不变
+  counterexample: |
+    悬空版本因六灯 done 或 0/0 通过预检；正式发布成功改变状态；只报部分缺失编号。
+
+- id: R-DEL-153-007
+  title: 无悬空正常版本不被误伤且只读/无关编辑不修复
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    范围对象全部存在且无悬空关系时，阶段推进、预检与发布保持既有正常判定；存量悬空存在
+    但尚未推进到受影响阶段时，只读查询与无关说明字段编辑不得自动清空、补造或修复关系，
+    后续阶段推进、预检与发布仍继续报原悬空编号。
+  check: |
+    no_dangling ⇒ 不误伤；dangling ∧ read/edit_unrelated ⇒ 关系原样保留
+    ∧ 后续 gate/release 仍报原编号
+  counterexample: |
+    正常版本被悬空门禁误拦；修改无关说明时自动删除悬空项或补造对象掩盖异常。
+
+- id: R-DEL-153-008
+  title: 生命周期动作保留历史对象行且 cleanup 不得物理删除
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    被引用对象只能通过 unlink/drop 等受管生命周期动作处理：仅按既有语义解除当前有效关系
+    或标记 dropped，不物理删除对象行，保留首次发现版本、执行记录、验收事实、交付/发布与
+    顺延账本；cleanup 等受管动作不得借清理物理删除或绕过历史引用保护。
+  check: |
+    unlink/drop/cleanup ⇒ 对象行保留 ∧ 历史关系/首次发现/交付发布/账本保留
+    ∧ 后续物理删除仍被历史引用保护拒绝
+  counterexample: |
+    cleanup 直接删除对象行；drop 物理删除需求/缺陷；unlink 清空首次发现版本或历史证据。
+
+- id: R-DEL-153-009
+  title: 未引用对象保持既有删除语义
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+    - backend/tests/test_bug_fields_057.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    未被任何当前或历史版本范围、本版发现、缺陷历史关系或账本引用的对象保持既有可删除
+    语义；删除引用保护不扩大到从未被引用的正常对象。
+  check: |
+    never_referenced(object) ⇒ delete 保持既有成功语义
+  counterexample: |
+    未引用对象被新保护误拒绝；正常删除后重建路径被阻断。
+
+- id: R-DEL-153-010
+  title: 旧契约历史项目引用保护与只读兼容
+  status: active
+  scope: universal
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+    - backend/tests/test_bug_fields_057.py
+    - backend/tests/test_gate_integrity_064.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    旧契约 board@5/6/7 与显式迁移项目按既有绑定读取，不因缺新字段误套新契约双状态/发现
+    规则，不误写新字段或破坏历史事实；已引用对象仍受历史引用保护，未引用对象保持既有
+    删除语义；139/145/146/152/DEP-25-BR 与旧契约回归不退化。
+  check: |
+    legacy_contract ⇒ 读取/删除兼容既有语义 ∧ 不补写新字段 ∧ 历史事实不变
+    ∧ referenced 仍受保护 ∧ 既有回归全绿
+  counterexample: |
+    旧项目缺字段被误判数据异常；删除历史项目对象触发补写新契约字段；
+    为兼容放开被引用对象物理删除。
+
+- id: R-DEL-153-011
+  title: 引用保护统一覆盖三类对象与历史状态回归
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_object_delete_scope_153.py
+  design_refs:
+    - specs/153-object-reference-delete-protection/spec.md
+  statement: |
+    引用保护统一覆盖独立需求、依赖需求、已知缺陷；单条删除、批量删除、阶段推进、
+    发布预检、正式发布与生命周期入口使用同一引用/悬空判定；保留失败审计并脱敏，
+    不新增直接改库或伪造关系绕过的路径；既有 139/145/146/152/DEP-25-BR 回归同步通过。
+  check: |
+    三类对象 × 全入口一致拒绝/保留 ∧ 失败审计脱敏 ∧ 全量/静态/前端回归通过
+  counterexample: |
+    只保护独立需求不保护依赖/缺陷；某入口漏判；失败审计泄漏 Key；
+    为测试直接改库绕过保护。
+
+- id: R-DUP-154-001
+  title: 已验收/六灯 done 的较早持有版本不可作为 cleanup 目标
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    较早且已验收/六灯 done 的原始持有版本即使属于重复挂载方也不得作为 cleanup 目标；
+    清理请求拒绝且零业务写入，原计划挂载、完成率（如 8/10）、验收事实与发布预检阻断
+    结果保持不变；仅后续重复版本可被清理。
+  check: |
+    target = earliest/accepted/closed holder ⇒ cleanup 拒绝 ∧ 零写入
+    ∧ 原计划/完成率/预检结果不变 ∧ 后续重复版本可合法清理
+  counterexample: |
+    清理已验收版本使 8/10 变 8/8；预检由 400 变 200；验收事实被改写。
+
+- id: R-DUP-154-002
+  title: 技能端与服务端统一保留最早持有版本
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    技能端与服务端使用同一最早持有/最早版本判定逻辑；保留版本原计划受保护，不因清理
+    范围更大、完成率更高或显式候选参数改变保留对象；只允许从后续重复版本清理重复挂载，
+    拒绝路径零写入。
+  check: |
+    keep = min_semver(holders) 在技能端与服务端一致
+    ∧ 显式候选/完成率/清理范围不得替换 keep ∧ 仅后续重复版本可清理
+  counterexample: |
+    以清理范围更大或显式候选选择后续版本为保留对象；技能与后端保留判定不一致。
+
+- id: R-DUP-154-003
+  title: 多后续版本逐一或批量 cleanup 仅移除显式目标
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    多后续重复版本逐一或批量 cleanup 只移除显式目标版本上的重复挂载，最早版本原计划、
+    非目标版本范围、顺延账本与历史证据不变；回执包含目标版本、对象清单与影响范围；
+    批量任一目标只读/冲突/不存在时整批零写入无部分清理。
+  check: |
+    targeted_cleanup ⇒ removed 仅落在显式目标 ∧ 非目标版本/账本/历史不变
+    ∧ 批量任一异常 ⇒ 整批零写入
+  counterexample: |
+    清理误伤非目标版本；批量部分成功；顺延账本或历史证据被改。
+
+- id: R-DUP-154-004
+  title: 已验收/已闭合原计划/sealed/released/dropped 版本 cleanup 只读边界
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    已验收/已闭合原计划及发布状态 sealed/released/dropped 版本即使为后续重复方也不得
+    作为 cleanup 目标；单条与批量请求按只读边界拒绝且零业务写入，保留其范围、原计划、
+    验收事实、交付/发布/封存原件与历史记录。
+  check: |
+    target.readonly(accepted|closed|sealed|released|dropped) ⇒ cleanup 拒绝 ∧ 零写入
+    ∧ 历史/交付/封存原件/发布记录完整不变
+  counterexample: |
+    后续重复的 sealed/released/dropped 版本被清理；交付/验收历史被改写。
+
+- id: R-DUP-154-005
+  title: cleanup 预览与 dry-run 报告完整且零写入零备份
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    cleanup 预览/--dry-run 报告保留版本及依据、拟清理目标版本、对象编号、原计划/范围
+    影响范围、拒绝项与歧义信息；预览全程零业务写入、零备份、零审计变化、零灯位变化，
+    不替代应用确认。
+  check: |
+    preview/--dry-run ⇒ 报告 keep/basis/targets/objects/impact/rejections/ambiguity
+    ∧ 业务行/范围/灯位/备份/审计/business_changes 不变
+  counterexample: |
+    预览写备份或审计；预览缺保留版本/依据；预览失败仍写灯位或业务行。
+
+- id: R-DUP-154-006
+  title: cleanup 应用先备份后审计再同事务清理且失败整批回滚
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    cleanup 应用在清理前固化受影响行/关系/原计划事实备份，并写入含保留版本、目标版本、
+    对象清单、操作号、操作者、原因、时间的变更审计，再按同一事务清理；备份/审计/清理
+    任一步失败整批回滚零写入，无半清理或孤儿备份，失败审计脱敏不泄露密钥。
+  check: |
+    apply 成功 ⇒ backup 固化 ∧ audit 含完整字段 ∧ 清理成功
+    ；任一故障注入 ⇒ 业务零写入 ∧ 无半清理/孤儿备份 ∧ 失败审计脱敏
+  counterexample: |
+    先清理后备份；审计缺操作号/原因/对象；失败留下半清理或孤儿备份；错误泄露 Key。
+
+- id: R-DUP-154-007
+  title: 预览后状态或基线变化时旧预览旧确认冲突拒绝
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    应用时在同一事务内按当前状态重校验保留版本、目标只读边界、生命周期窗口、重复挂载
+    事实与预期基线/修订；预览后目标/保留版本被验收、封版、发布、范围变更、新增重复
+    挂载或修订变化时，旧预览/旧确认按冲突拒绝零写入并要求重新预览确认。
+  check: |
+    current_state != preview_baseline ∨ state_changed ⇒ 409/拒绝 ∧ 零写入
+    ∧ 重新预览确认后可合法应用
+  counterexample: |
+    旧确认沿用旧选择清理已变化版本；状态变化仍成功；部分写入。
+
+- id: R-DUP-154-008
+  title: 最早持有或等价候选存在歧义时停止并报告交用户决策
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    多个候选无法唯一判定最早持有版本、多个等价候选、缺少可信历史持有依据或保留/目标
+    方向不明确时，cleanup 预览与执行均停止并报告候选版本与歧义原因；不得猜测保留版本、
+    不得部分清理或静默丢弃候选，原始关系保持只读可查。
+  check: |
+    ambiguity(holders/order/history) ⇒ 预览/应用停止报告候选与原因 ∧ 零清理/备份/灯位写入
+    ∧ 原始关系保留可查
+  counterexample: |
+    自动猜测保留版本；部分清理；静默丢失候选；改写原始关系。
+
+- id: R-DUP-154-009
+  title: 已验收/已闭合原计划版本不可经普通写、批量写或 unlink/drop 旁路摘除
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    已验收/已闭合原计划版本不得经普通行写、批量写、unlink、drop 或非受管 cleanup 摘除
+    原计划需求；各入口统一按只读/范围写保护拒绝且零写入，原计划、完成率、预检结果、
+    灯位与历史不变，不得绕过受管 cleanup 的保留版本、预览、备份与审计边界。
+  check: |
+    readonly_version ∧ (PATCH|batch|unlink|drop|unmanaged cleanup) ⇒ 拒绝 ∧ 零写入
+    ∧ 原计划/完成率/预检/灯位/历史不变
+  counterexample: |
+    通过 drop 或普通 PATCH 摘除已验收版本需求；预检结果被改写；绕过备份/审计。
+
+- id: R-DUP-154-010
+  title: 无重复挂载 cleanup 幂等且活动版本合法生命周期保持
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    不构成重复挂载或目标已无重复挂载时，受管 cleanup 预览与应用按幂等语义报告无变化，
+    不产生额外业务变更、审计噪声、备份或灯位变化；正常未验收活动版本的合法 unlink/drop/
+    cleanup 生命周期、窗口、退灯与账本语义保持。
+  check: |
+    no_duplicate(target) ⇒ cleanup 无业务变更/无额外审计备份/无退灯
+    ∧ 正常活动版本 unlink/drop/cleanup 行为保持
+  counterexample: |
+    无重复场景写备份/审计或退灯；引用保护误伤正常活动版本生命周期。
+
+- id: R-DUP-154-011
+  title: 旧契约与迁移历史项目按显式绑定兼容 cleanup
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_cleanup_original_plan_154.py
+  design_refs:
+    - specs/154-history-duplicate-mount-cleanup-original-plan/spec.md
+  statement: |
+    旧契约 board@5/6/7 或迁移历史项目按原有契约与显式迁移边界读写/cleanup，不误套
+    board@8 新字段与新清理规则、不静默改绑或改写历史原计划与验收事实；board@8 才启用
+    154 新清理边界，139/144/145/146/147/152/DEP-25-BR 既有回归语义保留。
+  check: |
+    legacy_contract ⇒ 按既有绑定/旧语义兼容 cleanupy ∧ 不误套 board@8 字段/规则
+    ∧ 既有回归全绿
+  counterexample: |
+    旧契约项目被套 board@8 cleanup 新规则；静默迁移/改绑；历史计划被改写。

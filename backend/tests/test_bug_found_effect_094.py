@@ -72,6 +72,7 @@ def _row(db, table_id: str, row_id: str) -> dict:
 
 
 def test_planned_green_last_light_turns_red_and_dropped(env) -> None:
+    """R-BUG-011：planned/⑥done 发现版本触发⑥failed+dropped+关闭理由时间，保留其他灯与测试版本号。"""
     client, db, headers = env
     resp = client.post(
         f"/api/agent/projects/{PROJECT}/versions/{VERSION}/bug-found",
@@ -91,6 +92,7 @@ def test_planned_green_last_light_turns_red_and_dropped(env) -> None:
 
 
 def test_failed_last_light_no_effect(env) -> None:
+    """R-BUG-011：旧契约缺本版发现字段/无有效发现时保持旧兼容，不误处置。"""
     client, db, headers = env
     resp = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v0.8.1/bug-found",
@@ -103,6 +105,7 @@ def test_failed_last_light_no_effect(env) -> None:
 
 
 def test_released_and_sealed_versions_also_turn_red_and_dropped(env) -> None:
+    """R-BUG-011：已发布/已封版版本同样转⑥failed+dropped，保留交付/封存历史事实。"""
     client, db, headers = env
     # released 版本
     resp = client.post(

@@ -69,6 +69,59 @@ def is_alive(fields: dict[str, sqlite3.Row], data: dict[str, Any]) -> bool:
     return True
 
 
+def scope_readonly_reasons(
+    conn: sqlite3.Connection,
+    project_id: str,
+    version_id: str,
+    fields: dict[str, sqlite3.Row],
+    data: dict[str, Any],
+) -> list[str]:
+    """154：版本原计划/范围只读边界原因（已验收、闭合、封版、发布、关闭）。"""
+    reasons: list[str] = []
+    status_field = _field_by_name(fields, "发布状态")
+    status = data.get(status_field["id"]) if status_field is not None else None
+    if status == "released":
+        reasons.append("已发布（released），历史只读")
+    elif status == "dropped":
+        reasons.append("已关闭（dropped），历史只读")
+    elif status == "sealed":
+        reasons.append("已封版（sealed），历史只读")
+    elif status != "planned":
+        reasons.append(f"发布状态={status or '空'}，非 planned 历史只读")
+    try:
+        deliveries = conn.execute(
+            "SELECT status FROM deliveries WHERE project_id = ? AND version_id = ?",
+            (project_id, version_id),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        deliveries = []
+    for row in deliveries:
+        delivery_status = row["status"] if isinstance(row, sqlite3.Row) else row[0]
+        if delivery_status == "sealed":
+            reasons.append("已封版（存在 sealed 交付记录），历史只读")
+            break
+        if delivery_status == "released":
+            reasons.append("已发布（存在 released 交付记录），历史只读")
+            break
+    nodes = {}
+    from . import version_stage
+
+    for field, key in version_stage.stage_nodes(fields) or []:
+        if key is not None:
+            nodes[key] = data.get(field["id"])
+    if nodes.get("dev_accept") == "done":
+        reasons.append("开发验收已 done（已验收/原计划已闭合），历史只读")
+    if nodes.get("test_accept") in ("done", "failed"):
+        reasons.append(
+            f"测试验收={nodes.get('test_accept')}（已验收/终态），历史只读"
+        )
+    if alive_value(fields, data) is False and not any(
+        "历史只读" in reason for reason in reasons
+    ):
+        reasons.append("alive=false（已完成/已关闭），历史只读")
+    return reasons
+
+
 def version_table(
     conn: sqlite3.Connection, project_id: str
 ) -> tuple[str, dict[str, sqlite3.Row]] | None:

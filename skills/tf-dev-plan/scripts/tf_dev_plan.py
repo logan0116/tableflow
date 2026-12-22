@@ -2,7 +2,8 @@
 """tf-dev-plan：推进版本第 1 节点「版本需求设计」（开发 Agent；board@8/旧契约兼容）。
 
 只读校验版本范围与需求挂载，然后写 ``ver.版本需求设计=done`` 并回读。
-只接触 ``ver``/``indep``/``dep`` 三张表；写只发生在 ``ver``。
+表作用域：读 ``ver``/``indep``/``dep``/``bug``（bug 只读）；写只发生在受管版本创建/
+委派与 ``ver``/``indep`` 阶段字段，不碰 ``case``/``run`` 或测试状态。
 """
 
 from __future__ import annotations
@@ -417,12 +418,13 @@ def _plan_main(args, report) -> None:  # P36：等待确认即停/需求类型�
                 + "；先补证据（复现测试或现象记录）"
             )
 
-    # 035/034：修复版与回归版没有新规格，范围由缺陷或已收录用例界定。
+    # 035/034：修复版与回归版没有新规格，范围由缺陷（或已挂接需求/变更单）界定；
+    # 只有测试用例/runs 已在上面按 R-PLAN-006 拒绝，不构成版本范围。
     if not (specs or changes):
         report.check(
             "修复/回归版范围",
             True,
-            f"缺陷 {len(bugs)} 条 / 用例 {len(runs)} 条，无新规格交付",
+            f"缺陷 {len(bugs)} 条，无新规格交付（执行记录 {len(runs)} 条不作为范围依据）",
         )
         advance_node(
             client, ver, args.version, NODE, report,

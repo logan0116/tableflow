@@ -132,7 +132,7 @@ def test_identity_role_matrix_case_bug_and_version_stage(env):
     case_values = {
         fid["用例号"]: "CASE-1", fid["用例名"]: "用例1",
         fid["来源独立需求"]: [SPEC_ID],
-        fid["操作步骤"]: "步骤", fid["预期结果"]: "预期",
+        fid["操作步骤"]: "步骤", fid["预期结果"]: "用例写入后回读用例号、来源、操作步骤与预期结果一致且版本表不变",
     }
     dev_case = client.post(
         "/api/agent/tables/t-case/rows/CASE-1",

@@ -84,7 +84,7 @@ def _seed_data() -> dict:
         "values": {
             cf["用例号"]: CASE, cf["用例名"]: "B 从待办取得唯一成品并核对摘要",
             cf["前置条件"]: "版本已一次封版", cf["操作步骤"]: "启动 B，按待办取成品",
-            cf["预期结果"]: "成品摘要与清单一致", cf["优先级"]: "P1",
+            cf["预期结果"]: "交付摘要与版本用例清单逐项一致且封存后摘要不可被改写", cf["优先级"]: "P1",
             cf["负责人"]: "agent-b", cf["来源独立需求"]: [SPEC],
         },
     }]
@@ -452,7 +452,7 @@ def test_us2_as1_sealed_changes_rollback_delete_and_rebuild_rejected(env):
         )
         assert resp.status_code in (400, 409), (table, resp.text)
     assert _value(env.db, "tf-indep", SPEC)["tf-i-clause"] == "第四灯一次封版与交付凭证"
-    assert _value(env.db, "tf-case", CASE)["tf-c-expect"] == "成品摘要与清单一致"
+    assert _value(env.db, "tf-case", CASE)["tf-c-expect"] == "交付摘要与版本用例清单逐项一致且封存后摘要不可被改写"
     # 硬删原件
     for table, row_id in (("tf-ver", VERSION), ("tf-indep", SPEC)):
         resp = env.client.delete(f"/api/agent/tables/{table}/rows/{row_id}", headers=H)

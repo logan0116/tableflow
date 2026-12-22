@@ -20,7 +20,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import version_stage
+from . import version_alive, version_stage
 from . import dual_state
 from .errors import WriteError
 
@@ -370,7 +370,7 @@ def drop_spec(
 
     project_id = _project_of(conn, table_id)
     plan: list[tuple[str, str, dict[str, Any], sqlite3.Row, list[str]]] = []
-    released: list[str] = []
+    readonly: list[tuple[str, list[str]]] = []
     for version_table_id, version_fields in _version_tables(conn, project_id):
         relation = next(
             (
@@ -381,24 +381,38 @@ def drop_spec(
         )
         if relation is None:
             continue
-        status_field = _by_name(version_fields, "发布状态")
         for version_row in conn.execute(
             "SELECT id, data FROM row_records WHERE table_id = ?", (version_table_id,)
         ).fetchall():
             version_values = _loads(version_row["data"]) or {}
             if row_id not in (version_values.get(relation["id"]) or []):
                 continue
-            status = version_values.get(status_field["id"]) if status_field else None
-            if status == "released":
-                released.append(version_row["id"])
+            reasons = version_alive.scope_readonly_reasons(
+                conn, project_id, str(version_row["id"]), version_fields, version_values
+            )
+            if reasons:
+                readonly.append((str(version_row["id"]), reasons))
                 continue
             remaining = [item for item in version_values[relation["id"]] if item != row_id]
             plan.append((version_table_id, version_row["id"], version_values, relation, remaining))
 
-    if released:
+    if readonly:
+        released = [
+            version_id for version_id, reasons in readonly
+            if any("已发布" in reason for reason in reasons)
+        ]
+        if released:
+            raise WriteError(
+                f"L7：已发布版本 {'、'.join(released)} 仍持有 {row_id}，发布历史不可回写；"
+                "放弃需在新版本里处理，不能改已发布版本的范围"
+            )
+        detail = "；".join(
+            f"{version_id}（{'、'.join(reasons)}）"
+            for version_id, reasons in readonly
+        )
         raise WriteError(
-            f"L7：已发布版本 {'、'.join(released)} 仍持有 {row_id}，发布历史不可回写；"
-            "放弃需在新版本里处理，不能改已发布版本的范围"
+            f"版本原计划/范围只读，{row_id} 仍被只读版本持有：{detail}；"
+            "已验收/已闭合原计划/已封版/已发布/已关闭版本不得通过 drop 改写历史"
         )
 
     changes: list[dict[str, Any]] = []

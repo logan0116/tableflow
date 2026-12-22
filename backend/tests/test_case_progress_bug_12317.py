@@ -31,7 +31,7 @@ def _create_case(client, key: str, cf: dict[str, str], case_id: str) -> None:
         cf["用例号"]: case_id,
         cf["用例名"]: f"BUG 回归 {case_id}",
         cf["操作步骤"]: "执行验证步骤",
-        cf["预期结果"]: "展示已设计/执行进度正确",
+        cf["预期结果"]: "版本管理与详情页显示已设计1条、已执行0条，空run显示0/0且不混淆设计数量",
     }
     if "来源bug" in cf:
         values[cf["来源bug"]] = ["BUG-1"]

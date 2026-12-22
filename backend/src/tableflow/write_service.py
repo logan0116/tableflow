@@ -48,6 +48,7 @@ from . import (
     board_rules,
     calculation,
     change_flow,
+    confirmation,
     contract_binding,
     delivery_flow,
     evidence_integrity,
@@ -102,7 +103,7 @@ def _audit_row(
             origin,
             action,
             target,
-            payload[:4000] if payload else None,
+            payload[:20000] if payload else None,
             result,
             error,
             _now(),
@@ -176,10 +177,14 @@ def run_write(
 
     try:
         result = operation()
-        identity.record_successful_call(
-            conn, key_id=key_id, action=action, target=target
+        skip_success_audit = (
+            isinstance(result, dict) and bool(result.get("_skip_success_audit"))
         )
-        _audit_row(conn, agent_id, origin, action, target, payload, "success", key_id=key_id)
+        if not skip_success_audit:
+            identity.record_successful_call(
+                conn, key_id=key_id, action=action, target=target
+            )
+            _audit_row(conn, agent_id, origin, action, target, payload, "success", key_id=key_id)
     except WriteError as exc:
         conn.rollback()
         _audit_row(conn, agent_id, origin, action, target, payload, "failed", str(exc), key_id=key_id)
@@ -349,6 +354,34 @@ def _reject_found_bug_mounting(
                     f"缺陷 {bug_id} 的发现版本就是 {version_id}，已由本版发现表达；"
                     f"「{field['name']}」只收需要在本版清零的既有缺陷"
                 )
+            # 153/155：即使缺陷发现版本字段为空或历史数据不一致，只要本版
+            # 「本版发现」关系仍引用该缺陷，也不得改挂进关联的已知bug绕过。
+            try:
+                vtable = conn.execute(
+                    "SELECT table_id FROM fields WHERE id = ?", (field["id"],)
+                ).fetchone()
+                vrow = (
+                    conn.execute(
+                        "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
+                        (vtable["table_id"], version_id),
+                    ).fetchone()
+                    if vtable is not None else None
+                )
+                if vrow is not None:
+                    vdata = _loads(vrow["data"]) or {}
+                    vfound = next(
+                        (f for f in fields.values() if f["name"] == "本版发现"), None
+                    )
+                    if vfound is not None:
+                        raw = vdata.get(vfound["id"])
+                        linked = _relation_ids_of(raw)
+                        if bug_id in linked:
+                            raise WriteError(
+                                f"缺陷 {bug_id} 当前仍在本版本 {version_id} 「本版发现」中，"
+                                f"不得改挂「{field['name']}」绕过发现关系"
+                            )
+            except sqlite3.OperationalError:
+                pass
 
 
 
@@ -1421,6 +1454,138 @@ def _detach_bug_from_versions(
         )
 
 
+def _relation_ids_of(raw: Any) -> list[str]:
+    if isinstance(raw, list):
+        return [str(item) for item in raw if item is not None and str(item).strip()]
+    if isinstance(raw, str) and raw.strip():
+        return [raw.strip()]
+    return []
+
+
+def _object_kind_for_table(
+    conn: sqlite3.Connection, table_id: str
+) -> tuple[str | None, str]:
+    row = conn.execute(
+        "SELECT project_id, name FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    if row is None:
+        return None, table_id
+    kind = _table_kind(table_id)
+    if kind not in ("indep", "dep", "bug"):
+        kind = {
+            "独立规格需求": "indep", "独立需求": "indep",
+            "依赖变更需求": "dep", "依赖需求": "dep",
+            "缺陷": "bug",
+        }.get(str(row["name"]))
+    return kind, str(row["project_id"])
+
+
+def _object_reference_versions(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    fields: dict[str, sqlite3.Row],
+    old_values: dict[str, Any],
+) -> list[str]:
+    """153：返回当前或历史版本中引用该对象的版本 id（含变更历史与账本）。"""
+    kind, project_id = _object_kind_for_table(conn, table_id)
+    if kind not in ("indep", "dep", "bug"):
+        return []
+    refs: set[str] = set()
+    for candidate in conn.execute(
+        "SELECT id FROM tables WHERE project_id = ?", (project_id,)
+    ).fetchall():
+        version_table_id = str(candidate["id"])
+        if version_table_id == table_id:
+            continue
+        vfields = _fields_map(conn, version_table_id)
+        if version_stage.stage_nodes(vfields) is None:
+            continue
+        relation_field_ids = {
+            fid for fid, field in vfields.items()
+            if field["type"] == "relation"
+            and isinstance(_loads(field["options"]), dict)
+            and _loads(field["options"]).get("table_id") == table_id
+        }
+        if not relation_field_ids:
+            continue
+        for row in conn.execute(
+            "SELECT id, data FROM row_records WHERE table_id = ?",
+            (version_table_id,),
+        ).fetchall():
+            data = _loads(row["data"]) or {}
+            if any(
+                row_id in _relation_ids_of(data.get(fid))
+                for fid in relation_field_ids
+            ):
+                refs.add(str(row["id"]))
+        try:
+            marks = ",".join("?" for _ in relation_field_ids)
+            for change in conn.execute(
+                f"SELECT row_id, old_value, new_value FROM business_changes"
+                f" WHERE table_id = ? AND field_id IN ({marks})",
+                (version_table_id, *sorted(relation_field_ids)),
+            ).fetchall():
+                for raw in (change["old_value"], change["new_value"]):
+                    value = _loads(raw)
+                    if row_id in _relation_ids_of(value):
+                        refs.add(str(change["row_id"]))
+        except sqlite3.OperationalError:
+            pass
+    try:
+        for row in conn.execute(
+            "SELECT source_version, target_version FROM version_carryovers"
+            " WHERE project_id = ? AND object_table = ? AND object_id = ?",
+            (project_id, table_id, row_id),
+        ).fetchall():
+            for version_id in (row["source_version"], row["target_version"]):
+                if version_id:
+                    refs.add(str(version_id))
+    except sqlite3.OperationalError:
+        pass
+    if kind == "bug":
+        for name in ("发现版本号", "解决版本号"):
+            field = next(
+                (f for f in fields.values() if f["name"] == name), None
+            )
+            if field is None:
+                continue
+            refs.update(_relation_ids_of(old_values.get(field["id"])))
+    return sorted(refs)
+
+
+def _reject_object_physical_delete(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    fields: dict[str, sqlite3.Row],
+    old_values: dict[str, Any],
+) -> None:
+    kind, _project_id = _object_kind_for_table(conn, table_id)
+    if kind not in ("indep", "dep", "bug"):
+        return
+    refs = _object_reference_versions(
+        conn, table_id, row_id, fields, old_values
+    )
+    if not refs:
+        return
+    label = {"indep": "独立需求", "dep": "依赖需求", "bug": "已知缺陷"}[kind]
+    number = ""
+    number_field = next(
+        (f for f in fields.values() if f["name"] == "编号"), None
+    )
+    if number_field is not None:
+        display = old_values.get(number_field["id"])
+        if display not in (None, "") and str(display) != row_id:
+            number = f"（编号 {display}）"
+    raise WriteError(
+        f"{label} {row_id}{number} 被当前或历史版本 {'、'.join(refs)} 引用，"
+        "禁止物理删除；只能走 unlink/drop 等保留历史的生命周期动作",
+        status=409,
+        code="object_referenced",
+    )
+
+
 def _reject_delete_of_referenced_version(
     conn: sqlite3.Connection, table_id: str, row_id: str
 ) -> None:
@@ -1685,37 +1850,45 @@ def update_row(
     manifest_field = next(
         (field for field in fields.values() if field["name"] == "用例清单"), None
     )
+    version_nodes = version_stage.stage_nodes(fields)
     if (
         manifest_field is not None
-        and manifest_field["id"] in values
+        and version_nodes is not None
         and not internal
         and not allow_version_manifest_replace
-        and version_stage.stage_nodes(fields) is not None
     ):
-        nodes = version_stage.stage_nodes(fields) or []
-        accept = next((field for field, key in nodes if key == "dev_accept"), None)
-        proj = conn.execute(
-            "SELECT project_id FROM tables WHERE id = ?", (table_id,)
-        ).fetchone()
-        sealed = bool(
-            proj is not None
-            and conn.execute(
-                "SELECT 1 FROM deliveries WHERE project_id = ? AND version_id = ?",
-                (proj["project_id"], row_id),
-            ).fetchone()
-        )
-        if sealed or (accept is not None and old_values.get(accept["id"]) == "done"):
+        if manifest_field["id"] not in values and not values:
             raise WriteError(
-                "开发验收已通过或版本已封版：用例清单已冻结，普通追加一律拒绝；"
-                "⑤漏测请改用探索性测试并单独记录、创建新版本，或走显式变更流程（独立授权清单调整）；"
-                "原清单与执行证据保留"
+                "普通清单追加入口缺少「用例清单」字段；必须提供符合语义的清单追加快照",
+                status=400,
             )
+        if manifest_field["id"] in values:
+            submitted_manifest = values.get(manifest_field["id"])
+            if not isinstance(submitted_manifest, list) or any(
+                not isinstance(item, str) or not item.strip()
+                for item in submitted_manifest
+            ):
+                raise WriteError(
+                    "普通清单追加必须提供非空字符串数组；字段值不能为 null/标量/对象，"
+                    "成员不能为空白或非法值，也不能借此清空既有清单",
+                    status=400,
+                )
+            if _manifest_closed_historically(
+                conn, table_id, row_id, fields, old_values
+            ):
+                raise WriteError(
+                    "开发验收曾通过或版本已封版：用例清单历史冻结，普通追加一律拒绝；"
+                    "普通退回④不解除冻结，⑤漏测请改用探索性测试并单独记录、创建新版本，"
+                    "或走显式变更流程（独立授权清单调整）；原清单与执行证据保留",
+                    status=409,
+                    code="manifest_frozen",
+                )
     if (
         manifest_field is not None
         and manifest_field["id"] in values
         and not internal
         and not allow_version_manifest_replace
-        and version_stage.stage_nodes(fields) is not None
+        and version_nodes is not None
     ):
         values = _merge_manifest_append(
             conn, table_id, manifest_field, values, old_values,
@@ -1983,12 +2156,66 @@ def apply_row_batch(
     """
     if not isinstance(body, dict):
         raise WriteError("批写请求体必须是对象")
-    unknown = sorted(set(body) - {"operations"})
+    unknown = sorted(set(body) - {"operations", "confirmation"})
     if unknown:
         raise WriteError(f"批写请求体含未知顶层键：{unknown}")
     operations = body.get("operations")
-    if not isinstance(operations, list) or not operations:
+    if not isinstance(operations, list):
         raise WriteError("operations 必须是非空数组")
+    has_confirmation = body.get("confirmation") is not None
+    if not operations and not has_confirmation:
+        raise WriteError("operations 必须是非空数组")
+    # FIX-157-001/002：无论是否带确认单，先取得写锁，确保“已成功审计检查 + 基线校验
+    # + 写入 + 写代次递增”在同一串行事务内完成；重放/冲突不累计写代次或成功审计。
+    if not conn.in_transaction:
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:
+            raise WriteError(f"批写并发写入繁忙：{exc}", status=409) from exc
+    confirmation_state = "none"
+    if has_confirmation:
+        confirmation_state = confirmation.validate_confirmation(
+            conn, body, operations, actor=actor
+        )
+        if confirmation_state == "replay":
+            return {
+                "idempotent_replay": True,
+                "_skip_success_audit": True,
+                "operations": [
+                    {
+                        "op": op.get("op"),
+                        "table_id": op.get("table_id"),
+                        "row_id": op.get("row_id"),
+                        "state": "success",
+                    }
+                    for op in operations if isinstance(op, dict)
+                ],
+            }
+        if confirmation_state == "ok" and not operations:
+            # 恢复路径无新建/更新时也执行同一事务内的确认/版本基线校验；
+            # 校验通过后不写业务行，只保留本次操作审计与一次真实写代次。
+            project_id = caller_project_id
+            if not project_id:
+                binding = ((body.get("confirmation") or {}).get("binding") or {})
+                table_ids = [
+                    str(item.get("table_id"))
+                    for item in (binding.get("targets") or []) + (binding.get("versions") or [])
+                    if isinstance(item, dict) and item.get("table_id")
+                ]
+                found = {
+                    str(r["project_id"])
+                    for tid in table_ids
+                    if (
+                        r := conn.execute(
+                            "SELECT project_id FROM tables WHERE id = ?", (tid,)
+                        ).fetchone()
+                    ) is not None
+                }
+                if len(found) == 1:
+                    project_id = next(iter(found))
+            if project_id:
+                contract_binding.record_write(conn, project_id)
+            return {"operations": [], "confirmation_validated": True}
     # R09/P37：批写先统一核对所有目标表项目归属，跨项目/与凭据项目不符整批拒绝零写入。
     target_projects: set[str] = set()
     for position, operation in enumerate(operations, start=1):
@@ -2012,6 +2239,24 @@ def apply_row_batch(
             f"该凭据属于项目 {caller_project_id}，批写目标项目为 "
             + "、".join(sorted(target_projects)) + "，整批拒绝零写入"
         )
+    # 153：批量删除写入前统一校验引用保护，避免正常项先被删除造成半成品。
+    for operation in operations:
+        if not isinstance(operation, dict) or operation.get("op") != "delete":
+            continue
+        table_id = operation.get("table_id")
+        row_id = operation.get("row_id")
+        if not isinstance(table_id, str) or not isinstance(row_id, str):
+            continue
+        row = conn.execute(
+            "SELECT data FROM row_records WHERE table_id = ? AND id = ?",
+            (table_id, row_id),
+        ).fetchone()
+        if row is None:
+            continue
+        fields = _fields_map(conn, table_id)
+        _reject_object_physical_delete(
+            conn, table_id, row_id, fields, _loads(row["data"]) or {}
+        )
 
     results: list[dict[str, Any]] = []
     for position, operation in enumerate(operations, start=1):
@@ -2024,13 +2269,20 @@ def apply_row_batch(
         table_id = operation.get("table_id")
         row_id = operation.get("row_id")
         values = operation.get("values")
-        if op not in ("create", "update"):
-            raise WriteError(f"第 {position} 个批量操作的 op 必须是 create 或 update")
+        if op not in ("create", "update", "delete"):
+            raise WriteError(
+                f"第 {position} 个批量操作的 op 必须是 create、update 或 delete"
+            )
         if not isinstance(table_id, str) or not table_id:
             raise WriteError(f"第 {position} 个批量操作缺少 table_id")
         if not isinstance(row_id, str) or not row_id:
             raise WriteError(f"第 {position} 个批量操作缺少 row_id")
-        if not isinstance(values, dict):
+        if op == "delete":
+            if values is not None and not isinstance(values, dict):
+                raise WriteError(f"第 {position} 个批量删除操作的 values 必须是对象或省略")
+            if isinstance(values, dict) and values:
+                raise WriteError(f"第 {position} 个批量删除操作不接受非空 values")
+        elif not isinstance(values, dict):
             raise WriteError(f"第 {position} 个批量操作的 values 必须是对象")
         if op == "create":
             create_row(
@@ -2045,7 +2297,7 @@ def apply_row_batch(
                 subject=subject,
                 caller_project_id=caller_project_id,
             )
-        else:
+        elif op == "update":
             update_row(
                 conn,
                 table_id,
@@ -2057,12 +2309,18 @@ def apply_row_batch(
                 subject=subject,
                 caller_project_id=caller_project_id,
             )
+        else:
+            delete_row(conn, table_id, row_id, actor=actor, origin=origin)
         results.append({
             "op": op,
             "table_id": table_id,
             "row_id": row_id,
             "state": "success",
         })
+    if results:
+        project_id = next(iter(target_projects)) if len(target_projects) == 1 else caller_project_id
+        if project_id:
+            contract_binding.record_write(conn, project_id)
     return {"operations": results}
 
 
@@ -2076,6 +2334,69 @@ def _version_history_status(
     if value not in ("dropped", "released"):
         return None, status
     return value, status
+
+
+def _version_has_delivery(
+    conn: sqlite3.Connection, project_id: str | None, row_id: str
+) -> bool:
+    if not project_id:
+        return False
+    try:
+        return conn.execute(
+            "SELECT 1 FROM deliveries WHERE project_id = ? AND version_id = ?",
+            (project_id, row_id),
+        ).fetchone() is not None
+    except sqlite3.OperationalError:
+        return False
+
+
+def _manifest_closed_historically(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    fields: dict[str, sqlite3.Row],
+    data: dict[str, Any],
+) -> bool:
+    """152：④闭合后永久冻结，普通退回④不解除历史冻结。
+
+    识别依据：当前④=done、版本表测试版本号已记录、已存在交付记录，或历史
+    business_changes 中④曾到达 done（含普通路径退回时旧值=done）。
+    """
+    nodes = version_stage.stage_nodes(fields) or []
+    by_key = {key: field for field, key in nodes if key is not None}
+    accept = by_key.get("dev_accept")
+    if accept is not None and data.get(accept["id"]) == "done":
+        return True
+    project_row = conn.execute(
+        "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    project_id = project_row["project_id"] if project_row is not None else None
+    if _version_has_delivery(conn, project_id, row_id):
+        return True
+    if project_id is None or contract_binding.binding(
+        conn, project_id
+    )["contract"] != contract_binding.IDENTITY_CONTRACT:
+        return False
+    test_version = next(
+        (field for field in fields.values() if field["name"] == "测试版本号"), None
+    )
+    if test_version is not None and str(data.get(test_version["id"]) or "").strip():
+        return True
+    if accept is None:
+        return False
+    try:
+        rows = conn.execute(
+            "SELECT old_value, new_value FROM business_changes"
+            " WHERE table_id = ? AND row_id = ? AND field_id = ?",
+            (table_id, row_id, accept["id"]),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    for change in rows:
+        for raw in (change["old_value"], change["new_value"]):
+            if _loads(raw) == "done":
+                return True
+    return False
 
 
 def _reject_terminal_version_write(
@@ -2148,6 +2469,8 @@ def _manifest_rollback_plan(
     by_key = {key: field for field, key in nodes if key is not None}
     dev = by_key.get("dev")
     accept = by_key.get("dev_accept")
+    test = by_key.get("test")
+    test_accept = by_key.get("test_accept")
     manifest_field = next(
         (field for field in fields.values() if field["name"] == "用例清单"), None
     )
@@ -2179,7 +2502,14 @@ def _manifest_rollback_plan(
         return {}, set()
     updates: dict[str, Any] = {}
     reset_names: set[str] = set()
-    for name, field in (("开发", dev), ("开发验收", accept)):
+    reset_fields: list[tuple[str, sqlite3.Row | None]] = [
+        ("开发", dev),
+        ("开发验收", accept),
+    ]
+    if allow_manifest_replace:
+        # 152：授权清单调整使⑤/⑥及原⑥验收结论失效，必须重新执行并重新验收。
+        reset_fields.extend([("测试", test), ("测试验收", test_accept)])
+    for name, field in reset_fields:
         if field is None:
             continue
         if old_values.get(field["id"]) != "todo":
@@ -2321,9 +2651,7 @@ def is_manifest_noop(
     if row is None:
         return False
     old_values = _loads(row["data"]) or {}
-    nodes = {key: field for field, key in (version_stage.stage_nodes(fields) or [])}
-    accept = nodes.get("dev_accept")
-    if accept is not None and old_values.get(accept["id"]) == "done":
+    if _manifest_closed_historically(conn, table_id, row_id, fields, old_values):
         return False
     status_field = next(
         (field for field in fields.values() if field["name"] == "发布状态"), None
@@ -2384,6 +2712,7 @@ def delete_row(
         raise WriteError("行不存在")
     fields = _fields_map(conn, table_id)
     old_values = _loads(row["data"]) or {}
+    _reject_object_physical_delete(conn, table_id, row_id, fields, old_values)
     _reject_delete_of_released_version(fields, row_id, old_values)
     if any(field["name"] == "发布状态" for field in fields.values()):
         proj = conn.execute(
@@ -2404,10 +2733,7 @@ def delete_row(
             "执行记录是验收证据，不可物理删除；重跑请 PATCH 状态/结果，"
             "移除用例请改版本清单并说明（036：不得通过删除用例绕过失败项）"
         )
-    if _table_kind(table_id) == "bug":
-        # 057：删除缺陷时把它从版本行的本版发现移出，避免留下悬空引用。
-        _detach_bug_from_versions(conn, table_id, row_id, actor=actor, origin=origin)
-    elif _table_kind(table_id) == "ver":
+    if _table_kind(table_id) == "ver":
         # 057：版本行仍被缺陷的版本关联引用时不允许删除，要求先解绑。
         _reject_delete_of_referenced_version(conn, table_id, row_id)
     for field_id, old_value in old_values.items():

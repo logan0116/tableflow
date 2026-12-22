@@ -11,7 +11,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import calculation, contract_binding, dual_state, identity, version_alive, version_scope, version_stage, write_service
+from . import calculation, carry_history, contract_binding, dual_state, identity, version_alive, version_scope, version_stage, write_service
 from .errors import WriteError
 
 TZ = timezone(timedelta(hours=8))
@@ -215,6 +215,17 @@ def _caller_agent(conn: sqlite3.Connection, project_id: str, caller) -> dict[str
     return agent
 
 
+
+def _begin_write_lock(conn: sqlite3.Connection, label: str) -> None:
+    """取得写事务锁后再读取/追加账本，保证并发重复确认与失败回滚原子一致。"""
+    if conn.in_transaction:
+        return
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+    except sqlite3.OperationalError as exc:
+        raise WriteError(f"{label}并发写入繁忙：{exc}", status=409) from exc
+
+
 def carry_over(
     conn: sqlite3.Connection,
     project_id: str,
@@ -234,6 +245,7 @@ def carry_over(
     reason = str(body.get("reason") or "").strip()
     if not target_version or not object_id or not reason:
         raise WriteError("显式顺延必须提供 target_version、object_id 与非空 reason")
+    _begin_write_lock(conn, "显式顺延")
     agent = _caller_agent(conn, project_id, caller)
     if target_version == source_version:
         raise WriteError("顺延目标版本不能与源版本相同", status=409)
@@ -380,6 +392,7 @@ def remount(
     source_version = str(body.get("source_version") or "").strip()
     if not object_id or not reason:
         raise WriteError("显式重挂载必须提供 object_id 与非空 reason")
+    _begin_write_lock(conn, "显式重挂载")
     agent = _caller_agent(conn, project_id, caller)
     target_table_id, target_fields, target_data = _version_row(
         conn, project_id, target_version
@@ -530,11 +543,5 @@ def remount(
 def list_carry_overs(
     conn: sqlite3.Connection, project_id: str, version_id: str | None = None
 ) -> dict[str, Any]:
-    sql = "SELECT * FROM version_carryovers WHERE project_id = ?"
-    params: list[Any] = [project_id]
-    if version_id:
-        sql += " AND (source_version = ? OR target_version = ?)"
-        params += [version_id, version_id]
-    sql += " ORDER BY id"
-    rows = conn.execute(sql, params).fetchall()
-    return {"project_id": project_id, "carry_overs": [dict(row) for row in rows]}
+    """160-AR：账本只读返回并在读侧区分首次结论快照/后续业务确认快照。"""
+    return {"project_id": project_id, **carry_history.list_enriched(conn, project_id, version_id)}

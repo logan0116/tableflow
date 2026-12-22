@@ -273,10 +273,11 @@ def test_139_cleanup_domain_command_allowed_only_for_duplicates(make_env):
     assert {
         name: _row(client, "t-ver", "v1.0.1")[vf[name]] for name in before_lights
     } == before_lights
-    # 唯一挂载不允许通过 cleanup 摘除
+    # 唯一挂载不构成重复挂载：按 154 幂等语义报告无变化，仍不摘除
     unique = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/cleanup",
         json={"specs": ["REQ-1"]}, headers=_h(dev),
     )
-    assert unique.status_code == 400, unique.text
+    assert unique.status_code == 200, unique.text
+    assert unique.json().get("changed") is False
     assert _row(client, "t-ver", "v1.0.0")[vf["独立需求管理"]] == ["REQ-1"]

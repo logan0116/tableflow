@@ -121,7 +121,7 @@ def _dual_seed(*, version_done: tuple[str, ...] = (), version_links: bool = True
         field_ids["t-case"]["用例号"]: "CASE-1",
         field_ids["t-case"]["用例名"]: "用例",
         field_ids["t-case"]["操作步骤"]: "步骤",
-        field_ids["t-case"]["预期结果"]: "预期",
+        field_ids["t-case"]["预期结果"]: "用例写入后回读用例号、来源与预期结果一致且版本表不变",
     }
     by_id["t-case"]["rows"] = [{"id": "CASE-1", "values": case_values}]
     run_values = {

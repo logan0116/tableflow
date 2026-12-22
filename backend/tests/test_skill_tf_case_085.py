@@ -122,11 +122,11 @@ def test_create_case_sources_decoupled_from_version(tmp_path) -> None:
     with running_board(_board_data(), tmp_path) as (base, db):
         code, report, raw = run_skill("tf-create-case", _case_payload([
             {"name": "独立需求场景用例", "source": "indep", "source_id": "085-REQ",
-             "precondition": "版本未四灯绿", "steps": "执行操作", "expect": "结果正确"},
+             "precondition": "版本未四灯绿", "steps": "执行操作", "expect": "用例写入用例库后回读来源独立需求为[085-REQ]且版本表与清单不变"},
             {"name": "依赖需求场景用例", "source": "dep", "source_id": "085-DEP",
-             "steps": "变更单回归", "expect": "回归通过", "priority": "P0"},
+             "steps": "变更单回归", "expect": "用例写入用例库后回读来源依赖需求为[085-DEP]且版本清单不变", "priority": "P0"},
             {"name": "用户自建bug验证用例", "source": "bug", "source_id": "BUG-085-1",
-             "steps": "按bug步骤复现", "expect": "不再复现"},
+             "steps": "按bug步骤复现", "expect": "用例写入用例库后回读来源bug为[BUG-085-1]且缺陷关联用例不被本技能写入"},
         ]), base=base)
         assert code == 0, raw
         assert report["counts"]["cases"] == 3
@@ -149,16 +149,16 @@ def test_create_case_sources_decoupled_from_version(tmp_path) -> None:
 
         # 来源没有关联版本 / 发现版本第四灯已绿：用例资产与版本解耦，仍允许创建
         code, report, raw = run_skill("tf-create-case", _case_payload([
-            {"name": "未挂版本bug用例", "source": "bug", "source_id": "BUG-UNLINKED", "steps": "s", "expect": "e"},
-            {"name": "已第四灯绿需求用例", "source": "indep", "source_id": "085-DONE-REQ", "steps": "s", "expect": "e"},
+            {"name": "未挂版本bug用例", "source": "bug", "source_id": "BUG-UNLINKED", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
+            {"name": "已第四灯绿需求用例", "source": "indep", "source_id": "085-DONE-REQ", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
         ]), base=base)
         assert code == 0, raw
         assert _values(db, "tf-case", "BUG-UNLINKED-C01")["来源bug"] == ["BUG-UNLINKED"]
         assert _values(db, "tf-case", "085-DONE-REQ-C01")["来源独立需求"] == ["085-DONE-REQ"]
         # 多来源 / 缺来源：拒绝
         for item, keyword in (
-            ({"name": "x", "来源独立需求": "085-REQ", "来源依赖需求": "085-DEP", "steps": "s", "expect": "e"}, "来源"),
-            ({"name": "x", "steps": "s", "expect": "e"}, "来源"),
+            ({"name": "x", "来源独立需求": "085-REQ", "来源依赖需求": "085-DEP", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"}, "来源"),
+            ({"name": "x", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"}, "来源"),
         ):
             code, report, raw = run_skill("tf-create-case", _case_payload([item]), base=base)
             assert code != 0, raw
@@ -174,7 +174,7 @@ def test_bug_link_case_multiple_idempotent_and_reuse_source_preserved(tmp_path) 
     with running_board(_board_data(), tmp_path) as (base, db):
         code, report, raw = run_skill("tf-create-case", _case_payload([
             {"name": "规格场景用例", "source": "indep", "source_id": "085-REQ",
-             "steps": "s", "expect": "e"},
+             "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
         ]), base=base)
         assert code == 0, raw
         case_id = "085-REQ-C01"
@@ -209,7 +209,7 @@ def test_bug_link_case_multiple_idempotent_and_reuse_source_preserved(tmp_path) 
         assert _values(db, "tf-bug", "BUG-085-2")["关联用例"] == [case_id]
         # 用户自建bug：create-case写来源bug，bug-link-case写bug.关联用例
         code, report, raw = run_skill("tf-create-case", _case_payload([
-            {"name": "用户bug验证", "source": "bug", "source_id": "BUG-085-1", "steps": "s", "expect": "e"},
+            {"name": "用户bug验证", "source": "bug", "source_id": "BUG-085-1", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
         ]), base=base)
         assert code == 0, raw
         bug_case = "BUG-085-1-C01"
@@ -233,7 +233,7 @@ def test_create_case_rejects_old_source_field_project(tmp_path) -> None:
     case_table["fields"] = kept
     with running_board(data, tmp_path) as (base, db):
         code, report, raw = run_skill("tf-create-case", _case_payload([
-            {"name": "x", "source": "indep", "source_id": "085-REQ", "steps": "s", "expect": "e"},
+            {"name": "x", "source": "indep", "source_id": "085-REQ", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
         ]), base=base)
         assert code != 0, raw
         assert "085" in raw or "来源" in raw
@@ -244,25 +244,25 @@ def test_create_case_auto_ids_idempotent_and_batch_atomic(tmp_path) -> None:
     with running_board(_board_data(), tmp_path) as (base, db):
         # 同源连续自动编号
         code, report, raw = run_skill("tf-create-case", _case_payload([
-            {"name": "同源第一条", "source": "indep", "source_id": "085-REQ", "steps": "s", "expect": "e"},
-            {"name": "同源第二条", "source": "indep", "source_id": "085-REQ", "steps": "s", "expect": "e"},
+            {"name": "同源第一条", "source": "indep", "source_id": "085-REQ", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
+            {"name": "同源第二条", "source": "indep", "source_id": "085-REQ", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
         ]), base=base)
         assert code == 0, raw
         assert _values(db, "tf-case", "085-REQ-C01")["用例名"] == "同源第一条"
         assert _values(db, "tf-case", "085-REQ-C02")["用例名"] == "同源第二条"
         # 显式用例号同源幂等更新
         code, report, raw = run_skill("tf-create-case", _case_payload([
-            {"case_id": "CUSTOM-1", "name": "显式一", "source": "indep", "source_id": "085-REQ", "steps": "s", "expect": "e"},
+            {"case_id": "CUSTOM-1", "name": "显式一", "source": "indep", "source_id": "085-REQ", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
         ]), base=base)
         assert code == 0, raw
         code, report, raw = run_skill("tf-create-case", _case_payload([
-            {"case_id": "CUSTOM-1", "name": "显式一改", "source": "indep", "source_id": "085-REQ", "steps": "s2", "expect": "e2"},
+            {"case_id": "CUSTOM-1", "name": "显式一改", "source": "indep", "source_id": "085-REQ", "steps": "执行更新后的操作", "expect": "用例库中CUSTOM-1用例名、操作步骤与预期结果更新为提交值且来源保持085-REQ"},
         ]), base=base)
         assert code == 0, raw
         assert _values(db, "tf-case", "CUSTOM-1")["用例名"] == "显式一改"
         # 同号异源拒绝
         code, report, raw = run_skill("tf-create-case", _case_payload([
-            {"case_id": "CUSTOM-1", "name": "换来源", "source": "dep", "source_id": "085-DEP", "steps": "s", "expect": "e"},
+            {"case_id": "CUSTOM-1", "name": "换来源", "source": "dep", "source_id": "085-DEP", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
         ]), base=base)
         assert code != 0, raw
         # 批内一条失败整批零写入
@@ -272,8 +272,8 @@ def test_create_case_auto_ids_idempotent_and_batch_atomic(tmp_path) -> None:
         finally:
             conn.close()
         code, report, raw = run_skill("tf-create-case", _case_payload([
-            {"name": "合法项", "source": "indep", "source_id": "085-REQ", "steps": "s", "expect": "e"},
-            {"name": "非法项", "source": "bug", "source_id": "BUG-NOT-EXIST", "steps": "s", "expect": "e"},
+            {"name": "合法项", "source": "indep", "source_id": "085-REQ", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
+            {"name": "非法项", "source": "bug", "source_id": "BUG-NOT-EXIST", "steps": "执行提交的操作", "expect": "用例写入用例库后回读用例名、来源与操作步骤一致且版本表不变"},
         ]), base=base)
         assert code != 0, raw
         conn = sqlite3.connect(db)

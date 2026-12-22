@@ -337,12 +337,16 @@ svg { display: block; }
   border-top: 1px solid var(--line);
   background: var(--surface-2);
   font-size: 11.5px;
-  color: var(--ink-3);
+  /* BUG-v1.23.35-01：表尾责任/范围说明属于正文（要求 ≥4.5:1）；
+     ink-2(#50555d) 对 surface-2(#faf9f6) 为 7.13:1，保持辅助说明视觉层级。 */
+  color: var(--ink-2);
   display: flex;
   gap: 12px;
   align-items: center;
   justify-content: space-between;
+  overflow-wrap: anywhere;
 }
+.table-foot span { min-width: 0; }
 
 /* ---------- 状态、灯组 ---------- */
 .chip {
@@ -1804,3 +1808,266 @@ svg { display: block; }
   color: var(--ink);
 }
 .topology-page .mini-btn-spaced { margin-right: 6px; }
+
+/* ---------- 162-AR：版本列表用例设计数量与执行进度可见性 ---------- */
+.version-overview { width: 100%; table-layout: fixed; }
+.version-overview th:nth-child(1),
+.version-overview td:nth-child(1) { width: 11%; }
+.version-overview th:nth-child(2),
+.version-overview td:nth-child(2) { width: 12%; }
+.version-overview th:nth-child(3),
+.version-overview td:nth-child(3) { width: 26%; }
+.version-overview th:nth-child(4),
+.version-overview td:nth-child(4) { width: 14%; }
+.version-overview th:nth-child(5),
+.version-overview td:nth-child(5) { width: 17%; }
+.version-overview th:nth-child(6),
+.version-overview td:nth-child(6) { width: 8%; }
+.version-overview th:nth-child(7),
+.version-overview td:nth-child(7) { width: 9%; }
+.version-overview th:nth-child(8),
+.version-overview td:nth-child(8) { width: 24px; padding-left: 0; padding-right: 12px; }
+.version-overview td { vertical-align: top; overflow-wrap: anywhere; }
+.version-overview .cell-stack { white-space: normal; min-width: 0; }
+.version-overview .ver-cell { flex-wrap: wrap; white-space: normal; }
+.version-overview .row-chevron { margin-top: 3px; }
+.case-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  white-space: normal;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.case-progress-line {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.case-progress-line[data-kind="execution"] { color: var(--ink-2); }
+.acceptance-label { color: var(--ink-2); font-size: 11.5px; }
+.release-history-line,
+.delivery-line,
+.deployment-line {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.release-history-line b,
+.delivery-line b,
+.deployment-line b { font-weight: 500; color: var(--ink); }
+.release-fact-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.deployment-facts { margin-bottom: 10px; }
+.site-line { overflow-wrap: anywhere; }
+.site-line > span { max-width: 100%; }
+.site-line b { white-space: normal; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .table-scroll { overflow-x: visible; }
+  .version-overview,
+  .version-overview tbody,
+  .version-overview tr,
+  .version-overview td { display: block; width: 100%; }
+  .version-overview { table-layout: auto; border-collapse: collapse; }
+  .version-overview thead { display: none; }
+  .version-overview tr {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .version-overview tr:last-child { border-bottom: 0; }
+  .version-overview td,
+  .version-overview td:nth-child(n) {
+    width: 100%;
+    padding: 5px 0;
+    border: 0;
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+  }
+  .version-overview td:first-child,
+  .version-overview td:last-child { padding-left: 0; padding-right: 0; }
+  .version-overview td::before {
+    content: attr(data-label);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    font-weight: 550;
+    line-height: 1.45;
+  }
+  .version-overview .chevron-cell { display: none; }
+  .version-overview .side-only-wide { display: none; }
+  .version-overview .cell-stack,
+  .version-overview .release-cell { min-width: 0; }
+  .version-overview .cell-note { max-width: none; }
+}
+/* ---------- 165/166-AR：拓扑画布原生触摸滚动与连线标签可读性 ---------- */
+.topology-page .topology-graph-frame {
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+}
+.topology-page .topology-graph {
+  touch-action: pan-x pan-y;
+}
+.topology-page .topology-node,
+.topology-page .topology-node * {
+  touch-action: none;
+  user-select: none;
+}
+.topology-page .topology-edge text {
+  text-rendering: geometricPrecision;
+}
+.topology-page .topology-edge-label,
+.topology-page .topology-edge-sub {
+  white-space: pre;
+}
+
+/* 167-AR：复制反馈互斥提示、长文案换行与可访问性 */
+.copy-feedback {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--ok) 30%, var(--line));
+  border-left: 3px solid var(--ok);
+  border-radius: 10px;
+  background: var(--ok-tint);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.copy-feedback[role="alert"],
+.topology-page .copy-feedback[role="alert"],
+.modal .copy-feedback[role="alert"] {
+  border-color: color-mix(in srgb, var(--bad) 35%, var(--line));
+  border-left: 3px solid var(--bad);
+  background: var(--bad-tint);
+  color: var(--ink);
+}
+.modal-copy-feedback { margin-top: 10px; }
+.topology-page .topo-notice,
+.topology-page .topo-alert,
+.identity-responsibility p,
+.rail-responsibility,
+.step-owner,
+.step-label {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* 168-AR：身份模型六节点责任分组（开发①③④ / 测试②⑤⑥）与旧契约兼容 */
+.identity-responsibility {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.identity-responsibility h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.identity-responsibility p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.rail.rail-identity {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px 14px;
+}
+.rail-identity .rail-responsibility,
+.rail-identity .rail-order-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.rail-identity .rail-order-note {
+  margin: -4px 0 0;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.rail-identity .step-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 4px;
+  min-width: 0;
+}
+.rail-identity .step-ordinal {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.rail-identity .rail-group-head { flex-wrap: wrap; row-gap: 4px; }
+.rail-identity .rail-group-head .owner { max-width: 100%; overflow-wrap: anywhere; }
+.rail-identity .rail-group.dev .rail-steps,
+.rail-identity .rail-group.test .rail-steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rail-identity .step { min-width: 0; }
+.rail-identity .step-label { color: var(--ink); }
+.rail-identity .step-owner {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+@media (max-width: 860px) {
+  .rail.rail-identity { grid-template-columns: minmax(0, 1fr); }
+  .rail-identity .rail-group.dev .rail-steps,
+  .rail-identity .rail-group.test .rail-steps {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+  .rail-identity .rail-steps { gap: 10px 12px; }
+}
+@media (max-width: 560px) {
+  .rail-identity .rail-group.dev .rail-steps,
+  .rail-identity .rail-group.test .rail-steps {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+}
+
+/* 164-AR：拓扑读取五态与重试/未初始化确认态 */
+.topology-page .topo-retry-button {
+  margin-top: 10px;
+  min-height: 32px;
+}
+.topology-page .topology-state-banner {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line));
+  border-left: 3px solid var(--warn);
+  border-radius: 10px;
+  background: var(--warn-tint);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}

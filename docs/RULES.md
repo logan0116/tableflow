@@ -216,7 +216,7 @@ bug_intake ⇒ 直接进入 bug 表
 
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/objects/bug.yaml`
-- 校验测试：`backend/tests/test_found_bug_version_disposal_dep25.py`
+- 校验测试：`backend/tests/test_found_bug_version_disposal_dep25.py`, `backend/tests/test_found_bug_empty_guard_155.py`, `backend/tests/test_bug_found_effect_094.py`
 
 **规则**
 
@@ -225,12 +225,17 @@ failed、发布状态 dropped、写关闭理由/关闭时间、发布条件 fals
 与登记前⑥为 done/todo/doing/failed 无关。已封版/已发布/已 dropped 版本同样按幂等
 口径处置并保留发布、交付、封存与历史证据；追加已有缺陷证据或关联不触发。
 版本⑥置 done、发布预检/发布、普通关闭均不得绕过本版发现非空。
+新契约字段存在但空/无值/计数 0 时无发现，处置不得关版；关系/计数不一致按数据异常
+拒绝并报告具体缺陷编号与实际计数值，不擅自清空；缺陷测试 passed/closed 后仍保留关系
+与计数历史事实，不得删除/清空关系或改挂关联已知bug 绕过；仅旧契约缺字段按旧兼容。
 
 **判定**
 
 register_new_bug ∧ found_version.本版发现非空 ⇒ ⑥failed ∧ dropped
 ∧ 关闭理由/时间 ∧ 发布条件 false ∧ alive=false；重复/同批同版幂等一次；
 本版发现非空 ⇒ ⑥done/发布/关闭绕过统一拒绝
+；新契约空/0 ⇒ 无发现不关版；关系/计数不一致 ⇒ 数据异常拒绝不清空
+；缺陷关闭后关系/计数保留且不可绕过；旧契约缺字段旧兼容
 
 **反例**
 
@@ -278,6 +283,603 @@ create_case ⇒ source ∈ {来源独立需求, 来源依赖需求, 来源bug}
 
 一条 Acceptance Scenario 对应一条用例；同步脚本按场景号幂等更新；
 看板不得手工改写步骤与预期；自定义用例不修改 spec
+
+#### R-CASE-169-001　tf-create-case 给出可执行九步标准设计流程
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`
+
+**规则**
+
+tf-create-case SKILL.md 与测试 Agent 设计提示词/方法规范必须完整给出“理解目标→识别
+实体角色状态→提取规则验收与不可破坏事实→识别潜在错误结果及影响→选择适用方法→设计
+正常/异常/边界/组合/关联场景→编写可观察可复核预期→复核已有用例复用与缺口→记录”
+九步标准流程，每步有输入、判断要点与可产出物，流程可实际执行而非关键词罗列。
+
+**判定**
+
+docs/SKILL/prompt 含完整九步顺序与每步输入/判断/产出
+∧ 测试 Agent 可按流程产出目标/实体状态/规则/风险/方法/场景/预期/复核记录
+
+**反例**
+
+仅罗列方法关键词无流程；缺少步骤/输入/产出；无法据文档实际设计交付。
+
+#### R-CASE-169-002　方法规范完整覆盖八类测试设计方法及适用条件示例
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`
+
+**规则**
+
+方法规范必须覆盖等价类划分、边界值分析、决策表、状态迁移、业务场景串联、异常恢复、
+数据一致性、探索性测试八类方法，逐类写明适用条件、选择建议/判断问题与可理解示例；
+Agent 能按规格特征选择组合并解释不适用理由，而非只按既有验收场景抄录。
+
+**判定**
+
+八类方法均有适用条件/选择建议/示例 ∧ 可按规格特征选择方法组合并记录依据
+∧ 不适用方法说明理由
+
+**反例**
+
+缺任一方法；只给方法名无适用条件/示例；仅逐条抄录既有场景无方法选择依据。
+
+#### R-CASE-169-003　预期结果八要素与标准用例正反例完整可套用
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`
+
+**规则**
+
+文档必须明确预期结果覆盖应变化、必须保持不变、关联对象、计算结果、历史事实、下游
+业务、失败原子性、幂等八类观察维度，并提供可直接套用的标准用例模板、具体可判定
+正例与空泛反例；示例只使用现有用例字段，强调可观察可复核、避免主观结论。
+
+**判定**
+
+预期结果细则含八要素 ∧ 标准用例模板可用现有字段 ∧ 正例具体可判定、反例为空泛短语
+∧ 明确应变化与必须保持不变
+
+**反例**
+
+只说“预期具体”未列八要素；无模板/正反例；示例要求新增字段或依赖主观结论。
+
+#### R-CASE-169-004　高风险反向思考清单覆盖越权异常原子性幂等与历史下游并产出用例或缺口
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`
+
+**规则**
+
+方法规范/SKILL.md 的高风险反向思考清单必须要求主动考虑越权/非法输入、边界与异常、
+失败原子性与回滚、幂等/重复操作、历史事实与下游业务影响；按清单可产出对应用例，
+对确实不适用项写明缺口/排除理由，不局限于正常路径或正向验收场景。
+
+**判定**
+
+清单覆盖越权/非法输入、边界异常、失败原子性回滚、幂等重复、历史下游
+∧ 高风险片段可产出对应用例或明确缺口/排除理由 ∧ 设计不止于正常路径
+
+**反例**
+
+只设计正常路径；清单缺幂等/回滚/历史下游；不适用项无理由或静默跳过。
+
+#### R-CASE-169-005　新增或更新空泛预期结果硬拒绝零写入批量原子并定位条目
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`
+
+**规则**
+
+新增用例或更新时本次显式提交/修改预期结果，若为空、空白、仅标点或仅由“结果正确/
+操作正常/符合预期/正常/成功”等已确认空泛短语及其标点/斜杠组合构成，tf-create-case
+必须在写入前硬拒绝并给出清晰原因（预期结果不具体/需写明可观察对象与判定依据），
+业务表零写入且既有记录不变；批量任一项空泛时整批零写入并定位拒绝项。
+
+**判定**
+
+create/update_vague_expect ⇒ 写入前拒绝 ∧ 明确原因 ∧ 业务零写入/既有不变
+∧ 批量任一项空泛 ⇒ 整批零写入 ∧ 定位条目；dry-run 同样预检拒绝
+
+**反例**
+
+空泛预期被写入；批量部分写入；错误无原因/定位；dry-run 不校验却 apply 拒绝。
+
+#### R-CASE-169-006　具体可判定预期通过且不因长度业务术语或轻微泛化误拒
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`
+
+**规则**
+
+预期结果包含可观察的具体对象、字段/状态变化、HTTP 状态/错误码、权限/越权、历史或
+下游结果等可判定信息时，脚本必须通过校验并正常记录/更新；长文本、业务术语及“具体
+可观察结果+轻微泛化措辞”（如提示错误且历史记录保持不变）不得被长度阈值或禁用词误拒；
+仅空泛短语对照仍被拒绝。
+
+**判定**
+
+concrete_expect ⇒ 通过写入/更新 ∧ 回读一致
+∧ 长文本/业务术语/具体+轻微泛化不误拒 ∧ 仅空泛仍拒绝
+
+**反例**
+
+按长度或关键词误拒具体断言；具体+轻微泛化被拒；空泛对照被放行。
+
+#### R-CASE-169-007　历史存量空泛预期读取与无关字段更新不回溯且显式新空泛仍拒绝
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`
+
+**规则**
+
+历史存量空泛预期用例必须可正常读取；通过 tf-create-case 更新标题、操作步骤、前置
+条件或优先级等未提交预期结果的字段时不得回溯拒绝或改写旧预期，允许只提交 case_id
+与变更字段；本次显式提交新空泛预期仍拒绝且旧值不变；将历史空泛预期显式改为具体
+可判定断言允许通过并保留历史其他字段。
+
+**判定**
+
+read_history_vague ⇒ 正常返回不改写；update_unrelated_without_expect ⇒ 成功 ∧ 旧预期原样
+∧ 显式新空泛 ⇒ 拒绝 ∧ 旧值不变；update_history_to_concrete ⇒ 成功
+
+**反例**
+
+读取历史用例被拒；更新无关字段被回溯拒绝或改写旧预期；显式新空泛被放行。
+
+#### R-CASE-169-008　前置条件缺失与重复近似用例输出分级警告且不阻断
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`
+
+**规则**
+
+前置条件缺失、与已有用例完全重复、或标题/步骤/预期近似但不同的用例，以及同批内
+重复/近似，tf-create-case 必须输出可定位的分级警告：缺失前置条件为中等级、完全重复
+为高等级、近似重复为低等级（至少区分较高与较低等级），警告指向用例位置/字段或
+重复目标；均不得阻断新增/更新、不得升级为强制门禁。
+
+**判定**
+
+missing_precondition ⇒ 中等级 warning 定位用例/字段 ∧ 写入成功
+；exact_duplicate ⇒ 高等级 warning 指向目标 ∧ 写入成功
+；near_duplicate ⇒ 低等级 warning 指向目标 ∧ 写入成功；warnings 不入 errors
+
+**反例**
+
+缺前置条件被拒或静默；重复/近似无警告或等级不区分；警告阻断写入或成强制门禁；
+批量同批重复漏报。
+
+#### R-CASE-169-009　沿用现有用例字段与契约且既有来源优先级编号校验保持
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`
+
+**规则**
+
+本轮能力建设只能沿用现有用例字段（用例号、用例名、来源三选一、前置条件、操作步骤、
+预期结果、优先级等），不新增业务表、不新增必填字段、不修改契约；既有来源唯一且
+存在、优先级 P0/P1/P2、编号/用例号与必需字段校验、来源多选/缺失拒绝等语义保持，
+不因预期校验改变旧行为。
+
+**判定**
+
+无新增业务表/必填字段/契约字段 ∧ 现有用例字段与来源/优先级/编号/来源存在校验保持
+∧ 空泛预期边界与具体预期语义正确
+
+**反例**
+
+新增第二套用例表/必填字段/契约；来源多选或非法优先级被放行；编号规则退化。
+
+#### R-CASE-169-010　现有测试夹具空泛预期同步为具体可判定断言且不改弱测试
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`, `backend/tests/test_skill_tf_register_086.py`
+
+**规则**
+
+必须扫描并同步调整现有测试夹具中空泛预期结果（如“预期/预期结果/结果正确/回归通过/
+不再复现/e”等）为与场景一致的具体可观察、可判定断言，保留并增强原断言，不删除测试、
+不降低覆盖，不改变来源唯一性/优先级/契约；不把开发自动化测试结果当作测试 Agent
+独立设计结论。
+
+**判定**
+
+现有夹具 vague expected 同步为具体断言 ∧ 原断言不删弱 ∧ 来源/优先级/契约不变
+∧ 自动化测试与测试 Agent 独立设计分别记录
+
+**反例**
+
+夹具仍大量写“预期/结果正确”；为通过校验删除断言或测试；把开发自动化当独立设计。
+
+#### R-CASE-169-011　旧契约和历史项目按显式绑定兼容不回溯不静默迁移
+
+- 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`
+
+**规则**
+
+旧契约 board@5/6/7 或未迁移/历史项目继续按既有字段与显式绑定读取/执行既有流程，
+不因新增空泛预期校验回溯拒绝历史存量、不静默补救或迁移数据、不误写新字段；
+兼容说明明确新增硬拒绝仅作用新增或更新时本次显式提交的预期结果。
+
+**判定**
+
+legacy_contract/history ⇒ 读取与既有流程兼容 ∧ 历史空泛不回溯 ∧ 不补写/迁移字段
+∧ 兼容说明写清作用边界
+
+**反例**
+
+旧项目历史数据被新校验拒绝或改写；静默补写新字段/迁移；兼容说明缺失或与行为矛盾。
+
+#### R-CASE-169-012　Agent 与脚本职责边界清晰且不新增未确认硬拒绝或门禁
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill, human
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`
+
+**规则**
+
+文档必须明确 Agent 负责业务目标理解、实体角色状态识别、规则/不可破坏事实提取、
+方法选择、高风险判断与业务断言正确性；脚本仅执行已确认确定性规则（空泛预期硬拒绝、
+缺失前置条件与重复/近似分级警告、既有必需/来源/优先级校验），不得在未确认范围外新增
+硬拒绝或强制门禁，不用脚本/开发自动化测试替代测试 Agent 独立设计。
+
+**判定**
+
+文档列明 Agent/脚本分工 ∧ 脚本硬拒绝仅限已确认口径（空泛预期）∧ 警告不阻断
+∧ 无未确认新增门禁/强制字段
+
+**反例**
+
+脚本代替业务判断；新增未确认阻断条件；把自动化测试结果冒充独立设计。
+
+#### R-CASE-169-013　清单调整缺陷处置跨版本与界面实际可用性验收案例可执行
+
+- 状态：active ｜ 范围：new ｜ 执行方：skill
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`
+
+**规则**
+
+方法规范/验收案例必须至少覆盖清单调整、缺陷处置决策表、跨版本进度、界面实际可用性
+四类场景，展示适用方法、具体预期结果（应变化与必须保持不变）、正例/反例及已有用例
+复用/缺口复核；不得用当前实现行为反推业务需求。
+
+**判定**
+
+四类案例均含方法选择、应变化、必须保持不变、正反例、复用/缺口复核
+∧ 预期可观察可判定 ∧ 不依赖当前实现细节反推需求
+
+**反例**
+
+缺任一案例；只有方法名无具体预期；正反例模糊；照抄当前实现代替业务需求设计。
+
+#### R-CASE-169-014　自动化回归与静态检查覆盖硬拒绝历史分级警告夹具与旧回归
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`, `backend/tests/test_skill_tf_register_086.py`
+
+**规则**
+
+必须补充自动化回归覆盖空泛预期硬拒绝零写入/批量原子定位、具体预期通过、历史存量
+不回溯与无关字段局部更新、缺失前置条件与重复/近似分级警告、夹具具体断言同步、
+旧契约与既有来源/优先级/编号行为；静态检查（ruff、契约/漂移/规则/技能字段/规则
+文档）与后端全量/前端测试构建保持通过，既有断言不删弱。
+
+**判定**
+
+专项回归覆盖确认硬拒绝/历史/警告/夹具/旧契约路径 ∧ 旧回归与静态/前端检查全绿
+∧ 未删弱既有断言
+
+**反例**
+
+只测单个函数漏批量/历史/警告；既有测试被删弱；静态/全量检查失败。
+
+#### R-CASE-169-015　证据区分测试 Agent 独立设计样例与开发自动化测试结果
+
+- 状态：active ｜ 范围：new ｜ 执行方：human
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_169.py`, `backend/tests/test_skill_tf_case_085.py`
+
+**规则**
+
+验收证据必须分别记录测试 Agent 独立设计样例与开发自动化测试结果，互不冒充；
+说明已确认硬拒绝/警告范围之外无新增门禁，历史与失败证据保持可追溯且日志脱敏；
+不以开发自动化测试通过代替测试 Agent 独立设计验收。
+
+**判定**
+
+独立设计证据与开发自动化证据分别归档/标注 ∧ 未冒充 ∧ 未新增确认外门禁
+∧ 证据可核对、失败/历史脱敏保留
+
+**反例**
+
+用开发自动化测试日志充当测试 Agent 独立设计验收；证据混在一起无法区分；
+未确认门禁被静默加入。
+
+#### R-CASE-170-001　风险驱动覆盖分析沿用现有规格规则用例清单且不新增数据源/文件/字段
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+覆盖分析只使用现有规格、规则源、用例库与版本用例清单，不强制新增第二套数据源、test-plan.md 或新业务字段，重复只读运行可复核；不破坏唯一来源与既有字段。
+
+**判定**
+
+仅用既有规格/规则/用例/清单输出风险分级/矩阵；无新增数据源/test-plan.md/字段，重复运行一致
+
+**反例**
+
+强制新增第二套数据源/test-plan.md/业务字段；改写清单或唯一来源
+
+#### R-CASE-170-002　高风险八类业务识别合法成功非法拒绝临界状态历史一致失败恢复与下游判定
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+发布/关闭、缺陷处置、六灯推进、清单冻结/调整、测试结论与责任归属、数据迁移恢复、历史事实保留、跨版本顺延/重挂八类高风险业务需识别并核对六方向，给出可定位风险提示与覆盖项，不以数量替代判断。
+
+**判定**
+
+八类高风险域命中 ⇒ 六方向检查/风险提示/定位；业务风险判断由 Agent/人工复核
+
+**反例**
+
+仅统计用例数量；漏高风险域或方向；把风险判断包装成机器定论
+
+#### R-CASE-170-003　普通查询提示文案低风险界面按实际风险匹配深度且保留必要可观察核对
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+普通查询/列表/提示文案/低风险界面按风险匹配设计深度，保留基本验收与可观察结果核对，不机械套用高风险数量/深度，不把不适用维度误报为缺口，也不跳过必要结果验证。
+
+**判定**
+
+低风险 ⇒ basic 深度 ∧ 基本验收可观察证据 ∧ 非必要高风险维度标 not_applicable 不列缺口
+
+**反例**
+
+低风险机械套高风险深度；或跳过基本可观察结果验证；不适用误报缺口
+
+#### R-CASE-170-004　覆盖维度适用性区分适用/不适用/证据不足并回链可核对用例断言
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+覆盖分析对业务规则、验收条件、异常分支、边界、状态组合、生命周期、跨对象/跨版本、历史数据、失败恢复、界面实际可用性逐维标注适用/不适用/证据不足及理由；不适用不列缺口，无实际断言不报已覆盖，适用项回链具体用例/证据。
+
+**判定**
+
+维度状态 ∈ covered/gap/insufficient_evidence/not_applicable ∧ 有理由/定位；仅真实断言计 covered
+
+**反例**
+
+把不适用报缺口；把无证据/空泛预期报 covered；仅凭路径存在宣称覆盖
+
+#### R-CASE-170-005　覆盖矩阵与缺口报告建立风险维度规则验收用例证据关系并定位问题
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+覆盖矩阵回链风险/维度/规格或规则/验收条件/已有用例/证据；缺口报告逐项列出缺覆盖、证据不足、重复/近似用例、无效/断链引用、适用范围不明及定位与建议动作，不以单一百分比替代，不自动删改用例。
+
+**判定**
+
+矩阵行含风险/维度/规格规则/验收/用例/断言/定位；缺口明细含问题/定位/建议；no auto modify
+
+**反例**
+
+仅给数量/百分比；缺口无定位/建议；自动删改用例或伪造覆盖
+
+#### R-CASE-170-006　第二灯设计评审三层清单区分确定性错误、风险复核与用户决定
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+设计评审清单分层输出确定性错误（仅既有已确认格式/来源/清单/引用一致性校验）、需 Agent/人工复核风险提示、需用户决定业务问题，互不混淆；每项含依据、责任方、建议动作与定位，风险不是确定失败，用户决策列候选/影响/需拍板点。
+
+**判定**
+
+review_checklist 三列表互斥分层 ∧ 每项 basis/owner/action/locator ∧ 用户决策含候选/影响/拍板点
+
+**反例**
+
+把业务判断包装成确定性错误；风险提示与用户决策混淆；缺依据/责任方/动作
+
+#### R-CASE-170-007　第一阶段缺口与风险提示不新增阻断且既有流程责任冻结历史不变
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+第一阶段缺口/风险提示仅为报告与评审提示，不阻断清单写入或第二灯推进；既有已确认校验、六节点流程、唯一测试责任、清单冻结/退灯、历史保留保持不变；未来新增阻断须另提具体规则/影响/回退经用户确认。
+
+**判定**
+
+gap/risk ⇒ 不阻断既有清单写入/②推进 ∧ 既有确认校验仍生效 ∧ 无未确认新增门禁/字段
+
+**反例**
+
+以新增风险报告阻断写入/②；放松既有校验；擅自新增未确认强制门禁
+
+#### R-CASE-170-008　评审与缺口报告可重复可定位且历史存量清单不被自动改写或回溯补字段
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+风险覆盖/缺口/评审入口可重复只读运行，输出稳定可定位；不自动改写历史存量、既有清单、用例、字段/契约，不回溯补写新字段或第二数据源；可在现有查询/回执输出复核。
+
+**判定**
+
+重复运行结果稳定 ∧ 定位到规格/规则/用例/缺口/动作 ∧ 运行前后历史/清单/用例/契约不变
+
+**反例**
+
+运行改写业务数据/历史；要求维护第二套文件；输出不稳定或不可定位
+
+#### R-CASE-170-009　新增需求变更历史缺陷拆分解除范围用例责任规则变化后输出受影响设计重分析
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+新增/变更需求、历史缺陷、拆分解除、范围调整、用例新增/修改/失效、测试责任变化、规则更新后，重分析列出受影响规格/规则/维度/已有用例/需补充或复核缺口与依据，支持复用避免重复设计，不误报未受影响项、不遗漏明显受影响项，不篡改业务事实。
+
+**判定**
+
+change ⇒ affected specs/rules/dimensions/cases + gaps + reuse basis ∧ 未受影响项不误报 ∧ 不改写事实
+
+**反例**
+
+重分析无输出/漏受影响项/全量误报；自动改业务事实
+
+#### R-CASE-170-010　重分析复用已有有效用例并保留来源且不自动改清单或绕过冻结
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+重分析优先复用已有可判定用例并保留来源、优先级、唯一来源与编号，不强制重复新建；不自动创建/修改用例或版本清单；冻结/④done 版本仅报告并沿用既有受权 manifest/adjust 权限/预期修订/原因/审计/历史语义，不绕过冻结。
+
+**判定**
+
+复用建议含 case_id/source/依据 ∧ 不强制新建 ∧ no auto manifest write ∧ 冻结仅提示既有受权入口
+
+**反例**
+
+为受影响规则强制重复建例；自动改清单/绕过冻结；破坏唯一来源/优先级
+
+#### R-CASE-170-011　历史版本冻结清单与旧契约项目只读重分析兼容不静默迁移补字段
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+历史版本、冻结清单与旧契约 board@5/6/7/未迁移项目可只读重分析，按既有绑定/历史语义解释，不误套新字段/数据源，不静默迁移/补写字段或改写历史清单/用例/版本状态；清单变更仅走既有受管入口；新契约项目分析正常。
+
+**判定**
+
+历史/旧契约 ⇒ 只读分析可用 ∧ 不误套/不迁移/不补写/不改写历史 ∧ 清单变更仅既有受权路径
+
+**反例**
+
+历史项目分析报缺新字段；静默迁移/补写；自动改历史清单
+
+#### R-CASE-170-012　脚本与Agent人工职责边界清晰且不新增未确认硬拒绝门禁
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+文档与实现明确 Agent/人工负责业务理解、风险分级、维度适用性、方法选择、设计质量与用户决策；脚本仅做既有数据上的确定性统计/矩阵/定位/提示/既有规格前置校验与报告，不新增未确认硬拒绝/强制门禁/字段/表，不改变流程/冻结/历史，不把开发自动化测试当独立设计。
+
+**判定**
+
+Agent/脚本职责写入文档 ∧ 脚本无未确认硬拒绝/门禁/字段/表 ∧ 帮助/docstring/SKILL/提示词一致
+
+**反例**
+
+脚本代替业务判断；新增未确认门禁；自动化测试冒充独立设计
+
+#### R-CASE-170-013　tf-test-plan 文档提示词与报告示例覆盖全部第二阶段能力及旧契约兼容
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+更新 tf-test-plan SKILL/提示词/方法规范/报告示例，覆盖风险驱动、维度适用性、矩阵/缺口、评审三层、重分析/复用、报告字段示例、脚本/Agent 边界与旧契约兼容；示例可套用且与输出一致，不要求新增第二数据源/test-plan.md/字段，不反推需求或混淆自动化与独立设计。
+
+**判定**
+
+文档/示例含全部能力与字段 ∧ 与脚本输出结构一致 ∧ 无新增数据源/文件/字段要求 ∧ 旧契约说明完整
+
+**反例**
+
+文档缺能力/示例与输出不一致；要求新数据源/文件/字段；删弱既有流程说明
+
+#### R-CASE-170-014　既有tf-test-plan行为保留含来源用例缺陷关联清单冻结调整责任与预览零副作用
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+保留既有第二灯行为：每份独立规格至少一条来源用例、已知缺陷关联用例全部纳入、版本用例清单安全写入与顺序/重复/非法项语义、④done 冻结/普通追加拒绝、授权 manifest/adjust、唯一测试责任、--select --dry-run 零副作用与旧契约兼容；不因新增分析改变拒绝/放行或删弱断言。
+
+**判定**
+
+既有 ② 来源/缺陷关联/清单/冻结/授权/责任/预览零副作用/旧契约行为回归全绿 ∧ 未删弱断言
+
+**反例**
+
+分析入口旁路或改变既有门禁；删弱断言；破坏预览零副作用/旧契约
+
+#### R-CASE-170-015　专项与全量自动化回归及静态检查覆盖170全部路径与既有回归
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/objects/case.yaml`
+- 校验测试：`backend/tests/test_case_design_170.py`
+
+**规则**
+
+新增专项回归覆盖风险分级/八域六方向/低风险匹配/维度适用性/矩阵缺口/评审三层/无新增阻断/变化重分析复用/旧契约/边界非法；运行既有 146/148/152/118/142 等回归、后端全量、ruff、契约/漂移/规则/技能字段/规则文档与前端测试构建，断言不删弱、证据可核对、独立设计不被自动化冒充。
+
+**判定**
+
+170 专项测试与既有回归/静态/前端检查全绿 ∧ 关键路径覆盖 ∧ 未删弱/跳过/伪造 ∧ 证据区分独立设计
+
+**反例**
+
+漏关键路径；测试删弱/跳过；静态或全量失败；自动化冒充独立设计
 
 #### R-DLV-001　交付状态枚举
 
@@ -967,7 +1569,7 @@ ver.runs 中全部 state == done（空集为真）
 - 状态：active ｜ 范围：universal ｜ 执行方：engine
 - 来源文件：`docs/rules/current/objects/version.yaml`
 - 旧编号：`B5-47`
-- 校验测试：`backend/tests/test_known_bugs_scope_068.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
+- 校验测试：`backend/tests/test_known_bugs_scope_068.py`, `backend/tests/test_found_bug_empty_guard_155.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
 
 **规则**
 
@@ -1065,11 +1667,16 @@ board@8 同式改用 bug.测试状态 == passed
 本版发现数为 0 决定；挂载缺陷是否全部关闭属测试验收旁证，不单独参与发布条件。
 本版发现非空时⑥测试验收不得为 done，应转 failed + 发布状态 dropped 并写关闭理由/时间；
 通用写、受管写、发布预检/发布与普通关闭不得绕过该处置；本版发现由系统维护，不得删空。
+新契约字段存在但关系为空/无值/空数组且计数 0 时视为无发现正常版本，缺陷处置不得关版；
+关系与计数不一致（关系非空计数空/0/负数/非整数，或关系空计数非 0/异常）视为数据异常，
+关闭/处置/预检/发布统一拒绝并报告实际值，不得擅自清空。仅旧契约缺字段按旧兼容逻辑。
 
 **判定**
 
 ver.found 按发现版本自动维护；ver.bugs 为人工挂载待清集合；
 发布条件不看挂载缺陷关闭数；本版发现非空 ⇒ ⑥≠done ∧ 发布/关闭入口统一拒绝绕过
+；新契约空/0 ⇒ 无发现不误关版；关系/计数不一致 ⇒ 数据异常统一拒绝不清空
+；旧契约缺字段 ⇒ 旧兼容
 
 #### R-VER-011　本版发现的缺陷不得挂入待清集合
 
@@ -1146,32 +1753,42 @@ alive 默认 true ∧ ⑥ done/failed 同事务 alive=false ∧ 单活范围挂�
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine
 - 来源文件：`docs/rules/current/objects/version.yaml`
-- 校验测试：`backend/tests/test_carryover_delivery_gates_131.py`
+- 校验测试：`backend/tests/test_carryover_delivery_gates_131.py`, `backend/tests/test_original_plan_progress_144.py`, `backend/tests/test_remount_reconfirm_source_history_160.py`
 
 **规则**
 
 源版本原计划始终保留完整项数与真实完成数（如 8/10），未通过对象不得伪造完成或
 测试通过；仅持当前有效显式顺延/重挂载快照且未闭环的对象可从事源版本有效交付范围
-排除。③开发、④开发验收、⑤测试、⑥测试验收以及发布预检/发布/普通关闭统一使用
-该有效范围判定；无有效账本或 125 快照过期时恢复原严格阻断，不放宽原发布/关闭
-必要条件、不自动改灯或自动重挂载。目标版本完成未通过对象后，源版本历史计划、
-完成进度与证据保持不变；账本/重算/代次/审计复用 132 原子事务。
+排除。来源版本首次测试结论必须形成独立的首次结论快照（原计划完整成员、逐项首次
+结论与历史完成率），后续重挂/重新确认只更新目标关系、当前有效交付范围及业务确认
+快照/账本，不得覆盖、删除或改写首次结论快照，不得把来源历史完成率从 8/10 改为
+9/10 或 10/10；首次结论快照与后续业务确认快照独立标识并存，原计划进度只读首次
+结论快照，当前有效交付范围按有效账本/最新有效确认单独计算，目标版本按自身对象
+状态独立计算，目标后续 doing/passed/完成不计入或回写来源首次结论。③开发、④开发
+验收、⑤测试、⑥测试验收以及发布预检/发布/普通关闭统一使用该有效范围判定；无有效
+账本或 125 快照过期时恢复原严格阻断，不放宽原发布/关闭必要条件、不自动改灯或自动
+重挂载。目标版本完成未通过对象后，源版本历史计划、完成进度与证据保持不变；账本/
+重算/代次/审计复用 132 原子事务。不新增第二套进度真源/业务表/必填字段/契约，
+旧契约及历史缺快照字段项目保持既有字段/绑定/历史语义兼容，不静默迁移或推断通过。
 
 **判定**
 
-原计划分母不变 ∧ 完成数仅计真实完成 ∧ 有效显式账本才排除 ∧ ③④⑤⑥/发布/关闭一致
-∧ 无有效账本或过期保持严格阻断 ∧ 目标完成后源历史 8/10 不变 ∧ 无自动重挂载
+原计划分母不变 ∧ 完成数仅计真实完成 ∧ 首次结论快照不可变且独立于后续业务确认快照
+∧ 原计划进度只读首次快照 ∧ 当前有效范围按有效账本单独计算 ∧ 重新确认只更新目标关系/
+有效范围/账本 ∧ ③④⑤⑥/发布/关闭一致 ∧ 无有效账本或过期保持严格阻断 ∧ 目标完成后
+源历史 8/10 不变 ∧ 无自动重挂载 ∧ 旧契约/历史兼容不伪造通过
 
 **反例**
 
-把顺延/未通过项伪造成完成或 10/10；无有效账本却放行发布/关闭；目标完成后源版本
-历史进度被改写；未显式触发就自动重新挂载。
+把顺延/未通过项伪造成完成或 10/10；目标改 doing/passed 或重新确认后源版本变 9/10、
+10/10；后续确认覆盖/删除首次结论快照；无有效账本却放行发布/关闭；目标完成后源版本
+历史进度被改写；新增第二进度真源或静默迁移/补字段；未显式触发就自动重新挂载。
 
 #### R-VER-015　顺延/重挂载目标窗口与普通范围追加统一
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine
 - 来源文件：`docs/rules/current/objects/version.yaml`
-- 校验测试：`backend/tests/test_carryover_target_window_134.py`
+- 校验测试：`backend/tests/test_carryover_target_window_134.py`, `backend/tests/test_remount_reconfirm_source_history_160.py`
 
 **规则**
 
@@ -1180,7 +1797,10 @@ alive 默认 true ∧ ⑥ done/failed 同事务 alive=false ∧ 单活范围挂�
 todo/doing/failed）、⑤测试与⑥测试验收均为 todo；不满足时统一拒绝并整批零写入，
 不静默扩大范围、不退回已 done 的④或改写终态历史。合法接收有实际新增时复用普通追加
 退灯规则把①/②/③/④置 todo（⑤⑥保持 todo），保留原用例清单、测试用例/run、测试
-版本号与历史证据；无新增幂等不改灯。旧契约保持原行为。
+版本号与历史证据；无新增幂等不改灯。重新确认同一目标只追加业务确认快照/账本并更新
+目标关系/当前有效交付范围，不修改来源首次结论快照，不绕过目标窗口/权限/冻结/测试
+责任/有效范围门禁；并发重复确认原子串行只生效一次，失败整事务回滚零写入并保留脱敏
+失败审计。旧契约保持原行为。
 
 **判定**
 
@@ -1217,6 +1837,246 @@ target(planned ∧ alive=true ∧ 未封版 ∧ dev_accept∈{todo,doing,failed}
 用预置项目/预置业务行代替空白初始化；失败跳过或删除证据；把本地全量测试结果
 冒充测试 Agent 独立验收；自动化连接/修改生产或协调端；证据泄漏 Key/口令。
 
+#### R-FND-155-001　新契约本版发现空值空数组计数零视为无发现
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`
+
+**规则**
+
+新契约（board@8）字段「本版发现」「本版发现数」存在但关系为空/无值/null/空数组且
+计数为 0（或字段无值）时视为无发现正常版本；调用 bug-found/drop-for-bug 不得改变
+⑥、发布状态、发布条件、alive 或写关闭理由/时间，不得报告已关版成功；应明确报告
+无发现并零写入；其他门禁满足时发布预检正常通过。
+
+**判定**
+
+new_contract ∧ found empty ∧ count 0/none ⇒ found_bug_effect 无变更/明确无发现
+∧ ⑥/发布状态/关闭字段/alive 不变 ∧ 预检可正常通过
+
+**反例**
+
+字段存在但空/计数 0 仍被转⑥failed+dropped；报告已关版成功；
+发布条件被误改；预检被空值误拦。
+
+#### R-FND-155-002　旧契约缺本版发现字段按旧兼容逻辑
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`, `backend/tests/test_bug_found_effect_094.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
+
+**规则**
+
+旧契约 board@5/6/7 缺少「本版发现」或「本版发现数」字段时保留既有兼容逻辑：不把
+缺字段误判为新契约空关系或数据异常，不误写新字段、不破坏历史数据；缺陷处置、关闭
+与发布入口按既有绑定与 094/096/097 兼容语义处理，显式迁移后的新契约才按新规判定。
+
+**判定**
+
+legacy_missing_field ⇒ 不误判新契约异常/有效发现 ∧ 不补写新字段
+∧ 094/096/097 兼容语义保持；migrated ⇒ 新规
+
+**反例**
+
+旧契约缺字段被报新契约数据异常；为旧项目补写发现字段；旧契约回归退化。
+
+#### R-FND-155-003　有效本版发现按 DEP-25-BR 原子处置且幂等
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
+
+**规则**
+
+本版发现关系非空且「本版发现数」为一致的正整数时，允许 bug-found/drop-for-bug
+按 DEP-25-BR 原子转⑥failed、发布状态 dropped、写关闭理由/时间、发布条件 false、
+alive false；保留其他五灯、范围、清单、run、测试版本号、缺陷关联、首次发现版本、
+交付/发布/封存原件与历史；重复调用幂等，不覆盖已有历史关闭理由/时间。
+
+**判定**
+
+findings consistent ⇒ bug_found_effect 原子 failed+dropped+理由时间+gate false+alive false
+∧ 历史事实保留 ∧ 重复调用 changed false 不覆盖关闭字段
+
+**反例**
+
+有效发现无法处置；处置清空范围/清单/run；重复处置覆盖关闭理由时间；
+alive 或发布条件未更新。
+
+#### R-FND-155-004　本版发现非空任意六灯状态普通关闭与批量关闭拒绝
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
+
+**规则**
+
+版本本版发现关系非空时，无论⑥测试验收为 todo/doing/failed/done，普通单条关闭与
+--close-drafts/批量关闭统一拒绝并零业务写入，不得因⑥已 failed 放宽；错误指出发现
+缺陷编号与版本，发布状态、关闭字段与灯位保持原样；只有专门缺陷处置可关闭版本。
+
+**判定**
+
+findings ∧ (close ∨ close_drafts) ⇒ 拒绝 ∧ 零写入 ∧ 错误含版本与缺陷编号
+∧ ⑥状态不构成放行条件
+
+**反例**
+
+⑥已 failed 时普通关闭成功；批量关闭部分版本被关闭；
+普通关闭理由抢占专门处置关闭字段。
+
+#### R-FND-155-005　本版发现非空发布预检与正式发布拒绝
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`
+
+**规则**
+
+本版发现关系非空时，发布预检与正式发布均拒绝且不改变发布状态、交付记录与发布时间；
+不得以六灯历史 done、缺陷已关闭或⑥预写 failed 放行；错误明确报告发现缺陷编号。
+
+**判定**
+
+findings ⇒ release_preflight/release 均拒绝 ∧ 报告缺陷编号 ∧ 发布/交付/时间不变
+∧ 六灯 done/缺陷关闭/⑥failed 不放行
+
+**反例**
+
+六灯 done 或缺陷 passed 后发布成功；预检放行但正式发布拒绝或反之；
+拒绝时改变发布状态/交付。
+
+#### R-FND-155-006　批量关闭写入前整批校验发现关系与计数
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`
+
+**规则**
+
+批量关闭多个版本时，写入前对全部候选版本校验本版发现关系与计数；任一版本发现非空
+或数据异常则整批拒绝零写入，其他无发现版本也不得部分关闭；错误列出全部阻断版本与
+发现编号/异常值；仅全部正常的批次按既有语义关闭。
+
+**判定**
+
+close_drafts ∧ any(findings ∨ anomaly) ⇒ 整批拒绝 ∧ 零写入
+∧ 错误列阻断版本+缺陷编号/异常值；all(normal) ⇒ 既有语义关闭
+
+**反例**
+
+混合批次正常版本先被关闭；只报第一个阻断版本漏报其他；异常版本部分写理由/时间。
+
+#### R-FND-155-007　发现非空且⑥failed 仅专门处置可转 dropped 并保留历史
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`
+
+**规则**
+
+本版发现关系非空且⑥已 failed、发布状态 planned 时，普通关闭仍拒绝且不写关闭字段；
+专门 bug-found/drop-for-bug 允许原子转发布状态 dropped 并写正确关闭理由/时间；
+后续恢复登记、追加证据、重复处置不复用普通关闭理由、不覆盖历史关闭字段、不重选
+首次发现版本且保持幂等。
+
+**判定**
+
+findings ∧ ⑥=failed ∧ planned ⇒ ordinary close 拒绝 ∧ 零写入；
+bug_found_effect ⇒ dropped+理由时间 ∧ 重复/追加证据不覆盖历史
+
+**反例**
+
+⑥failed 后普通关闭跳过专门处置；恢复登记沿用普通关闭理由；
+重复处置改写关闭时间或首次发现版本。
+
+#### R-FND-155-008　关系非空计数为空/零/负数/非整数为数据异常
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`
+
+**规则**
+
+本版发现关系非空但计数为 0、空值/null、负数、非整数、布尔或与关系数量不一致时，
+普通关闭、批量关闭、缺陷处置、发布预检与正式发布均报数据异常拒绝，报告关系中的
+缺陷编号与实际计数值，零写入且不清空关系、不改写计数、不执行关闭/处置。
+
+**判定**
+
+findings_ids ≠ [] ∧ invalid_or_mismatch(count) ⇒ 全入口数据异常拒绝
+∧ 错误含缺陷编号+实际计数值 ∧ 关系/计数原样保留
+
+**反例**
+
+关系非空计数 0 时按无发现放行或按发现处置；异常时自动清空关系/改写计数；
+错误只报总数不含缺陷编号和实际值。
+
+#### R-FND-155-009　关系为空但计数非零或不可信冲突为数据异常
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`
+
+**规则**
+
+本版发现关系为空/无值但计数大于 0、负数、非整数或存在不可信类型冲突时，所有关闭、
+缺陷处置、发布预检与正式发布入口均报数据异常拒绝并报告关系值与计数实际值；不得
+当作正常无发现放行，也不得静默按 0 处理或清空改写字段。
+
+**判定**
+
+findings_ids=[] ∧ count ∉ {0, empty/none} ⇒ 全入口数据异常拒绝
+∧ 报告双方值 ∧ 字段原样保留；count=0/none ⇒ 无发现
+
+**反例**
+
+关系空计数 1 被当作无发现发布；负数计数静默按 0；异常时改写计数字段。
+
+#### R-FND-155-010　缺陷通过关闭后关系计数历史保留且不可绕过守卫
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`
+
+**规则**
+
+发现缺陷已测试通过/关闭后仍保留在本版本「本版发现」关系与计数历史事实中；删除/清空
+关系、追加证据、改缺陷状态、改挂「关联的已知bug」、伪造计数或直接改库都不能绕过
+关闭/预检/发布守卫；异常修复需可追溯，不擅自清空关系/计数。
+
+**判定**
+
+bug passed/closed ⇒ found relation/count preserved ∧ 清空/改挂/追加证据不绕过守卫
+∧ 关闭/发布仍拒绝
+
+**反例**
+
+缺陷 passed 后自动移出本版发现使发布条件变真；改挂已知bug/追加证据绕过关闭发布；
+置空关系或伪造计数后放行。
+
+#### R-FND-155-011　规则文档技能与既有回归同步一致
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill, human
+- 来源文件：`docs/rules/current/objects/version.yaml`
+- 校验测试：`backend/tests/test_found_bug_empty_guard_155.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`, `backend/tests/test_audit_p0_097.py`
+
+**规则**
+
+DEP-25-BR、094/096/118/142/145/152 与旧契约既有回归保持不退化；规则源、
+docs/RULES.md、实现、tf-register/tf-release/tf-test-check 等技能说明/帮助与测试
+同步更新；全量 pytest、静态检查、契约/漂移/规则/技能字段与前端测试构建通过。
+
+**判定**
+
+既有回归全绿 ∧ 规则/文档/实现/技能说明一致 ∧ 全量/静态/前端检查通过
+
+**反例**
+
+规则文档仍写旧口径；技能帮助不识别数据异常/无发现；删弱既有回归；
+全量或静态检查失败。
+
 #### R-WORK-001　工作状态与领取有效期
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine
@@ -1245,19 +2105,23 @@ work.state ∈ {ready, claimed, waiting_answer, blocked, done}
 
 **规则**
 
-项目层每个 Agent 必须且只能归属一台存在的设备，不能悬空；设备可以没有任何 Agent。
-项目可有多台设备、多个 Agent；开发 Agent 与测试 Agent 不必结对，项目层不设置默认
-开发/验收对。版本有且仅有一个开发 Agent 和一个测试 Agent，不允许一个版本由多个 Agent
-开发或测试；不同版本可共用同一个测试 Agent。
+旧契约受管试点项目层（project_inits）：每个 Agent 必须且只能归属一台存在的设备，不能悬空；
+设备可以没有任何 Agent；项目可有多台设备、多个 Agent；开发 Agent 与测试 Agent 不必结对，
+项目层不设置默认开发/验收对。board@8/protocol@5 身份模型项目由 identity/init 登记项目
+Agent（角色与独立 Key），不要求旧 project_inits/设备/入口归属，不套用旧设备名册。
+版本有且仅有一个开发 Agent 和一个测试 Agent，不允许一个版本由多个 Agent 开发或测试；
+不同版本可共用同一个测试 Agent。
 
 **判定**
 
-∀agent ∈ project.agents: agent.device_id ∈ project.devices
+legacy受管试点 ⇒ ∀agent ∈ project_inits.agents: agent.device_id ∈ project_inits.devices
+；identity_model ⇒ identity Agent 仅需有效项目角色/Key（不要求设备）
 ∧ 一个版本仅一名开发、一名测试；项目层不设默认配对
 
 **反例**
 
-保存 agent-a 时省略 device_id；一个版本挂多个开发/测试 Agent。
+旧契约保存 agent-a 时省略 device_id；要求身份模型项目 Agent 绑定旧设备；
+一个版本挂多个开发/测试 Agent。
 
 #### R-INIT-002　受管试点创建阶段不要求项目默认对或联测
 
@@ -1307,40 +2171,49 @@ onboard 创建项目后 managed_pilot=false。
 
 **规则**
 
-新项目团队必须同时具备开发角色和测试角色，至少各一个。tf-init onboard 在空项目上
-创建设备、Agent、入口和独立 Key；每个 Agent 绑定一台设备；创建即 managed_pilot=true；
-创建阶段不要求项目默认开发/验收对、不执行联测、不创建版本。旧项目重新初始化按迁移规则处理。
+新项目团队必须同时具备开发角色和测试角色，至少各一个。旧契约 tf-init onboard 在空项目上
+创建设备、Agent、入口和独立 Key，每个 Agent 绑定一台设备、创建即 managed_pilot=true，
+创建阶段不要求项目默认开发/验收对、不执行联测、不创建版本。board@8/protocol@5 身份模型
+项目由 tf-init init 一次登记开发/测试 Agent 与独立 Key（不建设备/入口、不要求旧联测/
+managed_pilot），不创建版本。旧项目重新初始化按迁移规则处理。
 
 **判定**
 
-onboard(project) ⇒ count(devAgents) ≥ 1 ∧ count(testAgents) ≥ 1
-∧ 每 Agent 绑定一台设备 ∧ managed_pilot=true ∧ 不联测/不建版本
+(legacy onboard ⇒ count(devAgents) ≥ 1 ∧ count(testAgents) ≥ 1 ∧ 每 Agent 绑定设备
+∧ managed_pilot=true ∧ 不联测/不建版本) ∨ (identity init ⇒ 至少一开发一测试 Agent 与独立
+Key ∧ 不建设备/入口 ∧ 不要求旧联测/managed_pilot ∧ 不建版本)
 
 **反例**
 
-名册只有开发 Agent 没有测试 Agent；onboard 自动执行联测或创建版本。
+名册只有开发 Agent 没有测试 Agent；onboard 自动执行联测或创建版本；身份模型 init
+强制建设备/入口或要求旧 managed_pilot。
 
-#### R-INIT-005　未联测 Agent 不得创建版本
+#### R-INIT-005　未联测 Agent 不得创建版本（旧契约受管试点；身份模型按 Key+角色）
 
 - 状态：active ｜ 范围：universal ｜ 执行方：engine
 - 来源文件：`docs/rules/current/process/init.yaml`
 - 旧编号：`P5`, `T-02`
-- 校验测试：`backend/tests/test_audit_p0_099.py`
+- 校验测试：`backend/tests/test_audit_p0_099.py`, `backend/tests/test_identity_scope_128.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
 
 **规则**
 
-受管项目的版本创建者必须是具有唯一有效受管入口、且已完成当前有效 Agent 到平台连通性
-校验的开发 Agent；创建者即该版本唯一开发责任；一个版本只能有一个开发 Agent 和一个测试
-Agent；测试 Agent 后续再选择版本。旧收发演练兼容已清退。
+旧契约受管试点项目（board@5/6/7）：版本创建者必须是具有唯一有效受管入口、且已完成当前
+有效 Agent 到平台连通性校验的开发 Agent；缺任一拒绝并保留既有错误语义，不放宽、不回退
+无 Key/旧 X-Agent-Id。board@8/protocol@5 身份模型项目不要求旧 project_inits/managed_pilot/
+设备/入口/联测，仅按有效 API Key 绑定的项目、active 开发 Agent 角色、版本窗口与范围规则
+判定。两类契约创建者即该版本唯一开发责任；一个版本只能有一个开发 Agent 和一个测试 Agent；
+测试 Agent 后续按规则默认绑定（唯一 active 测试 Agent）或显式选择。旧收发演练兼容已清退。
 
 **判定**
 
-managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent)
-∧ 唯一有效入口 ∧ 开发角色；创建者=唯一开发责任
+(legacy受管试点 ∧ create_version(agent) ⇒ current_connectivity(agent) ∧ 唯一有效入口
+∧ 开发角色) ∨ (identity_model ∧ Key项目匹配 ∧ active开发角色 ∧ 版本窗口/范围有效)
+；创建者=唯一开发责任
 
 **反例**
 
-新项目 Agent 没有连通性记录直接创建版本；用旧标签或另一 Agent 代发联测。
+旧契约 Agent 没有连通性记录直接创建版本；用旧标签或另一 Agent 代发联测；
+身份模型建版仍要求旧联测/入口，或因取消旧门槛而放行无 Key/测试 Agent 建版。
 
 #### R-INIT-006　联测必须由 Agent 自己的项目 Key 发起
 
@@ -1351,21 +2224,25 @@ managed_pilot ∧ create_version(agent) ⇒ current_connectivity(agent)
 
 **规则**
 
-校验对象是 Agent 与 TF 平台的连通性，不要求 A/B 成对或直接交互；必须由 Agent 用自己的
-项目 Key 发起，管理员、其他 Agent 和旧 X-Agent-Id 均不能代发；平台不主动连接 Agent；
-Agent 之间只通过平台交互；记录项目、Agent、Key、入口、设备和检查时间；Key 吊销、入口
-停用、设备或凭据换绑后旧记录失效；未联测 Agent 不得创建版本，但不要求项目全部 Agent
-联测，不阻塞其他 Agent。旧 A→B→A 演练兼容按旧接口清退规则删除。
+旧契约受管试点联测对象是 Agent 与 TF 平台的连通性，不要求 A/B 成对或直接交互；必须由
+Agent 用自己的项目 Key 发起，管理员、其他 Agent 和旧 X-Agent-Id 均不能代发；平台不主动
+连接 Agent；Agent 之间只通过平台交互；记录项目、Agent、Key、入口、设备和检查时间；
+Key 吊销、入口停用、设备或凭据换绑后旧记录失效；未联测 Agent 不得创建版本，但不要求
+项目全部 Agent 联测，不阻塞其他 Agent。board@8/protocol@5 身份模型项目的建版/测试选版
+不以旧 project_inits 设备/入口/联测为前置，不读取旧记录作为阻断；身份 Agent 只按有效
+Key+项目+角色/身份委派校验（如记录身份连通性检查也不得替代角色/Key/委派判定）。
+旧 A→B→A 演练兼容按旧接口清退规则删除。
 
 **判定**
 
-connectivity_check ⇒ key.auth_mode=key ∧ key.project_id=project
+legacy connectivity_check ⇒ key.auth_mode=key ∧ key.project_id=project
 ∧ key.subject_id ∈ project.agents ∧ entry.credential_ref=key.id
-；Key 吊销/入口停用/换绑 ⇒ 旧记录失效
+；Key 吊销/入口停用/换绑 ⇒ 旧记录失效；identity_model ⇒ 旧设备/入口/联测不作前置
 
 **反例**
 
-用另一 Agent 的 Key 或旧 X-Agent-Id 标签记录连通性校验；平台主动连接 Agent。
+用另一 Agent 的 Key 或旧 X-Agent-Id 标签记录连通性校验；平台主动连接 Agent；
+身份模型项目读取旧 project_inits/联测记录阻断建版或选版。
 
 #### R-INIT-007　onboard 的执行边界、授权与中断恢复
 
@@ -1396,19 +2273,25 @@ onboard ⇒ 空项目 ∧ 未受管 ∧ 默认预览 ∧ 管理口令授权写�
 
 **规则**
 
-联测成功向 init_connectivity_checks 追加记录，至少包含项目、Agent、Key、入口、设备与
-检查时间；联测失败在 write_audit 记录 action、target、result、error，不写成功证明。
-入口停用、凭据吊销或换绑后原证明失效，修复绑定后需重新联测。参与开发的主体不能负责
-本版独立测试验收；同机运行也须核验凭据、进程和数据隔离。
+旧契约受管试点联测成功向 init_connectivity_checks 追加记录，至少包含项目、Agent、Key、
+入口、设备与检查时间；联测失败在 write_audit 记录 action、target、result、error，不写
+成功证明。入口停用、凭据吊销或换绑后原证明失效，修复绑定后需重新联测。board@8/protocol@5
+身份模型项目不以旧 init_connectivity_checks 作为建版/选择测试责任的门槛；如记录身份
+连通性检查，须由 Agent 自身有效 Key 发起并留痕，失败写脱敏审计且不写成功证明、不得替代
+Key+角色+身份委派判定。参与开发的主体不能负责本版独立测试验收；同机运行也须核验凭据、
+进程和数据隔离。
 
 **判定**
 
-联测成功 ⇒ 追加 init_connectivity_checks（项目/Agent/Key/入口/设备/时间）
+legacy联测成功 ⇒ 追加 init_connectivity_checks（项目/Agent/Key/入口/设备/时间）
 ；失败 ⇒ write_audit 且无成功证明；停用/吊销/换绑 ⇒ 旧证明失效
+；identity_model ⇒ 旧 init_connectivity_checks 不阻断建版/选版；如记录身份连通性
+检查须自身Key+留痕，失败脱敏审计，不替代角色/Key/委派判定
 
 **反例**
 
-联测失败仍写成功证明；凭据吊销/换绑后沿用旧联测记录。
+联测失败仍写成功证明；凭据吊销/换绑后沿用旧联测记录；身份模型项目要求旧联测记录才能
+建版/选版，或允许其他 Agent/无 Key 代发身份连通性检查。
 
 #### R-LIFE-001　范围调整退回第2灯且保留用例与状态
 
@@ -1457,6 +2340,469 @@ split_apply ⇒ 确认单含承接需求+拆分记录 ∧ confirm 匹配
 
 split 绕过 tf-register/确认单直接写；两段写入非原子；确认号不匹配仍写；
 split 自动改版本关联。
+
+#### R-DEL-153-001　当前或历史版本范围引用对象禁止物理删除
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`, `backend/tests/test_gate_integrity_064.py`, `backend/tests/test_bug_fields_057.py`
+
+**规则**
+
+独立需求、依赖需求或已知缺陷被任一版本（含 planned/sealed/released/dropped、六灯历史
+done）的「独立需求管理」「依赖需求管理」「关联的已知bug」或「本版发现」引用时禁止
+物理删除；单条删除、批量删除与生命周期入口在任何落库前统一拒绝，错误按对象类型与
+编号说明原因且零业务写入。
+
+**判定**
+
+referenced(object, current_or_historical_version) ⇒ delete 拒绝 ∧ 零写入
+∧ 错误含对象类型与编号；批量任一项被引用 ⇒ 整批回滚
+
+**反例**
+
+删除被引用对象后需求回读 404；版本范围悬空；未引用项先被批量部分删除；
+仅拒绝当前版本引用而放过历史版本引用。
+
+#### R-DEL-153-002　本版发现与首次发现/解决版本历史引用不可删除
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`, `backend/tests/test_gate_integrity_064.py`, `backend/tests/test_found_bug_empty_guard_155.py`
+
+**规则**
+
+缺陷被任一版本「本版发现」关系、缺陷发现版本号或解决版本号引用时，无论处置前、
+处置后、缺陷测试 passed/closed 或版本状态如何，均禁止物理删除；不得静默脱钩或
+使本版发现关系、⑥与发布条件由阻断变通过；关系与首次发现版本保留。
+
+**判定**
+
+bug referenced_by found/version_history ⇒ delete 拒绝 ∧ 本版发现关系保留
+∧ ⑥/发布条件/发布状态不变；删缺陷不触发脱钩
+
+**反例**
+
+删除缺陷时自动移出本版发现使发布条件变真；缺陷关闭后解除保护；
+登记失败后删除缺陷清空发现关系。
+
+#### R-DEL-153-003　批量删除混合被引用对象整批前置校验零写入
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`
+
+**规则**
+
+批量删除包含被引用与未引用对象时，写入前统一校验所有删除目标；任一目标被引用则整批
+拒绝/回滚，不得先删除未引用对象或留下半成品；全部未引用对象批量删除保持成功。
+
+**判定**
+
+batch_delete ∧ any(referenced) ⇒ 整批拒绝 ∧ 零写入；all(unreferenced) ⇒ 成功
+
+**反例**
+
+批量中未引用对象先被删除后被引用对象报错；正常项部分成功。
+
+#### R-DEL-153-004　历史终态版本引用不因关闭发布或新版本未引用解除
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`
+
+**规则**
+
+对象仅被已 dropped、released、sealed 或六灯完成的旧版本引用、当前活动版本未引用时，
+仍按当前或历史版本引用保护拒绝物理删除；历史引用、首次发现/解决版本与交付发布
+封存事实不因版本关闭/发布/新版本未引用而解除。
+
+**判定**
+
+referenced_by historical_version ⇒ delete 拒绝 ∧ 历史关系/首次发现/交付发布事实不变
+
+**反例**
+
+历史 dropped/released/sealed 版本引用对象被删除；新版本未引用即解除旧引用保护。
+
+#### R-DEL-153-005　存量悬空引用在阶段推进与阶段 gate 明确报编号阻断
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`
+
+**规则**
+
+版本范围字段（独立需求管理/依赖需求管理/关联的已知bug）或本版发现指向不存在对象的
+存量悬空引用存在时，推进任一受影响阶段或调用阶段 gate 均拒绝并明确报出缺失对象的
+类型与具体编号；不得静默按 0/0、空集合或已满足处理，灯位保持不变；正常无悬空版本
+仍按既有规则推进。
+
+**判定**
+
+dangling_reference ∧ stage_advance/gate ⇒ 拒绝 ∧ 错误含缺失类型+编号
+∧ 灯位不变；no_dangling ⇒ 既有判定不变
+
+**反例**
+
+悬空引用被计算字段忽略后阶段仍 done；错误只报总数不报缺失编号；
+正常版本被误伤阻断。
+
+#### R-DEL-153-006　存量悬空引用阻断发布预检与正式发布
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`
+
+**规则**
+
+版本存在范围对象缺失或本版发现指向缺失对象时，发布预检与正式发布均拒绝并列出全部
+可识别悬空对象编号；不得因六灯历史 done、完成率 0/0、非零执行数量或历史版本形态
+放行；发布状态、交付状态与封存原件保持不变。
+
+**判定**
+
+dangling_reference ⇒ release_preflight/release 均拒绝 ∧ 报全部可识别编号
+∧ 发布/交付状态不变
+
+**反例**
+
+悬空版本因六灯 done 或 0/0 通过预检；正式发布成功改变状态；只报部分缺失编号。
+
+#### R-DEL-153-007　无悬空正常版本不被误伤且只读/无关编辑不修复
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`
+
+**规则**
+
+范围对象全部存在且无悬空关系时，阶段推进、预检与发布保持既有正常判定；存量悬空存在
+但尚未推进到受影响阶段时，只读查询与无关说明字段编辑不得自动清空、补造或修复关系，
+后续阶段推进、预检与发布仍继续报原悬空编号。
+
+**判定**
+
+no_dangling ⇒ 不误伤；dangling ∧ read/edit_unrelated ⇒ 关系原样保留
+∧ 后续 gate/release 仍报原编号
+
+**反例**
+
+正常版本被悬空门禁误拦；修改无关说明时自动删除悬空项或补造对象掩盖异常。
+
+#### R-DEL-153-008　生命周期动作保留历史对象行且 cleanup 不得物理删除
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`
+
+**规则**
+
+被引用对象只能通过 unlink/drop 等受管生命周期动作处理：仅按既有语义解除当前有效关系
+或标记 dropped，不物理删除对象行，保留首次发现版本、执行记录、验收事实、交付/发布与
+顺延账本；cleanup 等受管动作不得借清理物理删除或绕过历史引用保护。
+
+**判定**
+
+unlink/drop/cleanup ⇒ 对象行保留 ∧ 历史关系/首次发现/交付发布/账本保留
+∧ 后续物理删除仍被历史引用保护拒绝
+
+**反例**
+
+cleanup 直接删除对象行；drop 物理删除需求/缺陷；unlink 清空首次发现版本或历史证据。
+
+#### R-DEL-153-009　未引用对象保持既有删除语义
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`, `backend/tests/test_bug_fields_057.py`
+
+**规则**
+
+未被任何当前或历史版本范围、本版发现、缺陷历史关系或账本引用的对象保持既有可删除
+语义；删除引用保护不扩大到从未被引用的正常对象。
+
+**判定**
+
+never_referenced(object) ⇒ delete 保持既有成功语义
+
+**反例**
+
+未引用对象被新保护误拒绝；正常删除后重建路径被阻断。
+
+#### R-DEL-153-010　旧契约历史项目引用保护与只读兼容
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`, `backend/tests/test_bug_fields_057.py`, `backend/tests/test_gate_integrity_064.py`
+
+**规则**
+
+旧契约 board@5/6/7 与显式迁移项目按既有绑定读取，不因缺新字段误套新契约双状态/发现
+规则，不误写新字段或破坏历史事实；已引用对象仍受历史引用保护，未引用对象保持既有
+删除语义；139/145/146/152/DEP-25-BR 与旧契约回归不退化。
+
+**判定**
+
+legacy_contract ⇒ 读取/删除兼容既有语义 ∧ 不补写新字段 ∧ 历史事实不变
+∧ referenced 仍受保护 ∧ 既有回归全绿
+
+**反例**
+
+旧项目缺字段被误判数据异常；删除历史项目对象触发补写新契约字段；
+为兼容放开被引用对象物理删除。
+
+#### R-DEL-153-011　引用保护统一覆盖三类对象与历史状态回归
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_object_delete_scope_153.py`
+
+**规则**
+
+引用保护统一覆盖独立需求、依赖需求、已知缺陷；单条删除、批量删除、阶段推进、
+发布预检、正式发布与生命周期入口使用同一引用/悬空判定；保留失败审计并脱敏，
+不新增直接改库或伪造关系绕过的路径；既有 139/145/146/152/DEP-25-BR 回归同步通过。
+
+**判定**
+
+三类对象 × 全入口一致拒绝/保留 ∧ 失败审计脱敏 ∧ 全量/静态/前端回归通过
+
+**反例**
+
+只保护独立需求不保护依赖/缺陷；某入口漏判；失败审计泄漏 Key；
+为测试直接改库绕过保护。
+
+#### R-DUP-154-001　已验收/六灯 done 的较早持有版本不可作为 cleanup 目标
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+较早且已验收/六灯 done 的原始持有版本即使属于重复挂载方也不得作为 cleanup 目标；
+清理请求拒绝且零业务写入，原计划挂载、完成率（如 8/10）、验收事实与发布预检阻断
+结果保持不变；仅后续重复版本可被清理。
+
+**判定**
+
+target = earliest/accepted/closed holder ⇒ cleanup 拒绝 ∧ 零写入
+∧ 原计划/完成率/预检结果不变 ∧ 后续重复版本可合法清理
+
+**反例**
+
+清理已验收版本使 8/10 变 8/8；预检由 400 变 200；验收事实被改写。
+
+#### R-DUP-154-002　技能端与服务端统一保留最早持有版本
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+技能端与服务端使用同一最早持有/最早版本判定逻辑；保留版本原计划受保护，不因清理
+范围更大、完成率更高或显式候选参数改变保留对象；只允许从后续重复版本清理重复挂载，
+拒绝路径零写入。
+
+**判定**
+
+keep = min_semver(holders) 在技能端与服务端一致
+∧ 显式候选/完成率/清理范围不得替换 keep ∧ 仅后续重复版本可清理
+
+**反例**
+
+以清理范围更大或显式候选选择后续版本为保留对象；技能与后端保留判定不一致。
+
+#### R-DUP-154-003　多后续版本逐一或批量 cleanup 仅移除显式目标
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+多后续重复版本逐一或批量 cleanup 只移除显式目标版本上的重复挂载，最早版本原计划、
+非目标版本范围、顺延账本与历史证据不变；回执包含目标版本、对象清单与影响范围；
+批量任一目标只读/冲突/不存在时整批零写入无部分清理。
+
+**判定**
+
+targeted_cleanup ⇒ removed 仅落在显式目标 ∧ 非目标版本/账本/历史不变
+∧ 批量任一异常 ⇒ 整批零写入
+
+**反例**
+
+清理误伤非目标版本；批量部分成功；顺延账本或历史证据被改。
+
+#### R-DUP-154-004　已验收/已闭合原计划/sealed/released/dropped 版本 cleanup 只读边界
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+已验收/已闭合原计划及发布状态 sealed/released/dropped 版本即使为后续重复方也不得
+作为 cleanup 目标；单条与批量请求按只读边界拒绝且零业务写入，保留其范围、原计划、
+验收事实、交付/发布/封存原件与历史记录。
+
+**判定**
+
+target.readonly(accepted|closed|sealed|released|dropped) ⇒ cleanup 拒绝 ∧ 零写入
+∧ 历史/交付/封存原件/发布记录完整不变
+
+**反例**
+
+后续重复的 sealed/released/dropped 版本被清理；交付/验收历史被改写。
+
+#### R-DUP-154-005　cleanup 预览与 dry-run 报告完整且零写入零备份
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+cleanup 预览/--dry-run 报告保留版本及依据、拟清理目标版本、对象编号、原计划/范围
+影响范围、拒绝项与歧义信息；预览全程零业务写入、零备份、零审计变化、零灯位变化，
+不替代应用确认。
+
+**判定**
+
+preview/--dry-run ⇒ 报告 keep/basis/targets/objects/impact/rejections/ambiguity
+∧ 业务行/范围/灯位/备份/审计/business_changes 不变
+
+**反例**
+
+预览写备份或审计；预览缺保留版本/依据；预览失败仍写灯位或业务行。
+
+#### R-DUP-154-006　cleanup 应用先备份后审计再同事务清理且失败整批回滚
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+cleanup 应用在清理前固化受影响行/关系/原计划事实备份，并写入含保留版本、目标版本、
+对象清单、操作号、操作者、原因、时间的变更审计，再按同一事务清理；备份/审计/清理
+任一步失败整批回滚零写入，无半清理或孤儿备份，失败审计脱敏不泄露密钥。
+
+**判定**
+
+apply 成功 ⇒ backup 固化 ∧ audit 含完整字段 ∧ 清理成功
+；任一故障注入 ⇒ 业务零写入 ∧ 无半清理/孤儿备份 ∧ 失败审计脱敏
+
+**反例**
+
+先清理后备份；审计缺操作号/原因/对象；失败留下半清理或孤儿备份；错误泄露 Key。
+
+#### R-DUP-154-007　预览后状态或基线变化时旧预览旧确认冲突拒绝
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+应用时在同一事务内按当前状态重校验保留版本、目标只读边界、生命周期窗口、重复挂载
+事实与预期基线/修订；预览后目标/保留版本被验收、封版、发布、范围变更、新增重复
+挂载或修订变化时，旧预览/旧确认按冲突拒绝零写入并要求重新预览确认。
+
+**判定**
+
+current_state != preview_baseline ∨ state_changed ⇒ 409/拒绝 ∧ 零写入
+∧ 重新预览确认后可合法应用
+
+**反例**
+
+旧确认沿用旧选择清理已变化版本；状态变化仍成功；部分写入。
+
+#### R-DUP-154-008　最早持有或等价候选存在歧义时停止并报告交用户决策
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+多个候选无法唯一判定最早持有版本、多个等价候选、缺少可信历史持有依据或保留/目标
+方向不明确时，cleanup 预览与执行均停止并报告候选版本与歧义原因；不得猜测保留版本、
+不得部分清理或静默丢弃候选，原始关系保持只读可查。
+
+**判定**
+
+ambiguity(holders/order/history) ⇒ 预览/应用停止报告候选与原因 ∧ 零清理/备份/灯位写入
+∧ 原始关系保留可查
+
+**反例**
+
+自动猜测保留版本；部分清理；静默丢失候选；改写原始关系。
+
+#### R-DUP-154-009　已验收/已闭合原计划版本不可经普通写、批量写或 unlink/drop 旁路摘除
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+已验收/已闭合原计划版本不得经普通行写、批量写、unlink、drop 或非受管 cleanup 摘除
+原计划需求；各入口统一按只读/范围写保护拒绝且零写入，原计划、完成率、预检结果、
+灯位与历史不变，不得绕过受管 cleanup 的保留版本、预览、备份与审计边界。
+
+**判定**
+
+readonly_version ∧ (PATCH|batch|unlink|drop|unmanaged cleanup) ⇒ 拒绝 ∧ 零写入
+∧ 原计划/完成率/预检/灯位/历史不变
+
+**反例**
+
+通过 drop 或普通 PATCH 摘除已验收版本需求；预检结果被改写；绕过备份/审计。
+
+#### R-DUP-154-010　无重复挂载 cleanup 幂等且活动版本合法生命周期保持
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+不构成重复挂载或目标已无重复挂载时，受管 cleanup 预览与应用按幂等语义报告无变化，
+不产生额外业务变更、审计噪声、备份或灯位变化；正常未验收活动版本的合法 unlink/drop/
+cleanup 生命周期、窗口、退灯与账本语义保持。
+
+**判定**
+
+no_duplicate(target) ⇒ cleanup 无业务变更/无额外审计备份/无退灯
+∧ 正常活动版本 unlink/drop/cleanup 行为保持
+
+**反例**
+
+无重复场景写备份/审计或退灯；引用保护误伤正常活动版本生命周期。
+
+#### R-DUP-154-011　旧契约与迁移历史项目按显式绑定兼容 cleanup
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/process/lifecycle.yaml`
+- 校验测试：`backend/tests/test_cleanup_original_plan_154.py`
+
+**规则**
+
+旧契约 board@5/6/7 或迁移历史项目按原有契约与显式迁移边界读写/cleanup，不误套
+board@8 新字段与新清理规则、不静默改绑或改写历史原计划与验收事实；board@8 才启用
+154 新清理边界，139/144/145/146/147/152/DEP-25-BR 既有回归语义保留。
+
+**判定**
+
+legacy_contract ⇒ 按既有绑定/旧语义兼容 cleanupy ∧ 不误套 board@8 字段/规则
+∧ 既有回归全绿
+
+**反例**
+
+旧契约项目被套 board@8 cleanup 新规则；静默迁移/改绑；历史计划被改写。
 
 #### R-MIG-001　旧项目字段迁移幂等且保留值
 
@@ -1750,27 +3096,38 @@ tf-init 创建版本或自动编号；空版本被推进测试设计；未确认
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine, skill
 - 来源文件：`docs/rules/current/process/plan.yaml`
-- 校验测试：`backend/tests/test_version_create_083.py`, `backend/tests/test_rules_v2_process_cases_106.py`
+- 校验测试：`backend/tests/test_version_create_083.py`, `backend/tests/test_rules_v2_process_cases_106.py`, `backend/tests/test_identity_scope_128.py`, `backend/tests/test_identity_111_113.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
 
 **规则**
 
-只有已联测、具有唯一有效受管入口的开发 Agent 能通过 tf-dev-plan 建版。读 project_inits.agents、
-entries、managed_pilot，api_keys 与 init_connectivity_checks 核对当前主体为开发角色且联测有效；
-读 ver.版本号、indep.编号、dep.编号、bug.编号与发现版本号，不得重复分配需求或挂入本版发现的
-缺陷。建版本写 ver 版本号、发布状态=planned、六灯 todo，并按类型写独立需求管理、依赖需求管理、
-关联的已知bug；version_delegations 写 project_id、version_id、revision、project_revision、
-dev_agent、dev_entry、source=creator、status=dev_ready，test_agent/test_entry 暂空。
-建版事务失败时，版本行、责任和关联一起回滚；此前已成功登记的需求仍可用原编号挂接。
+建版资格按项目契约绑定分支判定，开发责任与建版事务统一：
+board@8/protocol@5 身份模型项目：仅按有效 API Key 绑定的项目、active 开发 Agent 角色、
+版本窗口与范围规则判定；不读取/不要求旧 project_inits、managed_pilot、设备、入口或联测。
+版本委派写 dev_agent=建版开发 Agent、dev_entry=None；唯一 active 测试 Agent 默认绑定
+test_agent=该 Agent、test_entry=None、source=creator、status=effective；存在多个 active
+测试 Agent 时 test_agent 暂空、status=dev_ready，由测试 Agent 后续显式 --select 建立唯一责任。
+旧契约 board@5/6/7 受管试点项目：保留既有校验——项目已启用受管试点、创建者有唯一有效受管
+入口、已完成当前有效联测且为开发 Agent；缺任一拒绝并保持既有错误语义，不放宽、不回退无
+Key/旧 X-Agent-Id 放行；version_delegations 写 dev_agent/dev_entry、source=creator、
+status=dev_ready，test_agent/test_entry 暂空。
+两类分支均读 ver.版本号、indep./dep./bug 编号与发现版本号，不得重复分配需求或把本版发现
+缺陷挂入关联的已知bug；建版写 ver 版本号、发布状态=planned、六灯 todo，并按类型写独立需求
+管理、依赖需求管理、关联的已知bug。建版成功后在同一事务内按有效委派幂等生成初始开发工作
+W-first-<project>-<version>（已存在不重复创建）。建版事务失败时版本行、责任、范围与初始
+工作整体回滚，不留孤儿记录；此前已成功登记的需求仍可用原编号挂接。
 
 **判定**
 
-create_version ⇒ caller.role=dev ∧ connectivity ∧ 唯一有效入口
-∧ ver 写 planned+六灯 todo ∧ version_delegations 写 creator/dev_ready/test 空
+create_version ⇒ (identity_model ∧ Key项目匹配 ∧ active dev角色 ∧ 版本窗口/范围有效
+∧ dev_entry=None ∧ 唯一active测试Agent默认effective/多测试Agent待选dev_ready)
+∨ (legacy受管试点 ∧ dev角色 ∧ 唯一有效入口 ∧ 当前有效联测 ∧ version委派dev_ready)
+∧ ver写planned+六灯todo ∧ 范围关系同事务 ∧ 有效委派幂等生成W-first
 ∧ 失败整体回滚；不得重复分配需求/挂入本版发现缺陷
 
 **反例**
 
-未联测或测试 Agent 建版；建版失败留下版本行或责任行；把本版发现缺陷挂入关联的已知bug。
+身份模型建版仍要求旧 project_inits/联测/入口；旧契约缺 managed_pilot/入口/联测被放行；
+测试 Agent 建版；建版失败留下版本/责任/孤儿工作；把本版发现缺陷挂入关联的已知bug。
 
 #### R-REG-001　需求登记不挂版本
 
@@ -2020,7 +3377,7 @@ Agent 读规格用户故事、验收场景或缺陷复现说明设计可执行�
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/release.yaml`
 - 旧编号：`P27`
-- 校验测试：`backend/tests/test_release_close_092.py`
+- 校验测试：`backend/tests/test_release_close_092.py`, `backend/tests/test_found_bug_empty_guard_155.py`
 
 **规则**
 
@@ -2035,6 +3392,9 @@ planned 且未封版的过程稿；重放已发布版本只补做清理，不重
 已发布或已封版拒绝，重复关闭已关闭版本不改记录。--close-drafts --before X 只关闭
 版本号低于 X 的过程稿（不含 X）； --close-drafts 不带 --before 时不限版本号，包含
 符合条件的未来计划；批量关闭不能与 --version 同用。--close/--close-drafts 需 --apply 和 --reason。
+本版发现关系非空时，无论⑥为 todo/doing/failed/done，普通关闭与批量关闭均拒绝且零写入，
+不得因⑥已 failed 放宽；关系/计数不一致视为数据异常拒绝并报告；批量关闭写入前整批校验，
+任一版本阻断则整批零写入；仅专门缺陷处置可按 DEP-25-BR 关闭版本。
 
 **判定**
 
@@ -2042,18 +3402,21 @@ release_apply ⇒ gate ∧ 版本号一致 ∧ 干净树 ∧ tag+push ∧ GitHub
 ∧ released+发布时间 ∧ 自动关闭更低 planned 未封版过程稿
 ；close ⇒ planned ∧ 未封版 ∧ dropped+理由+时间；released/已封版拒绝
 ；close-drafts ⇒ --before 排除 X / 无 --before 含未来计划；不与 --version 同用
+；本版发现非空/关系计数异常 ⇒ close/close-drafts 拒绝零写入（不因⑥failed 放宽）
+；批量任一阻断 ⇒ 整批零写入
 
 **反例**
 
 发布仍构建镜像/软件包或部署；关闭已发布/已封版版本；关闭无理由/时间；
 重复关闭改写记录；重放已发布版本重复创建标签/Release；不清理更低过程稿。
+本版发现非空且⑥failed 时普通关闭成功；批量关闭部分版本被关闭；关系计数异常被静默按空放行。
 
 #### R-REL-002　发布写 released 必须经发布领域命令
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine
 - 来源文件：`docs/rules/current/process/release.yaml`
 - 旧编号：`P31`
-- 校验测试：`backend/tests/test_release_guard_115.py`, `backend/tests/test_audit_p0_097.py`
+- 校验测试：`backend/tests/test_release_guard_115.py`, `backend/tests/test_audit_p0_097.py`, `backend/tests/test_object_delete_scope_153.py`, `backend/tests/test_found_bug_empty_guard_155.py`
 
 **规则**
 
@@ -2063,24 +3426,31 @@ POST /api/agent/projects/{p}/versions/{v}/release 写入；tf-release --apply �
 computed_values 有效值（override 优先）并同时检查本版发现关系，本版发现数非 0 或关系非空
 则拒绝；查询 deliveries/by-version 的 HTTP200 裸交付对象即视为已封版，404 为未封版；
 通用行写仍不得置 released，released→planned 仍禁止。
+新契约字段存在但关系空/无值且计数 0 时视为无发现正常版本；关系/计数不一致视为数据异常
+拒绝并报告实际值；旧契约缺字段按兼容逻辑。版本范围/本版发现存在悬空引用时拒绝并列出
+缺失对象类型与编号，不因六灯 done/0/0 放行。
 
 **判定**
 
 tf_release_apply ⇒ git tag+push+GitHub Release ∧ POST version/release(领域命令)
 ∧ 六灯 done ∧ 有效发现数=0 ∧ 本版发现空 ⇒ released
 ；sealed 探查=HTTP200 交付对象；generic write released ⇒ 拒绝
+；悬空引用/发现关系非空/关系计数异常 ⇒ release 拒绝并报具体编号与值
+；新契约空/0 ⇒ 正常判定；旧契约缺字段 ⇒ 兼容
 
 **反例**
 
 tf-release 用通用 PATCH 写 released 被拒/绕过发布命令；只读 row_records 导致发现数校验失效；
 把 200 裸交付当 failed 导致封版跳过；released 改回 planned。
+悬空范围对象被静默按 0/0 放行发布；关系非空计数 0 被当作无发现发布；
+新契约空本版发现被误关版；旧契约缺字段被误判新契约异常。
 
 #### R-REL-003　交付资格统一与发现数 fail-closed
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine
 - 来源文件：`docs/rules/current/process/release.yaml`
 - 旧编号：`P35`, `B5-69`
-- 校验测试：`backend/tests/test_audit_p0_097.py`, `backend/tests/test_audit_p1_104.py`
+- 校验测试：`backend/tests/test_audit_p0_097.py`, `backend/tests/test_audit_p1_104.py`, `backend/tests/test_manifest_lifecycle_152.py`, `backend/tests/test_object_delete_scope_153.py`, `backend/tests/test_found_bug_empty_guard_155.py`
 
 **规则**
 
@@ -2089,24 +3459,34 @@ tf-release 用通用 PATCH 写 released 被拒/绕过发布命令；只读 row_r
 归档原件摘要；封版版本经版本发布命令同时写版本与交付 released。发现数字段缺失、无有效
 计算值、非整数、负值或发现关系非空一律拒绝发布；tf-release 在标签/GitHub Release 前调用
 后端只读预检，记账后刷新回读状态/时间，不一致或未知时不关闭过程稿。⑤⑥在用例清单非空时
-逐条核对本版本执行记录覆盖、前缀/用例号/用例关联一致、无重复错链，清单外记录报告拒绝；
-④核对清单（缺失/重复/引用不存在拒绝，有范围且无 run 时不能为空），④后或封版后通用写
-不得改用例清单/测试用例（仅授权测试执行命令 version.test_runs.materialize 可据闭合设计
-清单追加 run 并窄放行更新版本.测试用例），已发布冻结含用例清单；封版 manifest 优先取
+逐条核对当前版本.用例清单每个成员有执行记录覆盖（前缀/用例号/用例关联一致、无重复错链），
+执行状态 done 且结果 pass 或有效放行；历史多余执行记录仅保留可查，不补当前缺项，也不因
+数量相等放行；④核对清单（缺失/重复/引用不存在拒绝，有范围且无 run 时不能为空），④闭合后
+普通追加永久冻结（普通退回④不解除历史冻结），仅授权测试命令 version.test_runs.materialize
+可按闭合设计清单追加 run 并窄放行更新版本.测试用例，授权 manifest/adjust 仅用于未封版/
+未发布版本且使⑤⑥及原⑥验收结论失效并写原因/预期修订；已封版/已发布默认拒绝调整，已发布
+冻结含用例清单；封版 manifest 优先取
 设计清单用例与最低验收项。版本 gate = and(stage_done == true, found_count == 0)；
 spec_done/change_done/bug_clear 仅展示，不直接参与 gate。
+新契约空/无值/计数 0 视为无发现可正常预检；关系/计数不一致为数据异常拒绝并报告双方值；
+存量范围/本版发现悬空引用拒绝并列出全部缺失对象编号；旧契约缺字段按兼容及 096/097 口径。
 
 **判定**
 
 ⑥/交付发布/版本发布 ⇒ 同一 delivery_eligibility_problems
 ；封版版本发布 ⇒ version+delivery 同事务 released
 ；缺/无效 found_count 或关系非空 ⇒ release 拒绝
-；tf-release 预检后 tag+Release+回读一致才清理；⑤⑥覆盖清单；④后用例清单冻结
+；tf-release 预检后 tag+Release+回读一致才清理；⑤⑥/发布按当前清单逐成员有效执行覆盖；
+历史多余 run 保留不补缺；④后用例清单永久冻结，仅授权调整且⑤⑥失效重验
+；悬空引用/发现关系非空/关系计数异常 ⇒ 预检与发布拒绝报具体编号/值，状态不变
+；新契约空/0 ⇒ 不误拦；旧契约缺字段 ⇒ 兼容
 
 **反例**
 
 独立反例失败仍⑥done；⑥后失败仍发布；两个发布入口分叉；缺发现数字段发布；
-设计清单 2 例只执行 1 例仍⑤done；④后改清单；封版按 run 而非设计清单。
+设计清单 2 例只执行 1 例仍⑤done；设计1例执行1例但成员不同仍通过；历史多余 run 替代
+当前清单缺项；④后或普通退回④后仍改清单；封版按 run 而非设计清单。
+悬空版本六灯 done 仍发布；关系非空计数 0 被当无发现；新契约空本版发现被缺陷处置关版。
 
 #### R-REL-004　发布状态写入边界
 
@@ -2675,22 +4055,33 @@ Agent 负责，仅有数量检查不能证明全覆盖；发现独立规格没�
 **规则**
 
 先选版，后实测。受管版本由测试 Agent 使用自己的项目凭据、在 TF_ENV=test 下执行。
-tf-test-implement --select 由测试 Agent 选版：版本 planned、未封版、①～④均为 done、
-⑤⑥均为 todo；测试 Agent 已联测、有唯一有效入口，且未负责或参与本版开发。
-在 version_delegations 追加修订，保留开发责任，写 test_agent、test_entry、
-source=test_select、status=effective；同一 Agent 和入口重复选版复用原委派，
-拒绝换人覆盖。选版不改灯位、测试版本号、两份清单，不建 run。
+旧契约 board@5/6/7 受管试点：tf-test-implement --select 由测试 Agent 选版——版本 planned、
+未封版、①～④均为 done、⑤⑥均为 todo；测试 Agent 已联测、有唯一有效入口，且未负责或参与
+本版开发；在 version_delegations 追加修订，保留开发责任，写 test_agent、test_entry、
+source=test_select、status=effective；同一 Agent 和入口重复选版复用原委派，拒绝换人覆盖。
+board@8/protocol@5 身份模型项目：仅按有效 API Key 绑定的项目、active 测试 Agent 角色、
+版本 planned/未封版与①～④推进窗口、身份项目 Agent/能力与版本委派判定；不读取旧
+project_inits/设备/入口/联测作为阻断。唯一 active 测试 Agent 在建版时默认绑定
+test_agent=该 Agent、test_entry=None、status=effective；存在多个 active 测试 Agent 时
+建版不随便绑定（test_agent/test_entry 暂空、status=dev_ready），须由测试 Agent 显式
+--select 建立唯一测试责任；同一测试 Agent 重复选版幂等复用原委派（不重复写委派/审计、
+不退灯），责任人变更按既有窗口/测试设计完成后的重置规则执行。两类契约选版均不改灯位、
+测试版本号、两份清单，不建 run，且测试 Agent 未负责或参与本版开发。
 
 **判定**
 
-select_test_agent ⇒ caller.role=test ∧ connectivity ∧ 仅有效入口
-∧ version.planned ∧ ①～④done ∧ ⑤⑥todo ∧ 未封版 ∧ 无既有 test_agent
-；只写委派；同 Agent/入口幂等；换人拒绝
+select_test_agent ⇒ (legacy受管试点 ∧ caller.role=test ∧ connectivity ∧ 仅有效入口
+∧ 无既有 test_agent/换人拒绝) ∨ (identity_model ∧ Key项目匹配 ∧ active test角色
+∧ 版本窗口/委派有效 ∧ 旧拓扑/联测不阻断；唯一active测试Agent建版默认effective，
+多测试Agent须显式select建立唯一责任；同Agent幂等)
+∧ version.planned ∧ ①～④done ∧ ⑤⑥todo ∧ 未封版 ∧ 测试Agent未参与本版开发
+；只写委派；不改灯位/测试版本号/清单、不建run
 
 **反例**
 
 开发 Agent 选版或参与开发后自测；选版时改节点、建 run 或改测试版本号；
-换人覆盖测试责任。
+旧契约换人覆盖测试责任；身份模型项目要求旧联测/入口阻断选版，或为多测试Agent
+随便默认绑定测试责任；唯一测试Agent重复select重复写委派/审计或退灯。
 
 #### R-TEST-002　测试实施从闭合用例清单生成 run 并记录实测
 
@@ -2725,29 +4116,49 @@ pass 必须有证据；全部执行完成后写 ver.测试=done；测试实施�
 - 状态：active ｜ 范围：universal ｜ 执行方：skill, engine
 - 来源文件：`docs/rules/current/process/test.yaml`
 - 旧编号：`P25`, `B5-62`, `T-09`, `V-09`
-- 校验测试：`backend/tests/test_test_accept_036.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
+- 校验测试：`backend/tests/test_test_accept_036.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`, `backend/tests/test_bugfix_v12339_progress_env.py`
 
 **规则**
 
-tf-test-check 只按 ver、run、case 判断测试结果，只读 ver/run/case，不读依赖需求/缺陷旁证，
-不自动登记变更回归 bug。通过条件为所有 run 执行状态=done 且每条 pass 或有效放行；
-执行状态≠done 视为未通过且不生成缺陷候选；done 且结果 fail/blocked/skip 且未有效放行
-视为未通过，每条 run 生成一条缺陷候选；有效放行要求 run.放行标记=waived 且批准人与
-理由均非空。必测用户旅程仍须独立实测通过，放行和空清单均不能代替。全部满足且
-本版发现为空时写 ver.测试验收=done；本版发现非空时⑥不得为 done，须由缺陷登记
-处置转为 failed + 发布状态 dropped 并写关闭理由/时间，测试验收尝试置 done 一律拒绝；
-不通过先写 ver.测试验收=failed，⑤保持 done；只有待执行项时没有缺陷候选；
---dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
+tf-test-check 只按 ver、run、case 判断 run 测试结果与缺陷候选，不把依赖需求/缺陷旁证作为
+run 通过/放行或变更回归的证据，不自动登记变更回归 bug；另按 R-ACCEPT-007 以只读有效范围
+视图检查 board@8 有效范围内对象测试状态是否全部 passed 或有效 na（dry-run 与 apply 判据
+一致；范围外/有效顺延/重挂载豁免不误报；不把对象状态当作 run 通过/放行/必测旅程的替代
+旁证）。版本进度只读接口 GET /api/projects/{project}/versions/{version}/progress 读取失败
+（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺少必要字段或响应格式异常）属于环境/
+接口读取错误，不是对象测试状态未闭环，也不是验收失败结论：dry-run 与 apply 均保持零灯位/
+业务写入（不写 ver.测试验收=failed/done），返回失败/未知三态语义（不静默成功），并输出
+接口路径/HTTP 状态、协调端 health/version 与 OpenAPI 检查、升级到包含该只读路由的当前
+构建或切换兼容协调端的可定位诊断；不输出 API Key/管理口令等凭据、不自动升级协调端。
+仅当 progress 正常返回 board@8 且有效范围对象测试状态未闭环（或其它业务判据不通过）时才
+进入不通过写 failed 流程；旧契约 mode=legacy 不误套双状态对象闭环。通过条件为所有 run
+执行状态=done 且每条 pass 或有效放行、有效范围内对象测试状态闭环；执行状态≠done 视为
+未通过且不生成缺陷候选；done 且结果 fail/blocked/skip 且未有效放行视为未通过，每条 run
+生成一条缺陷候选；有效放行要求 run.放行标记=waived 且批准人与理由均非空。必测用户旅程
+仍须独立实测通过，放行和空清单均不能代替。全部满足且本版发现为空时写 ver.测试验收=done；
+本版发现非空时⑥不得为 done，须由缺陷登记处置转为 failed + 发布状态 dropped 并写关闭
+理由/时间，测试验收尝试置 done 一律拒绝；业务不通过先写 ver.测试验收=failed，⑤保持 done；
+只有待执行项时没有缺陷候选；--dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
 
 **判定**
 
-test_check ⇒ 只读 ver/run/case；通过 ⇔ run 全 done ∧ 每条 pass/有效放行
+test_check ⇒ 只读 ver/run/case + 有效范围对象测试状态（不读对象作run旁证）；
+progress 读取失败 ⇒ 环境/接口错误 ∧ 不归类对象未闭环 ∧ dry-run/apply 零灯位写入且不写
+ver.测试验收=failed/done ∧ 失败/未知语义 ∧ 诊断含接口/HTTP、协调端 health/version/OpenAPI、
+升级或切换兼容协调端提示 ∧ 无凭据泄露；
+通过 ⇔ run 全 done ∧ 每条 pass/有效放行 ∧ board@8有效范围内对象测试状态全passed/有效na
 ∧ 必测旅程独立实测通过 ∧ 本版发现为空；本版发现非空 ⇒ ⑥不得 done；
-不通过 ⇒ 先写 failed ∧ 未确认不写 bug
+业务不通过 ⇒ 先写 failed ∧ 未确认不写 bug
 
 **反例**
 
-test-check 自动写 bug/登记变更回归 bug/读缺陷或依赖阻断验收；
+test-check 自动写 bug/登记变更回归 bug/把缺陷或依赖状态当作run通过或放行旁证；
+progress 404/401/403/5xx/超时/连接异常/非JSON/缺字段被归类为对象测试状态未闭环；
+progress 读取失败仍写⑥failed 或静默成功/未给协调端 health/version/OpenAPI 升级或切换提示；
+输出凭据或自动升级协调端；
+dry-run 不预检对象测试状态而 apply 才失败；范围外或有效顺延/重挂载豁免对象被误报；
+正常 board@8 未闭环/非法na对象未列出或 apply 未按既有不通过口径写 failed；
+旧契约 mode=legacy 被误套对象闭环；
 本版发现非空仍写到⑥done；未确认就写 bug；把待执行 run 当 bug 候选；放行缺少批准人或理由。
 
 #### R-TEST-004　tf-test-implement --to 2 两灯编排
@@ -3054,25 +4465,33 @@ board@8 契约字段 = template_board8 字段 ∧ 枚举/默认值一致 ∧ 漂
 
 契约与模板字段名或枚举不一致仍通过检查。
 
-#### R-SCHEMA-004　计算与关联展示切换到双状态字段
+#### R-SCHEMA-004　双状态字段进度口径与四类完成率统一
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine
 - 来源文件：`docs/rules/current/platform/dual-state.yaml`
-- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_known_bugs_scope_068.py`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_known_bugs_scope_068.py`, `backend/tests/test_original_plan_progress_144.py`, `backend/tests/test_progress_rates_dep26.py`
 
 **规则**
 
-board@8 版本表待清缺陷/发现关系的 status_field 指向缺陷测试状态；独立需求/依赖需求
-完成类计算按开发状态 done 判定，缺陷待清/已修复按测试状态 passed 判定，不继续读取旧字段。
+board@8 版本表待清缺陷/发现关系的 status_field 指向缺陷测试状态；需求进度统一区分四类
+口径：开发完成率 = 原计划成员中开发状态 done 数 / 原计划总数；测试通过率 = 原计划成员中
+测试状态 passed 数 / 原计划总数；原计划完成率 = 原计划完整成员真实测试 passed 数 /
+原计划总数（不因顺延/重挂缩减分母、不以开发 done 代替或兜底，来源版本使用首次结论快照）；
+有效交付范围完成率单独按当前有效范围成员的真实测试 passed 判定。有效 na 单列、不冒充
+passed、不计入测试通过/原计划完成；测试未开始时测试通过率与原计划完成率显示未开始/0，
+不回看开发状态；已知缺陷待清/已修复仍按测试状态 passed 判定，不误套需求口径，不继续读取旧字段。
 
 **判定**
 
-任务/依赖计算 source 使用 开发状态；缺陷待清 ratio/rollup 与 ver.found/ver.bugs
-status_field 使用 测试状态；不引用旧状态字段
+需求关系 source 使用 开发状态/测试状态；四类指标分别按启动口径计算且不互相替代；
+有效 na 单列且不计 passed/完成；测试未开始不改用开发 done 兜底；缺陷待清 ratio/rollup
+与 ver.found/ver.bugs status_field 使用 测试状态且不被需求口径误套；不引用旧状态字段
 
 **反例**
 
-board@8 计算或关联仍按旧 `状态` 字段判定，导致显示与实际闭环不一致。
+board@8 计算或关联仍按旧 `状态` 字段判定；测试未开始时用开发 done 显示通过/完成；
+pending/doing/failed/na 被回看开发状态计入通过或原计划完成；有效 na 冒充 passed 或
+测试通过率/原计划完成率因重挂缩分母或改口径，导致显示与实际闭环不一致。
 
 #### R-SCHEMA-005　旧项目保持旧字段只读兼容
 
@@ -3269,26 +4688,52 @@ doing/failed 误阻断开发节点。
 
 ④要求缺陷测试状态=passed 才通过；④代写测试状态/测试验收。
 
-#### R-ACCEPT-007　⑤⑥与发布按测试状态闭环
+#### R-ACCEPT-007　⑤按执行完成、⑥与发布按测试通过闭环
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine, skill
 - 来源文件：`docs/rules/current/platform/dual-state.yaml`
-- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_skill_dual_state_121.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`
+- 校验测试：`backend/tests/test_dual_state_117_118.py`, `backend/tests/test_skill_dual_state_121.py`, `backend/tests/test_found_bug_version_disposal_dep25.py`, `backend/tests/test_acceptance_gates_dep27.py`, `backend/tests/test_bugfix_v12339_progress_env.py`
 
 **规则**
 
-board@8 项目⑤⑥/发布预检/正式发布按有效范围内未闭环对象测试状态判定：存在 pending/
-doing/failed（且无有效顺延豁免）或 na 缺当轮裁决字段时拒绝并列出对象；全部 passed 或
-有效 na 后允许；本版发现非空时⑥不得 done，按 DEP-25-BR 处置为 failed+dropped。
+board@8 项目按阶段区分测试口径（与 145-AR FR-003 一致）：⑤开始不要求有效范围内对象
+测试状态全部 passed、不要求测试结论闭环或⑥已完成；要求测试责任有效、①至④就绪、有效
+范围与顺延/重挂载记录有效。⑤完成只要求闭合版本.用例清单每条用例有对应 run 且全部
+run.执行状态=done（pass/fail/blocked/skip 均算已执行并留证），不要求全部 pass 或对象
+测试状态全部 passed。⑥测试验收与发布预检/正式发布才要求当前清单每条 run 全部 done
+且 pass 或带有效放行（放行标记=waived 且批准人、理由非空，结果变化后重核）、必测用户
+旅程独立实测通过、本版发现为空，并按有效范围内对象测试状态闭环（存在 pending/doing/
+failed 且无有效顺延豁免，或 na 缺当轮不适用理由/裁决人/测试证据时拒绝并列出对象；全部
+passed 或有效 na 允许；有效 na 仅作不适用闭环，不冒充 passed，不替代必测旅程或 run
+通过结论）。技能与引擎使用同一判据：tf-test-check 在 dry-run 与 apply 均以只读有效范围
+视图预检对象测试状态闭环，未闭环/非法 na 时列出对象、不返回成功、不写⑥done；对象状态
+不得当作 run 通过/有效放行/必测旅程的替代旁证。版本进度只读接口 /progress 读取失败
+（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺必要字段或响应格式异常）属于环境/
+接口读取错误，与对象测试状态未闭环/验收失败严格区分：dry-run/apply 均零灯位/业务写入
+（不写 ver.测试验收=failed/done），返回失败/未知语义并输出接口路径/HTTP 状态、协调端
+health/version 与 OpenAPI 检查、升级到含该只读路由当前构建或切换兼容协调端的提示，
+不输出凭据、不自动升级协调端；旧契约 mode=legacy 不误套双状态对象闭环。本版发现非空时
+⑥不得 done，按 DEP-25-BR 处置为 failed+dropped。
 
 **判定**
 
-⑤⑥/发布门禁检查对象测试状态闭环 ∧ 有效 na 三字段齐备；本版发现非空 ⇒ ⑥≠done
+⑤开始 ⇒ 有效测试责任 ∧ ①-④就绪 ∧ 有效范围/顺延有效（不要求对象测试全 passed/⑥done）；
+⑤完成 ⇒ 闭合清单每条有 run ∧ run 全 done（含 fail/blocked/skip）；
+⑥/发布 ⇒ 当前清单 run 全 done ∧ (pass ∨ 有效放行三字段齐备) ∧ 必测旅程独立通过 ∧
+本版发现为空 ∧ 有效范围内对象 passed ∨ 有效 na 三字段齐备；本版发现非空 ⇒ ⑥≠done
+；tf-test-check dry-run/apply 同判据只读预检对象闭环，未闭环/非法na列出对象且不写done
+；progress 读取失败 ⇒ 环境/接口错误，零灯位写入（不写⑥failed/done）、失败/未知语义、
+诊断含接口/HTTP/health/version/OpenAPI/升级或切换兼容协调端提示、无凭据/不自动升级
 
 **反例**
 
-存在测试状态 pending/doing/failed 的范围内对象仍⑥done/发布；把无理由 na 当通过；
-本版发现非空仍写⑥done。
+⑤开始因对象测试状态 pending/doing/failed 或⑥未 done 提前拒绝；⑤完成要求全部 run pass
+或对象测试状态全 passed；⑥/发布存在未通过 run 无有效放行、放行缺批准人/理由或结果改变
+未重核、必测旅程未独立通过仍 done；把无理由 na 当 passed/替代旅程或 run；本版发现非空
+仍写⑥done；tf-test-check dry-run与apply对对象测试状态闭环判定不一致或对象状态替代run证据；
+/progress 404/401/403/5xx/超时/连接异常/非JSON/缺字段被归为对象未闭环并写⑥failed，或缺
+health/version/OpenAPI/升级/切换兼容协调端诊断、输出凭据、自动升级协调端；旧契约
+mode=legacy 被误套双状态对象闭环。
 
 #### R-ACCEPT-008　旧契约双状态门禁隔离
 
@@ -3480,6 +4925,242 @@ check_skill_fields --strict 通过 ∧ 技能回归与全量测试通过
 
 技能文档引用不存在的旧字段仍通过静态检查；board@8 链路因硬编码旧字段失败。
 
+#### R-RSP-158-001　重挂后仅目标当前有效测试责任人可写对象状态且来源甲不可推进目标灯位
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+对象重挂至目标版本且目标由测试 Agent 乙建立有效测试责任后，仅乙可按 142-AR 证据/
+轮次规则写入对象测试状态或有效 na 并留痕，目标版本完成率按事实更新；来源甲仍不能
+推进目标版本灯位，来源历史委派与验收事实只读保留。
+
+**判定**
+
+mount=target ∧ effective_test_agent=乙 ⇒ 乙写成功留痕/目标完成率更新
+∧ 来源甲写拒绝 ∧ 甲不能推进目标灯位 ∧ 来源历史只读保留
+
+**反例**
+
+来源甲写目标对象状态改变完成率；目标乙无法写；来源历史被改写。
+
+#### R-RSP-158-002　来源历史测试责任人写当前目标对象状态与裁决统一拒绝零写入
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+对象当前有效挂载版本为目标版本时，来源版本历史测试责任人甲即使曾负责来源版本、
+来源测试验收 failed 且历史委派仍存在，尝试写对象测试状态、不适用裁决或相关测试结论
+字段均拒绝且零写入；错误说明当前有效挂载版本与有效责任人，目标对象状态、完成率与
+来源历史事实不变。
+
+**判定**
+
+mount=target ∧ caller=source_historical_agent ⇒ PATCH/batch 写 test/na 均拒绝
+∧ 零写入 ∧ 错误含当前有效挂载版本与有效责任人 ∧ 目标/来源事实不变
+
+**反例**
+
+来源甲借历史委派写目标对象测试状态或 na；错误不说明当前挂载/责任人；目标完成率被改。
+
+#### R-RSP-158-003　目标版本未建立有效测试责任时拒绝所有测试状态写入不回退来源
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+目标版本未选择测试 Agent、测试委派为空/未生效或无最新有效委派时，来源甲、目标侧
+任意测试 Agent、开发或其他身份写对象测试状态/不适用裁决全部拒绝零写入，不得回退
+使用来源版本 Agent、项目默认或其他历史委派；目标完成率与历史不变。
+
+**判定**
+
+mount=target ∧ no_effective_test_delegation(target)
+⇒ 任意身份写 test/na 均拒绝 ∧ 零写入 ∧ 不回退 source/default ∧ 完成率/历史不变
+
+**反例**
+
+目标无有效委派却允许来源甲或目标任意测试 Agent 写入；回退默认责任；改写完成率。
+
+#### R-RSP-158-004　目标测试责任人变更后仅最新有效责任人可写且历史委派与裁决保留
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+目标版本测试责任人由乙变更为丙且丙的有效委派最新生效后，仅丙可写对象测试状态/
+不适用裁决并留痕；乙按历史责任人只读拒绝零写入；乙/丙版本委派历史、来源版本
+责任记录与对象历史裁决均保留可追溯，不因旧缓存或旧关系放行。
+
+**判定**
+
+latest_effective_delegation(target)=丙 ⇒ 丙写成功 ∧ 乙写拒绝零写入
+∧ 委派修订历史/来源责任/对象历史裁决保留
+
+**反例**
+
+乙旧委派继续可写；丙不能写；历史委派或对象历史裁决被覆盖。
+
+#### R-RSP-158-005　重挂前按来源有效责任人判定重挂后改按目标有效挂载判定
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+对象尚未重挂且当前有效挂载为来源版本时，来源最新有效测试责任人甲可按 142-AR 规则
+写对象测试状态/有效 na 并留痕；有效重挂至目标版本并建立目标乙有效委派后，同一
+操作改按目标当前有效挂载与乙判定，甲写入拒绝零写入，重挂前后历史与账本保留。
+
+**判定**
+
+pre_remount ⇒ source_effective_agent=甲 可写（含有效 na）
+；post_remount(mount=target,agent=乙) ⇒ 甲写拒绝 ∧ 乙写成功 ∧ 历史/账本保留
+
+**反例**
+
+重挂后仍由来源甲写；重挂前误用目标责任；账本或历史被清。
+
+#### R-RSP-158-006　独立需求依赖需求已知缺陷三类对象统一当前挂载与唯一责任判定
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+独立需求、依赖需求、已知缺陷三类未完成对象重挂至目标版本后统一执行当前有效挂载与
+目标唯一有效测试责任人判定；目标责任人乙按证据写测试状态/裁决成功留痕并正确更新
+目标完成率，非责任人/无效身份一律拒绝零写入，不因对象类型、缺陷状态或来源六灯放宽。
+
+**判定**
+
+kind ∈ {indep,dep,bug} × remounted_to_target ⇒ 同一 mount/responsibility 判定
+∧ 乙写成功/完成率更新 ∧ 非责任人拒绝零写入 ∧ 来源历史保留
+
+**反例**
+
+仅独立需求校验；缺陷/依赖可被历史责任写；完成率未按事实更新或被他方改写。
+
+#### R-RSP-158-007　来源验收 failed 或对象关闭/na 后重挂历史责任人不能改写目标结论
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+来源版本测试验收 failed 或对象已关闭/na 后重挂至目标版本时，来源历史责任人甲通过
+普通行写、批量写、重挂/重新确认/补录等入口均不能写目标对象测试状态或使目标完成率
+从 0/1 变 1/1；拒绝零写入，来源验收事实、重挂账本与目标当前状态互不篡改，首次/
+当前挂载历史可追溯。
+
+**判定**
+
+source_accept=failed ∨ object_closed/na_then_remount ⇒ 甲全入口写拒绝零写入
+∧ 目标完成率不被改写 ∧ 来源验收/账本/当前状态/挂载历史不变
+
+**反例**
+
+甲借重挂/重新确认/批写使目标 0/1→1/1；来源验收或账本被篡改；挂载历史丢失。
+
+#### R-RSP-158-008　当前有效挂载无法唯一确定时拒绝写入报告歧义与候选
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+对象当前有效挂载版本无法唯一确定（缺少有效重挂/顺延账本、多个候选挂载冲突、
+活动账本与范围挂载不一致或历史关系不完整）时，写对象测试状态/不适用裁决停止并
+拒绝报告歧义与候选版本，不猜测有效挂载、不回退任一历史版本责任、零业务写入，
+只读查询仍可查看原始关系与失败审计脱敏。
+
+**判定**
+
+ambiguous_effective_mount ⇒ 任意身份 PATCH/batch/受管写 test/na 拒绝 ∧ 零写入
+∧ 错误含歧义原因与候选版本 ∧ 原始关系保留可查 ∧ 审计脱敏
+
+**反例**
+
+猜留任一挂载版本；回退来源责任；补造/清空关系；错误泄露密钥。
+
+#### R-RSP-158-009　跨版本责任下有效 na 三字段与轮次规则保持且不冒充 passed
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+跨越重挂后仍保持 142-AR 有效 na 规则：目标当前有效责任人乙提交当轮三字段齐备的
+有效 na 仅作不适用闭环且不冒充 passed、不替代必测旅程或 run 通过；缺字段/空值/
+空白或离开 na 后复用历史轮次均拒绝且不当作 passed/有效闭环；历史裁决可追溯保留。
+
+**判定**
+
+current_effective_agent=乙 ∧ na_round_valid(三字段当轮齐备) ⇒ 有效 na 不冒充 passed
+∧ 缺字段/空值/历史复用拒绝 ∧ 不视作 passed 或有效闭环 ∧ 历史保留
+
+**反例**
+
+有效 na 被当 passed 或替代 run；缺字段/历史轮次仍通过；旧裁决被覆盖。
+
+#### R-RSP-158-010　开发或非当前责任人经普通批量受管入口写对象状态统一拒绝且灯位/run不代写
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+开发 Agent 或非当前有效测试责任人通过普通 PATCH、批量写、受管测试状态或验收入口
+写对象测试状态/裁决统一拒绝零写入并保留脱敏失败审计；⑤/⑥推进与失败 run 不自动
+写对象 passed/关闭，run 与历史事实不变；仅当前有效责任人乙合法写入成功。
+
+**判定**
+
+caller ∈ {dev, 非当前有效测试责任人} ∧ 任意写入入口 ⇒ 拒绝 ∧ 零写入 ∧ 脱敏失败审计
+∧ ⑤/⑥/失败 run 不自动改对象状态/run 事实 ∧ 乙合法可写
+
+**反例**
+
+开发或历史责任经批量/受管入口写测试状态成功；失败审计泄露 Key；
+推进灯位或失败 run 自动把对象置 passed/closed。
+
+#### R-RSP-158-011　旧契约与未迁移项目保持既有测试责任语义不误套 board@8 判定
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_remount_test_responsibility_158.py`
+
+**规则**
+
+旧契约 board@5/6/7 或未迁移项目按显式绑定保持既有测试责任/状态字段兼容语义，
+不误套 board@8 当前有效挂载新字段/新判定、不静默改绑或破坏历史对象/版本/验收记录；
+board@8 项目仍执行当前挂载唯一责任判定，131/133/134/142/145/148/152/DEP-25-BR/
+DEP-27-BR 既有回归保留。
+
+**判定**
+
+legacy_contract ⇒ 既有测试责任/状态字段读写与验收兼容 ∧ 不套 board@8 新判定/不改绑
+∧ board@8 新判定生效 ∧ 既有回归全绿
+
+**反例**
+
+旧契约缺字段被误套当前挂载判定；静默迁移；历史记录被破坏；既有回归退化。
+
 #### R-ID-001　项目配置仅管理口令；Agent Key 显式 scope 且不能改项目名册
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine, skill
@@ -3622,6 +5303,371 @@ scope 含 init（scope 为空表示不受限）；work/delivery 等领域命令�
 **反例**
 
 开发 Agent 代填实测结果、签测试验收或生成测试证据；同主体换会话/换 Key 验收本版。
+
+#### R-SCOPE-128-001　身份模型建版/范围追加仅按 Key+项目+角色+版本窗口与身份委派判定
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/scope.yaml`
+- 校验测试：`backend/tests/test_identity_scope_128.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
+
+**规则**
+
+全新 board@8/protocol@5 身份模型项目（无 project_inits、设备、入口或联测记录）的建版与
+版本范围追加仅按有效 API Key 绑定的项目、active 开发 Agent 角色、版本窗口与范围规则
+校验；不读取/不要求旧 project_inits、managed_pilot、设备、入口或联测记录，缺旧拓扑不阻断。
+
+**判定**
+
+identity_model ∧ create_version/append_scope ⇒ valid_key(project) ∧ active dev角色
+∧ 版本窗口/范围有效；不要求 legacy.project_inits/managed_pilot/device/entry/connectivity
+
+**反例**
+
+全新身份项目无 project_inits 被旧 managed_pilot/P5 联测拦截；要求身份项目建设备/入口。
+
+#### R-SCOPE-128-002　显式迁移身份项目旧 project_inits/旧委派只读保留且不阻断新契约动作
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/scope.yaml`
+- 校验测试：`backend/tests/test_identity_scope_128.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
+
+**规则**
+
+旧契约项目显式迁移到 board@8/protocol@5 后保留旧 project_inits、旧委派/联测与迁移账本
+只读用于追溯；即使旧 managed_pilot=true、旧入口为空、旧委派 incomplete 或缺少旧联测，
+也不得阻断新契约建版、范围追加、测试选版/清单/执行与阶段推进；旧拓扑数据不被改写。
+
+**判定**
+
+migrated_to_board8 ⇒ legacy.project_inits/旧委派只读保留 ∧
+create_version/append_scope/test域动作不读取旧 project_inits/入口/联测作为阻断
+
+**反例**
+
+迁移身份项目因旧 managed_pilot/缺少旧入口/联测或旧委派 incomplete 被拒绝建版/选版；
+迁移动作删除或改写旧 project_inits 历史记录。
+
+#### R-SCOPE-128-003　身份模型测试域按身份 Agent/委派与能力校验且不读旧拓扑阻断
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/scope.yaml`
+- 校验测试：`backend/tests/test_identity_scope_128.py`, `backend/tests/test_identity_111_113.py`, `backend/tests/test_select_preview_safety_148.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
+
+**规则**
+
+身份模型项目选版、用例清单维护、测试执行与测试验收校验使用身份模型项目 Agent/版本委派
+与能力视图；不读取旧 project_inits 的设备/入口/联测状态作为阻断。测试域仍须校验有效
+API Key、active 测试 Agent 角色、版本窗口/有效委派与既有测试责任规则；能力/身份失败
+fail-closed，返回可定位错误并零写入，不静默回退旧路径。
+
+**判定**
+
+board@8 测试域动作 ⇒ identity Agent+Key+角色+版本窗口/委派/能力校验
+∧ 不读取旧 project_inits/设备/入口/联测阻断 ∧ 失败零写入可定位
+
+**反例**
+
+身份项目测试选版/清单/执行/验收被旧 project_inits 或旧联测拦截；
+测试域绕过角色/Key/委派校验。
+
+#### R-SCOPE-128-004　未迁移旧契约保持既有受管试点/设备/入口/联测/P5 严格校验
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/scope.yaml`
+- 校验测试：`backend/tests/test_identity_scope_128.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
+
+**规则**
+
+未迁移旧契约项目（board@5/board@6/board@7）的建版、范围追加、测试选版/测试域命令保持
+既有 managed_pilot、唯一有效入口、设备/入口/联测与 P5 校验及错误语义；缺 managed_pilot、
+有效入口或联测时拒绝且零写入；不得因身份模型新逻辑放宽旧契约，不得回退无 Key/
+旧 X-Agent-Id 放行，也不得静默改绑到 board@8。
+
+**判定**
+
+legacy_contract ⇒ 既有 project_inits/managed_pilot/入口/联测/P5 校验与错误语义不变
+∧ 缺项拒绝零写入 ∧ 不因 identity 分支放宽 ∧ 不静默迁移
+
+**反例**
+
+旧契约缺 managed_pilot/入口/联测仍建版/选版成功；旧契约被套用身份模型 Key+角色放行；
+迁移/初始化静默改绑。
+
+#### R-SCOPE-128-005　身份模型鉴权 fail-closed 且零写入无旧标签回退
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/scope.yaml`
+- 校验测试：`backend/tests/test_identity_scope_128.py`, `backend/tests/test_identity_111_113.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
+
+**规则**
+
+身份模型项目的受管动作（建版、范围追加、测试选版/测试域/阶段写入）必须使用绑定该项目
+的有效 API Key：缺失/无效/已吊销/跨项目 Key 返回 401/403，角色不符（如测试 Agent 建版
+或追加范围、开发 Agent 执行测试域）返回 403；拒绝时零业务写入并保留脱敏失败审计；
+不接受旧 X-Agent-Id 回退或默认委派回退，不因取消旧拓扑要求而放宽鉴权。
+
+**判定**
+
+identity受管动作 ⇒ Key存在∧有效∧项目匹配∧角色匹配 ∧ 拒绝401/403零写入+脱敏审计
+∧ 无 X-Agent-Id/默认委派回退
+
+**反例**
+
+无 Key/旧标签调用身份动作成功；测试 Key 建版/追加范围成功；跨项目/吊销 Key 写入；
+拒绝后产生半成品或泄露 Key。
+
+#### R-SCOPE-128-006　身份模型 capabilities/就绪/契约绑定视图准确且旧状态不误报阻断
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/scope.yaml`
+- 校验测试：`backend/tests/test_identity_scope_128.py`, `backend/tests/test_identity_111_113.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
+
+**规则**
+
+身份模型项目的 capabilities/只读就绪/身份视图必须如实返回当前契约 board@8/protocol@5、
+protocol@5、identity_model/受管状态与调用者角色/能力；全新与迁移身份项目一致，迁移遗留
+旧 project_inits/旧委派 incomplete 不误报为新契约动作阻塞；错误响应能定位契约、角色、
+版本窗口或权限原因。对旧契约或其他契约绑定保持显式检查与 contract_mismatch 拒绝，
+不静默改绑或套用新契约校验。
+
+**判定**
+
+identity view/capabilities ⇒ contract=board@8/protocol@5 ∧ protocol=protocol@5
+∧ identity_model=true ∧ managed/角色字段真实 ∧ 旧状态不阻断新动作 ∧ 错误可定位
+；契约不符 ⇒ contract_mismatch 拒绝且零写入/不静默改绑
+
+**反例**
+
+capabilities 仍显示旧协议/旧状态或 managed=false；迁移项目旧 incomplete 阻塞新动作；
+错误信息无法定位原因；绑定不符仍套用身份校验或静默迁移。
+
+#### R-SCOPE-128-007　身份模型版本委派 dev_entry=None、唯一测试 Agent 默认 effective、多测试须显式选版
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine, skill
+- 来源文件：`docs/rules/current/platform/scope.yaml`
+- 校验测试：`backend/tests/test_identity_111_113.py`, `backend/tests/test_identity_scope_128.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
+
+**规则**
+
+身份模型项目建版后 version_delegations 的开发责任绑定建版开发 Agent，dev_entry=None；
+项目仅有一个 active 测试 Agent 时默认绑定 test_agent=该 Agent、test_entry=None、
+source=creator、status=effective，无需测试 Agent 先 --select 即可开始②；存在多个 active
+测试 Agent 时建版不得随便默认绑定，test_agent/test_entry 暂空、status=dev_ready，须由
+测试 Agent 显式 --select 建立唯一测试责任；重复同 Agent 选版幂等不重复写委派/审计/退灯。
+全新与显式迁移身份项目委派规则一致，旧契约按原委派/选版规则保持。
+
+**判定**
+
+identity create_version ⇒ dev_entry=None ∧ (唯一active测试 ⇒ test_agent=唯一测试∧
+test_entry=None∧effective) ∨ (多active测试 ⇒ test_agent空∧dev_ready待显式select)
+∧ 同Agent重复select幂等 ∧ 迁移项目一致；旧契约按既有规则
+
+**反例**
+
+身份项目 dev_entry/test_entry 写旧入口；唯一测试 Agent 未被默认绑定或需先 select 才能②；
+多测试 Agent 随便默认绑定；重复 select 重复写委派/审计/退灯；迁移与全新项目规则不一致。
+
+#### R-SCOPE-128-008　旧契约/其他绑定显式检查 contract_mismatch 不静默改绑或套新契约定性
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/scope.yaml`
+- 校验测试：`backend/tests/test_identity_scope_128.py`, `backend/tests/test_tf_skill_rule_consistency_171.py`
+
+**规则**
+
+项目契约绑定唯一且持久；未迁移旧契约或其他绑定调用身份模型专属路径或迁移入口时，
+必须保持显式绑定检查并返回 contract_mismatch 拒绝语义，零写入、不静默改绑、不套用新
+契约校验；已迁移项目按新绑定处理但保留旧拓扑/旧委派/迁移账本只读历史。
+
+**判定**
+
+binding(project) ≠ identity且调用身份专属/迁移入口 ⇒ contract_mismatch拒绝∧零写入
+∧ 不改绑不套新校验；绑定身份项目按新契约且旧历史只读保留
+
+**反例**
+
+旧契约项目调用身份路径被静默改绑 board@8；绑定不符仍套用身份校验；
+已迁移项目丢失旧历史。
+
+#### R-TRACE-28-001　核实 R-BUG-011 规则语义到测试函数与实际断言的真实覆盖清单
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+逐条审计 R-BUG-011 规则/检查/反例与候选测试函数/断言，区分真实覆盖、部分覆盖、未覆盖与无关测试并给断言依据，不凭文件名/路径/注释字符串判定；核实只读可复核。
+
+**判定**
+
+规则语义→测试文件/函数/断言核实清单 ∧ 真实/部分/未覆盖/无关分类与依据 ∧ 不只凭路径
+
+**反例**
+
+依据文件名/注释宣称覆盖；无断言清单；核实过程中改写规则/测试
+
+#### R-TRACE-28-002　R-BUG-011 追踪映射仅登记真实覆盖测试文件与函数节点
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+补齐 R-BUG-011 高风险规则追踪映射，status/matched_nodes/evidence_level 与真实覆盖、规则源及审计矩阵一致；仅登记实际覆盖测试文件和测试函数节点，不包含无关路径/虚假节点/仅路径凑数，其他 59 条不批量改写。
+
+**判定**
+
+R-BUG-011 mapped ∧ matched_nodes 仅真实覆盖函数 ∧ 映射/矩阵/规则源一致 ∧ 无无关路径/虚假节点
+
+**反例**
+
+缺失映射；填无关路径/虚假节点；批量改写其他映射
+
+#### R-TRACE-28-003　追踪检查通过且统计变化可解释不凑数
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+运行 rule_traceability.py --check 通过且 R-BUG-011 不再缺失；高风险总数/covered/path_only/gaps 变化与真实映射一致可解释；规则/契约静态检查与相关测试通过；不通过改规则总数/优先级/高风险域规避。
+
+**判定**
+
+trace_check rc=0 ∧ R-BUG-011 present ∧ 统计变化可解释 ∧ 静态/相关测试通过 ∧ 未改规则定义规避
+
+**反例**
+
+检查失败；统计与映射不符；改高风险域/删除规则规避
+
+#### R-TRACE-28-004　关键语义仅有文件关联无断言时只补真实断言或标注不足不虚报覆盖
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+若核实发现 R-BUG-011 关键语义只有文件关联无实际断言，只补充最小针对性真实回归断言或如实标注覆盖不足/缺口；不把无断言路径冒充 covered、不虚增 evidence_level、不删弱既有断言或改变业务语义；映射节点只记录真实覆盖函数。
+
+**判定**
+
+关键语义无断言 ⇒ 最小真实断言或如实标覆盖不足 ∧ 不虚报 covered/证据等级 ∧ 不删弱/不改语义
+
+**反例**
+
+无断言文件冒充 covered；虚增证据等级；删弱既有断言
+
+#### R-TRACE-28-005　评估59条path_only映射质量成因分类统计代表样例与判断依据
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+读取全部 59 条 path_only 高风险条目及测试文件，按成因分类（真实覆盖缺显式规则号、部分/宽泛覆盖、路径关联弱/映射可能过期等）统计并给代表样例与判断依据，区分不同质量差异，不简单以路径存在等同已覆盖。
+
+**判定**
+
+59 条评估齐全 ∧ 分类统计+代表样例+判断依据 ∧ 区分真实覆盖/部分/弱关联 ∧ 不路径等同覆盖
+
+**反例**
+
+漏条目；无统计/代表样例；一刀切视为覆盖或未覆盖
+
+#### R-TRACE-28-006　给出另立规则覆盖质量提升专项结论及分类治理建议并限定本轮不逐一改写
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+在 spec/证据中给出是否另立规则覆盖质量提升专项的明确结论，及范围、优先级、分类处理方式、验收与复核口径；明确本需求只处理 R-BUG-011、不逐一改写 59 条 path_only、不批量补锚点/直接升级 covered，不改变规则语义。
+
+**判定**
+
+评估结论含是否另立 ∧ 治理建议覆盖范围/优先级/处理策略/验收复核 ∧ 明确仅处理 R-BUG-011/不逐一改写 59
+
+**反例**
+
+无明确结论/建议不可执行；本轮批量改写 59 条映射；改变规则语义
+
+#### R-TRACE-28-007　修复R-BUG-011后其余59条path_only条目保持原样不批量改写/伪造节点
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+修复 R-BUG-011 映射后，除目标规则及脚本生成元数据/汇总统计外，其余 59 条 path_only 条目的规则编号、状态、tests/test_nodes/matched_nodes/gap 保持原样，不批量补路径、改写状态、伪造测试节点或升级 covered；无规则定义规避，diff 可审查。
+
+**判定**
+
+diff 仅目标规则+生成元数据/统计 ∧ 其余 59 条 path_only 原样 ∧ 无批量补路径/伪造节点/升级 covered ∧ 生成可复现
+
+**反例**
+
+批量补路径/升级 covered/伪造节点；无关改写或改规则定义规避
+
+#### R-TRACE-28-008　R-BUG-011规则源追踪矩阵生成文档与测试锚点一致且静态检查通过
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+R-BUG-011 在规则源（规则/检查/反例/测试引用/设计来源）、追踪映射（status/tests/test_nodes/matched_nodes/evidence_level/gap）、审计矩阵条目、docs/RULES.md 与测试锚点一致，未虚增证据等级/改规则语义；check_rules、rule_traceability --check、契约/漂移/技能字段/规则文档检查全通过。
+
+**判定**
+
+R-BUG-011 源/映射/矩阵/RULES/锚点一致 ∧ check_rules/rule_traceability/契约/漂移/技能字段/规则文档检查 rc=0
+
+**反例**
+
+证据等级或条目不一致；虚增证据等级；改规则语义规避；静态检查失败
+
+#### R-TRACE-28-009　R-BUG-011相关及DEP-25/155/094/096/097/098/100等全量回归通过且断言不删弱
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+R-BUG-011 相关测试及 DEP-25/155/094/096/097/098/100 等专项/全量回归通过；既有断言未删除/跳过/删弱，规则业务语义不因追踪映射修复改变；修复限于追踪映射/引用/锚点/证据，日志脱敏可重复，区分开发自动化与独立设计。
+
+**判定**
+
+相关/全量回归通过 ∧ 既有断言未删弱 ∧ 无业务行为/规则语义变更 ∧ 日志脱敏 ∧ 不冒充独立设计
+
+**反例**
+
+测试失败/删弱/跳过；追踪修复扩大为实现改动；日志泄露凭据
+
+#### R-TRACE-28-010　旧契约历史数据与108-AR语义兼容且不新增字段契约或静默迁移
+
+- 状态：active ｜ 范围：new ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/traceability.yaml`
+- 校验测试：`backend/tests/test_rule_traceability_dep28.py`
+
+**规则**
+
+旧契约 board@5/6/7、未迁移历史项目与历史缺陷处置数据保持绑定/旧字段/历史事实兼容，不新增字段/表/契约、不静默迁移/补写/改写历史；旧契约缺字段按既有兼容不误套 R-BUG-011 新契约语义；新契约行为与追踪准确；108-AR 语义不变。
+
+**判定**
+
+旧契约/历史数据兼容且历史不变 ∧ 无新增字段/契约/静默迁移 ∧ 旧新契约语义区分 ∧ 108-AR 不变
+
+**反例**
+
+新增字段/契约；静默迁移/改写历史；旧契约误套新语义或破坏 108-AR
 
 #### R-WRITE-001　受管写幂等标识与预期修订
 

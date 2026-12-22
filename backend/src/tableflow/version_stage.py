@@ -121,6 +121,219 @@ def effective_computed_value(
     return raw
 
 
+def _found_relation_ids(raw: Any) -> list[str]:
+    if isinstance(raw, list):
+        return [str(item) for item in raw if item is not None and str(item).strip()]
+    if isinstance(raw, str) and raw.strip():
+        return [raw.strip()]
+    return []
+
+
+def _normalize_found_count(raw: Any) -> tuple[int | None, bool]:
+    if raw is None or isinstance(raw, bool):
+        return None, False
+    if isinstance(raw, int):
+        return raw, True
+    if isinstance(raw, float):
+        if raw == int(raw):
+            return int(raw), True
+        return None, False
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return None, False
+        try:
+            return int(text), True
+        except ValueError:
+            return None, False
+    return None, False
+
+
+def _found_bug_count_raw(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    count_field: sqlite3.Row,
+    data: dict[str, Any],
+    ids: list[str],
+) -> tuple[Any, bool]:
+    """读取本版发现数原始值；返回 (值, 是否为旧契约合成推导值)。
+
+    优先 computed_values 有效值（override 优先）；测试/旧数据播种未重算时回退
+    行数据的同名字段；旧契约仍无值时按关系长度推导（保持旧契约兼容）。
+    """
+    try:
+        row = conn.execute(
+            "SELECT value, override_value FROM computed_values"
+            " WHERE table_id = ? AND row_id = ? AND field_id = ?",
+            (table_id, row_id, count_field["id"]),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    if row is not None:
+        raw = row["override_value"] if row["override_value"] is not None else row["value"]
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except ValueError:
+                pass
+        return raw, False
+    if isinstance(data, dict) and count_field["id"] in data:
+        return data.get(count_field["id"]), False
+    from . import contract_binding
+
+    try:
+        proj = conn.execute(
+            "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+        ).fetchone()
+        new_contract = (
+            proj is not None
+            and contract_binding.binding(conn, proj["project_id"])["contract"]
+            == contract_binding.IDENTITY_CONTRACT
+        )
+    except Exception:  # noqa: BLE001
+        new_contract = False
+    if not new_contract:
+        return len(ids), True
+    return None, False
+
+
+def _found_anomaly_text(
+    version_id: str, ids: list[str], raw_count: Any, detail: str = ""
+) -> str:
+    ids_text = "[" + "、".join(ids) + "]" if ids else "[]"
+    if raw_count is None or (isinstance(raw_count, str) and not raw_count.strip()):
+        count_text = "空"
+    else:
+        count_text = str(raw_count)
+    prefix = f"版本 {version_id} 本版发现数据异常"
+    if detail:
+        prefix += f"（{detail}）"
+    return f"{prefix}：本版发现={ids_text}，本版发现数={count_text}"
+
+
+def classify_found_bugs(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    fields: dict[str, sqlite3.Row],
+    data: dict[str, Any],
+) -> dict[str, Any]:
+    """155：按字段契约与关系/计数事实分类本版发现。
+
+    legacy：旧契约缺少「本版发现」字段；none：新契约字段存在但无有效发现；
+    findings：关系非空且与计数一致；anomaly：关系/计数不一致或计数不可信。
+    """
+    by_name = {field["name"]: field for field in fields.values()}
+    found_field = by_name.get("本版发现")
+    if found_field is None:
+        return {"kind": "legacy", "ids": [], "count_raw": None, "problem": None}
+    raw_found = data.get(found_field["id"]) if isinstance(data, dict) else None
+    if raw_found is not None and not isinstance(raw_found, (list, str)):
+        return {
+            "kind": "anomaly",
+            "ids": [],
+            "count_raw": None,
+            "problem": _found_anomaly_text(
+                row_id, [], raw_found,
+                f"本版发现字段值类型异常：{type(raw_found).__name__}",
+            ),
+        }
+    ids = _found_relation_ids(raw_found)
+    count_field = by_name.get("本版发现数")
+    if count_field is None:
+        return {
+            "kind": "anomaly",
+            "ids": ids,
+            "count_raw": None,
+            "problem": _found_anomaly_text(
+                row_id, ids, None, "版本表缺少「本版发现数」字段"
+            ),
+        }
+    raw_count, synthetic = _found_bug_count_raw(
+        conn, table_id, row_id, count_field, data, ids
+    )
+    if not ids:
+        if raw_count is None or (isinstance(raw_count, str) and not raw_count.strip()):
+            return {
+                "kind": "none", "ids": [], "count_raw": raw_count,
+                "problem": None, "synthetic": synthetic,
+            }
+        count, ok = _normalize_found_count(raw_count)
+        if ok and count == 0:
+            return {
+                "kind": "none", "ids": [], "count_raw": raw_count,
+                "problem": None, "synthetic": synthetic,
+            }
+        return {
+            "kind": "anomaly",
+            "ids": [],
+            "count_raw": raw_count,
+            "problem": _found_anomaly_text(
+                row_id, [], raw_count, "本版发现关系为空但计数非 0 或不是有效整数"
+            ),
+            "synthetic": synthetic,
+        }
+    count, ok = _normalize_found_count(raw_count)
+    if not ok or count != len(ids):
+        return {
+            "kind": "anomaly",
+            "ids": ids,
+            "count_raw": raw_count,
+            "problem": _found_anomaly_text(
+                row_id, ids, raw_count, "本版发现关系与计数不一致或计数不是有效整数"
+            ),
+            "synthetic": synthetic,
+        }
+    return {
+        "kind": "findings",
+        "ids": ids,
+        "count_raw": raw_count,
+        "problem": None,
+        "synthetic": synthetic,
+    }
+
+
+def dangling_reference_problems(
+    conn: sqlite3.Connection,
+    table_id: str,
+    row_id: str,
+    fields: dict[str, sqlite3.Row],
+    data: dict[str, Any],
+) -> list[str]:
+    """153：检查版本范围/本版发现指向不存在的对象，返回类型与编号。"""
+    by_name = {field["name"]: field for field in fields.values()}
+    problems: list[str] = []
+    for name in (
+        "独立需求管理", "依赖需求管理", "关联的已知bug", "Bug管理", "本版发现",
+    ):
+        field = by_name.get(name)
+        if field is None or field["type"] != "relation" or not isinstance(data, dict):
+            continue
+        options = _loads(field["options"])
+        target = options.get("table_id") if isinstance(options, dict) else None
+        if not isinstance(target, str) or not target:
+            continue
+        raw = data.get(field["id"])
+        ids = _found_relation_ids(raw)
+        if name == "独立需求管理":
+            label = "独立需求"
+        elif name == "依赖需求管理":
+            label = "依赖需求"
+        else:
+            label = "已知缺陷"
+        for object_id in ids:
+            exists = conn.execute(
+                "SELECT 1 FROM row_records WHERE table_id = ? AND id = ?",
+                (target, object_id),
+            ).fetchone()
+            if exists is None:
+                problems.append(
+                    f"{label} {object_id} 不存在（悬空引用字段「{field['name']}」）"
+                )
+    return problems
+
+
 def found_bug_problem(  # P31：发布/封版发布按有效计算值+本版发现关系判定
     conn: sqlite3.Connection,
     table_id: str,
@@ -133,17 +346,16 @@ def found_bug_problem(  # P31：发布/封版发布按有效计算值+本版发�
     同时检查「本版发现」关系与「本版发现数」计算字段有效值（override 优先），
     不依赖 row_records.data（计算字段不落 row_records）。
     """
+    state = classify_found_bugs(conn, table_id, row_id, fields, data)
+    kind = state["kind"]
+    if kind == "findings":
+        return "本版存在发现缺陷：" + "、".join(state["ids"])
+    if kind == "anomaly":
+        return state["problem"]
+    if kind == "none":
+        return None
+    # legacy：旧契约缺少本版发现字段；保留 096 的发现数 fail-closed 口径。
     by_name = {field["name"]: field for field in fields.values()}
-    found_field = by_name.get("本版发现")
-    ids: list[str] = []
-    if found_field is not None and isinstance(data, dict):
-        raw = data.get(found_field["id"])
-        if isinstance(raw, list):
-            ids = [str(item) for item in raw if item is not None]
-        elif isinstance(raw, str) and raw:
-            ids = [raw]
-    if ids:
-        return "本版存在发现缺陷：" + "、".join(ids)
     count_field = by_name.get("本版发现数")
     if count_field is None:
         return "版本表缺少「本版发现数」字段，无法确定发布条件；请先迁移补齐并重算"
@@ -508,15 +720,19 @@ def _run_result_problems(
     version_id: str,
     *,
     exempt_runs: set[str] | None = None,
+    scope_ids: set[str] | None = None,
 ) -> list[str]:
     """036：执行结果必须 pass，或带有效放行标记（批准人与理由都不为空）。
 
     判定对象是「本版本实际持有的执行行」，与本次提交的清单取并集：
     把失败行从 ``ver.runs`` 里摘掉、或把清单清空，都不能减少被判定的行。
     """
-    submitted = values.get(relation_field["id"])
-    ids = [str(item) for item in submitted] if isinstance(submitted, list) else []
-    ids = sorted(set(ids) | set(_owned_run_ids(conn, target_id, version_id)))
+    if scope_ids is not None:
+        ids = sorted(scope_ids)
+    else:
+        submitted = values.get(relation_field["id"])
+        ids = [str(item) for item in submitted] if isinstance(submitted, list) else []
+        ids = sorted(set(ids) | set(_owned_run_ids(conn, target_id, version_id)))
     if exempt_runs:
         ids = [row_id for row_id in ids if row_id not in exempt_runs]
     if not ids:
@@ -711,7 +927,7 @@ def _check_serial(
     merged: dict[str, Any],
     previous: dict[str, Any],
 ) -> None:
-    for index, (field, _key) in enumerate(nodes):
+    for index, (field, key) in enumerate(nodes):
         new_value = merged.get(field["id"])
         if new_value == previous.get(field["id"]):
             continue
@@ -729,7 +945,7 @@ def _check_serial(
                 f"{names}为 failed，「{field['name']}」不得推进；"
                 "请先把失败节点返工改回 doing，再逐节点推进"
             )
-        if new_value != "done":
+        if new_value != "done" and key not in ("test", "test_accept"):
             continue
         unfinished = [
             (previous_field, merged.get(previous_field["id"]))
@@ -770,21 +986,25 @@ def _case_table_id(conn: sqlite3.Connection, fields: dict[str, sqlite3.Row]) -> 
     return None
 
 
-def _design_coverage_problems(
+def _manifest_run_mapping(
     conn: sqlite3.Connection,
     fields: dict[str, sqlite3.Row],
     merged: dict[str, Any],
     row_id: str,
     run_source: tuple[sqlite3.Row, str, sqlite3.Row],
-) -> list[str]:
-    """R03：⑤⑥按闭合设计清单核对本版本执行覆盖（清单非空时）。"""
+) -> tuple[list[str] | None, dict[str, list[str]], list[str]]:
+    """比对当前设计清单与执行记录。
+
+    152：当前清单每个成员必须有唯一匹配的执行记录；历史遗留的多余执行记录
+    保留可查但不参与当前清单覆盖，也不得补足缺项。
+    """
     by_name = {field["name"]: field for field in fields.values()}
     manifest_field = by_name.get("用例清单")
     if manifest_field is None:
-        return []
+        return None, {}, []
     expected = _ids_list(merged.get(manifest_field["id"]))
     if not expected:
-        return []
+        return expected, {}, []
     problems: list[str] = []
     if len(expected) != len(set(expected)):
         dup = sorted({cid for cid in expected if expected.count(cid) > 1})
@@ -808,28 +1028,40 @@ def _design_coverage_problems(
         if data is None:
             problems.append(f"执行记录 {rid} 不存在")
             continue
-        candidates: list[str] = []
-        if case_rel_field is not None and case_rel_field["type"] == "relation":
-            rel_ids = _ids_list(data.get(case_rel_field["id"]))
-            if rel_ids:
-                candidates.append(rel_ids[0])
+        case_no = ""
+        rel_case = ""
         if case_no_field is not None:
             raw = data.get(case_no_field["id"])
             if isinstance(raw, str) and raw.strip():
-                candidates.append(raw.strip())
+                case_no = raw.strip()
+        if case_rel_field is not None and case_rel_field["type"] == "relation":
+            rel_ids = _ids_list(data.get(case_rel_field["id"]))
+            if rel_ids:
+                rel_case = rel_ids[0]
+        suffix = ""
         if rid.startswith(prefix):
             suffix = rid[len(prefix):]
-            if suffix:
-                candidates.append(suffix)
+        candidates = [item for item in (rel_case, case_no, suffix) if item]
         if not candidates:
             problems.append(f"执行记录 {rid} 缺少用例号/用例关联")
             continue
         if len(set(candidates)) > 1:
-            problems.append(f"执行记录 {rid} 用例号/用例关联/编号不一致：{'、'.join(candidates)}")
+            if any(item in expected for item in candidates):
+                problems.append(
+                    f"执行记录 {rid} 用例号/用例关联/编号不一致：{'、'.join(candidates)}"
+                )
             continue
         case_id = candidates[0]
         if case_id not in expected:
-            problems.append(f"清单外执行记录 {rid}（用例 {case_id} 不在本版用例清单）")
+            # 历史清单/调整前遗留的执行记录保留，不得补足当前清单缺项。
+            continue
+        if (
+            case_no_field is not None
+            and case_rel_field is not None
+            and case_rel_field["type"] == "relation"
+            and (not case_no or not rel_case)
+        ):
+            problems.append(f"执行记录 {rid} 缺少用例号/用例关联")
             continue
         mapped.setdefault(case_id, []).append(rid)
     for case_id, run_ids in mapped.items():
@@ -838,6 +1070,120 @@ def _design_coverage_problems(
     missing = [case_id for case_id in expected if case_id not in mapped]
     if missing:
         problems.append(f"用例清单未覆盖（缺执行记录）：{'、'.join(missing)}")
+    return expected, mapped, problems
+
+
+def _design_coverage_problems(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    merged: dict[str, Any],
+    row_id: str,
+    run_source: tuple[sqlite3.Row, str, sqlite3.Row],
+) -> list[str]:
+    """R03：⑤⑥按闭合设计清单核对本版本执行覆盖（清单非空时）。"""
+    expected, mapped, problems = _manifest_run_mapping(
+        conn, fields, merged, row_id, run_source
+    )
+    if expected:
+        run_table_id = run_source[1]
+        run_fields = _table_fields(conn, run_table_id) or {}
+        state_fields = run_protocol.state_result_fields(run_fields)
+        if state_fields is not None:
+            state_field, _result_field = state_fields
+            rows = _fetch_values(
+                conn, run_table_id,
+                [rid for case_id in expected for rid in mapped.get(case_id, [])],
+            )
+            for case_id in expected:
+                rids = mapped.get(case_id) or []
+                if len(rids) != 1:
+                    continue
+                row = rows.get(rids[0]) or {}
+                state = row.get(state_field["id"])
+                if state != "done":
+                    problems.append(
+                        f"用例 {case_id} 未执行完成（执行记录 {rids[0]} 执行状态={state or '空'}）"
+                    )
+    return problems
+
+
+def _manifest_scoped_run_ids(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    merged: dict[str, Any],
+    row_id: str,
+    run_source: tuple[sqlite3.Row, str, sqlite3.Row],
+) -> list[str] | None:
+    expected, mapped, _problems = _manifest_run_mapping(
+        conn, fields, merged, row_id, run_source
+    )
+    if expected is None or not expected:
+        return None
+    ids: list[str] = []
+    for case_id in expected:
+        ids.extend(mapped.get(case_id, []))
+    return sorted(dict.fromkeys(ids))
+
+
+def manifest_release_coverage_problems(
+    conn: sqlite3.Connection,
+    fields: dict[str, sqlite3.Row],
+    data: dict[str, Any],
+    version_id: str,
+) -> list[str]:
+    """152：发布预检/正式发布按当前设计清单逐成员核对有效执行覆盖。
+
+    只要求当前清单每个成员有对应且一致的 run、执行状态 done、结果 pass 或
+    有效放行；历史多余 run 保留但不参与，不因数量相同或历史记录补缺放行。
+    """
+    sources = _relation_sources(conn, fields)
+    run_source = sources.get("run")
+    if run_source is None:
+        return []
+    expected, mapped, problems = _manifest_run_mapping(
+        conn, fields, data, version_id, run_source
+    )
+    if not expected:
+        return problems
+    run_table_id = run_source[1]
+    run_fields = _table_fields(conn, run_table_id) or {}
+    state_fields = run_protocol.state_result_fields(run_fields)
+    if state_fields is None:
+        return problems
+    state_field, result_field = state_fields
+    _result, waived, by_field, reason_field = _run_quality_fields(run_fields)
+    rows = _fetch_values(
+        conn, run_table_id,
+        [rid for case_id in expected for rid in mapped.get(case_id, [])],
+    )
+    for case_id in expected:
+        rids = mapped.get(case_id) or []
+        if len(rids) != 1:
+            continue  # 缺记录/重复已由 mapping 报告
+        rid = rids[0]
+        row = rows.get(rid) or {}
+        state = row.get(state_field["id"])
+        if state != "done":
+            problems.append(
+                f"当前清单成员 {case_id} 缺少有效执行覆盖（执行状态={state or '空'}）"
+            )
+            continue
+        outcome = row.get(result_field["id"]) if result_field is not None else None
+        if outcome == "pass":
+            continue
+        waived_ok = (
+            waived is not None
+            and by_field is not None
+            and reason_field is not None
+            and row.get(waived["id"]) == "waived"
+            and str(row.get(by_field["id"]) or "").strip()
+            and str(row.get(reason_field["id"]) or "").strip()
+        )
+        if not waived_ok:
+            problems.append(
+                f"当前清单成员 {case_id} 缺少有效执行覆盖"
+                f"（执行结果={outcome if outcome not in (None, '') else '空'}且无有效放行）"
+            )
     return problems
 
 
@@ -1044,6 +1390,7 @@ def _check_gate(
     strict_range_gates: bool = True,
 ) -> None:
     exempt = _exempt_objects(conn, fields, merged, row_id)
+    scoped_run_ids: dict[str, list[str]] = {}
     for field, key in nodes:
         if key is None:
             continue
@@ -1074,25 +1421,34 @@ def _check_gate(
         if key in ("test", "test_accept"):
             run_source = sources.get("run")
             if run_source is not None:
-                run_ids = _completion_ids(
-                    conn, run_source[1], run_source[0], merged, row_id
-                )
-                if not run_ids and _has_spec_or_known_bug(merged, fields):
-                    raise WriteError(
-                        f"「{field['name']}」置 done 前，本版有独立需求或已知bug时必须有用例执行记录；"
-                        "空清单仅允许无独立规格且无已知缺陷的版本"
-                    )
                 coverage = _design_coverage_problems(conn, fields, merged, row_id, run_source)
                 if coverage:
                     raise WriteError(
                         f"「{field['name']}」置 done 前，用例清单覆盖校验失败：" + "；".join(coverage)
                     )
+                scoped = _manifest_scoped_run_ids(
+                    conn, fields, merged, row_id, run_source
+                )
+                if scoped is not None:
+                    scoped_run_ids[key] = scoped
+                else:
+                    run_ids = _completion_ids(
+                        conn, run_source[1], run_source[0], merged, row_id
+                    )
+                    if not run_ids and _has_spec_or_known_bug(merged, fields):
+                        raise WriteError(
+                            f"「{field['name']}」置 done 前，本版有独立需求或已知bug时必须有用例执行记录；"
+                            "空清单仅允许无独立规格且无已知缺陷的版本"
+                        )
         for role, expected, description in NODE_REQUIREMENTS[key]:
             source = sources.get(role)
             if source is None:
                 continue  # 依赖来源认不出：不猜，由 019 门禁保证字段存在
             relation_field, target_id, completion = source
-            ids = _completion_ids(conn, target_id, relation_field, merged, row_id)
+            if role == "run" and key in scoped_run_ids:
+                ids = list(scoped_run_ids[key])
+            else:
+                ids = _completion_ids(conn, target_id, relation_field, merged, row_id)
             if role in exempt:
                 ids = [item for item in ids if item not in exempt[role]]
             if role == "bug" and expected == "closed":
@@ -1118,13 +1474,17 @@ def _check_gate(
         source = sources.get("run")
         if source is None:
             continue
-        run_ids = _completion_ids(conn, source[1], source[0], merged, row_id)
+        if key in scoped_run_ids:
+            run_ids = list(scoped_run_ids[key])
+        else:
+            run_ids = _completion_ids(conn, source[1], source[0], merged, row_id)
         exempt_runs = _exempt_run_ids(
             conn, fields, source[1], run_ids, exempt
         )
         quality = _run_result_problems(
             conn, source[1], source[0], merged, row_id,
             exempt_runs=exempt_runs,
+            scope_ids=set(run_ids) if key in scoped_run_ids else None,
         )
         if quality:
             raise WriteError(
@@ -1221,6 +1581,25 @@ def validate_row_write(
     nodes = stage_nodes(fields)
     if nodes is None:
         return
+    if submitted:
+        stage_ids = {field["id"] for field, _key in nodes}
+        touched_stage = any(
+            fid in submitted and merged.get(fid) in ("doing", "done", "failed")
+            for fid in stage_ids
+        )
+        if touched_stage:
+            table_id, _project_id = _fields_table_project(conn, fields)
+            if table_id is not None:
+                dangling = dangling_reference_problems(
+                    conn, table_id, row_id, fields, merged
+                )
+                if dangling:
+                    raise WriteError(
+                        "版本范围/本版发现存在悬空引用，阶段推进被拒绝："
+                        + "；".join(dangling),
+                        status=409,
+                        code="dangling_reference",
+                    )
     _check_released_frozen(fields, row_id, merged, previous, nodes)
     _check_dropped_close(conn, fields, row_id, merged, previous)
     _check_accept_frozen(nodes, merged, previous)
@@ -1244,52 +1623,56 @@ def _check_found_bug_disposal(
     row_id: str,
 ) -> None:
     """DEP-25-BR：本版发现非空 ⇒ ⑥不得为 done，普通关闭不得绕过处置。"""
-    by_name = {field["name"]: field for field in fields.values()}
-    found_field = by_name.get("本版发现")
-    found_ids: list[Any] = []
-    if found_field is not None:
-        raw = merged.get(found_field["id"])
-        if isinstance(raw, list):
-            found_ids = [item for item in raw if item is not None]
-        elif isinstance(raw, str) and raw:
-            found_ids = [raw]
-    found_count_positive = False
-    count_field = by_name.get("本版发现数")
     table_id, _project_id = _fields_table_project(conn, fields)
-    if count_field is not None and table_id is not None:
-        effective = effective_computed_value(conn, table_id, row_id, count_field["id"])
-        if isinstance(effective, (int, float)) and not isinstance(effective, bool):
-            found_count_positive = effective > 0
-    if not found_ids and not found_count_positive:
+    if table_id is None:
         return
+    state = classify_found_bugs(conn, table_id, row_id, fields, merged)
+    kind = state["kind"]
+    if kind in ("legacy", "none"):
+        return
+    by_name = {field["name"]: field for field in fields.values()}
     by_key = {key: field for field, key in nodes if key is not None}
     accept = by_key.get("test_accept")
     status_field = by_name.get("发布状态")
     merged_accept = merged.get(accept["id"]) if accept is not None else None
     prev_accept = previous.get(accept["id"]) if accept is not None else None
+    touched_status = (
+        status_field is not None and status_field["id"] in submitted
+    )
+    touched_accept = accept is not None and accept["id"] in submitted
+    if kind == "anomaly":
+        if touched_status or touched_accept:
+            raise WriteError(
+                state["problem"],
+                status=409,
+                code="found_bug_data_anomaly",
+            )
+        return
+    found_ids = state["ids"]
     if (
         accept is not None
         and merged_accept == "done"
         and (
             prev_accept != "done"
-            or accept["id"] in submitted
+            or touched_accept
             or not previous
         )
     ):
         raise WriteError(
-            "本版发现非空：测试验收不得置为 done；版本应转为测试验收 failed、"
+            "本版发现非空（" + "、".join(found_ids) + "）：测试验收不得置为 done；版本应转为测试验收 failed、"
             "发布状态 dropped 并写入关闭理由/关闭时间",
             status=409,
             code="found_bug_blocks_test_accept",
         )
     if (
         status_field is not None
+        and touched_status
         and merged.get(status_field["id"]) == "dropped"
         and previous.get(status_field["id"]) != "dropped"
-        and merged_accept != "failed"
     ):
         raise WriteError(
-            "本版发现非空：普通关闭不能绕过缺陷处置；版本应转为测试验收 failed、"
+            "本版发现非空（" + "、".join(found_ids) + "）：普通关闭不能绕过专门缺陷处置"
+            "（不得因⑥为 failed 放宽）；版本应经 bug-found/drop-for-bug 处置为测试验收 failed、"
             "发布状态 dropped 并写入关闭理由/关闭时间",
             status=409,
             code="found_bug_requires_disposition",

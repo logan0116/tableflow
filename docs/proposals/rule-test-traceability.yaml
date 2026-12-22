@@ -1,4 +1,4 @@
-generated_at: '2026-12-20'
+generated_at: '2026-12-22'
 source_matrix: docs/proposals/rule-compliance-matrix.yaml
 high_risk_domains:
   R-BUG: bug
@@ -9,8 +9,8 @@ high_risk_domains:
   R-INIT: init
   R-TEST: test_accept
 summary:
-  high_risk_rules: 70
-  covered: 11
+  high_risk_rules: 71
+  covered: 12
   path_only: 59
   gaps: 0
 rules:
@@ -152,6 +152,64 @@ rules:
     test_nodes:
     - test_r_bug_010_bug_intake_independent_of_requirement_tree
     test_functions: 5
+- id: R-BUG-011
+  title: 发现版本挂载新缺陷触发版本处置
+  domain: bug
+  status: covered
+  gap: null
+  evidence_level: test_alias_reference
+  matched_nodes:
+  - test_c01_new_contract_empty_found_bug_found_no_close_and_preflight_ok
+  - test_c03_valid_findings_disposal_atomic_and_idempotent
+  - test_c04_c05_c07_findings_block_ordinary_close_and_release
+  - test_c06_batch_close_prechecks_whole_batch_and_writes_nothing
+  - test_c08_relation_present_bad_count_rejected_by_all_entrypoints
+  - test_c09_empty_relation_bad_count_rejected_by_all_entrypoints
+  - test_c10_bug_closed_keeps_found_relation_and_cannot_bypass
+  - test_dep25_bug_found_disposes_found_version_and_is_idempotent
+  - test_dep25_dropped_done_preserves_close_fields_and_missing_close_safe
+  - test_dep25_found_bug_blocks_or_disposes_before_last_done
+  - test_dep25_register_effect_done_todo_doing_failed_and_replay
+  - test_dep25_register_multi_bug_same_version_single_disposition
+  - test_dep25_register_old_contract_and_append_boundaries
+  - test_dep25_release_and_generic_gates_reject_bypass
+  - test_dep25_tf_release_drop_close_and_release_gates
+  - test_dep25_tf_test_check_failed_registers_and_drops
+  - test_failed_last_light_no_effect
+  - test_planned_green_last_light_turns_red_and_dropped
+  - test_released_and_sealed_versions_also_turn_red_and_dropped
+  tests:
+  - path: backend/tests/test_found_bug_version_disposal_dep25.py
+    exists: true
+    test_nodes:
+    - test_dep25_bug_found_disposes_found_version_and_is_idempotent
+    - test_dep25_found_bug_blocks_or_disposes_before_last_done
+    - test_dep25_dropped_done_preserves_close_fields_and_missing_close_safe
+    - test_dep25_release_and_generic_gates_reject_bypass
+    - test_dep25_register_effect_done_todo_doing_failed_and_replay
+    - test_dep25_register_multi_bug_same_version_single_disposition
+    - test_dep25_register_old_contract_and_append_boundaries
+    - test_dep25_tf_release_drop_close_and_release_gates
+    - test_dep25_tf_test_check_failed_registers_and_drops
+    test_functions: 11
+  - path: backend/tests/test_found_bug_empty_guard_155.py
+    exists: true
+    test_nodes:
+    - test_c01_new_contract_empty_found_bug_found_no_close_and_preflight_ok
+    - test_c03_valid_findings_disposal_atomic_and_idempotent
+    - test_c04_c05_c07_findings_block_ordinary_close_and_release
+    - test_c08_relation_present_bad_count_rejected_by_all_entrypoints
+    - test_c09_empty_relation_bad_count_rejected_by_all_entrypoints
+    - test_c10_bug_closed_keeps_found_relation_and_cannot_bypass
+    - test_c06_batch_close_prechecks_whole_batch_and_writes_nothing
+    test_functions: 7
+  - path: backend/tests/test_bug_found_effect_094.py
+    exists: true
+    test_nodes:
+    - test_planned_green_last_light_turns_red_and_dropped
+    - test_failed_last_light_no_effect
+    - test_released_and_sealed_versions_also_turn_red_and_dropped
+    test_functions: 3
 - id: R-INIT-001
   title: 项目与版本分层及 Agent 设备归属
   domain: init

@@ -1,13 +1,13 @@
 generated_at: '2026-12-20'
 note: 自动审计矩阵：test_path_only 表示测试文件存在但未在文件文本中找到规则编号/旧编号；不直接等同于无覆盖，需人工复核。
 summary:
-  current_rules: 152
+  current_rules: 153
   pending_rules: 2
   deprecated_rules: 1
   legacy_rules: 46
   evidence_levels:
-    test_path_only: 129
-    test_alias_reference: 23
+    test_path_only: 128
+    test_alias_reference: 24
   no_test_rules: []
   pending_ids:
   - R-MIG-004
@@ -148,6 +148,21 @@ rules:
   - backend/tests/test_bug_rules_105.py
   test_functions: 5
   test_alias_hits: 1
+  evidence_level: test_alias_reference
+- id: R-BUG-011
+  title: 发现版本挂载新缺陷触发版本处置
+  enforced_by:
+  - skill
+  - engine
+  scope: universal
+  status: active
+  aliases: []
+  tests:
+  - backend/tests/test_found_bug_version_disposal_dep25.py
+  - backend/tests/test_found_bug_empty_guard_155.py
+  - backend/tests/test_bug_found_effect_094.py
+  test_functions: 21
+  test_alias_hits: 3
   evidence_level: test_alias_reference
 - id: R-CASE-001
   title: 用例必须有唯一来源且来源存在

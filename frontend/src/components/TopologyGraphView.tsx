@@ -4,7 +4,9 @@ import {
   GRAPH_WIDTH,
   NODE_HEIGHT,
   NODE_WIDTH,
+  layoutEdgeLabels,
   layoutTopology,
+  type EdgeLabelGeometry,
   type TopologyEdge,
   type TopologyGraph,
   type TopologyNode,
@@ -19,29 +21,6 @@ function truncate(value: string, max = 24): string {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 }
 
-function edgePath(
-  edge: TopologyEdge,
-  positions: Record<string, { x: number; y: number }>,
-): { d: string; labelX: number; labelY: number } | null {
-  const from = positions[edge.from];
-  const to = positions[edge.to];
-  if (!from || !to) return null;
-  const x1 = from.x + NODE_WIDTH;
-  const y1 = from.y + NODE_HEIGHT / 2;
-  const x2 = to.x;
-  const y2 = to.y + NODE_HEIGHT / 2;
-  const control = Math.max(40, Math.abs(x2 - x1) * 0.4);
-  const c1x = x1 + control;
-  const c2x = x2 - control;
-  const d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
-  const t = 0.5;
-  const labelX =
-    (1 - t) ** 3 * x1 + 3 * (1 - t) ** 2 * t * c1x + 3 * (1 - t) * t ** 2 * c2x + t ** 3 * x2;
-  const labelY =
-    (1 - t) ** 3 * y1 + 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t ** 2 * y2 + t ** 3 * y2 + edge.labelOffset;
-  return { d, labelX, labelY };
-}
-
 export function TopologyGraphView({
   graph,
   ariaLabel,
@@ -52,13 +31,43 @@ export function TopologyGraphView({
   const base = useMemo(() => layoutTopology(graph), [graph]);
   const [offsets, setOffsets] = useState<Record<string, Offset>>({});
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const dragRef = useRef<{ id: string; startX: number; startY: number; dx: number; dy: number } | null>(
-    null,
-  );
+  const dragRef = useRef<{
+    id: string;
+    pointerId: number;
+    target: SVGGElement | null;
+    startX: number;
+    startY: number;
+    dx: number;
+    dy: number;
+  } | null>(null);
 
   useEffect(() => {
     setOffsets({});
   }, [graph]);
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    // BUG-v1.23.34-01/02：Chrome 对 SVG 内部节点矩形/组合不按 touch-action:none 阻止手势，
+    // 命中节点矩形时仍会触发 pointercancel；仅在触摸起点位于拓扑节点及其任意后代时
+    // 阻止浏览器默认手势（节点拖动），空白/画框 padding/连线/标签不阻止，保持原生滚动。
+    const onTouchStart = (event: TouchEvent) => {
+      const raw = event.target;
+      const element =
+        raw instanceof Element
+          ? raw
+          : raw instanceof Node
+            ? raw.parentElement
+            : null;
+      if (element?.closest?.(".topology-node")) {
+        event.preventDefault();
+      }
+    };
+    svg.addEventListener("touchstart", onTouchStart, { passive: false });
+    return () => {
+      svg.removeEventListener("touchstart", onTouchStart);
+    };
+  }, [graph.nodes.length]);
 
   if (graph.nodes.length === 0) {
     return <p className="topology-empty">{graph.empty}</p>;
@@ -71,6 +80,7 @@ export function TopologyGraphView({
     positions[node.id] = { x: point.x + offset.dx, y: point.y + offset.dy };
   }
 
+  const labelLayout = layoutEdgeLabels(graph, positions);
   const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
   const nodeLabel = (node: TopologyNode) =>
     [node.title, node.subtitle, node.meta, ...node.details].filter(Boolean).join("；");
@@ -85,27 +95,83 @@ export function TopologyGraphView({
     return rect && rect.width > 0 ? GRAPH_WIDTH / rect.width : 1;
   };
 
+  const endDrag = (pointerId?: number, options: { revert?: boolean } = {}) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    if (pointerId !== undefined && drag.pointerId !== pointerId) return;
+    dragRef.current = null;
+    if (options.revert) {
+      // 指针取消/移出画布/触摸中断：回退该次拖动偏移，避免残留错误位置。
+      setOffsets((previous) => {
+        const next = { ...previous };
+        if (drag.dx === 0 && drag.dy === 0) {
+          delete next[drag.id];
+        } else {
+          next[drag.id] = { dx: drag.dx, dy: drag.dy };
+        }
+        return next;
+      });
+    }
+    try {
+      if (drag.target?.hasPointerCapture?.(drag.pointerId)) {
+        drag.target.releasePointerCapture(drag.pointerId);
+      }
+    } catch {
+      /* 某些浏览器在指针已释放后抛错，安全忽略 */
+    }
+  };
+
   const onPointerDown = (event: React.PointerEvent<SVGGElement>, nodeId: string) => {
+    // 只在节点上启动本地拖动；空白/连线/标签区域交给浏览器原生平移/滚动。
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     const current = offsets[nodeId] ?? { dx: 0, dy: 0 };
+    const target = event.currentTarget;
     dragRef.current = {
       id: nodeId,
+      pointerId: event.pointerId,
+      target,
       startX: event.clientX,
       startY: event.clientY,
       dx: current.dx,
       dy: current.dy,
     };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    try {
+      target.setPointerCapture?.(event.pointerId);
+    } catch {
+      /* 无指针捕获能力时仍由 SVG 上的 pointermove 兜底 */
+    }
   };
   const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const bounds = svgRef.current?.getBoundingClientRect();
+    if (
+      bounds &&
+      (event.clientX < bounds.left ||
+        event.clientX > bounds.right ||
+        event.clientY < bounds.top ||
+        event.clientY > bounds.bottom)
+    ) {
+      // 164/165：指针移出 SVG 画布时安全结束并回退，避免捕获残留。
+      endDrag(event.pointerId, { revert: true });
+      return;
+    }
     const factor = scale();
     const dx = drag.dx + (event.clientX - drag.startX) * factor;
     const dy = drag.dy + (event.clientY - drag.startY) * factor;
     setOffsets((previous) => ({ ...previous, [drag.id]: { dx, dy } }));
   };
-  const onPointerUp = () => {
-    dragRef.current = null;
+  const onPointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
+    endDrag(event.pointerId);
+  };
+  const onPointerCancel = (event: React.PointerEvent<SVGSVGElement>) => {
+    endDrag(event.pointerId, { revert: true });
+  };
+  const onLostPointerCapture = (event: React.PointerEvent<SVGSVGElement>) => {
+    endDrag(event.pointerId, { revert: true });
+  };
+  const onPointerLeave = (event: React.PointerEvent<SVGSVGElement>) => {
+    endDrag(event.pointerId, { revert: true });
   };
 
   return (
@@ -135,19 +201,33 @@ export function TopologyGraphView({
           aria-label={ariaLabel}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onPointerLeave={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          onLostPointerCapture={onLostPointerCapture}
+          onPointerLeave={onPointerLeave}
         >
           {graph.edges.map((edge) => {
-            const geometry = edgePath(edge, positions);
+            const geometry: EdgeLabelGeometry | undefined = labelLayout[edge.id];
             if (!geometry) return null;
+            let baseline = geometry.y - geometry.height / 2 + 11;
+            const linePositions = geometry.lines.map((line) => {
+              const y = baseline;
+              baseline += line.lineHeight;
+              return y;
+            });
             return (
               <g key={edge.id} className={`topology-edge topology-edge-${edge.tone}`}>
                 <path d={geometry.d} />
-                <text x={geometry.labelX} y={geometry.labelY} textAnchor="middle">
-                  <tspan className="topology-edge-label">{edge.label}</tspan>
-                  <tspan className="topology-edge-sub" x={geometry.labelX} dy="15">
-                    {edge.sublabel}
-                  </tspan>
+                <text x={geometry.x} y={linePositions[0] ?? geometry.y} textAnchor="middle">
+                  {geometry.lines.map((line, index) => (
+                    <tspan
+                      key={`${edge.id}-line-${index}`}
+                      className={line.kind === "label" ? "topology-edge-label" : "topology-edge-sub"}
+                      x={geometry.x}
+                      y={linePositions[index]}
+                    >
+                      {line.text}
+                    </tspan>
+                  ))}
                 </text>
               </g>
             );

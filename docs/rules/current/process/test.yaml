@@ -9,18 +9,29 @@
   design_refs: [RULES_v2.md@2bb5a06#2.4.5]
   statement: |
     先选版，后实测。受管版本由测试 Agent 使用自己的项目凭据、在 TF_ENV=test 下执行。
-    tf-test-implement --select 由测试 Agent 选版：版本 planned、未封版、①～④均为 done、
-    ⑤⑥均为 todo；测试 Agent 已联测、有唯一有效入口，且未负责或参与本版开发。
-    在 version_delegations 追加修订，保留开发责任，写 test_agent、test_entry、
-    source=test_select、status=effective；同一 Agent 和入口重复选版复用原委派，
-    拒绝换人覆盖。选版不改灯位、测试版本号、两份清单，不建 run。
+    旧契约 board@5/6/7 受管试点：tf-test-implement --select 由测试 Agent 选版——版本 planned、
+    未封版、①～④均为 done、⑤⑥均为 todo；测试 Agent 已联测、有唯一有效入口，且未负责或参与
+    本版开发；在 version_delegations 追加修订，保留开发责任，写 test_agent、test_entry、
+    source=test_select、status=effective；同一 Agent 和入口重复选版复用原委派，拒绝换人覆盖。
+    board@8/protocol@5 身份模型项目：仅按有效 API Key 绑定的项目、active 测试 Agent 角色、
+    版本 planned/未封版与①～④推进窗口、身份项目 Agent/能力与版本委派判定；不读取旧
+    project_inits/设备/入口/联测作为阻断。唯一 active 测试 Agent 在建版时默认绑定
+    test_agent=该 Agent、test_entry=None、status=effective；存在多个 active 测试 Agent 时
+    建版不随便绑定（test_agent/test_entry 暂空、status=dev_ready），须由测试 Agent 显式
+    --select 建立唯一测试责任；同一测试 Agent 重复选版幂等复用原委派（不重复写委派/审计、
+    不退灯），责任人变更按既有窗口/测试设计完成后的重置规则执行。两类契约选版均不改灯位、
+    测试版本号、两份清单，不建 run，且测试 Agent 未负责或参与本版开发。
   check: |
-    select_test_agent ⇒ caller.role=test ∧ connectivity ∧ 仅有效入口
-    ∧ version.planned ∧ ①～④done ∧ ⑤⑥todo ∧ 未封版 ∧ 无既有 test_agent
-    ；只写委派；同 Agent/入口幂等；换人拒绝
+    select_test_agent ⇒ (legacy受管试点 ∧ caller.role=test ∧ connectivity ∧ 仅有效入口
+    ∧ 无既有 test_agent/换人拒绝) ∨ (identity_model ∧ Key项目匹配 ∧ active test角色
+    ∧ 版本窗口/委派有效 ∧ 旧拓扑/联测不阻断；唯一active测试Agent建版默认effective，
+    多测试Agent须显式select建立唯一责任；同Agent幂等)
+    ∧ version.planned ∧ ①～④done ∧ ⑤⑥todo ∧ 未封版 ∧ 测试Agent未参与本版开发
+    ；只写委派；不改灯位/测试版本号/清单、不建run
   counterexample: |
     开发 Agent 选版或参与开发后自测；选版时改节点、建 run 或改测试版本号；
-    换人覆盖测试责任。
+    旧契约换人覆盖测试责任；身份模型项目要求旧联测/入口阻断选版，或为多测试Agent
+    随便默认绑定测试责任；唯一测试Agent重复select重复写委派/审计或退灯。
 
 - id: R-TEST-002
   title: 测试实施从闭合用例清单生成 run 并记录实测
@@ -56,24 +67,46 @@
   tests:
     - backend/tests/test_test_accept_036.py
     - backend/tests/test_found_bug_version_disposal_dep25.py
+    - backend/tests/test_bugfix_v12339_progress_env.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.4.6
+    - specs/BUG-v1.23.38-01-tf-test-check-progress-env-diagnosis/spec.md
   statement: |
-    tf-test-check 只按 ver、run、case 判断测试结果，只读 ver/run/case，不读依赖需求/缺陷旁证，
-    不自动登记变更回归 bug。通过条件为所有 run 执行状态=done 且每条 pass 或有效放行；
-    执行状态≠done 视为未通过且不生成缺陷候选；done 且结果 fail/blocked/skip 且未有效放行
-    视为未通过，每条 run 生成一条缺陷候选；有效放行要求 run.放行标记=waived 且批准人与
-    理由均非空。必测用户旅程仍须独立实测通过，放行和空清单均不能代替。全部满足且
-    本版发现为空时写 ver.测试验收=done；本版发现非空时⑥不得为 done，须由缺陷登记
-    处置转为 failed + 发布状态 dropped 并写关闭理由/时间，测试验收尝试置 done 一律拒绝；
-    不通过先写 ver.测试验收=failed，⑤保持 done；只有待执行项时没有缺陷候选；
-    --dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
+    tf-test-check 只按 ver、run、case 判断 run 测试结果与缺陷候选，不把依赖需求/缺陷旁证作为
+    run 通过/放行或变更回归的证据，不自动登记变更回归 bug；另按 R-ACCEPT-007 以只读有效范围
+    视图检查 board@8 有效范围内对象测试状态是否全部 passed 或有效 na（dry-run 与 apply 判据
+    一致；范围外/有效顺延/重挂载豁免不误报；不把对象状态当作 run 通过/放行/必测旅程的替代
+    旁证）。版本进度只读接口 GET /api/projects/{project}/versions/{version}/progress 读取失败
+    （HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺少必要字段或响应格式异常）属于环境/
+    接口读取错误，不是对象测试状态未闭环，也不是验收失败结论：dry-run 与 apply 均保持零灯位/
+    业务写入（不写 ver.测试验收=failed/done），返回失败/未知三态语义（不静默成功），并输出
+    接口路径/HTTP 状态、协调端 health/version 与 OpenAPI 检查、升级到包含该只读路由的当前
+    构建或切换兼容协调端的可定位诊断；不输出 API Key/管理口令等凭据、不自动升级协调端。
+    仅当 progress 正常返回 board@8 且有效范围对象测试状态未闭环（或其它业务判据不通过）时才
+    进入不通过写 failed 流程；旧契约 mode=legacy 不误套双状态对象闭环。通过条件为所有 run
+    执行状态=done 且每条 pass 或有效放行、有效范围内对象测试状态闭环；执行状态≠done 视为
+    未通过且不生成缺陷候选；done 且结果 fail/blocked/skip 且未有效放行视为未通过，每条 run
+    生成一条缺陷候选；有效放行要求 run.放行标记=waived 且批准人与理由均非空。必测用户旅程
+    仍须独立实测通过，放行和空清单均不能代替。全部满足且本版发现为空时写 ver.测试验收=done；
+    本版发现非空时⑥不得为 done，须由缺陷登记处置转为 failed + 发布状态 dropped 并写关闭
+    理由/时间，测试验收尝试置 done 一律拒绝；业务不通过先写 ver.测试验收=failed，⑤保持 done；
+    只有待执行项时没有缺陷候选；--dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
   check: |
-    test_check ⇒ 只读 ver/run/case；通过 ⇔ run 全 done ∧ 每条 pass/有效放行
+    test_check ⇒ 只读 ver/run/case + 有效范围对象测试状态（不读对象作run旁证）；
+    progress 读取失败 ⇒ 环境/接口错误 ∧ 不归类对象未闭环 ∧ dry-run/apply 零灯位写入且不写
+    ver.测试验收=failed/done ∧ 失败/未知语义 ∧ 诊断含接口/HTTP、协调端 health/version/OpenAPI、
+    升级或切换兼容协调端提示 ∧ 无凭据泄露；
+    通过 ⇔ run 全 done ∧ 每条 pass/有效放行 ∧ board@8有效范围内对象测试状态全passed/有效na
     ∧ 必测旅程独立实测通过 ∧ 本版发现为空；本版发现非空 ⇒ ⑥不得 done；
-    不通过 ⇒ 先写 failed ∧ 未确认不写 bug
+    业务不通过 ⇒ 先写 failed ∧ 未确认不写 bug
   counterexample: |
-    test-check 自动写 bug/登记变更回归 bug/读缺陷或依赖阻断验收；
+    test-check 自动写 bug/登记变更回归 bug/把缺陷或依赖状态当作run通过或放行旁证；
+    progress 404/401/403/5xx/超时/连接异常/非JSON/缺字段被归类为对象测试状态未闭环；
+    progress 读取失败仍写⑥failed 或静默成功/未给协调端 health/version/OpenAPI 升级或切换提示；
+    输出凭据或自动升级协调端；
+    dry-run 不预检对象测试状态而 apply 才失败；范围外或有效顺延/重挂载豁免对象被误报；
+    正常 board@8 未闭环/非法na对象未列出或 apply 未按既有不通过口径写 failed；
+    旧契约 mode=legacy 被误套对象闭环；
     本版发现非空仍写到⑥done；未确认就写 bug；把待执行 run 当 bug 候选；放行缺少批准人或理由。
 
 - id: R-TEST-004

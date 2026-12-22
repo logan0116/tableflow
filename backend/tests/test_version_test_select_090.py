@@ -86,7 +86,7 @@ def _prepare_scope(env, version: str = VERSION) -> dict:
         "/api/agent/tables/tf-case/rows/CASE-1",
         json={"values": {
             case_fields["用例号"]: "CASE-1", case_fields["用例名"]: "测试用例一",
-            case_fields["操作步骤"]: "执行步骤", case_fields["预期结果"]: "预期结果",
+            case_fields["操作步骤"]: "执行步骤", case_fields["预期结果"]: "用例写入后回读用例号、来源、操作步骤与预期结果一致且版本清单不变",
             case_fields["来源独立需求"]: ["SPEC-1"],
         }},
         headers=_headers(dev),

@@ -12,6 +12,7 @@ import type {
   TableSummary,
 } from "./types";
 import type { WorkspaceData } from "./workspace-data";
+import { parseProjectIdentity, parseProjectInit } from "./read-state";
 
 const TIMEOUT_MS = 5000;
 
@@ -260,18 +261,32 @@ export function fetchHealth(): Promise<Health> {
 
 /** 070 项目与版本初始化只读视图。 */
 export function fetchProjectInit(projectId: string): Promise<ProjectInitView> {
-  return getJson<ProjectInitView>(
+  return getJson<unknown>(
     `/api/projects/${encodeURIComponent(projectId)}/init`,
-  );
+  )
+    .then(parseProjectInit)
+    .catch((error: unknown) => {
+      if (error instanceof SyntaxError) {
+        throw new Error("项目拓扑响应格式异常，请重试");
+      }
+      throw error;
+    });
 }
 
 
 /* ---------- 111/112：项目身份模型与独立凭据 ---------- */
 
 export function fetchProjectIdentity(projectId: string): Promise<ProjectIdentityView> {
-  return getJson<ProjectIdentityView>(
+  return getJson<unknown>(
     `/api/projects/${encodeURIComponent(projectId)}/identity`,
-  );
+  )
+    .then(parseProjectIdentity)
+    .catch((error: unknown) => {
+      if (error instanceof SyntaxError) {
+        throw new Error("项目身份响应格式异常，请重试");
+      }
+      throw error;
+    });
 }
 
 export function adminIdentityInit(

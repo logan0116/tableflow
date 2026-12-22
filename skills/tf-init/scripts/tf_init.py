@@ -138,7 +138,8 @@ def _onboard_prompt(base: str, project: str, agent: dict, role_label: str,
         "如果本机尚未安装项目 skill，请先安装 tf-init 和 tf-work。",
         "1. 用 tf-init 查看项目名册、入口与当前联测状态；",
         "2. 运行 tf-init connect --apply，完成本Agent到TF平台的连通性校验；不要与其他Agent直接交互；",
-        "3. 未联测前不要创建版本；版本责任和联测条件按后续项目场景确定。",
+        "3. 旧契约受管项目：未联测前不要创建版本；版本责任和联测条件按后续项目场景确定。"
+        "（身份模型项目按 Key+角色建版，不要求旧设备/入口/联测）",
     ])
 
 

@@ -69,6 +69,7 @@
   aliases: [B5-47]
   tests:
     - backend/tests/test_known_bugs_scope_068.py
+    - backend/tests/test_found_bug_empty_guard_155.py
     - backend/tests/test_found_bug_version_disposal_dep25.py
   statement: |
     版本表的「关联的已知bug」集合是「本版本需要清零的既有缺陷」。默认取发现于上一版本的
@@ -155,9 +156,14 @@
     本版发现数为 0 决定；挂载缺陷是否全部关闭属测试验收旁证，不单独参与发布条件。
     本版发现非空时⑥测试验收不得为 done，应转 failed + 发布状态 dropped 并写关闭理由/时间；
     通用写、受管写、发布预检/发布与普通关闭不得绕过该处置；本版发现由系统维护，不得删空。
+    新契约字段存在但关系为空/无值/空数组且计数 0 时视为无发现正常版本，缺陷处置不得关版；
+    关系与计数不一致（关系非空计数空/0/负数/非整数，或关系空计数非 0/异常）视为数据异常，
+    关闭/处置/预检/发布统一拒绝并报告实际值，不得擅自清空。仅旧契约缺字段按旧兼容逻辑。
   check: |
     ver.found 按发现版本自动维护；ver.bugs 为人工挂载待清集合；
     发布条件不看挂载缺陷关闭数；本版发现非空 ⇒ ⑥≠done ∧ 发布/关闭入口统一拒绝绕过
+    ；新契约空/0 ⇒ 无发现不误关版；关系/计数不一致 ⇒ 数据异常统一拒绝不清空
+    ；旧契约缺字段 ⇒ 旧兼容
 
 - id: R-VER-011
   title: 本版发现的缺陷不得挂入待清集合
@@ -232,21 +238,35 @@
   aliases: []
   design_refs:
     - specs/131-carryover-delivery-gates/spec.md
+    - specs/144-original-plan-progress-rate/spec.md
+    - specs/160-remount-reconfirm-source-history/spec.md
   tests:
     - backend/tests/test_carryover_delivery_gates_131.py
+    - backend/tests/test_original_plan_progress_144.py
+    - backend/tests/test_remount_reconfirm_source_history_160.py
   statement: |
     源版本原计划始终保留完整项数与真实完成数（如 8/10），未通过对象不得伪造完成或
     测试通过；仅持当前有效显式顺延/重挂载快照且未闭环的对象可从事源版本有效交付范围
-    排除。③开发、④开发验收、⑤测试、⑥测试验收以及发布预检/发布/普通关闭统一使用
-    该有效范围判定；无有效账本或 125 快照过期时恢复原严格阻断，不放宽原发布/关闭
-    必要条件、不自动改灯或自动重挂载。目标版本完成未通过对象后，源版本历史计划、
-    完成进度与证据保持不变；账本/重算/代次/审计复用 132 原子事务。
+    排除。来源版本首次测试结论必须形成独立的首次结论快照（原计划完整成员、逐项首次
+    结论与历史完成率），后续重挂/重新确认只更新目标关系、当前有效交付范围及业务确认
+    快照/账本，不得覆盖、删除或改写首次结论快照，不得把来源历史完成率从 8/10 改为
+    9/10 或 10/10；首次结论快照与后续业务确认快照独立标识并存，原计划进度只读首次
+    结论快照，当前有效交付范围按有效账本/最新有效确认单独计算，目标版本按自身对象
+    状态独立计算，目标后续 doing/passed/完成不计入或回写来源首次结论。③开发、④开发
+    验收、⑤测试、⑥测试验收以及发布预检/发布/普通关闭统一使用该有效范围判定；无有效
+    账本或 125 快照过期时恢复原严格阻断，不放宽原发布/关闭必要条件、不自动改灯或自动
+    重挂载。目标版本完成未通过对象后，源版本历史计划、完成进度与证据保持不变；账本/
+    重算/代次/审计复用 132 原子事务。不新增第二套进度真源/业务表/必填字段/契约，
+    旧契约及历史缺快照字段项目保持既有字段/绑定/历史语义兼容，不静默迁移或推断通过。
   check: |
-    原计划分母不变 ∧ 完成数仅计真实完成 ∧ 有效显式账本才排除 ∧ ③④⑤⑥/发布/关闭一致
-    ∧ 无有效账本或过期保持严格阻断 ∧ 目标完成后源历史 8/10 不变 ∧ 无自动重挂载
+    原计划分母不变 ∧ 完成数仅计真实完成 ∧ 首次结论快照不可变且独立于后续业务确认快照
+    ∧ 原计划进度只读首次快照 ∧ 当前有效范围按有效账本单独计算 ∧ 重新确认只更新目标关系/
+    有效范围/账本 ∧ ③④⑤⑥/发布/关闭一致 ∧ 无有效账本或过期保持严格阻断 ∧ 目标完成后
+    源历史 8/10 不变 ∧ 无自动重挂载 ∧ 旧契约/历史兼容不伪造通过
   counterexample: |
-    把顺延/未通过项伪造成完成或 10/10；无有效账本却放行发布/关闭；目标完成后源版本
-    历史进度被改写；未显式触发就自动重新挂载。
+    把顺延/未通过项伪造成完成或 10/10；目标改 doing/passed 或重新确认后源版本变 9/10、
+    10/10；后续确认覆盖/删除首次结论快照；无有效账本却放行发布/关闭；目标完成后源版本
+    历史进度被改写；新增第二进度真源或静默迁移/补字段；未显式触发就自动重新挂载。
 
 - id: R-VER-015
   title: 顺延/重挂载目标窗口与普通范围追加统一
@@ -258,13 +278,17 @@
     - specs/134-carryover-target-window/spec.md
   tests:
     - backend/tests/test_carryover_target_window_134.py
+    - backend/tests/test_remount_reconfirm_source_history_160.py
   statement: |
     普通范围追加、显式顺延（version.carry_over）与显式重挂载（version.remount）共用同一
     目标窗口：目标版本必须 planned、alive=true、未封版、④开发验收≠done（允许
     todo/doing/failed）、⑤测试与⑥测试验收均为 todo；不满足时统一拒绝并整批零写入，
     不静默扩大范围、不退回已 done 的④或改写终态历史。合法接收有实际新增时复用普通追加
     退灯规则把①/②/③/④置 todo（⑤⑥保持 todo），保留原用例清单、测试用例/run、测试
-    版本号与历史证据；无新增幂等不改灯。旧契约保持原行为。
+    版本号与历史证据；无新增幂等不改灯。重新确认同一目标只追加业务确认快照/账本并更新
+    目标关系/当前有效交付范围，不修改来源首次结论快照，不绕过目标窗口/权限/冻结/测试
+    责任/有效范围门禁；并发重复确认原子串行只生效一次，失败整事务回滚零写入并保留脱敏
+    失败审计。旧契约保持原行为。
   check: |
     target(planned ∧ alive=true ∧ 未封版 ∧ dev_accept∈{todo,doing,failed} ∧ test=test_accept=todo)
     ∧ 三入口统一判定/退灯 ∧ 失败零写入 ∧ 原清单/run/证据保留 ∧ 旧契约不变
@@ -295,3 +319,238 @@
   counterexample: |
     用预置项目/预置业务行代替空白初始化；失败跳过或删除证据；把本地全量测试结果
     冒充测试 Agent 独立验收；自动化连接/修改生产或协调端；证据泄漏 Key/口令。
+
+- id: R-FND-155-001
+  title: 新契约本版发现空值空数组计数零视为无发现
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    新契约（board@8）字段「本版发现」「本版发现数」存在但关系为空/无值/null/空数组且
+    计数为 0（或字段无值）时视为无发现正常版本；调用 bug-found/drop-for-bug 不得改变
+    ⑥、发布状态、发布条件、alive 或写关闭理由/时间，不得报告已关版成功；应明确报告
+    无发现并零写入；其他门禁满足时发布预检正常通过。
+  check: |
+    new_contract ∧ found empty ∧ count 0/none ⇒ found_bug_effect 无变更/明确无发现
+    ∧ ⑥/发布状态/关闭字段/alive 不变 ∧ 预检可正常通过
+  counterexample: |
+    字段存在但空/计数 0 仍被转⑥failed+dropped；报告已关版成功；
+    发布条件被误改；预检被空值误拦。
+
+- id: R-FND-155-002
+  title: 旧契约缺本版发现字段按旧兼容逻辑
+  status: active
+  scope: universal
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+    - backend/tests/test_bug_found_effect_094.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    旧契约 board@5/6/7 缺少「本版发现」或「本版发现数」字段时保留既有兼容逻辑：不把
+    缺字段误判为新契约空关系或数据异常，不误写新字段、不破坏历史数据；缺陷处置、关闭
+    与发布入口按既有绑定与 094/096/097 兼容语义处理，显式迁移后的新契约才按新规判定。
+  check: |
+    legacy_missing_field ⇒ 不误判新契约异常/有效发现 ∧ 不补写新字段
+    ∧ 094/096/097 兼容语义保持；migrated ⇒ 新规
+  counterexample: |
+    旧契约缺字段被报新契约数据异常；为旧项目补写发现字段；旧契约回归退化。
+
+- id: R-FND-155-003
+  title: 有效本版发现按 DEP-25-BR 原子处置且幂等
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    本版发现关系非空且「本版发现数」为一致的正整数时，允许 bug-found/drop-for-bug
+    按 DEP-25-BR 原子转⑥failed、发布状态 dropped、写关闭理由/时间、发布条件 false、
+    alive false；保留其他五灯、范围、清单、run、测试版本号、缺陷关联、首次发现版本、
+    交付/发布/封存原件与历史；重复调用幂等，不覆盖已有历史关闭理由/时间。
+  check: |
+    findings consistent ⇒ bug_found_effect 原子 failed+dropped+理由时间+gate false+alive false
+    ∧ 历史事实保留 ∧ 重复调用 changed false 不覆盖关闭字段
+  counterexample: |
+    有效发现无法处置；处置清空范围/清单/run；重复处置覆盖关闭理由时间；
+    alive 或发布条件未更新。
+
+- id: R-FND-155-004
+  title: 本版发现非空任意六灯状态普通关闭与批量关闭拒绝
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    版本本版发现关系非空时，无论⑥测试验收为 todo/doing/failed/done，普通单条关闭与
+    --close-drafts/批量关闭统一拒绝并零业务写入，不得因⑥已 failed 放宽；错误指出发现
+    缺陷编号与版本，发布状态、关闭字段与灯位保持原样；只有专门缺陷处置可关闭版本。
+  check: |
+    findings ∧ (close ∨ close_drafts) ⇒ 拒绝 ∧ 零写入 ∧ 错误含版本与缺陷编号
+    ∧ ⑥状态不构成放行条件
+  counterexample: |
+    ⑥已 failed 时普通关闭成功；批量关闭部分版本被关闭；
+    普通关闭理由抢占专门处置关闭字段。
+
+- id: R-FND-155-005
+  title: 本版发现非空发布预检与正式发布拒绝
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    本版发现关系非空时，发布预检与正式发布均拒绝且不改变发布状态、交付记录与发布时间；
+    不得以六灯历史 done、缺陷已关闭或⑥预写 failed 放行；错误明确报告发现缺陷编号。
+  check: |
+    findings ⇒ release_preflight/release 均拒绝 ∧ 报告缺陷编号 ∧ 发布/交付/时间不变
+    ∧ 六灯 done/缺陷关闭/⑥failed 不放行
+  counterexample: |
+    六灯 done 或缺陷 passed 后发布成功；预检放行但正式发布拒绝或反之；
+    拒绝时改变发布状态/交付。
+
+- id: R-FND-155-006
+  title: 批量关闭写入前整批校验发现关系与计数
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    批量关闭多个版本时，写入前对全部候选版本校验本版发现关系与计数；任一版本发现非空
+    或数据异常则整批拒绝零写入，其他无发现版本也不得部分关闭；错误列出全部阻断版本与
+    发现编号/异常值；仅全部正常的批次按既有语义关闭。
+  check: |
+    close_drafts ∧ any(findings ∨ anomaly) ⇒ 整批拒绝 ∧ 零写入
+    ∧ 错误列阻断版本+缺陷编号/异常值；all(normal) ⇒ 既有语义关闭
+  counterexample: |
+    混合批次正常版本先被关闭；只报第一个阻断版本漏报其他；异常版本部分写理由/时间。
+
+- id: R-FND-155-007
+  title: 发现非空且⑥failed 仅专门处置可转 dropped 并保留历史
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    本版发现关系非空且⑥已 failed、发布状态 planned 时，普通关闭仍拒绝且不写关闭字段；
+    专门 bug-found/drop-for-bug 允许原子转发布状态 dropped 并写正确关闭理由/时间；
+    后续恢复登记、追加证据、重复处置不复用普通关闭理由、不覆盖历史关闭字段、不重选
+    首次发现版本且保持幂等。
+  check: |
+    findings ∧ ⑥=failed ∧ planned ⇒ ordinary close 拒绝 ∧ 零写入；
+    bug_found_effect ⇒ dropped+理由时间 ∧ 重复/追加证据不覆盖历史
+  counterexample: |
+    ⑥failed 后普通关闭跳过专门处置；恢复登记沿用普通关闭理由；
+    重复处置改写关闭时间或首次发现版本。
+
+- id: R-FND-155-008
+  title: 关系非空计数为空/零/负数/非整数为数据异常
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    本版发现关系非空但计数为 0、空值/null、负数、非整数、布尔或与关系数量不一致时，
+    普通关闭、批量关闭、缺陷处置、发布预检与正式发布均报数据异常拒绝，报告关系中的
+    缺陷编号与实际计数值，零写入且不清空关系、不改写计数、不执行关闭/处置。
+  check: |
+    findings_ids ≠ [] ∧ invalid_or_mismatch(count) ⇒ 全入口数据异常拒绝
+    ∧ 错误含缺陷编号+实际计数值 ∧ 关系/计数原样保留
+  counterexample: |
+    关系非空计数 0 时按无发现放行或按发现处置；异常时自动清空关系/改写计数；
+    错误只报总数不含缺陷编号和实际值。
+
+- id: R-FND-155-009
+  title: 关系为空但计数非零或不可信冲突为数据异常
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    本版发现关系为空/无值但计数大于 0、负数、非整数或存在不可信类型冲突时，所有关闭、
+    缺陷处置、发布预检与正式发布入口均报数据异常拒绝并报告关系值与计数实际值；不得
+    当作正常无发现放行，也不得静默按 0 处理或清空改写字段。
+  check: |
+    findings_ids=[] ∧ count ∉ {0, empty/none} ⇒ 全入口数据异常拒绝
+    ∧ 报告双方值 ∧ 字段原样保留；count=0/none ⇒ 无发现
+  counterexample: |
+    关系空计数 1 被当作无发现发布；负数计数静默按 0；异常时改写计数字段。
+
+- id: R-FND-155-010
+  title: 缺陷通过关闭后关系计数历史保留且不可绕过守卫
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    发现缺陷已测试通过/关闭后仍保留在本版本「本版发现」关系与计数历史事实中；删除/清空
+    关系、追加证据、改缺陷状态、改挂「关联的已知bug」、伪造计数或直接改库都不能绕过
+    关闭/预检/发布守卫；异常修复需可追溯，不擅自清空关系/计数。
+  check: |
+    bug passed/closed ⇒ found relation/count preserved ∧ 清空/改挂/追加证据不绕过守卫
+    ∧ 关闭/发布仍拒绝
+  counterexample: |
+    缺陷 passed 后自动移出本版发现使发布条件变真；改挂已知bug/追加证据绕过关闭发布；
+    置空关系或伪造计数后放行。
+
+- id: R-FND-155-011
+  title: 规则文档技能与既有回归同步一致
+  status: active
+  scope: universal
+  enforced_by: [engine, skill, human]
+  aliases: []
+  tests:
+    - backend/tests/test_found_bug_empty_guard_155.py
+    - backend/tests/test_found_bug_version_disposal_dep25.py
+    - backend/tests/test_audit_p0_097.py
+  design_refs:
+    - specs/155-found-bug-empty-determination-close-guard/spec.md
+  statement: |
+    DEP-25-BR、094/096/118/142/145/152 与旧契约既有回归保持不退化；规则源、
+    docs/RULES.md、实现、tf-register/tf-release/tf-test-check 等技能说明/帮助与测试
+    同步更新；全量 pytest、静态检查、契约/漂移/规则/技能字段与前端测试构建通过。
+  check: |
+    既有回归全绿 ∧ 规则/文档/实现/技能说明一致 ∧ 全量/静态/前端检查通过
+  counterexample: |
+    规则文档仍写旧口径；技能帮助不识别数据异常/无发现；删弱既有回归；
+    全量或静态检查失败。

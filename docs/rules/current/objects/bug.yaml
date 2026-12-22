@@ -178,16 +178,23 @@
     - specs/DEP-25-BR-found-bug-disposal/spec.md
   tests:
     - backend/tests/test_found_bug_version_disposal_dep25.py
+    - backend/tests/test_found_bug_empty_guard_155.py
+    - backend/tests/test_bug_found_effect_094.py
   statement: |
     新建缺陷使发现版本「本版发现」非空后，该版本⑥测试验收不得为 done，必须转为
     failed、发布状态 dropped、写关闭理由/关闭时间、发布条件 false，并同步 alive=false；
     与登记前⑥为 done/todo/doing/failed 无关。已封版/已发布/已 dropped 版本同样按幂等
     口径处置并保留发布、交付、封存与历史证据；追加已有缺陷证据或关联不触发。
     版本⑥置 done、发布预检/发布、普通关闭均不得绕过本版发现非空。
+    新契约字段存在但空/无值/计数 0 时无发现，处置不得关版；关系/计数不一致按数据异常
+    拒绝并报告具体缺陷编号与实际计数值，不擅自清空；缺陷测试 passed/closed 后仍保留关系
+    与计数历史事实，不得删除/清空关系或改挂关联已知bug 绕过；仅旧契约缺字段按旧兼容。
   check: |
     register_new_bug ∧ found_version.本版发现非空 ⇒ ⑥failed ∧ dropped
     ∧ 关闭理由/时间 ∧ 发布条件 false ∧ alive=false；重复/同批同版幂等一次；
     本版发现非空 ⇒ ⑥done/发布/关闭绕过统一拒绝
+    ；新契约空/0 ⇒ 无发现不关版；关系/计数不一致 ⇒ 数据异常拒绝不清空
+    ；缺陷关闭后关系/计数保留且不可绕过；旧契约缺字段旧兼容
   counterexample: |
     先登记 bug 后仍把⑥写 done；封版/已发布版本发现 bug 后仍保留 planned/done；
     普通关闭只转 dropped 而不转⑥failed；重复处置改写关闭时间/历史。

@@ -2,8 +2,8 @@
 """tf-dev-check：推进版本第 4 节点「开发验收」（开发 Agent；board@8/旧契约兼容）。
 
 判据是客观的、不含人的判断：**本版每份规格的 speckit 流程完备（八个阶段状态齐全、
-产物文件齐备且任务全勾选、结构满足 039 下限），且本版依赖需求全部回归通过、缺陷
-全部关闭**。本技能据此校验三类对象开发侧状态（旧契约 ``indep.验收状态``；board@8 ``开发状态``，不要求缺陷测试状态闭环），再推进 ``ver.开发验收``。
+产物文件齐备且任务全勾选、结构满足 039 下限），且本版三类对象开发侧状态完成**
+。本技能据此校验三类对象开发侧状态（旧契约按旧验收/回归/状态字段；board@8 ``开发状态=done``，不要求缺陷测试状态闭环），再推进 ``ver.开发验收``。
 
 049-AR 起判据从「认可 implement=done」改为「审查 speckit 流程完备」：先前只读
 ``speckit-implement状态``，另外七个阶段字段写入后无人再查，空计划骨架也能通过。
@@ -21,7 +21,8 @@ v1.0.1（DEP-08-BR）起收紧：依赖需求未回归完或缺陷未清零时�
 
 所以本技能**不重跑单测**：单测是开发节点的证据，重跑等于给同一件事加第二套判据。
 
-表作用域：读/写 ``ver``/``indep``。
+表作用域：读/写 ``ver``/``indep``/``dep``/``bug``/``case``（写仅 ``ver`` 节点及受管测试版本/
+清单闭合；封版经受管 ``deliveries``/待办动作，不写三类对象状态）；不写测试验收。
 """
 
 from __future__ import annotations
@@ -202,11 +203,11 @@ def artifact_problems(repo_root: Path, indep, spec_id: str, report) -> list[str]
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "仅开发 Agent 执行④开发验收：需②测试设计完成并清单齐备；只校验不写三类状态，发布测试版本并闭合冻结用例清单，再写 ver.开发验收=done；不写测试验收，受管项目走一次封版并生成唯一验收待办"
+        "仅开发 Agent 执行④开发验收：需②测试设计完成并清单齐备；只校验三类对象开发侧状态并写 ver.开发验收=done（不写三类对象状态、不写测试验收），发布测试版本并闭合冻结用例清单；旧契约受管试点自动走一次封版，身份模型/迁移 board@8 项目需显式 --seal 才封版并生成唯一验收待办"
     )
     parser.add_argument(
         "--seal", action="store_true",
-        help="强制走 073 一次封版流程（需 --build-receipt/--artifact-ref 等；受管项目自动启用）",
+        help="强制走 073 一次封版流程（需 --build-receipt/--artifact-ref 等；旧契约受管试点自动启用，身份模型/迁移 board@8 即使遗留 managed_pilot=true 也需显式指定）",
     )
     parser.add_argument("--build-receipt", default=None, help="构建回执 JSON 文件或内联 JSON")
     parser.add_argument("--artifact-ref", default=None, help="归档根目录下制品相对路径")

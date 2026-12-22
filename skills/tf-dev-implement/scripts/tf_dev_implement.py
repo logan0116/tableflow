@@ -13,7 +13,8 @@
 产物生成与校验由本技能负责；代码本身由开发按 ``plan.md``/``tasks.md`` 落地，技能以
 单测结果作为实现完成的证据，不代替写业务代码。
 
-表作用域：读/写 ``ver``/``indep``；本地读 ``specs/<dir>/`` 下的 spec/plan/tasks，
+表作用域：读/写 ``ver``/``indep``/``dep``/``bug``（三类对象的开发侧状态字段）；
+不碰 ``case``/``run`` 与测试状态。本地读 ``specs/<dir>/`` 下的 spec/plan/tasks，
 写 ``plan.md`` 与 ``tasks.md``（已存在时不覆盖，除非显式 ``--force-plan``/``--force-tasks``）。
 """
 
@@ -72,7 +73,7 @@ def merge_evidence(existing: object, updates: dict[str, str]) -> str:
 
 def build_parser():
     parser = base_parser(
-        "仅开发 Agent 执行③开发：需①版本需求设计、②测试设计均 done 后才能推进③，不代做测试设计；驱动 plan → tasks → implement 三阶段，单测通过后写 implement 状态与 ver.开发=done"
+        "仅开发 Agent 执行③开发：需①版本需求设计、②测试设计均 done 后才能推进③，不代做测试设计；驱动 plan → tasks → implement 三阶段；表作用域读/写 ver/indep/dep/bug（只写开发侧状态），不碰 case/run/测试状态；单测通过后写 implement 状态与 ver.开发=done"
     )
     parser.add_argument(
         "--spec",

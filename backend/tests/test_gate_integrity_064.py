@@ -2,7 +2,7 @@
 
 覆盖：
 - 版本行的「本版发现」不接受人工直接写入；
-- 删除缺陷时从版本行移出，不留悬空引用；
+- 被版本引用的缺陷禁止物理删除，关系保留不留悬空引用；
 - 版本仍被缺陷引用时不允许删除；
 - 被语义引用的字段不能改名；
 - 执行结果为 pass 时必须有证据；
@@ -116,12 +116,16 @@ def test_patch_version_found_is_rejected(client):
     assert "系统维护" in response.json()["error"]
 
 
-def test_delete_bug_detaches_from_version(client):
+def test_delete_bug_referenced_by_version_is_rejected(client):
+    """153：本版发现/发现版本历史引用的缺陷禁止物理删除，不静默脱钩。"""
     response = client.delete("/api/agent/tables/t-bug/rows/BUG-01", headers=HEADERS)
-    assert response.status_code == 200, response.text
+    assert response.status_code in (400, 409), response.text
+    assert "BUG-01" in response.json()["error"]
+    bug = client.get("/api/tables/t-bug/rows/BUG-01")
+    assert bug.status_code == 200
     row = client.get("/api/tables/t-ver/rows/v1.0.0")
     assert row.status_code == 200
-    assert row.json()["row"]["values"].get("v-found") in ([], None)
+    assert row.json()["row"]["values"].get("v-found") == ["BUG-01"]
 
 
 def test_delete_referenced_version_is_rejected(client):

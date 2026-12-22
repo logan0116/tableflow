@@ -1,0 +1,190 @@
+# 128-AR：身份模型去除旧拓扑/联测依赖，与旧契约受管试点严格隔离。
+- id: R-SCOPE-128-001
+  title: 身份模型建版/范围追加仅按 Key+项目+角色+版本窗口与身份委派判定
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_identity_scope_128.py
+    - backend/tests/test_tf_skill_rule_consistency_171.py
+  design_refs:
+    - specs/128-identity-scope-without-legacy/spec.md
+  statement: |
+    全新 board@8/protocol@5 身份模型项目（无 project_inits、设备、入口或联测记录）的建版与
+    版本范围追加仅按有效 API Key 绑定的项目、active 开发 Agent 角色、版本窗口与范围规则
+    校验；不读取/不要求旧 project_inits、managed_pilot、设备、入口或联测记录，缺旧拓扑不阻断。
+  check: |
+    identity_model ∧ create_version/append_scope ⇒ valid_key(project) ∧ active dev角色
+    ∧ 版本窗口/范围有效；不要求 legacy.project_inits/managed_pilot/device/entry/connectivity
+  counterexample: |
+    全新身份项目无 project_inits 被旧 managed_pilot/P5 联测拦截；要求身份项目建设备/入口。
+
+- id: R-SCOPE-128-002
+  title: 显式迁移身份项目旧 project_inits/旧委派只读保留且不阻断新契约动作
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_identity_scope_128.py
+    - backend/tests/test_tf_skill_rule_consistency_171.py
+  design_refs:
+    - specs/128-identity-scope-without-legacy/spec.md
+  statement: |
+    旧契约项目显式迁移到 board@8/protocol@5 后保留旧 project_inits、旧委派/联测与迁移账本
+    只读用于追溯；即使旧 managed_pilot=true、旧入口为空、旧委派 incomplete 或缺少旧联测，
+    也不得阻断新契约建版、范围追加、测试选版/清单/执行与阶段推进；旧拓扑数据不被改写。
+  check: |
+    migrated_to_board8 ⇒ legacy.project_inits/旧委派只读保留 ∧
+    create_version/append_scope/test域动作不读取旧 project_inits/入口/联测作为阻断
+  counterexample: |
+    迁移身份项目因旧 managed_pilot/缺少旧入口/联测或旧委派 incomplete 被拒绝建版/选版；
+    迁移动作删除或改写旧 project_inits 历史记录。
+
+- id: R-SCOPE-128-003
+  title: 身份模型测试域按身份 Agent/委派与能力校验且不读旧拓扑阻断
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_identity_scope_128.py
+    - backend/tests/test_identity_111_113.py
+    - backend/tests/test_select_preview_safety_148.py
+    - backend/tests/test_tf_skill_rule_consistency_171.py
+  design_refs:
+    - specs/128-identity-scope-without-legacy/spec.md
+  statement: |
+    身份模型项目选版、用例清单维护、测试执行与测试验收校验使用身份模型项目 Agent/版本委派
+    与能力视图；不读取旧 project_inits 的设备/入口/联测状态作为阻断。测试域仍须校验有效
+    API Key、active 测试 Agent 角色、版本窗口/有效委派与既有测试责任规则；能力/身份失败
+    fail-closed，返回可定位错误并零写入，不静默回退旧路径。
+  check: |
+    board@8 测试域动作 ⇒ identity Agent+Key+角色+版本窗口/委派/能力校验
+    ∧ 不读取旧 project_inits/设备/入口/联测阻断 ∧ 失败零写入可定位
+  counterexample: |
+    身份项目测试选版/清单/执行/验收被旧 project_inits 或旧联测拦截；
+    测试域绕过角色/Key/委派校验。
+
+- id: R-SCOPE-128-004
+  title: 未迁移旧契约保持既有受管试点/设备/入口/联测/P5 严格校验
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_identity_scope_128.py
+    - backend/tests/test_tf_skill_rule_consistency_171.py
+  design_refs:
+    - specs/128-identity-scope-without-legacy/spec.md
+  statement: |
+    未迁移旧契约项目（board@5/board@6/board@7）的建版、范围追加、测试选版/测试域命令保持
+    既有 managed_pilot、唯一有效入口、设备/入口/联测与 P5 校验及错误语义；缺 managed_pilot、
+    有效入口或联测时拒绝且零写入；不得因身份模型新逻辑放宽旧契约，不得回退无 Key/
+    旧 X-Agent-Id 放行，也不得静默改绑到 board@8。
+  check: |
+    legacy_contract ⇒ 既有 project_inits/managed_pilot/入口/联测/P5 校验与错误语义不变
+    ∧ 缺项拒绝零写入 ∧ 不因 identity 分支放宽 ∧ 不静默迁移
+  counterexample: |
+    旧契约缺 managed_pilot/入口/联测仍建版/选版成功；旧契约被套用身份模型 Key+角色放行；
+    迁移/初始化静默改绑。
+
+- id: R-SCOPE-128-005
+  title: 身份模型鉴权 fail-closed 且零写入无旧标签回退
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_identity_scope_128.py
+    - backend/tests/test_identity_111_113.py
+    - backend/tests/test_tf_skill_rule_consistency_171.py
+  design_refs:
+    - specs/128-identity-scope-without-legacy/spec.md
+  statement: |
+    身份模型项目的受管动作（建版、范围追加、测试选版/测试域/阶段写入）必须使用绑定该项目
+    的有效 API Key：缺失/无效/已吊销/跨项目 Key 返回 401/403，角色不符（如测试 Agent 建版
+    或追加范围、开发 Agent 执行测试域）返回 403；拒绝时零业务写入并保留脱敏失败审计；
+    不接受旧 X-Agent-Id 回退或默认委派回退，不因取消旧拓扑要求而放宽鉴权。
+  check: |
+    identity受管动作 ⇒ Key存在∧有效∧项目匹配∧角色匹配 ∧ 拒绝401/403零写入+脱敏审计
+    ∧ 无 X-Agent-Id/默认委派回退
+  counterexample: |
+    无 Key/旧标签调用身份动作成功；测试 Key 建版/追加范围成功；跨项目/吊销 Key 写入；
+    拒绝后产生半成品或泄露 Key。
+
+- id: R-SCOPE-128-006
+  title: 身份模型 capabilities/就绪/契约绑定视图准确且旧状态不误报阻断
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_identity_scope_128.py
+    - backend/tests/test_identity_111_113.py
+    - backend/tests/test_tf_skill_rule_consistency_171.py
+  design_refs:
+    - specs/128-identity-scope-without-legacy/spec.md
+  statement: |
+    身份模型项目的 capabilities/只读就绪/身份视图必须如实返回当前契约 board@8/protocol@5、
+    protocol@5、identity_model/受管状态与调用者角色/能力；全新与迁移身份项目一致，迁移遗留
+    旧 project_inits/旧委派 incomplete 不误报为新契约动作阻塞；错误响应能定位契约、角色、
+    版本窗口或权限原因。对旧契约或其他契约绑定保持显式检查与 contract_mismatch 拒绝，
+    不静默改绑或套用新契约校验。
+  check: |
+    identity view/capabilities ⇒ contract=board@8/protocol@5 ∧ protocol=protocol@5
+    ∧ identity_model=true ∧ managed/角色字段真实 ∧ 旧状态不阻断新动作 ∧ 错误可定位
+    ；契约不符 ⇒ contract_mismatch 拒绝且零写入/不静默改绑
+  counterexample: |
+    capabilities 仍显示旧协议/旧状态或 managed=false；迁移项目旧 incomplete 阻塞新动作；
+    错误信息无法定位原因；绑定不符仍套用身份校验或静默迁移。
+
+- id: R-SCOPE-128-007
+  title: 身份模型版本委派 dev_entry=None、唯一测试 Agent 默认 effective、多测试须显式选版
+  status: active
+  scope: new
+  enforced_by: [engine, skill]
+  aliases: []
+  tests:
+    - backend/tests/test_identity_111_113.py
+    - backend/tests/test_identity_scope_128.py
+    - backend/tests/test_tf_skill_rule_consistency_171.py
+  design_refs:
+    - specs/128-identity-scope-without-legacy/spec.md
+  statement: |
+    身份模型项目建版后 version_delegations 的开发责任绑定建版开发 Agent，dev_entry=None；
+    项目仅有一个 active 测试 Agent 时默认绑定 test_agent=该 Agent、test_entry=None、
+    source=creator、status=effective，无需测试 Agent 先 --select 即可开始②；存在多个 active
+    测试 Agent 时建版不得随便默认绑定，test_agent/test_entry 暂空、status=dev_ready，须由
+    测试 Agent 显式 --select 建立唯一测试责任；重复同 Agent 选版幂等不重复写委派/审计/退灯。
+    全新与显式迁移身份项目委派规则一致，旧契约按原委派/选版规则保持。
+  check: |
+    identity create_version ⇒ dev_entry=None ∧ (唯一active测试 ⇒ test_agent=唯一测试∧
+    test_entry=None∧effective) ∨ (多active测试 ⇒ test_agent空∧dev_ready待显式select)
+    ∧ 同Agent重复select幂等 ∧ 迁移项目一致；旧契约按既有规则
+  counterexample: |
+    身份项目 dev_entry/test_entry 写旧入口；唯一测试 Agent 未被默认绑定或需先 select 才能②；
+    多测试 Agent 随便默认绑定；重复 select 重复写委派/审计/退灯；迁移与全新项目规则不一致。
+
+- id: R-SCOPE-128-008
+  title: 旧契约/其他绑定显式检查 contract_mismatch 不静默改绑或套新契约定性
+  status: active
+  scope: new
+  enforced_by: [engine]
+  aliases: []
+  tests:
+    - backend/tests/test_identity_scope_128.py
+    - backend/tests/test_tf_skill_rule_consistency_171.py
+  design_refs:
+    - specs/128-identity-scope-without-legacy/spec.md
+  statement: |
+    项目契约绑定唯一且持久；未迁移旧契约或其他绑定调用身份模型专属路径或迁移入口时，
+    必须保持显式绑定检查并返回 contract_mismatch 拒绝语义，零写入、不静默改绑、不套用新
+    契约校验；已迁移项目按新绑定处理但保留旧拓扑/旧委派/迁移账本只读历史。
+  check: |
+    binding(project) ≠ identity且调用身份专属/迁移入口 ⇒ contract_mismatch拒绝∧零写入
+    ∧ 不改绑不套新校验；绑定身份项目按新契约且旧历史只读保留
+  counterexample: |
+    旧契约项目调用身份路径被静默改绑 board@8；绑定不符仍套用身份校验；
+    已迁移项目丢失旧历史。

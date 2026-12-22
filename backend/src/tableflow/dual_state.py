@@ -206,6 +206,338 @@ def _object_test_agents(
         return False, set()
 
 
+def _mount_relation_fields(
+    conn: sqlite3.Connection, project_id: str, table_id: str
+) -> tuple[str, dict[str, Any], list[Any]] | None:
+    from . import version_stage, write_service
+
+    tables = conn.execute(
+        'SELECT id FROM tables WHERE project_id = ? ORDER BY "order" ASC, id ASC',
+        (project_id,),
+    ).fetchall()
+    version_table_id = None
+    version_fields: dict[str, Any] = {}
+    for table in tables:
+        fields = write_service._fields_map(conn, table["id"])
+        if version_stage.stage_nodes(fields) is not None:
+            version_table_id = str(table["id"])
+            version_fields = fields
+            break
+    if version_table_id is None:
+        return None
+    relation_fields = []
+    for field in version_fields.values():
+        if field["type"] != "relation":
+            continue
+        if field["name"] not in (
+            "独立需求管理", "依赖需求管理", "关联的已知bug", "Bug管理"
+        ):
+            continue
+        options = _parse_json_field(field["options"])
+        if isinstance(options, dict) and options.get("table_id") == table_id:
+            relation_fields.append(field)
+    return version_table_id, version_fields, relation_fields
+
+
+def _parse_json_field(raw: Any) -> Any:
+    if isinstance(raw, (dict, list)):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return None
+    return None
+
+
+def _relation_contains(raw: Any, row_id: str) -> bool:
+    if isinstance(raw, list):
+        return row_id in [str(item) for item in raw if item is not None]
+    if isinstance(raw, str):
+        return raw == row_id
+    return False
+
+
+def _object_mount_versions(
+    conn: sqlite3.Connection, project_id: str, table_id: str, row_id: str
+) -> tuple[list[str], list[Any], str | None] | None:
+    bundle = _mount_relation_fields(conn, project_id, table_id)
+    if bundle is None:
+        return None
+    version_table_id, _version_fields, relation_fields = bundle
+    if not relation_fields:
+        return [], [], None
+    mounts: list[str] = []
+    for row in conn.execute(
+        "SELECT id, data FROM row_records WHERE table_id = ?", (version_table_id,)
+    ).fetchall():
+        data = _parse_json_field(row["data"]) or {}
+        if not isinstance(data, dict):
+            continue
+        if any(
+            _relation_contains(data.get(field["id"]), row_id)
+            for field in relation_fields
+        ):
+            mounts.append(str(row["id"]))
+    return list(dict.fromkeys(mounts)), relation_fields, version_table_id
+
+
+def _active_carryovers_for_object(
+    conn: sqlite3.Connection, project_id: str, table_id: str, row_id: str
+) -> list[dict[str, Any]]:
+    try:
+        rows = conn.execute(
+            "SELECT * FROM version_carryovers WHERE project_id = ?"
+            " AND object_id = ? AND status = 'active' ORDER BY id",
+            (project_id, row_id),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    out = []
+    for row in rows:
+        value = dict(row)
+        object_table = value.get("object_table")
+        if object_table and str(object_table) != table_id:
+            # 兼容旧数据以表名写入 object_table 的情况
+            table = conn.execute(
+                "SELECT name FROM tables WHERE id = ?", (table_id,)
+            ).fetchone()
+            if table is None or str(object_table) != str(table["name"]):
+                continue
+        out.append(value)
+    return out
+
+
+def resolve_current_effective_mount(
+    conn: sqlite3.Connection, table_id: str, row_id: str
+) -> dict[str, Any]:
+    """158：按当前范围挂载与有效顺延/重挂载账本确定对象当前有效挂载版本。"""
+    row = conn.execute(
+        "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    if row is None:
+        return {"ok": False, "fallback": True, "reason": "对象表不存在"}
+    project_id = str(row["project_id"])
+    info = _object_mount_versions(conn, project_id, table_id, row_id)
+    if info is None or not info[1]:
+        return {"ok": False, "fallback": True, "reason": "项目缺少版本范围关系字段"}
+    mounts, _relation_fields, _vtable = info
+    active = _active_carryovers_for_object(conn, project_id, table_id, row_id)
+    if active:
+        edges: dict[str, str] = {}
+        nodes: set[str] = set()
+        for item in active:
+            source = str(item.get("source_version") or "")
+            target = str(item.get("target_version") or "")
+            if not source or not target or source == target:
+                return {
+                    "ok": False,
+                    "active": active,
+                    "mounts": mounts,
+                    "reason": (
+                        f"对象当前有效挂载账本不完整/自环（{source or '空'}→{target or '空'}）；"
+                        "无法唯一确定有效挂载版本"
+                    ),
+                }
+            if source in edges and edges[source] != target:
+                return {
+                    "ok": False,
+                    "active": active,
+                    "mounts": mounts,
+                    "reason": (
+                        f"对象 {row_id} 存在冲突的活动挂载账本（{source}→{edges[source]} "
+                        f"与 {source}→{target}）；候选版本：{'、'.join(sorted(mounts))}"
+                    ),
+                }
+            edges[source] = target
+            nodes.update((source, target))
+        outside = sorted(set(mounts) - nodes)
+        missing_mounts = sorted(nodes - set(mounts))
+        if outside or missing_mounts:
+            return {
+                "ok": False,
+                "active": active,
+                "mounts": mounts,
+                "reason": (
+                    "对象当前有效挂载账本与版本范围挂载不一致"
+                    + (f"：账本外挂载候选 {'、'.join(outside)}" if outside else "")
+                    + (f"：账本指向未挂载版本 {'、'.join(missing_mounts)}" if missing_mounts else "")
+                ),
+            }
+        terminals = [node for node in nodes if node not in edges]
+        if len(terminals) != 1:
+            return {
+                "ok": False,
+                "active": active,
+                "mounts": mounts,
+                "reason": (
+                    f"对象 {row_id} 存在多个等价有效挂载候选："
+                    f"{'、'.join(sorted(terminals)) or '、'.join(sorted(nodes))}"
+                ),
+            }
+        effective = terminals[0]
+        # 检测环：从有效终点反向必须能覆盖所有节点
+        seen = {effective}
+        changed = True
+        while changed:
+            changed = False
+            for source, target in edges.items():
+                if target in seen and source not in seen:
+                    seen.add(source)
+                    changed = True
+        if seen != nodes:
+            return {
+                "ok": False,
+                "active": active,
+                "mounts": mounts,
+                "reason": (
+                    f"对象 {row_id} 的活动挂载账本存在环或不可达候选："
+                    f"{'、'.join(sorted(nodes - seen))}"
+                ),
+            }
+        return {
+            "ok": True,
+            "version": effective,
+            "mounts": mounts,
+            "active": active,
+            "history_versions": sorted(nodes - {effective}),
+        }
+    if len(mounts) == 1:
+        return {
+            "ok": True,
+            "version": mounts[0],
+            "mounts": mounts,
+            "active": [],
+            "history_versions": [],
+        }
+    if not mounts:
+        return {
+            "ok": False,
+            "mounts": [],
+            "reason": f"对象 {row_id} 未挂载到任何版本，无法确定当前有效挂载版本",
+        }
+    return {
+        "ok": False,
+        "mounts": mounts,
+        "reason": (
+            f"对象 {row_id} 同时挂载于多个版本且无有效顺延/重挂载账本；"
+            f"候选版本：{'、'.join(sorted(mounts))}，无法唯一确定当前有效挂载"
+        ),
+    }
+
+
+def resolve_test_responsibility(
+    conn: sqlite3.Connection, table_id: str, row_id: str
+) -> dict[str, Any]:
+    """158：对象测试状态/裁决只由当前有效挂载版本的最新有效测试委派写入。"""
+    row = conn.execute(
+        "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+    ).fetchone()
+    project_id = str(row["project_id"]) if row is not None else ""
+    mount = resolve_current_effective_mount(conn, table_id, row_id)
+    if mount.get("fallback"):
+        return {"enforced": False}
+    if not mount.get("ok"):
+        # 历史/测试夹具兼容：全项目没有任何委派记录且无活动账本时，保持既有
+        # 117/118/129/133/142 夹具语义；只要存在任一派生责任或账本就严格判定。
+        mount_versions = list(mount.get("mounts") or [])
+        if mount_versions:
+            has_mount_delegation = any(
+                conn.execute(
+                    "SELECT 1 FROM version_delegations"
+                    " WHERE project_id = ? AND version_id = ? LIMIT 1",
+                    (project_id, version_id),
+                ).fetchone() is not None
+                for version_id in mount_versions
+            )
+        else:
+            has_mount_delegation = conn.execute(
+                "SELECT 1 FROM version_delegations WHERE project_id = ? LIMIT 1",
+                (project_id,),
+            ).fetchone() is not None
+        if not has_mount_delegation and not mount.get("active"):
+            return {"enforced": False, "mount": mount}
+        return {
+            "enforced": True,
+            "error": str(mount.get("reason") or "当前有效挂载版本无法唯一确定"),
+            "status": 409,
+            "code": "test_mount_conflict",
+            "mount": mount,
+        }
+    version_id = str(mount["version"])
+    try:
+        delegations = conn.execute(
+            "SELECT * FROM version_delegations WHERE project_id = ? AND version_id = ?"
+            " ORDER BY revision DESC, id DESC",
+            (project_id, version_id),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        delegations = []
+    if delegations:
+        latest = delegations[0]
+        test_agent = str(latest["test_agent"] or "").strip()
+        status = str(latest["status"] or "").strip()
+        revision = latest["revision"]
+        if not test_agent:
+            return {
+                "enforced": True,
+                "error": (
+                    f"当前有效挂载版本 {version_id} 尚未建立有效测试责任"
+                    f"（最新委派 revision={revision} test_agent=空 status={status or '空'}）；"
+                    "拒绝写入，不回退到来源版本 Agent 或默认委派"
+                ),
+                "status": 403,
+                "code": "test_responsibility_missing",
+                "version": version_id,
+                "mount": mount,
+            }
+        if status not in ("effective", "incomplete", ""):
+            return {
+                "enforced": True,
+                "error": (
+                    f"当前有效挂载版本 {version_id} 的最新测试委派未生效"
+                    f"（revision={revision} status={status}）；拒绝写入且不回退来源版本 Agent"
+                ),
+                "status": 403,
+                "code": "test_responsibility_missing",
+                "version": version_id,
+                "mount": mount,
+            }
+        if status != "effective" and mount.get("active"):
+            return {
+                "enforced": True,
+                "error": (
+                    f"当前有效挂载版本 {version_id} 的最新测试委派未生效"
+                    f"（revision={revision} status={status or '空'}）；"
+                    "重挂对象必须有最新有效测试委派，拒绝写入且不回退来源版本 Agent"
+                ),
+                "status": 403,
+                "code": "test_responsibility_missing",
+                "version": version_id,
+                "mount": mount,
+            }
+        return {
+            "enforced": True,
+            "agent_id": test_agent,
+            "version": version_id,
+            "mount": mount,
+            "revision": revision,
+        }
+    # 历史/测试夹具兼容：全项目没有任何委派记录、无活动账本且唯一挂载时，
+    # 保持 117/118/142 既有夹具语义；只要存在任一派生责任或账本就必须严格。
+    if not mount.get("active") and len(mount.get("mounts") or []) == 1:
+        return {"enforced": False, "version": version_id, "mount": mount}
+    return {
+        "enforced": True,
+        "error": (
+            f"当前有效挂载版本 {version_id} 尚未建立有效测试责任；"
+            "拒绝写入，不回退到来源版本 Agent 或默认委派"
+        ),
+        "status": 403,
+        "code": "test_responsibility_missing",
+        "version": version_id,
+        "mount": mount,
+    }
 def update_na_round_after_write(
     conn: sqlite3.Connection,
     table_id: str,
@@ -319,11 +651,35 @@ def validate_row_write(
     test_changed = merged.get(test_fid) != previous.get(test_fid)
     na_changed = any(merged.get(fid) != previous.get(fid) for fid in na_set)
     if role == "test" and not creating and (test_changed or na_changed):
-        has_delegation, agents = _object_test_agents(conn, table_id, row_id or "")
-        if has_delegation and agent["id"] not in agents:
+        responsibility = resolve_test_responsibility(conn, table_id, row_id or "")
+        if responsibility.get("enforced") and responsibility.get("error"):
             raise WriteError(
-                "测试状态/测试不适用裁决仅当前测试责任 Agent 可写；"
-                f"{agent['id']} 不是该对象的当前测试责任主体",
+                responsibility["error"],
+                status=int(responsibility.get("status", 403)),
+                code=responsibility.get("code", "forbidden"),
+            )
+        if (
+            responsibility.get("enforced")
+            and responsibility.get("agent_id") != agent["id"]
+        ):
+            owner_id = str(responsibility.get("agent_id") or "")
+            owner_name = ""
+            project_row = conn.execute(
+                "SELECT project_id FROM tables WHERE id = ?", (table_id,)
+            ).fetchone()
+            owner_project = str(project_row["project_id"]) if project_row is not None else ""
+            owner_row = conn.execute(
+                "SELECT name FROM project_agents WHERE project_id = ? AND id = ?",
+                (owner_project, owner_id),
+            ).fetchone() if owner_project else None
+            if owner_row is not None:
+                owner_name = str(owner_row["name"] or "")
+            owner_label = f"{owner_id}（{owner_name}）" if owner_name else owner_id
+            raise WriteError(
+                "测试状态/测试不适用裁决仅当前有效挂载版本 "
+                f"{responsibility.get('version')} 的最新有效测试责任 Agent "
+                f"{owner_label} 可写；{agent['id']} 不是该对象的当前测试责任主体，"
+                "来源版本历史责任只读",
                 status=403, code="forbidden",
             )
     # 旧字段兼容：兼容夹具可能同时保留旧「状态」字段，开发仍不得把缺陷置 closed。
@@ -550,6 +906,37 @@ def version_stage_problems(
     by_name = {field["name"]: field for field in version_fields.values()}
     objects = version_objects(conn, version_fields, merged)
     problems: list[str] = []
+    from . import version_stage
+
+    table_id = None
+    for field in version_fields.values():
+        try:
+            table_id = field["table_id"]
+        except (KeyError, IndexError):
+            table_id = None
+        if table_id:
+            break
+    if table_id is None and version_fields:
+        first = next(iter(version_fields.values()))
+        row = conn.execute(
+            "SELECT table_id FROM fields WHERE id = ?", (first["id"],)
+        ).fetchone()
+        table_id = row["table_id"] if row is not None else None
+    stage_touched = any(
+        field["id"] in merged
+        and merged.get(field["id"]) != previous.get(field["id"])
+        and merged.get(field["id"]) in ("doing", "done", "failed")
+        for name, field in by_name.items()
+        if name in ("版本需求设计", "测试设计", "开发", "开发验收", "测试", "测试验收")
+    )
+    if table_id and stage_touched:
+        dangling = version_stage.dangling_reference_problems(
+            conn, table_id, version_id or "", version_fields, merged
+        )
+        if dangling:
+            problems.append(
+                "版本范围/本版发现存在悬空引用：" + "；".join(dangling)
+            )
     for name, check in (
         ("开发", "dev"), ("开发验收", "dev_accept"),
         ("测试", "test"), ("测试验收", "test_accept"),
@@ -588,8 +975,35 @@ def version_release_problems(
     version_id: str | None = None,
 ) -> list[str]:
     objects = version_objects(conn, version_fields, version_data)
+    problems: list[str] = []
+    from . import version_stage
+
+    table_id = None
+    for field in version_fields.values():
+        try:
+            table_id = field["table_id"]
+        except (KeyError, IndexError):
+            table_id = None
+        if table_id:
+            break
+    if table_id is None and version_fields:
+        first = next(iter(version_fields.values()))
+        row = conn.execute(
+            "SELECT table_id FROM fields WHERE id = ?", (first["id"],)
+        ).fetchone()
+        table_id = row["table_id"] if row is not None else None
+    if table_id:
+        dangling = version_stage.dangling_reference_problems(
+            conn, table_id, version_id or "", version_fields, version_data
+        )
+        if dangling:
+            problems.append(
+                "版本范围/本版发现存在悬空引用：" + "；".join(dangling)
+            )
     bad = _test_problems(conn, objects, project_id=project_id, version_id=version_id)
-    return ["本版对象测试状态未闭环：" + "、".join(bad)] if bad else []
+    if bad:
+        problems.append("本版对象测试状态未闭环：" + "、".join(bad))
+    return problems
 
 
 def raise_if_problems(problems: list[str]) -> None:

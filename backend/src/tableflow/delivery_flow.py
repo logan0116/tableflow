@@ -536,6 +536,16 @@ def _preflight_core(
     if vdata is None:
         raise WriteError(f"版本不存在：{version_id}", status=404)
     check("版本存在", True, version_id)
+    dangling = version_stage.dangling_reference_problems(
+        conn, table_id, version_id, vfields, vdata
+    )
+    check(
+        "版本范围/本版发现无悬空引用",
+        not dangling,
+        "版本范围与本版发现引用对象均存在"
+        if not dangling
+        else "版本范围/本版发现存在悬空引用：" + "；".join(dangling),
+    )
 
     existing = _delivery_by_version(conn, project_id, version_id)
     if existing is not None:
@@ -1180,6 +1190,15 @@ def release_delivery(
         raise WriteError(
             "发布条件未满足：六节点未全部完成（" + "、".join(unfinished) + "）",
             status=409,
+        )
+    dangling = version_stage.dangling_reference_problems(
+        conn, table_id, version_id, vfields, vdata
+    )
+    if dangling:
+        raise WriteError(
+            "发布条件未满足：版本范围/本版发现存在悬空引用：" + "；".join(dangling),
+            status=409,
+            code="dangling_reference",
         )
     found_problem = version_stage.found_bug_problem(
         conn, table_id, version_id, vfields, vdata

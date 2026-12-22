@@ -1,7 +1,7 @@
 {
   "name": "tableflow-frontend",
   "private": true,
-  "version": "1.23.22",
+  "version": "1.23.39",
   "type": "module",
   "scripts": {
     "dev": "vite",

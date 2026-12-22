@@ -145,7 +145,9 @@ def _auto_create_revision(project: str, version_id: str) -> int:
     payload = resp.get("payload") or {}
     version = (payload.get("versions") or {}).get(version_id)
     if not isinstance(version, dict):
-        raise WorkFailure(f"版本 {version_id} 尚未初始化委派；先运行 tf-init version")
+        raise WorkFailure(
+            f"版本 {version_id} 尚未初始化/无有效委派；请先由 tf-dev-plan 创建版本并建立有效委派"
+        )
     revision = version.get("revision")
     if isinstance(revision, bool) or not isinstance(revision, int):
         raise WorkFailure("版本委派修订不可读，请显式传 --expected-revision")

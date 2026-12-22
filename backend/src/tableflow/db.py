@@ -63,6 +63,28 @@ CREATE TABLE IF NOT EXISTS project_migrations (
 CREATE INDEX IF NOT EXISTS idx_project_migrations_project
     ON project_migrations(project_id, created_at);
 
+-- 159-AR：同契约 board@8 历史项目的模板/计算配置语义升级元数据与备份。
+-- 仅用于升级识别、备份、显式执行与回退，不是业务表/第二数据源，不影响既有业务读写。
+CREATE TABLE IF NOT EXISTS project_template_upgrades (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id           TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    contract             TEXT NOT NULL,
+    state                TEXT NOT NULL CHECK (state IN ('backed_up', 'applied', 'rolled_back')),
+    preview_token        TEXT NOT NULL,
+    before_fingerprint   TEXT NOT NULL,
+    after_fingerprint    TEXT,
+    backup_payload       TEXT NOT NULL,
+    backup_digest        TEXT NOT NULL,
+    backup_at            TEXT NOT NULL,
+    applied_at           TEXT,
+    rolled_back_at       TEXT,
+    applied_write_epoch  INTEGER,
+    created_by           TEXT,
+    note                 TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_project_template_upgrades_project
+    ON project_template_upgrades(project_id, id);
+
 -- 数据库 schema 版本。当前只有契约绑定这一批结构基线；后续结构迁移按版本追加。
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version    INTEGER PRIMARY KEY,
@@ -251,6 +273,37 @@ CREATE TABLE IF NOT EXISTS version_carryovers (
 );
 CREATE INDEX IF NOT EXISTS idx_version_carryovers_project
     ON version_carryovers (project_id, source_version, target_version, object_id);
+-- 154-AR：历史重复挂载 cleanup 的备份与变更审计（与清理同事务，失败一并回滚）。
+CREATE TABLE IF NOT EXISTS cleanup_backups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL,
+    version_id TEXT NOT NULL,
+    keep_version TEXT,
+    target_version TEXT,
+    objects TEXT NOT NULL DEFAULT '[]',
+    operation_id TEXT,
+    reason TEXT,
+    snapshot TEXT NOT NULL DEFAULT '{}',
+    created_by TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cleanup_backups_project
+    ON cleanup_backups (project_id, version_id, id);
+CREATE TABLE IF NOT EXISTS cleanup_audits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL,
+    version_id TEXT NOT NULL,
+    keep_version TEXT,
+    target_version TEXT,
+    objects TEXT NOT NULL DEFAULT '[]',
+    operation_id TEXT,
+    actor TEXT,
+    reason TEXT,
+    backup_id INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cleanup_audits_project
+    ON cleanup_audits (project_id, version_id, id);
 CREATE TABLE IF NOT EXISTS na_adjudications (
     table_id     TEXT NOT NULL,
     row_id       TEXT NOT NULL,

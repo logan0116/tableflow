@@ -1460,11 +1460,20 @@ td:has(> .group-ratio) {
   display: block;
   width: 100%;
   height: auto;
-  touch-action: none;
+  /* 165-AR：空白/连线/标签区域交还原生横向/纵向滚动；仅节点禁用触摸手势并本地拖动。 */
+  touch-action: pan-x pan-y;
   user-select: none;
 }
 .topology-node {
   cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+/* 触摸命中节点内文字/矩形时也禁止浏览器手势，保证节点拖动不触发滚动。 */
+.topology-node,
+.topology-node * {
+  touch-action: none;
+  user-select: none;
 }
 .topology-node:active {
   cursor: grabbing;

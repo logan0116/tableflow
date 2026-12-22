@@ -173,14 +173,22 @@ def test_same_found_version_is_allowed(env):
 
 
 def test_bug_can_be_recreated_after_delete(env):
-    """067：删除后可重建，创建路径不受不可变规则限制。"""
+    """067 + 153：被历史引用的缺陷禁止删除；未被引用缺陷删除后可重建。"""
     client, _ = env
-    assert client.delete("/api/agent/tables/t-bug/rows/BUG-01", headers=HEADERS).status_code == 200
+    referenced = client.delete("/api/agent/tables/t-bug/rows/BUG-01", headers=HEADERS)
+    assert referenced.status_code in (400, 409), referenced.text
+    assert "BUG-01" in referenced.json()["error"]
+    assert client.post(
+        "/api/agent/tables/t-bug/rows/BUG-09",
+        json={"values": {"b-id": "BUG-09", "b-found": []}},
+        headers=HEADERS,
+    ).status_code == 200
+    assert client.delete("/api/agent/tables/t-bug/rows/BUG-09", headers=HEADERS).status_code == 200
     resp = client.post(
-        "/api/agent/tables/t-bug/rows/BUG-01",
-        json={"values": {"b-id": "BUG-01", "b-found": ["v1.1.0"]}},
+        "/api/agent/tables/t-bug/rows/BUG-09",
+        json={"values": {"b-id": "BUG-09", "b-found": ["v1.1.0"]}},
         headers=HEADERS,
     )
     assert resp.status_code == 200, resp.text
-    assert _row(client, "t-ver", "v1.1.0")["v-found"] == ["BUG-01"]
-    assert _row(client, "t-ver", "v1.0.0")["v-found"] == []
+    assert _row(client, "t-ver", "v1.1.0")["v-found"] == ["BUG-09"]
+    assert _row(client, "t-ver", "v1.0.0")["v-found"] == ["BUG-01"]
