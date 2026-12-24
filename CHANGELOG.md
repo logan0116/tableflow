@@ -4,6 +4,11 @@
 
 ## [1.23.22] - 2026-12-21
 
+### English Summary
+- **BUG-v1.23.21-01**: Fixed the project topology page for `board@8/protocol@5` projects so it no longer reads legacy `readiness.problems` and falsely reports that the project is uninitialized.
+- **BUG-v1.23.21-02**: Added a `textarea` + `document.execCommand("copy")` fallback for copying API keys/prompts in non-secure contexts, avoiding the `navigator.clipboard is undefined` error.
+- Verified with frontend tests (53 passed), TypeScript check, frontend build, full backend pytest suite, and a new regression test.
+
 ### 修复
 
 - **BUG-v1.23.21-01**：身份模型项目（`board@8/protocol@5`）项目拓扑页不再读取旧拓扑 `readiness.problems` 并误报“项目拓扑待处理：项目尚未初始化”。
@@ -14,6 +19,12 @@
 - 前端 `npm test` 53 passed、`npx tsc --noEmit`、`npm run build` 通过；后端全量 pytest 通过；新增 `frontend/tests/identity-topology-copy.test.ts` 回归。
 
 ## [1.23.21] - 2026-12-21
+
+### English Summary
+- Completed a batch of scope-protection, historical-record reassignment, deferral revalidation, and test-NA adjudication fixes.
+- Improved project initialization, legacy migration rollback/preview, recurrence handling, and project topology UI while preserving existing permissions and workflows.
+- Enforced that versions with open bugs discovered in the release cannot pass test acceptance and are marked failed/dropped with a release-condition gate.
+- Verified with independent acceptance checks, frontend tests/build, backend tests (985 passed), and contract/rule checks.
 
 ### 新增
 
@@ -28,6 +39,12 @@
 - 独立验收 v1.23.21：8/8 pass，六灯全部 done，本版发现数 0，发布条件成立；前端 51 passed/build；后端 985 passed；ruff、契约/漂移/技能字段/规则检查通过。
 
 ## [1.23.12] - 2026-12-21
+
+### English Summary
+- Added test-NA adjudication, cross-version deferral revalidation, read-only final versions, and support for initializing empty projects.
+- Preserved original plans and effective delivery scope, improved deferral recalculation/audit behavior, and added full-workflow automated validation.
+- Moved the project topology tab to the far right and cleaned up the homepage header and version-detail UI.
+- Fixed structured automation evidence fields and narrow-screen/brand layout regressions; verified with frontend (41 passed), backend (924 passed), and rule/contract checks.
 
 ### 新增
 
