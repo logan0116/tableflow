@@ -73,15 +73,25 @@
   aliases: [P10]
   tests:
     - backend/tests/test_skill_tf_register_082.py
+    - backend/tests/test_bugfix_v12342_skill_closure.py
   design_refs: [RULES_v2.md@2bb5a06#2.2.4]
   statement: |
     指定已有 bug 编号时只追加证据和可选关联，不新建行，不改标题、来源、严重度、状态和首次
     发现版本。必须提供原编号和追加证据，可合并关联规格；原编号不存在时拒绝，不转为新建。
     追加已有 Bug 的证据或关联不新增缺陷、不重选发现版本、不触发版本转红或废弃。
+    追加预览/apply 回执通过 next_steps/steps 给出后续收口指引：缺陷测试结论（测试主体按失败/
+    通过复测结果经 tf-test-check 受管入口登记原缺陷测试状态 failed/passed）、版本测试验收
+    结论/必要版本处置（tf-test-check 写⑥failed/done、本版发现非空时经受管 tf-release
+    --drop-for-bug）、责任角色（test）与条件/恢复入口，并区分当前主体能否完成；追加动作
+    本身仍只合并证据/可选关联，不自动改缺陷测试状态或版本结论；后续步骤未完成不得宣称整体
+    收口完成。
   check: |
-    append_bug(existing) ⇒ 不创建新行 ∧ found_version 保持不变；原编号不存在拒绝
+    append_bug(existing) ⇒ 不创建新行 ∧ found_version 保持不变 ∧ 不自动改测试状态/版本结论；
+    回执 next_steps/steps 含测试主体后续收口（缺陷测试结论+版本测试验收/处置+条件/恢复入口）；
+    原编号不存在拒绝
   counterexample: |
-    用已有 bug 编号创建新行，或顺手改掉首次发现版本。
+    用已有 bug 编号创建新行，或顺手改掉首次发现版本；追加回执无后续收口指引、宣称已整体
+    收口或自动改写测试状态/版本结论。
 
 - id: R-REG-005
   title: bug 登记内部调用用例能力，不直接写 bug.关联用例

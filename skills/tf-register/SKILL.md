@@ -1,6 +1,6 @@
 ---
 name: tf-register
-description: "需求与bug的统一登记入口（082/086/094/DEP-25-BR/155/156/157）：需求登记不挂版本，保留 in_place/change/cross/new_spec/out_of_board 分派；bug登记要求标题/状态/严重度/来源/发现版本/证据，来源只有 test（测试发现）/manual（手工登记），支持按已有bug编号追加证据；未指定发现版本时按 P30 取最新已完成版本，新 bug 使发现版本「本版发现」非空且关系/计数一致时确认后触发⑥failed+发布状态dropped+关闭理由/时间；新契约字段存在但空/计数0视为无发现不误关版，关系与计数不一致按数据异常拒绝零写入，仅旧契约缺字段按兼容语义；追加已有bug不重选发现版本、不触发处置；登记前先输出确认单供用户修改，确认后 --apply 一次写入一批；bug用例内部调用 tf-create-case/tf-bug-link-case，确认单不展示用例。156-AR 预览明确后续步骤角色/凭据/条件，恢复先回读只补未完成步骤，不重复缺陷/用例、必需步骤未完成不报整体成功；157-AR 确认号绑定内容/目标/版本基线/步骤/操作摘要，服务端同事务复验，冲突整批零写入留脱敏失败审计，旧确认永久失效。触发词：tf-register、登记需求、登记bug、开变更单、classify、确认单、追加bug证据、发现版本、手工缺陷恢复、基线冲突。"
+description: "需求与bug的统一登记入口（082/086/094/DEP-25-BR/155/156/157）：需求登记不挂版本，保留 in_place/change/cross/new_spec/out_of_board 分派；bug登记要求标题/状态/严重度/来源/发现版本/证据，来源只有 test（测试发现）/manual（手工登记），支持按已有bug编号追加证据；未指定发现版本时按 P30 取最新已完成版本，新 bug 使发现版本「本版发现」非空且关系/计数一致时确认后触发⑥failed+发布状态dropped+关闭理由/时间；新契约字段存在但空/计数0视为无发现不误关版，关系与计数不一致按数据异常拒绝零写入，仅旧契约缺字段按兼容语义；追加已有bug不重选发现版本、不触发处置，但确认单与 apply 回执必须通过 next_steps/steps 给出后续收口指引（缺陷测试结论由测试主体经受管 tf-test-check 失败结论入口登记 failed/passed、版本测试验收结论与必要版本处置、责任角色/条件/恢复入口，区分当前主体能否完成），追加本身不自动改测试状态/版本结论；登记前先输出确认单供用户修改，确认后 --apply 一次写入一批；bug用例内部调用 tf-create-case/tf-bug-link-case，确认单不展示用例。156-AR 预览明确后续步骤角色/凭据/条件，恢复先回读只补未完成步骤，不重复缺陷/用例、必需步骤未完成不报整体成功；157-AR 确认号绑定内容/目标/版本基线/步骤/操作摘要，服务端同事务复验，冲突整批零写入留脱敏失败审计，旧确认永久失效。触发词：tf-register、登记需求、登记bug、开变更单、classify、确认单、追加bug证据、后续收口、缺陷测试结论、版本验收收口、发现版本、手工缺陷恢复、基线冲突。"
 ---
 
 # tf-register：需求与bug统一登记
@@ -13,7 +13,7 @@ description: "需求与bug的统一登记入口（082/086/094/DEP-25-BR/155/156/
 - **bug 必填**：标题、状态（新登记为`open`）、严重度、来源、发现版本、证据。来源只允许`test`（测试发现）/`manual`（手工登记）。
 - **发现版本与版本处置**：未显式给出 `--found-version` 时按 094/P30 取最新已完成版本（前五灯 done、最后一灯 done/failed，按语义版本最大，不按发布状态过滤）；显式值优先，不存在即停止。新 bug 使发现版本「本版发现」非空时按下文 094+DEP-25-BR 触发版本处置；追加已有 bug 不重选发现版本、不触发处置。
 - **先确认后写**：默认只输出确认单和`confirmation_id`；用户可修改输入后重跑；带`--apply --confirm <confirmation_id>`才写入。一批只确认一次。
-- **重复bug**：用`existing_bug_id`追加证据（可选关联规格/用例），不新建行、不改首次发现版本和其余字段。
+- **重复bug**：用`existing_bug_id`追加证据（可选关联规格/用例），不新建行、不改首次发现版本和其余字段；回执给出测试主体后续收口指引（缺陷测试结论、版本测试验收/必要版本处置、责任角色与恢复入口），追加本身不自动改测试状态或版本结论。
 - **不重复实现**：`build_plan(client, items)` / `apply_plan(client, plan, report)` 是登记子函数，其他技能后续直接导入调用。
 - **确认单不展示用例**：bug登记确认单只包含登记字段，不展示`cases`/新用例；`--apply`后由内部调用完成用例创建/关联，不走二次确认。
 - **不直接写`bug.关联用例`**：该字段统一由`tf-bug-link-case`写；`tf-register`内部调用它，不自己拼关联字段。
@@ -42,7 +42,7 @@ description: "需求与bug的统一登记入口（082/086/094/DEP-25-BR/155/156/
 - **test-check发现bug（`source=test`）**：
   - 不创建用例；复用已有用例，内部调用`tf-bug-link-case`只写`bug.关联用例`；
   - 用例原`来源独立需求`/`来源依赖需求`保持不变。
-- **已有bug追加**：`evidence`/`specs`按原方式写入；`cases`（已有用例编号）由`tf-register`内部调用`tf-bug-link-case`写入。
+- **已有bug追加**：`evidence`/`specs`按原方式写入；`cases`（已有用例编号）由`tf-register`内部调用`tf-bug-link-case`写入。预览/apply 的 `next_steps`/`steps` 还包含两条仅测试主体可完成的**后续收口**步骤（标记 `advisory=true`、不阻断本次追加成功）：`record_defect_test_conclusion`（缺陷测试结论：由测试主体用 `tf-test-check --failure-reason/--failure-evidence/--defect-result BUG=failed|passed --apply [--confirm]` 或正常 run 结果路径登记原缺陷失败/通过；不得通用行 PATCH）与 `close_version_acceptance`（版本测试验收结论/必要版本处置：测试主体用 `tf-test-check` 写⑥failed/done；本版发现非空时经受管 `tf-release --drop-for-bug` 处置，不得手工改版本行）；每步带 `required_roles`/`required_role`/`condition`/`recovery`/`entry` 与当前主体 `caller.can_complete_all_required_steps`/`pending_role_requirements`。apply 回执的步骤项带 `followup_pending=true`/`closure_complete=false` 与顶层 `followup_required=true`，明确追加成功不等于整体收口完成。
 - **`cases`/`--case`**：只接受已存在用例编号；它不是新用例输入，且不进入确认单摘要。脚本在bug批写并回读后自动内部调用`tf-bug-link-case`；重复关联幂等。
 - **失败语义**：`cases`存在性、`关联用例`字段和`tf-bug-link-case`技能可用性在预览阶段预检；bug写入后内部关联失败时，报告会注明bug已写入但关联失败，需按回执核对补链。
 
@@ -116,7 +116,7 @@ python3 scripts/tf_register.py --bug --existing-bug-id BUG-v1.20.1-01 \
 
 ## 156-AR + 157-AR：预览步骤、失败恢复与确认单基线原子校验
 
-- **预览必须展示后续步骤条件**：手工/测试来源缺陷的确认单与预览回执含 `next_steps`（`register_bug` → `dispose_version` → `create_validation_case` → `link_validation_case` 等，按实际来源/影响裁剪），每步给出 `required_roles` / `required_role`、`required_credential`、`condition`、`recovery`、`status`、`order`；顶层回执还提供 `next_steps`、`version_baselines`。`caller` 标明当前主体角色（身份模型项目经只读 capabilities 校验；旧契约标明未核实角色）、`can_complete_all_required_steps` 与缺失角色要求。创建来源bug验证用例、由 `tf-bug-link-case` 关联验证用例必须由**测试主体**使用测试角色与自身项目 API Key（测试凭据）执行，开发主体不能替代；确认单仍不展示用例、不新增 `new_cases`、不改变用例确认范围。
+- **预览必须展示后续步骤条件**：手工/测试来源缺陷的确认单与预览回执含 `next_steps`（`register_bug` → `dispose_version` → `create_validation_case` → `link_validation_case` 等，按实际来源/影响裁剪；已有缺陷追加为 `update_bug` → 可选 `link_validation_case` → `record_defect_test_conclusion` → `close_version_acceptance`），每步给出 `required_roles` / `required_role`、`required_credential`、`condition`、`recovery`、`status`、`order`（追加后续收口步额外带 `advisory=true` 与 `entry`，不要求本次追加完成）；顶层回执还提供 `next_steps`、`version_baselines`。`caller` 标明当前主体角色（身份模型项目经只读 capabilities 校验；旧契约标明未核实角色）、`can_complete_all_required_steps` 与缺失角色要求。创建来源bug验证用例、由 `tf-bug-link-case` 关联验证用例以及追加后的缺陷/版本收口必须由**测试主体**使用测试角色与自身项目 API Key（测试凭据）执行，开发主体不能替代；确认单仍不展示用例、不新增 `new_cases`、不改变用例确认范围。
 - **确认单绑定与冲突**：确认号覆盖登记内容、目标/编号、发现版本/来源、`version_effect`、受影响版本基线快照与 `expected_revision`、后续步骤条件/调用主体以及批写操作摘要；`target_baseline`/`version_baseline` 含目标存在性/字段快照（如版本发布状态、⑥、本版发现关系/计数、发布条件、关闭理由/时间等）。任何内容/目标/发现版本/步骤条件或看板业务状态变化，旧确认号失效，必须重新读取、重新预览、重新确认。
 - **服务端写事务内校验**：`--apply --confirm` 将确认绑定随 `/api/agent/tables/batch` 提交；服务端先取得写事务锁，重新读取当前目标行与版本行，与确认单绑定快照逐字段校验并核对操作摘要，再执行批写；无新建/更新的恢复路径同样走服务端基线校验。冲突/目标缺失/版本不存在整批零业务写入，返回具体对象、字段、预期/实际基线差异与重新预览要求，并保留脱敏失败审计（不含 API Key/口令）。失败/冲突过的旧确认号即使业务状态恢复原值也永久失效；已成功确认单的同主体同操作重放只读幂等返回。
 - **分步失败恢复（R-REL-010）**：`--apply` 按“缺陷批写 → 版本处置对账/只补未完成处置 → 按回读补建/关联验证用例”执行；任一必需步骤失败/权限不足/冲突时继续保留已成功缺陷、版本处置、已创建用例与已有关联事实，不撤销、不重复登记缺陷/不重复建第二条用例/不重复关联、不覆盖首次关闭理由/时间；整体结果不得为 `success`，回执含 `steps`、`completed_steps`、`pending_steps`、`recovery` 与缺失角色/凭据/恢复入口。

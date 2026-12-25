@@ -12,7 +12,10 @@
   幂等兼容，保留已有理由/时间）；由tf-register内部调用tf-release的drop-for-bug动作执行，
   同批同版只处置一次；确认单展示版本影响并绑定版本行基线。
 - 先出确认单，用户可修改输入后重新预览；确认后带 ``--apply`` 一次写入一批。
-- 已有 bug 编号只追加证据与可选关联，保留首次发现版本和其余字段。
+- 已有 bug 编号只追加证据与可选关联，保留首次发现版本和其余字段；预览/apply 回执通过
+  next_steps/steps 给出测试主体后续收口指引（缺陷测试结论经 tf-test-check 受管入口登记
+  failed/passed、版本测试验收结论与必要版本处置、责任角色/条件/恢复入口），追加本身不得
+  自动改缺陷测试状态或版本结论；后续步骤未完成不宣称整体收口完成。
 - 需求／bug 判定与写入只有一套实现：``build_plan`` / ``apply_plan`` 可被其他
   技能作为子函数导入调用。
 
@@ -237,7 +240,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--source", choices=("test", "manual"), help="bug 来源")
     parser.add_argument("--found-version", help="bug 发现版本；缺省取最新已完成版本（前五灯done+最后一灯done/failed，版本号最大）")
     parser.add_argument("--evidence", help="证据/说明")
-    parser.add_argument("--existing-bug-id", help="已有bug编号：只追加证据与关联")
+    parser.add_argument(
+        "--existing-bug-id",
+        help="已有bug编号：只追加证据与关联，回执给出测试主体后续收口指引（缺陷测试结论/版本验收/责任角色）",
+    )
     parser.add_argument("--bug-id", help="新bug编号；省略自动生成 BUG-<发现版本>-<序号>")
     parser.add_argument("--case", action="append", default=[], help="关联用例编号，可重复")
     parser.add_argument("--owner", help="负责人")
@@ -652,14 +658,17 @@ def _emit_steps_for_replay(client, report: Report, plan: dict | None) -> None:
     complete, tables, reports = _plan_steps_complete(client, plan)
     caller = _caller_info(client)
     step_reports: list[dict] = []
+    followups: list[dict] = []
     completed_all: list[str] = []
     pending_all: list[str] = []
     for item in reports:
         entry = item["entry"]
-        steps = _steps_for_bug_entry(entry, tables, caller, executed=True)
+        all_steps = _steps_for_bug_entry(entry, tables, caller, executed=True, include_next=True)
+        steps = [step for step in all_steps if not step.get("advisory")]
+        next_steps = [step for step in all_steps if step.get("advisory")]
         completed = [step["label"] for step in steps if step.get("status") == "completed"]
         pending_steps = [step for step in steps if step.get("status") != "completed"]
-        step_reports.append({
+        report_item = {
             "item": entry.get("item"),
             "bug_id": str(entry.get("id") or ""),
             "source": (entry.get("confirmation") or {}).get("source"),
@@ -668,12 +677,35 @@ def _emit_steps_for_replay(client, report: Report, plan: dict | None) -> None:
             "completed_steps": completed,
             "pending_steps": [step["label"] for step in pending_steps],
             "all_required_completed": not pending_steps,
-        })
+            "followup_pending": bool(next_steps),
+            "closure_complete": not bool(next_steps),
+        }
+        if next_steps:
+            report_item["next_steps"] = next_steps
+        step_reports.append(report_item)
         completed_all.extend(completed)
         pending_all.extend(step["label"] for step in pending_steps)
+        if next_steps:
+            followups.append({
+                "item": entry.get("item"),
+                "type": "bug",
+                "target": f"缺陷/{entry.get('id')}" if entry.get("id") else None,
+                "bug_id": str(entry.get("id") or ""),
+                "action": entry.get("action"),
+                "steps": next_steps,
+                "caller": caller,
+            })
     report.note("steps", step_reports)
     report.note("completed_steps", completed_all)
     report.note("pending_steps", pending_all)
+    if followups:
+        report.note("next_steps", followups)
+        report.note("followup_required", True)
+        report.check(
+            "后续收口步骤",
+            True,
+            "已返回测试主体后续收口指引；追加本身只完成证据合并，不等同整体收口完成",
+        )
     # 回执写入目标摘要：保持与原确认动作/目标一致，供并发双方核对。
     for report_item in reports:
         entry = report_item["entry"]
@@ -813,12 +845,68 @@ def _step(
     }
 
 
+def _append_followup_steps(bug_id: str, start_order: int) -> list[dict]:
+    """追加已有缺陷证据后的后续收口指引（仅提示/角色/恢复入口，非本次写操作必需步骤）。
+
+    追加动作本身不自动改缺陷测试状态或版本结论；这些结论必须由测试主体经受管入口
+    tf-test-check（失败结论入口）与必要版本处置完成，不能靠通用行 PATCH 绕过。
+    """
+    defect_entry = (
+        "tf-test-check --version <挂载该缺陷的版本> --failure-reason <失败原因> "
+        f"--failure-evidence <失败证据> --defect-result {bug_id}=failed|passed --apply [--confirm <确认号>]"
+        "（或正常 run 结果路径 tf-test-check --version <版本> --apply：关联失败 run 写 failed、全部通过写 passed）"
+    )
+    version_entry = (
+        "tf-test-check --version <挂载该缺陷的版本> --failure-reason <失败原因> "
+        f"--failure-evidence <失败证据> --defect-result {bug_id}=failed|passed --apply --confirm <确认号>"
+        "（验收失败路径）/ tf-test-check --version <挂载该缺陷的版本> --apply"
+        "（无阻断且门禁满足时写⑥done；run 失败未放行时写⑥failed）"
+    )
+    conclusion = _step(
+        start_order,
+        "record_defect_test_conclusion",
+        "缺陷测试结论收口（失败/通过复测结果登记原缺陷测试状态）",
+        ["test"],
+        (
+            "追加证据只登记证据、不自动改缺陷测试状态；由测试主体按失败/通过复测结果，"
+            f"用受管入口 {defect_entry} 登记原缺陷测试状态 failed/passed；"
+            "不得用通用行 PATCH 直接改缺陷测试状态"
+        ),
+        recovery=(
+            "测试主体使用自身项目 API Key 重新执行 tf-test-check 受管入口；开发主体不能代写测试状态；"
+            "恢复时按回读只补未完成结论，不重复追加证据/不新建重复缺陷"
+        ),
+    )
+    conclusion["advisory"] = True
+    conclusion["entry"] = defect_entry
+    acceptance = _step(
+        start_order + 1,
+        "close_version_acceptance",
+        "版本测试验收结论收口（⑥测试验收与必要版本处置）",
+        ["test"],
+        (
+            "版本测试验收与必要版本处置由测试主体用受管入口收口："
+            f"{version_entry}；若本版发现非空，须按 DEP-25-BR 经受管动作 "
+            "tf-release --drop-for-bug 转⑥failed/发布状态dropped，不得手工改版本行；"
+            "追加证据本身不重选发现版本、不触发版本处置"
+        ),
+        recovery=(
+            "测试主体持自身项目 API Key 重新执行 tf-test-check 或受管版本处置入口；"
+            "按回读只补未完成步骤；开发主体不能代替测试主体写版本验收结论"
+        ),
+    )
+    acceptance["advisory"] = True
+    acceptance["entry"] = version_entry
+    return [conclusion, acceptance]
+
+
 def _steps_for_bug_entry(
     entry: dict,
     tables: dict,
     caller: dict,
     *,
     executed: bool = False,
+    include_next: bool = False,
 ) -> list[dict]:
     conf = entry.get("confirmation") or {}
     bug_id = str(entry.get("id") or "")
@@ -838,14 +926,19 @@ def _steps_for_bug_entry(
             status="completed" if executed and bug_id and tables.get("bug") is not None
             and tables["bug"].row_exists(bug_id) else "pending",
         ))
+        order = 2
         if case_link or linked:
             missing = [cid for cid in case_link if cid not in linked]
             steps.append(_step(
-                2, "link_validation_case", "关联已有用例",
+                order, "link_validation_case", "关联已有用例",
                 ["test"],
                 "缺陷关联用例由测试主体经 tf-bug-link-case 维护；用例已存在时只追加关联",
                 status="completed" if not missing else "pending",
             ))
+            order += 1
+        if include_next:
+            for followup in _append_followup_steps(bug_id, order):
+                steps.append(followup)
         return steps
 
     if action == "reconcile" or (executed and action == "create"):
@@ -953,7 +1046,7 @@ def _enrich_steps(entry: dict, tables: dict, caller: dict) -> None:
     conf = entry.get("confirmation")
     if not isinstance(conf, dict):
         return
-    steps = _steps_for_bug_entry(entry, tables, caller)
+    steps = _steps_for_bug_entry(entry, tables, caller, include_next=True)
     pending = [step for step in steps if step.get("status") == "pending"]
     role = caller.get("role")
     role_verified = bool(caller.get("role_verified"))
@@ -2111,6 +2204,7 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
         case_table = None
     tables_for_steps = {"bug": bug_table, "ver": ver_table, "case": case_table}
     step_reports: list[dict] = []
+    followups: list[dict] = []
     completed_all: list[str] = []
     pending_all: list[str] = []
     item_states: dict[int, str] = {}
@@ -2118,7 +2212,9 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
     for entry_ in bug_entries:
         conf = entry_.get("confirmation") or {}
         bug_id = str(entry_.get("id") or "")
-        steps = _steps_for_bug_entry(entry_, tables_for_steps, caller, executed=True)
+        all_steps = _steps_for_bug_entry(entry_, tables_for_steps, caller, executed=True, include_next=True)
+        steps = [step for step in all_steps if not step.get("advisory")]
+        next_steps = [step for step in all_steps if step.get("advisory")]
         completed = [step["label"] for step in steps if step.get("status") == "completed"]
         pending_steps = [step for step in steps if step.get("status") != "completed"]
         for step in pending_steps:
@@ -2131,7 +2227,7 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
             if message not in errors:
                 errors.append(message)
         item_states[entry_.get("item")] = "success" if not pending_steps else "failed"
-        step_reports.append({
+        report_item = {
             "item": entry_.get("item"),
             "bug_id": bug_id,
             "source": conf.get("source"),
@@ -2140,12 +2236,34 @@ def apply_plan(client, plan: dict, report: Report, *, confirm: str | None = None
             "completed_steps": completed,
             "pending_steps": [step["label"] for step in pending_steps],
             "all_required_completed": not pending_steps,
-        })
+            "followup_pending": bool(next_steps),
+            "closure_complete": not bool(next_steps),
+        }
+        if next_steps:
+            report_item["next_steps"] = next_steps
+            followups.append({
+                "item": entry_.get("item"),
+                "type": "bug",
+                "target": f"缺陷/{bug_id}" if bug_id else None,
+                "bug_id": bug_id,
+                "action": entry_.get("action"),
+                "steps": next_steps,
+                "caller": caller,
+            })
+        step_reports.append(report_item)
         completed_all.extend(completed)
         pending_all.extend(step["label"] for step in pending_steps)
     report.note("steps", step_reports)
     report.note("completed_steps", completed_all)
     report.note("pending_steps", pending_all)
+    if followups:
+        report.note("next_steps", followups)
+        report.note("followup_required", True)
+        report.check(
+            "后续收口步骤",
+            True,
+            "已返回测试主体后续收口指引；追加本身只完成证据合并，不等同整体收口完成",
+        )
     if pending_all or errors:
         report.note("recovery", {
             "required": True,

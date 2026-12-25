@@ -68,6 +68,7 @@
     - backend/tests/test_test_accept_036.py
     - backend/tests/test_found_bug_version_disposal_dep25.py
     - backend/tests/test_bugfix_v12339_progress_env.py
+    - backend/tests/test_bugfix_v12342_skill_closure.py
   design_refs:
     - RULES_v2.md@2bb5a06#2.4.6
     - specs/BUG-v1.23.38-01-tf-test-check-progress-env-diagnosis/spec.md
@@ -101,11 +102,32 @@
     本版发现非空时⑥不得为 done，须由缺陷登记处置转为 failed + 发布状态 dropped 并写关闭
     理由/时间，测试验收尝试置 done 一律拒绝；业务不通过先写 ver.测试验收=failed，⑤保持 done；
     只有待执行项时没有缺陷候选；--dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
+    BUG-v1.23.42-01：旧契约 mode=legacy 不把未执行对象闭环显示为“闭环/全部 passed”，也不按
+    定向 run 全 pass 乐观批量写缺陷 passed 或计划⑥done；旧契约有缺陷测试状态字段时按本版挂载
+    缺陷现有测试状态核对（passed/有效 na 才闭环；pending/doing/failed 阻断并保持原值；不得写入
+    passed 覆盖既有 failed），无测试状态字段时明确标注未校验而非闭环通过；旧契约真正闭环
+    （挂载缺陷 passed/有效 na）且 run 通过仍可写⑥done，不误加 board@8 字段。
+    BUG-v1.23.42-04：board@8 有效范围缺陷测试状态映射按 用例.来源bug ∪ bug.关联用例（结合版本
+    挂载/有效范围）并集去重：任一关联 run 失败未有效放行优先写 failed，全部 pass 才写 passed；
+    bug.关联用例 悬空拒绝零写入并定位缺陷与缺失用例；范围外/有效顺延/重挂载豁免对象不误报、
+    不写入；仅无关联失败生成新缺陷候选；旧契约不套用 bug.关联用例 新映射。
+    BUG-v1.23.42-02：提供受管失败结论入口 --failure-reason/--failure-evidence/--defect-result
+    BUG=passed|failed（测试主体；dry-run 生成确认号，apply 可带 --confirm 校验基线；幂等重放、
+    旧确认/基线变化失效零写入）：闭合清单 run 全 pass 且既有门禁满足但清单外探索/复测失败时
+    写⑥failed 并按逐缺陷结论写缺陷测试状态 failed/passed；不放宽 run/放行/封版旅程/本版发现/
+    权限门禁，不通过通用行写绕过。BUG-v1.23.42-03：tf-register 追加已有缺陷证据回执给出后续
+    收口指引，由测试主体经受管入口收口缺陷结论与版本验收；追加本身不自动改测试状态/版本结论。
   check: |
     test_check ⇒ 读 ver/run/case/bug + 有效范围缺陷测试状态（不读对象作run旁证）；
     失败用例来源缺陷 ⇒ 原缺陷测试状态=failed ∧ 不新建缺陷/不关闭原缺陷 ∧ 复用继续验证；
     通过用例来源缺陷 ⇒ 原缺陷测试状态=passed；来源悬空 ⇒ 拒绝零写入并定位用例+缺失编号；
     无来源新失败 ⇒ 仅确认后经tf-register登记；重放幂等不重复写/审计；
+    board@8 测试状态映射 ⇒ 来源bug ∪ bug.关联用例（有效范围去重）∧ 失败优先 ∧ 悬空拒绝零写入
+    ∧ 范围外/豁免不误报 ∧ 旧契约不套新映射；
+    旧契约 legacy ⇒ 不假绿/不乐观写 passed/done ∧ 有测试状态字段按挂载缺陷现有状态核对
+    ∧ 无字段明确标注未校验 ∧ 真实闭环仍可 done；
+    受管失败结论 ⇒ 测试主体 ∧ 原因/证据/逐缺陷结论齐备 ∧ 既有 run/放行/旅程/发现门禁不放宽
+    ∧ 确认基线/幂等/失败审计 ∧ 写⑥failed 与逐缺陷 failed/passed ∧ 不通用行绕过；
     progress 读取失败 ⇒ 环境/接口错误 ∧ 不归类对象未闭环 ∧ dry-run/apply 零灯位写入且不写
     ver.测试验收=failed/done ∧ 失败/未知语义 ∧ 诊断含接口/HTTP、协调端 health/version/OpenAPI、
     升级或切换兼容协调端提示 ∧ 无凭据泄露；
@@ -119,7 +141,12 @@
     输出凭据或自动升级协调端；
     dry-run 不预检对象测试状态而 apply 才失败；范围外或有效顺延/重挂载豁免对象被误报；
     正常 board@8 未闭环/非法na对象未列出或 apply 未按既有不通过口径写 failed；
-    旧契约 mode=legacy 被误套对象闭环；
+    旧契约 mode=legacy 被误套对象闭环、假绿显示“全部 passed/闭环”或按定向 run 全 pass 乐观写
+    缺陷 passed/⑥done；旧契约已 failed 被覆盖为 passed；
+    board@8 关联用例复用且来源bug为空时未按 bug.关联用例 回写缺陷状态、关联用例悬空被当无关联、
+    有失败关联 run 仍写 passed 或生成重复缺陷候选；旧契约被误套 bug.关联用例 新映射；
+    受管失败结论入口缺原因/证据/逐缺陷结论仍写、非测试主体可调用、放宽 run/放行/旅程/发现门禁、
+    旧确认/基线变化仍写、重放重复写/审计、经通用行 PATCH 绕过；
     需求历史测试状态被当作⑥闭环门禁；失败用例来源为缺陷仍新建重复缺陷/不登记原缺陷
     测试状态/关闭原缺陷；来源悬空被静默当无来源新失败生成候选或改写来源；重放重复写
     状态/重复审计；多失败混合重复候选或来源 bug 失败混入新缺陷候选；

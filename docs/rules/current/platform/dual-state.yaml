@@ -302,6 +302,7 @@
     - backend/tests/test_found_bug_version_disposal_dep25.py
     - backend/tests/test_acceptance_gates_dep27.py
     - backend/tests/test_bugfix_v12339_progress_env.py
+    - backend/tests/test_bugfix_v12342_skill_closure.py
   design_refs:
     - specs/118-dual-acceptance-gates/spec.md
     - specs/DEP-25-BR-found-bug-disposal/spec.md
@@ -337,6 +338,17 @@
     幂等（已是目标状态/replay 不重复写/不重复审计）；来源缺陷缺失/悬空时定位用例与缺失编号
     后拒绝零写入、不静默按无来源新失败生成候选、不篡改来源；多失败混合时按来源分流并去重，
     仅无来源缺陷的新失败才生成 defect 候选经确认后交 tf-register 登记新缺陷。
+    BUG-v1.23.42-01/02/04：旧契约 mode=legacy 不把未执行对象闭环显示为闭环/全部 passed，不按
+    定向 run 全 pass 乐观写缺陷 passed 或计划⑥done；有缺陷测试状态字段时按挂载缺陷现有状态
+    核对（passed/有效 na 才闭环，pending/doing/failed 阻断且不覆盖），无字段明确标注未校验；
+    旧契约真实闭环仍可 done 且不误加 board@8 字段，旧契约不套用 bug.关联用例 新映射。
+    board@8 有效范围缺陷测试状态按 用例.来源bug ∪ bug.关联用例 并集去重映射：任一关联 run
+    失败未有效放行优先 failed，全部 pass 才 passed；关联用例悬空拒绝零写入并定位；范围外/
+    有效顺延/重挂载豁免不误报不写入；仅无关联失败生成新缺陷候选。tf-test-check 提供测试主体
+    受管失败结论入口（--failure-reason/--failure-evidence/--defect-result；dry-run 生成确认号，
+    apply 可带 --confirm 校验基线，幂等重放/旧确认失效零写入），在清单 run 全 pass 且既有门禁
+    满足但清单外探索失败时写⑥failed 与逐缺陷 failed/passed，不放宽 run/放行/封版旅程/本版发现
+    门禁，不通过通用行写绕过；tf-register 追加已有缺陷证据回执给出后续收口指引，不自动改状态。
   check: |
     ⑤开始 ⇒ 有效测试责任 ∧ ①-④就绪 ∧ 有效范围/顺延有效（不要求对象测试全 passed/⑥done）；
     ⑤完成 ⇒ 闭合清单每条有 run ∧ run 全 done（含 fail/blocked/skip）；
@@ -347,6 +359,12 @@
     ；来源 bug 的失败用例 ⇒ 原缺陷测试状态=failed ∧ 不新建缺陷/不关闭原缺陷；来源 bug 的
     通过用例 ⇒ 原缺陷测试状态=passed；来源悬空 ⇒ 拒绝零写入并定位用例+缺失编号；无来源
     新失败 ⇒ 仅确认后经 tf-register 登记新缺陷；重放幂等不重复写/审计
+    ；board@8 缺陷测试状态映射 ⇒ 来源bug ∪ bug.关联用例（有效范围去重）∧ 失败优先 ∧ 悬空拒绝
+    ∧ 范围外/豁免不误报 ∧ 旧契约不套新映射；
+    旧契约 legacy ⇒ 不假绿/不乐观写 passed/done ∧ 有测试状态字段按挂载缺陷现有状态核对
+    ∧ 无字段明确标注未校验 ∧ 真实闭环仍可 done；旧契约不误套 board@8 字段
+    ；受管失败结论 ⇒ 测试主体 ∧ 原因/证据/逐缺陷结论齐备 ∧ run/放行/封版旅程/发现门禁不放宽
+    ∧ 确认基线/幂等/旧确认失效零写入 ∧ 写⑥failed 与逐缺陷 failed/passed ∧ 不通用行绕过
     ；progress 读取失败 ⇒ 环境/接口错误，零灯位写入（不写⑥failed/done）、失败/未知语义、
     诊断含接口/HTTP/health/version/OpenAPI/升级或切换兼容协调端提示、无凭据/不自动升级
   counterexample: |
@@ -357,7 +375,10 @@
     仍写⑥done；tf-test-check dry-run与apply对对象测试状态闭环判定不一致或对象状态替代run证据；
     /progress 404/401/403/5xx/超时/连接异常/非JSON/缺字段被归为对象未闭环并写⑥failed，或缺
     health/version/OpenAPI/升级/切换兼容协调端诊断、输出凭据、自动升级协调端；旧契约
-    mode=legacy 被误套双状态对象闭环；失败用例来源为缺陷仍新建重复缺陷/不登记原缺陷测试
+    mode=legacy 被误套双状态对象闭环、假绿显示全部 passed/闭环或按定向 run 全 pass 乐观写
+    缺陷 passed/⑥done 或覆盖既有 failed；board@8 关联用例复用且来源bug为空未按 bug.关联用例
+    回写、关联悬空被当无关联、有失败关联 run 仍写 passed 或重复候选；非测试主体调用受管失败
+    结论或放宽门禁/旧确认仍写/通用行绕过；失败用例来源为缺陷仍新建重复缺陷/不登记原缺陷测试
     状态/关闭原缺陷；来源缺陷缺失被当归无来源新失败生成缺陷或改写来源；重放重复写状态/
     重复审计；多失败混合重复候选或来源 bug 失败混入新缺陷候选。
 
@@ -369,15 +390,20 @@
   tests:
     - backend/tests/test_dual_state_117_118.py
     - backend/tests/test_skill_dual_state_121.py
+    - backend/tests/test_bugfix_v12342_skill_closure.py
   design_refs:
     - specs/118-dual-acceptance-gates/spec.md
   statement: |
     旧契约项目（board@5/6/7）仍按旧验收状态/回归状态/状态判定与流转，不被误套 board@8 双
-    状态门禁；新契约项目旧字段写入被拒绝，不把新旧两套字段混用。
+    状态门禁；新契约项目旧字段写入被拒绝，不把新旧两套字段混用。旧契约 mode=legacy 不伪装
+    board@8 对象闭环，有缺陷测试状态字段时按挂载缺陷现有状态核对（pending/doing/failed
+    阻断、不乐观写 passed），不套用 bug.关联用例 新映射；无该字段时明确标注未校验。
   check: |
-    旧契约 ⇒ 旧状态行为保持兼容；board@8 ⇒ 只认开发状态/测试状态真源
+    旧契约 ⇒ 旧状态行为保持兼容且不假绿/不乐观写 passed/不套 bug.关联用例 映射；
+    board@8 ⇒ 只认开发状态/测试状态真源
   counterexample: |
-    旧项目被要求新建开发状态/测试状态；board@8 通过旧字段绕过权限与门禁。
+    旧项目被要求新建开发状态/测试状态；旧契约 legacy 被显示为 board@8 闭环通过或乐观写
+    passed；board@8 通过旧字段绕过权限与门禁。
 
 - id: R-SKILL-121-001
   title: 开发三技能按契约自适应字段

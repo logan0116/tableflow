@@ -1,6 +1,6 @@
 ---
 name: tf-test-check
-description: "推进 tableflow 版本第 6 节点「测试验收」（测试 Agent；board@8/protocol@5 与旧契约兼容）：dry-run 与 apply 同判据——本版当前闭合清单 run 全部 done 且每条 pass/有效放行、必测旅程独立通过、本版发现为空，并按 R-ACCEPT-007 只读检查 board@8 有效范围内缺陷对象测试状态全部 passed 或有效 na（BUG-v1.23.39-01：需求对象不再设测试状态，不进入⑥对象测试闭环；范围外/有效顺延豁免不误报，未闭环/非法 na 列出缺陷、不成功、不写 done），才写 ver.测试验收=done；⑤只要求 run 执行状态 done；有效 na 不冒充 passed 或替代旅程/run；对象状态不作 run 通过/放行旁证，不读依赖/缺陷作为 run 旁证；失败用例按来源分流（BUG-v1.23.39-02）：来源缺陷（用例.来源bug）时登记原缺陷测试状态 failed（通过则 passed）并复用继续验证，不新建/不关闭原缺陷，仅无来源新失败生成候选并经用户确认后由 tf-register 登记；重放幂等、来源悬空拒绝零写入；版本进度只读接口 /progress 读取失败（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺必要字段）按环境/接口读取错误处理，不归类为对象未闭环或验收失败结论，dry-run/apply 零灯位写入（不写⑥failed/done）并输出接口/HTTP、协调端 health/version 与 OpenAPI 检查、升级到含该只读路由当前构建或切换兼容协调端的提示，不输出凭据、不自动升级；本版发现非空时⑥不得done（DEP-25-BR）；155 数据异常/空发现口径、失败用例 bug 经 tf-register 确认登记、业务不通过先写 failed。触发词：tf-test-check、测试验收、第6节点、失败用例登记bug、bug确认单、发布闸门、gate、progress、环境/接口错误、来源缺陷、原缺陷测试状态。"
+description: "推进 tableflow 版本第 6 节点「测试验收」（测试 Agent；board@8/protocol@5 与旧契约兼容）：dry-run 与 apply 同判据——本版当前闭合清单 run 全部 done 且每条 pass/有效放行、必测旅程独立通过、本版发现为空，并按 R-ACCEPT-007 只读检查 board@8 有效范围内缺陷对象测试状态全部 passed 或有效 na（BUG-v1.23.39-01：需求对象不再设测试状态，不进入⑥对象测试闭环；范围外/有效顺延豁免不误报，未闭环/非法 na 列出缺陷、不成功、不写 done），才写 ver.测试验收=done；⑤只要求 run 执行状态 done；有效 na 不冒充 passed 或替代旅程/run；对象状态不作 run 通过/放行旁证，不读依赖/缺陷作为 run 旁证；失败用例按来源分流（BUG-v1.23.39-02）：来源缺陷（用例.来源bug）时登记原缺陷测试状态 failed（通过则 passed）并复用继续验证，不新建/不关闭原缺陷，仅无来源新失败生成候选并经用户确认后由 tf-register 登记；重放幂等、来源悬空拒绝零写入；BUG-v1.23.42-01 旧契约 mode=legacy 不假绿/不乐观写 passed/done，有缺陷测试状态字段时按挂载缺陷现有状态核对；BUG-v1.23.42-04 board@8 缺陷测试状态按 来源bug ∪ bug.关联用例（有效范围）映射，失败优先、悬空拒绝零写入、豁免不误报，旧契约不套新映射；BUG-v1.23.42-02 受管失败结论入口 --failure-reason/--failure-evidence/--defect-result（测试主体；dry-run 确认号、apply 可带 --confirm、幂等/旧确认失效零写入；写⑥failed 与逐缺陷结论，不放宽 run/放行/旅程/发现门禁）；版本进度只读接口 /progress 读取失败（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺必要字段）按环境/接口读取错误处理，不归类为对象未闭环或验收失败结论，dry-run/apply 零灯位写入（不写⑥failed/done）并输出接口/HTTP、协调端 health/version 与 OpenAPI 检查、升级到含该只读路由当前构建或切换兼容协调端的提示，不输出凭据、不自动升级；本版发现非空时⑥不得done（DEP-25-BR）；155 数据异常/空发现口径、失败用例 bug 经 tf-register 确认登记、业务不通过先写 failed。触发词：tf-test-check、测试验收、第6节点、失败用例登记bug、bug确认单、受管失败结论、失败原因、逐缺陷结论、发布闸门、gate、progress、环境/接口错误、来源缺陷、bug关联用例、原缺陷测试状态、legacy。"
 ---
 
 # tf-test-check：这版测试验收能过吗？
@@ -10,7 +10,7 @@ description: "推进 tableflow 版本第 6 节点「测试验收」（测试 Age
 1. 本版当前闭合`版本.用例清单`每条用例对应 run 全部`执行状态=done`（⑤完成时即只要求到此，pass/fail/blocked/skip 均算已执行）；
 2. 每条`执行结果=pass`，或带有效放行标记（`放行标记=waived`且`放行批准人`、`放行理由`非空），结果改变后须重新核对；
 3. 必测用户旅程独立实测通过（封版交付/服务端按既有 075 门禁校验，放行不能替代）；
-4. board@8 有效范围内（排除有效顺延/重挂载豁免与范围外对象）仅缺陷对象的测试状态为 `passed`，或为有效 `na`（当轮不适用理由/裁决人/测试证据齐备且本轮有效）；未闭环缺陷（`pending/doing/failed`、非法或失效 `na`、缺失）逐一列出并拒绝；独立需求/依赖需求不再设测试状态（历史值只读、写入拒绝），不进入⑥对象测试闭环；旧契约按旧状态字段兼容不误套；
+4. board@8 有效范围内（排除有效顺延/重挂载豁免与范围外对象）仅缺陷对象的测试状态为 `passed`，或为有效 `na`（当轮不适用理由/裁决人/测试证据齐备且本轮有效）；未闭环缺陷（`pending/doing/failed`、非法或失效 `na`、缺失）逐一列出并拒绝；独立需求/依赖需求不再设测试状态（历史值只读、写入拒绝），不进入⑥对象测试闭环；旧契约不套 board@8 双状态对象闭环，但有缺陷测试状态字段时按本版挂载缺陷现有测试状态核对（`passed`/有效 `na` 才闭环；`pending/doing/failed` 阻断且保持原值，不乐观写 `passed`/`done`），无该字段时明确标注未校验，不得显示为闭环通过（BUG-v1.23.42-01）；
 5. 本版发现为空；有效 na 仅作对象不适用闭环，不冒充 passed，不替代必测旅程或 run 通过结论。
 6. **环境/接口读取错误（不写灯位）**：`GET /api/projects/<project>/versions/<version>/progress` 读取失败（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺必要字段/响应格式异常）必须识别为环境/接口读取错误，不得归类为“对象测试状态未闭环”或验收失败结论；`--dry-run` 与 `--apply` 均保持零灯位/业务写入（不写 `ver.测试验收=failed` 或 `done`，即不写⑥failed/⑥done），返回失败/未知三态语义且不静默成功，并输出可定位诊断：接口路径、HTTP 状态、协调端 `health`/`version` 与 `OpenAPI`（`/openapi.json`）检查、升级到包含该只读路由的当前构建或切换兼容协调端；不输出凭据/管理口令、不自动升级协调端。只有 progress 正常返回 board@8 后对象未闭环才进入“判定不通过”的写 failed 流程；旧契约 `mode=legacy` 不套双状态对象闭环。
 
@@ -18,7 +18,7 @@ description: "推进 tableflow 版本第 6 节点「测试验收」（测试 Age
 
 - 角色：软件测试
 - 节点：`ver.stage.test_accept`（字段名「测试验收」）
-- 表作用域：读 `版本管理`/`用例执行情况`/`测试用例`，并按 R-ACCEPT-007 只读调用版本进度视图检查有效范围对象测试状态（不把对象状态作为 run 旁证）；写 `版本管理`（节点；环境/接口读取失败时零灯位写入）；bug 由 `tf-register` 写
+- 表作用域：读 `版本管理`/`用例执行情况`/`测试用例`/`缺陷` 与有效范围进度视图；写 `版本管理`（节点与受管失败结论）、缺陷对象测试状态（仅测试主体/当前有效测试责任，受管入口内）；环境/接口读取失败时零灯位写入；新建/关闭缺陷与证据追加仍由 `tf-register` 写
 - 口径来源：`docs/RULES.md` 现行规则（R-TEST-001/002/003/005/006、R-BUG-011、R-REL-008）与对应契约
 
 ## 失败用例来源分流（BUG-v1.23.39-02）
@@ -27,6 +27,38 @@ description: "推进 tableflow 版本第 6 节点「测试验收」（测试 Age
 - 来源缺陷悬空/不存在/关联数据异常：拒绝并列出用例与缺失缺陷编号，零写入；不得按“无来源新失败”静默生成新缺陷或篡改用例来源。
 - 多失败混合：来源缺陷仅登记各自原缺陷 `failed`；只有无来源缺陷的新失败生成一条 bug 候选（同用例/缺陷去重），经用户确认后交 `tf-register` 确认登记；来源缺陷失败不混入新候选。
 - `tf-register` 只负责登记缺陷；失败用例的原缺陷测试状态写入由 `tf-test-check` 按测试结果登记（来源分流），登记新缺陷仍走登记确认流程。
+
+## 缺陷测试状态映射（BUG-v1.23.42-04，board@8）
+
+- 有效范围：以 `/progress` 中 `effective_scope=true` 的缺陷对象为准；范围外与有效顺延/重挂载豁免对象不误报、不写入、不强制写 `passed`。
+- 映射口径：每个 run 对应的用例按 `用例.来源bug` ∪ `该缺陷.关联用例` 并集去重（仅有效范围缺陷参与）归并；任一关联 run 为 `failed`（未有效放行）优先写该缺陷 `测试状态=failed`，全部关联 run 为 `pass`（或有效放行）才写 `passed`；仅有 `waived` run 不产生新状态目标，按原状态参与闭环。
+- 悬空关联：有效范围缺陷的 `bug.关联用例` 指向不存在用例时，列出缺陷编号与缺失用例编号并整批零写入；不把悬空关联当作无关联，不据此生成新缺陷候选。
+- 只有无任何关联缺陷（来源bug 与关联用例并集为空）的失败 run 才生成新缺陷候选；关联到既有缺陷的失败 run 只登记原缺陷状态，不生成候选、不新建/不关闭缺陷、不改用例来源字段。
+- 旧契约不套用 `bug.关联用例` 新映射；旧契约 `legacy` 仍按挂载缺陷现有测试状态与来源分流，且不按定向 run 全 pass 乐观写 `passed`。
+
+## 旧契约对象闭环（BUG-v1.23.42-01）
+
+- `mode=legacy` 不得显示为“全部 passed 或有效 na/闭环”并据此批量写 `passed` 或计划⑥`done`。
+- 旧契约缺陷表存在 `测试状态` 字段时：按版本 `关联的已知bug` 逐条核对现有测试状态，`passed` 或有效 `na`（有裁决字段时三字段齐备；无该字段按旧契约兼容）才允许闭环；`pending/doing/failed/空白` 全部列出并阻断，且保持原值，不自动写 `passed`；不改写已有 `failed` 或失败证据。
+- 旧契约缺陷表无 `测试状态` 字段时，明确报告“旧契约未执行对象闭环校验（缺少测试状态字段）”，不得显示为 board@8 闭环通过；不误加 board@8 字段。
+- 旧契约真实闭环（挂载缺陷均 `passed`/有效 `na`，run 全通过/有效放行，其余门禁满足）仍可按原路径写⑥`done`。
+
+## 受管失败结论入口（BUG-v1.23.42-02）
+
+用于“闭合清单 run 全 pass、run/放行/封版旅程/本版发现等既有门禁均满足，但清单外独立探索/复测证明缺陷未修复”的收口；不再需要通用行 PATCH 手工写字段。
+
+- 参数（均须测试主体自身项目 Key，能力探测为开发主体时直接拒绝且零写入）：
+  - `--failure-reason '<原因>'`：失败结论原因（必填非空）；
+  - `--failure-evidence '<证据>'`：清单外探索/复测失败证据，可重复，至少一项非空；
+  - `--defect-result BUG_ID=failed|passed`：逐缺陷测试结论，可重复；仅允许 `failed`/`passed`；重复同缺陷冲突、非法枚举、不存在或不在本版有效范围/挂载范围的缺陷编号一律拒绝零写入；需覆盖本版有效范围/挂载的全部缺陷（除已为有效 `na` 的缺陷外），不得留 `pending`；
+  - `--operation-id <id>`：可选稳定操作号（参与确认号计算并在回执记录）；
+  - `--confirm <确认号>`：apply 时可选（推荐先 dry-run 取号后带上）；基线变化导致确认号不一致时整批零写入；若目标状态已全部一致且无其它写入则按幂等重放处理（不重复写/不审计）。
+- 判据与行为：
+  - 仍执行既有门禁：run 未完成/未通过无有效放行、封版必测旅程未独立通过、本版发现非空/数据异常 → 直接拒绝且零写入，不放宽任何门禁；本版有效范围/挂载缺陷为空时拒绝（无可结论对象）。
+  - `--dry-run`：只读零业务写入/零新增审计，回执输出 `failure_confirmation_id`（同时写入 `confirmation_id`）、`failure_conclusion` 与计划写入（缺陷状态 skipped、`ver.测试验收=failed` skipped）。
+  - `--apply`：先按逐缺陷结论写缺陷测试状态（已是目标值跳过，重放幂等不重复审计），再把 `ver.测试验收` 写 `failed`（已是 failed 跳过）；回执含 `failure_confirmation_id`、`failure_conclusion`（原因/证据/逐缺陷结论/操作者角色/确认号/操作号/是否重放）；结果仍为 `failed`（验收未通过，退出码非0）。不关闭原缺陷、不新建重复缺陷、不改首次发现版本/用例来源，不重跑或清理失败 run/历史证据。
+  - 校验失败（缺原因/证据/逐缺陷结论、非法/冲突结论、缺陷不存在/不在范围、无/错误凭据、开发角色、旧确认失效、既有门禁未满足）均在任何写入前拒绝，零业务写入（脱敏失败审计可留），不产生半成品；确认号绑定版本基线（测试验收/发布状态/本版发现/节点等）、有效缺陷当前测试状态与 run 执行状态/结果/放行字段，任何内容、操作号或基线变化后旧确认号失效。
+  - 通过路径不受影响：无失败结论参数时仍按既有 run/对象闭环/本版发现门禁写⑥`done` 或 failed。
 
 ## 判定不通过
 
@@ -58,6 +90,16 @@ python3 scripts/tf_test_check.py --version v1.20.12 --dry-run
 
 # 用户确认后登记失败用例bug（测试验收仍为failed）
 python3 scripts/tf_test_check.py --version v1.20.12 --apply --confirm <confirmation_id>
+
+# 受管失败结论入口（清单 run 全 pass 但清单外探索失败；测试主体）
+python3 scripts/tf_test_check.py --version v4.4.5 --dry-run \
+  --failure-reason '清单外探索发现残余失败' \
+  --failure-evidence '反例与复现证据路径/摘要' \
+  --defect-result BUG-v4.4.0-01=failed --defect-result BUG-v4.4.0-02=failed
+python3 scripts/tf_test_check.py --version v4.4.5 --apply --confirm <failure_confirmation_id> \
+  --failure-reason '清单外探索发现残余失败' \
+  --failure-evidence '反例与复现证据路径/摘要' \
+  --defect-result BUG-v4.4.0-01=failed --defect-result BUG-v4.4.0-02=failed
 ```
 
 ## 报告要点
@@ -85,7 +127,11 @@ python3 scripts/tf_test_check.py --version v1.20.12 --apply --confirm <confirmat
 | 失败用例自动写bug | 先只出确认单；`--confirm <id>` 才由`tf-register`写入 |
 | `/progress` 404/401/403/5xx/超时/连接异常/非 JSON/缺字段当对象未闭环 | 拒绝；环境/接口读取失败不写⑥failed/done、零灯位/业务写入，输出接口路径+HTTP/诊断+协调端 health/version/OpenAPI/升级或切换兼容协调端提示；对象闭环门禁只在 progress 正常且对象未闭环时拒绝 |
 | 环境/接口读取失败仍写⑥failed 或静默成功 | 拒绝；返回失败/未知三态语义且零写入，不自动升级协调端、不输出 API Key/管理口令 |
-| 旧契约 progress mode=legacy 误套双状态对象闭环 | 拒绝；mode=legacy 跳过 board@8 对象闭环，仍按旧契约 run/旅程/发现判定 |
+| 旧契约 progress mode=legacy 误套双状态对象闭环/显示为闭环通过 | 拒绝；mode=legacy 不套 board@8 双状态，但有缺陷测试状态字段时按挂载缺陷现有状态核对（pending/doing/failed 阻断、不乐观写 passed/done），无字段明确标注未校验；真实闭环且 run 通过仍可 done |
+| 旧契约定向 run 全 pass 就批量写缺陷 passed/⑥done | 拒绝；只按挂载缺陷现有测试状态核对，不乐观覆盖既有失败/待测结论 |
+| 复用来源为需求的用例复验缺陷时缺陷一直 pending | 拒绝；board@8 按 来源bug ∪ bug.关联用例（有效范围）映射，失败优先、全部通过才 passed；悬空拒绝零写入 |
+| 受管失败结论缺原因/证据/逐缺陷结论、开发角色调用或绕过门禁 | 拒绝；一律零写入，不跳过 run/放行/封版旅程/本版发现门禁；确认基线变化旧确认失效；重放幂等 |
+| 用通用行 PATCH 手工写⑥failed/缺陷测试状态 | 拒绝；使用受管失败结论入口（--failure-reason/--failure-evidence/--defect-result/--confirm） |
 | 确认号对不上还写 | 拒绝；用户修改/run变化后必须重新预览确认 |
 | 用缺陷/变更旁证阻断验收 | 不读；只看run是否完成、结果是否通过/有效放行 |
 | 本版发现非空仍写done | 拒绝；服务端⑥门禁与技能都会阻止，版本应转failed+dropped；关系与计数不一致按数据异常拒绝并报告，不擅自清空 |
@@ -98,7 +144,7 @@ python3 scripts/tf_test_check.py --version v1.20.12 --apply --confirm <confirmat
 
 ## 不做
 
-- 不写`bug`表（由`tf-register`写）、不写`dep.开发状态`、不写`run.result`。
+- 不新建/不关闭/不写缺陷证据（由`tf-register`写）、不写`dep.开发状态`、不写`run.result`；受管失败结论入口只写缺陷测试状态与⑥测试验收。
 - 不直接改`发布状态`、不发布；不推进`测试`灯；发现版 `dropped` 由 `tf-register` 内部调用 `tf-release --drop-for-bug` 完成；需求对象测试状态不写，仅按失败/通过来源登记原缺陷测试状态。
 - 不直接连数据库；不自动升级协调端、不切换环境、不因 `/progress` 读取失败写⑥failed/done，不输出凭据/管理口令。
 
