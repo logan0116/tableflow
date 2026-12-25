@@ -1306,7 +1306,12 @@ def _test_design_gate_problems(
     merged: dict[str, Any],
     sources: dict[str, tuple[sqlite3.Row, str, sqlite3.Row]],
 ) -> list[str]:
-    """R14：② done 前重查当前范围，并核对独立需求/已知缺陷在用例清单的覆盖。"""
+    """R14：② done 前重查当前范围，并核对已知缺陷在用例清单的覆盖。
+
+    BUG-v1.23.39-01：需求对象不再设测试状态，测试设计按需选例，不再强制每份
+    独立规格来源用例入清单（不因需求历史测试状态自动全量纳入）；仅保留清单引用
+    用例存在与已知缺陷关联用例全覆盖校验。
+    """
     by_name = {field["name"]: field for field in fields.values()}
     if not any(name in by_name for name in ("独立需求管理", "依赖需求管理", "关联的已知bug", "Bug管理")):
         return []
@@ -1324,8 +1329,6 @@ def _test_design_gate_problems(
     if case_table is None:
         return []
     problems: list[str] = []
-    case_fields = _table_fields(conn, case_table) or {}
-    case_by_name = {field["name"]: field for field in case_fields.values()}
     existing_cases = {
         str(row["id"])
         for row in conn.execute("SELECT id FROM row_records WHERE table_id = ?", (case_table,)).fetchall()
@@ -1333,23 +1336,6 @@ def _test_design_gate_problems(
     missing_cases = [case_id for case_id in manifest if case_id not in existing_cases]
     if missing_cases:
         problems.append("用例清单引用不存在的用例：" + "、".join(missing_cases))
-    if specs:
-        source_fields = [
-            case_by_name[name] for name in ("来源独立需求", "来源规格") if name in case_by_name
-        ]
-        if source_fields:
-            case_values = _fetch_values(
-                conn, case_table, [case_id for case_id in manifest if case_id in existing_cases]
-            )
-            for spec_id in specs:
-                covered = False
-                for case_id in manifest:
-                    data = case_values.get(case_id) or {}
-                    if any(spec_id in _ids_list(data.get(field["id"])) for field in source_fields):
-                        covered = True
-                        break
-                if not covered:
-                    problems.append(f"独立需求 {spec_id} 没有来源用例纳入用例清单")
     if bugs:
         bug_source = sources.get("bug")
         if bug_source is not None:

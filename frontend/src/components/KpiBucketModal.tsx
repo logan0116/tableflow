@@ -23,6 +23,7 @@ type ModalState =
  */
 export function KpiBucketModal({ projectId, bucket, label, onClose }: KpiBucketModalProps) {
   const [state, setState] = useState<ModalState>({ status: "loading" });
+  const [retryTick, setRetryTick] = useState(0);
   const dialogRef = useFocusTrap<HTMLDivElement>();
 
   useEffect(() => {
@@ -42,7 +43,7 @@ export function KpiBucketModal({ projectId, bucket, label, onClose }: KpiBucketM
     return () => {
       cancelled = true;
     };
-  }, [projectId, bucket]);
+  }, [projectId, bucket, retryTick]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -76,10 +77,17 @@ export function KpiBucketModal({ projectId, bucket, label, onClose }: KpiBucketM
         </header>
 
         {state.status === "loading" ? (
-          <div className="state">加载中…</div>
+          <div className="state" role="status">正在加载明细…</div>
         ) : state.status === "error" ? (
-          <div className="state" role="status">
-            明细读取失败：{state.message}
+          <div className="state">
+            <p className="kpi-error" role="alert">明细读取失败：{state.message}</p>
+            <button
+              type="button"
+              className="kpi-retry"
+              onClick={() => setRetryTick((value) => value + 1)}
+            >
+              重试明细读取
+            </button>
           </div>
         ) : (
           <table className="relation-table kpi-bucket-table">

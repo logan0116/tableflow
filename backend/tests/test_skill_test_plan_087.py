@@ -55,7 +55,8 @@ def test_test_plan_writes_case_manifest_including_all_bug_cases_without_runs(tmp
         )
         assert code == 0, raw
         row = _row(db, "t-ver", VERSION)
-        assert row["v-case-list"] == ["042-US1-AS1", "BUG-CASE-1", "BUG-CASE-2"]
+        # BUG-v1.23.39-01：需求来源用例不再自动全量纳入，仅已知缺陷关联用例入清单
+        assert row["v-case-list"] == ["BUG-CASE-1", "BUG-CASE-2"]
         assert not row.get("v-runs")
         assert row["v-node-1"] == "done"
         assert report["counts"]["bug_cases"] == 2
@@ -86,15 +87,18 @@ def test_test_plan_explicit_link_case_outside_version_specs(tmp_path) -> None:
 
 
 def test_test_plan_requires_cases_for_specs_instead_of_deriving(tmp_path) -> None:
+    """BUG-v1.23.39-01 C04：仅挂需求且不显式选例时，不派生/不全量纳入，②可按需推进。"""
     data = skill_board(cases=[], version_case_list=[])
     data["projects"][0]["tables"][0]["rows"][0]["values"]["v-node-0"] = "done"
     with running_board(data, tmp_path) as (base, db):
-        code, _report, raw = run_skill(
+        code, report, raw = run_skill(
             "tf-test-plan", ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
             base=base,
         )
-        assert code != 0, raw
-        assert "tf-create-case" in raw
+        assert code == 0, raw
+        assert report.get("result") == "success"
+        assert _row(db, "t-ver", VERSION)["v-case-list"] == []
+        assert _row(db, "t-ver", VERSION)["v-node-1"] == "done"
         conn = sqlite3.connect(db)
         try:
             assert conn.execute("SELECT COUNT(*) FROM row_records WHERE table_id='t-case'").fetchone()[0] == 0
@@ -115,7 +119,8 @@ def test_test_plan_append_before_fourth_resets_dev_lights_and_after_fourth_rejec
     values["v-node-3"] = "todo"
     with running_board(data, tmp_path) as (base, db):
         code, _report, raw = run_skill(
-            "tf-test-plan", ["--version", VERSION, "--apply"],
+            "tf-test-plan", ["--version", VERSION, "--link-case", "042-US1-AS1",
+                             "--link-case", "042-US1-AS2", "--apply"],
             base=base,
         )
         assert code == 0, raw
@@ -145,7 +150,7 @@ def test_test_plan_append_before_fourth_resets_dev_lights_and_after_fourth_rejec
         finally:
             conn.close()
         code, _report, raw = run_skill(
-            "tf-test-plan", ["--version", VERSION, "--apply"],
+            "tf-test-plan", ["--version", VERSION, "--link-case", "042-US1-AS3", "--apply"],
             base=base,
         )
         assert code != 0, raw
@@ -273,12 +278,17 @@ def test_dev_check_closure_accepts_complete_manifest_and_rejects_missing_bug_cas
         assert "未全部纳入" in str(exc)
 
     report = _Report()
-    try:
-        module.close_case_manifest(
-            _Client({"C2": {"c-id": "C2"}}, {}),
-            _Ver(["C2"], specs=[SPEC_ID], bugs=[]),
-            _args(), report,
-        )
-        raise AssertionError("应当拒绝：规格没有来源用例")
-    except module.SkillFailure as exc:
-        assert "没有来源用例" in str(exc)
+    module.close_case_manifest(
+        _Client({"C2": {"c-id": "C2"}}, {}),
+        _Ver(["C2"], specs=[SPEC_ID], bugs=[]),
+        _args(), report,
+    )
+    assert any(name == "版本用例清单闭合" and ok for name, ok, _ in report.checks)
+    # 仅需求版允许按需/空清单闭合（BUG-v1.23.39-01）：不强制每份规格来源用例入清单
+    report = _Report()
+    module.close_case_manifest(
+        _Client({}, {}),
+        _Ver([], specs=[SPEC_ID], bugs=[]),
+        _args(), report,
+    )
+    assert any(name == "版本用例清单闭合" and ok for name, ok, _ in report.checks)

@@ -27,7 +27,7 @@ def _ten_seed(*, all_stages_done: bool = False):
     vv = ver["values"]
     vv[vf["独立需求管理"]] = []
     vv[vf["依赖需求管理"]] = []
-    vv[vf["关联的已知bug"]] = []
+    vv[vf["关联的已知bug"]] = ["BUG-1"] if all_stages_done else []
     vv[vf["本版发现"]] = []
     vv[vf["本版发现数"]] = 0
     template = copy.deepcopy(tables["t-indep"]["rows"][0]["values"])
@@ -39,13 +39,15 @@ def _ten_seed(*, all_stages_done: bool = False):
         vals[rf["条款"]] = f"条款 {index}"
         vals[rf["规格目录"]] = "specs/x"
         vals[rf["开发状态"]] = "done" if index <= 8 else "pending"
-        # DEP-26：测试口径统一后夹具必须有真实测试结论（8 passed/2 failed），
-        # 不以开发 done 兜底原计划完成率；保留原有 8/10 断言强度。
-        vals[rf["测试状态"]] = "passed" if index <= 8 else "failed"
+        # BUG-v1.23.39-01：需求完成按开发状态 done 判定（8 done / 2 pending = 8/10）
+        vals.pop(rf["测试状态"], None)
         tables["t-indep"]["rows"].append({"id": rid, "values": vals})
         vv[vf["独立需求管理"]].append(rid)
     tables["t-dep"]["rows"] = []
-    tables["t-bug"]["rows"] = []
+    bug = tables["t-bug"]["rows"][0]["values"]
+    bf = fids["t-bug"]
+    bug[bf["开发状态"]] = "pending"
+    bug[bf["测试状态"]] = "pending"
     vv[vf["版本需求设计"]] = "done"
     vv[vf["测试设计"]] = "done"
     if all_stages_done:
@@ -163,10 +165,11 @@ def test_131_original_plan_8_of_10_and_stage_gate_uses_valid_carryover(make_env)
             "/api/agent/tables/t-indep/rows/" + req,
             json={"values": {rf["开发状态"]: "done"}}, headers=_h(dev),
         ).status_code == 200
+        # BUG-v1.23.39-01：需求不再设测试状态；开发 done 即需求完成
         assert client.patch(
             "/api/agent/tables/t-indep/rows/" + req,
             json={"values": {rf["测试状态"]: "passed"}}, headers=_h(test),
-        ).status_code == 200
+        ).status_code == 400
     source_after = _row(client, "t-ver", "v1.0.0")
     target_after = _row(client, "t-ver", "v1.1.0")
     assert source_after[vf["独立需求已完成/总数"]] == "8/10"
@@ -177,14 +180,14 @@ def test_131_original_plan_8_of_10_and_stage_gate_uses_valid_carryover(make_env)
 def test_131_release_close_gates_consistent_no_auto_no_loosening_and_stale(make_env):
     client, db, keys, fids = make_env(all_stages_done=True)
     dev, test = keys["dev"], keys["test"]
-    vf, rf = fids["t-ver"], fids["t-indep"]
+    vf, rf, bf = fids["t-ver"], fids["t-indep"], fids["t-bug"]
     _create_target(client, dev)
-    # 无显式顺延：源版本发布预检/发布/关闭均不放宽，仍拦截未通过项
+    # 无显式顺延：源版本发布预检/发布/关闭均不放宽，仍拦截未闭环缺陷（BUG-1）
     pre = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev),
     )
-    assert pre.status_code == 400 and "REQ-9" in pre.text
+    assert pre.status_code == 400 and "BUG-1" in pre.text
     rel = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release",
         json={}, headers=_h(dev),
@@ -201,16 +204,18 @@ def test_131_release_close_gates_consistent_no_auto_no_loosening_and_stale(make_
     )
     assert close.status_code == 400, close.text
     assert _row(client, "t-ver", "v1.0.0")[vf["发布状态"]] == "planned"
-    # 仍无自动挂载：目标版本范围为空
-    assert _row(client, "t-ver", "v1.1.0")[vf["独立需求管理"]] == []
-    # 显式顺延未通过 2 项后，原门禁按有效范围放行
+    # 仍无自动挂载：目标版本缺陷范围为空
+    assert _row(client, "t-ver", "v1.1.0")[vf["关联的已知bug"]] == []
+    # 显式顺延未闭环缺陷后，原门禁按有效范围放行；同时把 2 项未完成需求顺延以冻结源快照
+    resp = _carry(client, dev, object_id="BUG-1")
+    assert resp.status_code == 200, resp.text
     for req in ("REQ-9", "REQ-10"):
-        resp = _carry(client, dev, object_id=req)
-        assert resp.status_code == 200, resp.text
-    # 顺延后源为 8/10；未通过项不伪造通过
+        req_resp = _carry(client, dev, object_id=req)
+        assert req_resp.status_code == 200, req_resp.text
+    # 源需求原计划进度仍按开发 done 为 8/10；缺陷测试状态不被伪造
     source = _row(client, "t-ver", "v1.0.0")
     assert source[vf["独立需求已完成/总数"]] == "8/10"
-    assert _row(client, "t-indep", "REQ-9")[rf["测试状态"]] == "failed"
+    assert _row(client, "t-bug", "BUG-1")[bf["测试状态"]] == "pending"
     pre_ok = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev),
@@ -219,16 +224,16 @@ def test_131_release_close_gates_consistent_no_auto_no_loosening_and_stale(make_
     # 账本过期（源对象状态轮次变化）后恢复严格拦截，不自动重挂
     for status in ("passed", "failed"):
         assert client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-9",
-            json={"values": {rf["测试状态"]: status}}, headers=_h(test),
+            "/api/agent/tables/t-bug/rows/BUG-1",
+            json={"values": {bf["测试状态"]: status}}, headers=_h(test),
         ).status_code == 200
     stale = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev),
     )
-    assert stale.status_code == 400 and "REQ-9" in stale.text
+    assert stale.status_code == 400 and "BUG-1" in stale.text
     # 显式重新顺延（dev）恢复有效；随后正式发布，alive 自动 false
-    recarry = _carry(client, dev, object_id="REQ-9")
+    recarry = _carry(client, dev, object_id="BUG-1")
     assert recarry.status_code == 200 and recarry.json()["already"] is False
     pre_ok2 = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
@@ -243,15 +248,14 @@ def test_131_release_close_gates_consistent_no_auto_no_loosening_and_stale(make_
     row = _row(client, "t-ver", "v1.0.0")
     assert row[vf["发布状态"]] == "released" and row[vf["alive"]] is False
     assert row[vf["独立需求已完成/总数"]] == "8/10"
-    # 目标版本完成这 2 项后，源版本历史 8/10 保持不变
+    # 目标版本完成剩余 2 项需求（开发 done）后，源版本历史 8/10 保持不变
     for req in ("REQ-9", "REQ-10"):
         assert client.patch(
             "/api/agent/tables/t-indep/rows/" + req,
             json={"values": {rf["开发状态"]: "done"}}, headers=_h(dev),
         ).status_code == 200
-        assert client.patch(
-            "/api/agent/tables/t-indep/rows/" + req,
-            json={"values": {rf["测试状态"]: "passed"}}, headers=_h(test),
-        ).status_code == 200
     assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "8/10"
-    assert _row(client, "t-ver", "v1.1.0")[vf["独立需求已完成/总数"]] == "2/2"
+    target_row = _row(client, "t-ver", "v1.1.0")
+    assert target_row[vf["独立需求管理"]] == ["REQ-9", "REQ-10"]
+    assert target_row[vf["关联的已知bug"]] == ["BUG-1"]
+    assert target_row[vf["独立需求已完成/总数"]] == "2/2"

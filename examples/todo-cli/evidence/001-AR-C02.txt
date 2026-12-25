@@ -1,0 +1,5 @@
+用例 001-AR-C02：中文引号换行文本JSON往返一致
+命令：TODO_FILE=临时文件 python3 examples/todo-cli/todo.py list --json
+stdout: [{"id": 1, "text": "买牛奶 \"加急\"\n第二行", "done": false}]
+exit: 0
+assert: 中文未转义、解析后文本逐字符一致

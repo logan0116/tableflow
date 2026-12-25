@@ -54,11 +54,14 @@ def test_135_blank_project_closed_loop_and_sanitized_evidence(tmp_path):
     assert "六张业务表新建且无预置业务行" in names
     assert "④前追加用例由服务端自动退灯" in names
     assert "源版本原计划保留10项、完成率8/10" in names
-    assert "未重挂阶段：源版本逐项真实结论与开发完成/测试通过区分" in names
-    assert "只重挂1项阶段：源版本逐项真实结论与开发完成/测试通过区分" in names
-    assert "全部重挂阶段：源版本逐项真实结论与开发完成/测试通过区分" in names
-    assert "目标完成阶段：源版本逐项真实结论与开发完成/测试通过区分" in names
-    assert sum(1 for n in names if n.startswith("记录并回读源需求真实测试结论 ")) == 10
+    assert "未重挂阶段：源版本逐项开发完成与测试结论停用区分" in names
+    assert "只重挂1项阶段：源版本逐项开发完成与测试结论停用区分" in names
+    assert "全部重挂阶段：源版本逐项开发完成与测试结论停用区分" in names
+    assert "目标完成阶段：源版本逐项开发完成与测试结论停用区分" in names
+    assert sum(1 for n in names if n.startswith("回读需求测试状态写入停用 ")) == 10
+    assert sum(1 for n in names if n.startswith("返工标记源需求开发状态 ")) == 2
+    assert sum(1 for n in names if n.startswith("目标需求测试状态写入停用 ")) == 2
+    assert sum(1 for n in names if n.startswith("目标需求返工完成 ")) == 2
     assert sum(1 for n in names if n.endswith("：有效交付范围独立于原计划")) == 4
     assert "目标版本发布预检通过" in names
     assert "完整空白项目闭环验证" in names
@@ -128,11 +131,11 @@ def test_135_script_detects_wrong_status_and_ratio_errors(tmp_path):
     proc, evidence = _run(out_status, "--inject-wrong-status", "REQ-09")
     assert proc.returncode == 1
     assert evidence is not None and evidence["exit_code"] == 1
-    assert evidence["failed_step"] == "未重挂阶段：源版本逐项真实结论与开发完成/测试通过区分"
+    assert evidence["failed_step"] == "未重挂阶段：源版本逐项开发完成与测试结论停用区分"
     failed = evidence["steps"][-1]
     assert failed["ok"] is False
-    assert failed["expected"]["statuses"]["REQ-09"]["test"] == "failed"
-    assert failed["actual"]["statuses"]["REQ-09"]["test"] == "passed"
+    assert failed["expected"]["statuses"]["REQ-09"]["dev"] == "pending"
+    assert failed["actual"]["statuses"]["REQ-09"]["dev"] == "done"
     out_ratio = tmp_path / "wrong-ratio"
     proc2, evidence2 = _run(out_ratio, "--inject-wrong-ratio")
     assert proc2.returncode == 1

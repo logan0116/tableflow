@@ -604,7 +604,7 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
 
     case_table = client.table("case")
     case_table.require(["用例号"])
-    source_indep = _source_indep_name(case_table)
+    _source_indep_name(case_table)
     if case_table.field(SOURCE_DEP_FIELD) is None:
         report.check("来源依赖需求字段", True, "用例表无来源依赖需求字段（旧项目）")
     bug_table = client.table("bug")
@@ -618,30 +618,13 @@ def main(args, report) -> None:  # P18：版本用例清单设计与第四灯闭
             "不能推进「测试设计」；请先补范围、追加需求或关闭版本"
         )
     selected: set[str] = set()
-    auto_spec_cases: dict[str, list[str]] = {spec_id: [] for spec_id in version_specs}
-    for case_id, values in case_table.rows.items():
-        if not isinstance(values, dict):
-            continue
-        indep_sources = _relations(case_table, values, source_indep)
-        dep_sources = _relations(case_table, values, SOURCE_DEP_FIELD)
-        if indep_sources & set(version_specs) or dep_sources & set(version_deps):
-            selected.add(case_id)
-            for spec_id in version_specs:
-                if spec_id in indep_sources:
-                    auto_spec_cases[spec_id].append(case_id)
+    # BUG-v1.23.39-01：需求对象不再设测试状态，测试设计不再因需求状态把该需求
+    # 全部来源用例自动纳入每版清单；只纳入本次显式指定/复用及已知缺陷所需用例。
     report.check(
         "版本规格来源用例",
         True,
-        f"按来源自动纳入 {len(selected)} 条；规格 {len(version_specs)} 份",
+        "需求来源用例不自动全量纳入；仅纳入 --link-case/--reuse-from/已知缺陷关联用例",
     )
-
-    # 规格必须有用例覆盖（由内部 create-case 设计并记录）
-    uncovered = [spec_id for spec_id, ids in auto_spec_cases.items() if not ids]
-    if uncovered:
-        raise SkillFailure(
-            "以下规格还没有来源用例：" + "、".join(uncovered)
-            + "；请先在 tf-test-plan 内部按 tf-create-case 说明为规格场景创建用例"
-        )
 
     explicit = list(dict.fromkeys(args.link_case or []))
     missing_explicit = [cid for cid in explicit if not case_table.row_exists(cid)]

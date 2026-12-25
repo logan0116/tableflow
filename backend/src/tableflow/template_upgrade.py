@@ -249,21 +249,24 @@ def _semantics_examples() -> dict[str, Any]:
     return {
         "sample": {
             "original_total": 10,
+            "dev_done": 8,
+            "dev_pending": 2,
             "test_passed": 8,
             "test_failed": 2,
             "remount_counts": [0, 1, 2],
+            "remounted_dev_done": True,
         },
         "legacy": {
             "policy": "开发完成/是否重挂决定完成率（旧模板）",
-            "results": {"0": "10/10", "1": "9/10", "2": "8/10"},
-            "display": "10/10 → 9/10（随重挂数量变化）",
-            "formula": "旧模板按开发 done 判定，重挂/顺延后分母/分子随范围变化",
+            "results": {"0": "8/10", "1": "7/10", "2": "6/10"},
+            "display": "8/10 → 7/10（随已开发完成项重挂数量变化）",
+            "formula": "旧模板按开发 done 判定，重挂/顺延后有效范围剔除已顺延对象，分子随范围变化",
         },
         "current": {
-            "policy": "原计划完整成员真实测试通过（DEP-26/144）",
+            "policy": "原计划需求开发 done 快照（BUG-v1.23.39-01：需求不再设测试状态）",
             "results": {"0": "8/10", "1": "8/10", "2": "8/10"},
             "display": "始终 8/10（不随重挂变化）",
-            "formula": "仅 passed 计入；分母恒为原计划 10 项；不缩减、不用开发 done 兜底",
+            "formula": "原计划完成只看开发状态 done；分母恒为原计划 10 项；来源版本使用首次结论快照，不因顺延/重挂缩减",
         },
     }
 
@@ -405,7 +408,7 @@ def preview(conn: sqlite3.Connection, project_id: str) -> dict[str, Any]:
             "target_semantics": target["target_semantics"],
             "source": f"fields/{actual['id']}.options",
             "reason": (
-                "历史旧模板计算配置：按开发完成/旧状态判定，缺少原计划真实测试通过口径"
+                "历史旧模板计算配置：按开发完成/旧状态判定，缺少原计划开发 done 首次结论快照口径"
                 if legacy_ok
                 else "当前计算配置与当前模板语义不一致且指纹未知，需人工确认"
             ),

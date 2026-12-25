@@ -84,17 +84,19 @@
     旧契约缺陷状态枚举为 open（待修）→ fixing（修复中）→ verifying（已修待验）→ closed
     （已关闭）；closed 是完成判据的唯一终态状态，没有 na。经 105-AR 核对：引擎已强制旧契约
     状态值域与完成判据，不设独立写入期顺序/不可逆状态机校验，中间流转由开发/测试技能流程遵守。
-    board@8 双状态项目使用开发状态（pending/doing/done/rejected/dropped，开发 Agent 写）与
-    测试状态（pending/doing/passed/failed/na，测试 Agent 写）：开发完成不等同测试关闭，
-    测试 passed 才闭环，测试 na 需当轮理由/裁决人/证据；开发 Agent 写测试状态/passed/closed
-    被拒绝并零写入。
+    board@8 项目缺陷使用开发状态（pending/doing/done/rejected/dropped，开发 Agent 写）与
+    测试状态（pending/doing/passed/failed/na，测试 Agent 写；tf-test-check 按失败/通过结果
+    登记并梳理来源缺陷，来源为既有缺陷时登记原缺陷 failed 并复用、不关闭不新建，通过登记
+    passed；BUG-v1.23.39-02）：开发完成不等同测试关闭，测试 passed 才闭环，测试 na 需当轮
+    理由/裁决人/证据；开发 Agent 写测试状态/passed/closed 被拒绝并零写入。需求对象
+    （独立需求/依赖需求）不再设测试状态，测试状态/不适用裁决写入被拒绝（BUG-v1.23.39-01）。
   check: |
     旧契约 status ∈ {open, fixing, verifying, closed} ∧ 无 na；
     board@8 开发状态 ∈ {pending, doing, done, rejected, dropped} ∧ 测试状态 ∈ {pending,
     doing, passed, failed, na} ∧ 开发只写开发状态/测试只写测试状态 ∧ na 三字段齐备
   counterexample: |
     开发 Agent 写测试状态=passed/closed；测试 Agent 写开发状态；旧契约出现未定义状态；
-    board@8 仅开发 done 就标记测试关闭；na 缺当轮裁决字段。
+    board@8 仅开发 done 就标记测试关闭；na 缺当轮裁决字段；需求对象仍接受测试状态写入。
 
 - id: R-BUG-006
   title: bug 关闭须有修复证据或不修复结论

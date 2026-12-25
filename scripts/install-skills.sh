@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 把 tableflow 的十一个技能安装到指定技能目录。
+# 把 tableflow 的十五个技能安装到指定技能目录。
 #
 # 用法：
-#   bash scripts/install-skills.sh <目标技能目录>              # 装全部十一个
+#   bash scripts/install-skills.sh <目标技能目录>              # 装全部十五个
 #   bash scripts/install-skills.sh <目标技能目录> tf-dev-plan  # 只装指定技能
 #
 # 例：
@@ -29,7 +29,7 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_DIR="$ROOT/skills"
-ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release tf-lifecycle tf-init tf-work tf-create-case tf-bug-link-case)
+ALL=(tf-dev-plan tf-dev-implement tf-dev-check tf-test-plan tf-test-implement tf-test-check tf-register tf-release tf-lifecycle tf-init tf-work tf-create-case tf-bug-link-case tf-two-agent-lead tf-rule-consistency)
 # v1.17.0 起 tf-release-status 收口为 tf-release；安装时清掉旧目录，避免并存两套入口。
 RETIRED=(tf-release-status)
 

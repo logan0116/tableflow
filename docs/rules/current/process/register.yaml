@@ -140,7 +140,11 @@
     tf-register 是所有需求与 bug 登记的唯一入口；需求分为独立需求、依赖需求，bug 独立于
     需求分类树；用户可说明类别，Agent 也要能判断意外（bug）、新点子（独立需求）、现有
     状况的改进或补丁（依赖需求）。所有登记（用户直接、dev-plan、lifecycle、test-check 调用）
-    都走 tf-register；tf-register 只做登记，不做 bug 修复；需求登记不挂版本；bug 必填字段
+    都走 tf-register；tf-register 只做登记（缺陷行/证据/关联用例），不做 bug 修复、不判断测试
+    通过与否、不改原缺陷测试状态；缺陷测试状态由 tf-test-check 按失败/通过结果登记并梳理
+    失败缺陷（来源为既有缺陷时登记原缺陷 failed 并复用、不关闭、不新建；通过登记 passed；
+    来源悬空拒绝；仅无来源新失败才交 tf-register 确认登记新缺陷，BUG-v1.23.39-02）；
+    需求登记不挂版本；bug 必填字段
     与来源见 bug 登记规则；发现版本记录实际发现它的版本，目标修复版本不由 tf-register 决定。
     dev-plan、lifecycle split、test-check 通过 tf-register 子函数调用，同一需求只审一次；
     lifecycle 只有 split 涉及新增承接需求；test-check 调用时来源为 test；split 保留原子性，
@@ -161,16 +165,17 @@
   statement: |
     tf-register 根据已有规格区分新需求、条款修订和依赖变更，三种处理共用确认流程，登记时
     都不挂版本。查重及分类读取 indep 的编号、条款、开发/验收状态并结合原规格判断是否覆盖。
-    新增写编号、条款，可填规格目录；旧契约验收状态=pending，board@8 双状态项目写
-    开发状态=pending 且测试状态=pending，八个 speckit-*状态初始化为 todo。
+    新增写编号、条款，可填规格目录；旧契约验收状态=pending，board@8 项目写开发状态=pending；
+    BUG-v1.23.39-01 起需求对象不再设测试状态（不写需求测试状态/不适用裁决，历史值只读），
+    八个 speckit-*状态初始化为 todo。
     原地修订只更新可修订的 indep.条款，不新建交付、不改已验收记录、不重开已放弃需求。
   check: |
-    独立需求新增 ⇒ (旧契约 acceptance=pending；board@8 开发状态=pending ∧ 测试状态=pending)
+    独立需求新增 ⇒ (旧契约 acceptance=pending；board@8 开发状态=pending ∧ 不写测试状态)
     ∧ 8 个 speckit 状态=todo ∧ 不挂版本
     ；原地修订 ⇒ 只改 indep.条款 ∧ 不新建交付 ∧ 不改已验收记录 ∧ 不重开 dropped
   counterexample: |
     原地修订新建交付或重开 dropped 需求；新增独立需求时挂入版本；board@8 新行写旧状态字段
-    或越权写非 pending 测试状态。
+    或写入需求测试状态；开发 Agent 越权写非 pending 测试状态。
 
 - id: R-REG-009
   title: 注册依赖需求
@@ -184,12 +189,12 @@
     改动涉及一份或多份已验收规格时登记一条依赖需求，逐份说明改动。读取 indep 编号与开发/
     验收状态，每个目标均须为已完成（旧契约 accepted；board@8 开发状态=done）；目标缺失或
     尚未验收时停止登记并列出问题规格；读 dep.编号查重。新增写 dep 的编号、条款、关联的独立
-    规格需求、影响面、受影响条款；旧契约回归状态=todo，board@8 双状态写开发状态=pending
-    且测试状态=pending。原 indep 的验收结论/开发状态和交付范围不变；挂入版本时再校验交付
+    规格需求、影响面、受影响条款；旧契约回归状态=todo，board@8 写开发状态=pending，
+    不写需求测试状态（BUG-v1.23.39-01）。原 indep 的验收结论/开发状态和交付范围不变；挂入版本时再校验交付
     先后关系。
   check: |
     每个符合的 indep（旧契约 acceptance == accepted；board@8 开发状态 == done）；
-    缺目标/未验收 ⇒ 停止并列出；新行状态（旧契约回归状态=todo；board@8 开发/测试状态=pending）；
+    缺目标/未验收 ⇒ 停止并列出；新行状态（旧契约回归状态=todo；board@8 开发状态=pending、不写测试状态）；
     保留原 indep 验收结论/开发状态与交付范围
   counterexample: |
     为 pending 规格登记依赖需求；登记时改原 indep 验收结论或交付范围。

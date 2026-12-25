@@ -107,7 +107,9 @@ def test_reuse_from_with_indep_adds_manifest(tmp_path) -> None:
             ).fetchone()[0])
         finally:
             conn.close()
-        assert sorted(row["v-case-list"]) == sorted([own, reused])
+        # BUG-v1.23.39-01：需求来源用例 own 不再自动全量纳入；仅显式复用的 reused 入清单
+        assert sorted(row["v-case-list"]) == [reused]
+        assert own not in row["v-case-list"]
         assert not row.get("v-runs")
 
 

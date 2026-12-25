@@ -54,7 +54,8 @@ def _ten_board(*, legacy: bool = False):
         values[rf["编号"]] = rid
         values[rf["条款"]] = f"条款 {rid}"
         values[rf["规格目录"]] = "specs/159"
-        values[rf["开发状态"]] = "done"
+        # BUG-v1.23.39-01：需求完成按开发状态 done 判定（8 done/2 pending）；历史测试状态只读保留
+        values[rf["开发状态"]] = "done" if i <= 8 else "pending"
         values[rf["测试状态"]] = "passed" if i <= 8 else "failed"
         tables["t-indep"]["rows"].append({"id": rid, "values": values})
         ver[vf["独立需求管理"]].append(rid)
@@ -233,8 +234,7 @@ def test_159_legacy_template_preview_diff_and_reinit_preserves_old_config(make_e
     assert all(entry["current_options"] != entry["target_options"] for entry in data["affected_fields"])
     assert all(entry["source"].startswith("fields/") for entry in data["affected_fields"])
     diff = data["semantics_diff"]
-    assert diff["legacy"]["results"]["0"] == "10/10"
-    assert diff["legacy"]["results"]["1"] == "9/10"
+    assert diff["legacy"]["results"] == {"0": "8/10", "1": "7/10", "2": "6/10"}
     assert diff["current"]["results"] == {"0": "8/10", "1": "8/10", "2": "8/10"}
     assert data["scope_note"] and "线上" in data["scope_note"]
     data2 = _preview(client)
@@ -252,18 +252,19 @@ def test_159_legacy_template_preview_diff_and_reinit_preserves_old_config(make_e
     }
     assert raw_opts["独立需求已完成/总数"]["where"]["field_id"] == rf["开发状态"]
     assert "progress" not in raw_opts["独立需求已完成/总数"]
-    # 旧语义：未重挂 10/10，重挂一条 9/10
-    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "10/10"
+    # 旧语义：未重挂 8/10，重挂一条已开发完成项变为 7/10
+    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "8/10"
     dev = keys["dev"]
     assert client.post(
         f"/api/agent/projects/{PROJECT}/versions", json={"version": "v1.1.0"}, headers=_h(dev)
     ).status_code == 200
+    # 已完成对象已闭环不可重挂；对未完成项 REQ-09 重挂时旧模板/当前模板均保留原计划 8/10
     assert client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.1.0/remount",
         json={"object_id": "REQ-09", "reason": "迁移前旧语义重挂", "source_version": "v1.0.0"},
         headers=_h(dev),
     ).status_code == 200
-    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "9/10"
+    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "8/10"
     assert _preview(client)["status"] == "needs_upgrade"
 
 
@@ -491,12 +492,12 @@ def test_159_explicit_rollback_restores_old_semantics_tamper_and_failure_zero_wr
         conn.commit()
     finally:
         conn.close()
-    # 正常回退：精确恢复旧配置与旧语义 10/10→9/10，业务行/契约历史不变
+    # 正常回退：精确恢复旧配置与旧语义 8/10→7/10，业务行/契约历史不变
     rb = _admin_post(client, "rollback", {"authorized": True, "backup_id": backup_id})
     assert rb.status_code == 200, rb.text
     assert rb.json()["state"] == "rolled_back"
     assert _preview(client)["status"] == "needs_upgrade"
-    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "10/10"
+    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "8/10"
     after_rb = _snap(db)
     assert after_rb["rows"] == before_fail["rows"]
     assert after_rb["binding"] == before_fail["binding"]
@@ -517,8 +518,8 @@ def test_159_explicit_rollback_restores_old_semantics_tamper_and_failure_zero_wr
     repeat = _admin_post(client, "rollback", {"authorized": True, "backup_id": backup_id})
     assert repeat.status_code == 200 and repeat.json()["already_rolled_back"] is True
     assert len(_snap(db)["upgrades"]) == count
-    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "10/10"
-    # 回退后旧语义随重挂变化为 9/10（旧模板语义）
+    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "8/10"
+    # 回退后旧语义随已开发完成项重挂变化为 7/10（旧模板语义）
     assert client.post(
         f"/api/agent/projects/{PROJECT}/versions", json={"version": "v1.1.0"}, headers=_h(dev)
     ).status_code == 200
@@ -527,7 +528,7 @@ def test_159_explicit_rollback_restores_old_semantics_tamper_and_failure_zero_wr
         json={"object_id": "REQ-09", "reason": "回退后旧语义重挂", "source_version": "v1.0.0"},
         headers=_h(dev),
     ).status_code == 200
-    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "9/10"
+    assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "8/10"
 
 
 def test_159_rollback_after_business_write_and_missing_backup_rejected(make_env):

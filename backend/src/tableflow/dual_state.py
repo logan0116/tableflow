@@ -13,6 +13,19 @@ DEV_STATUS_VALUES = ("pending", "doing", "done", "rejected", "dropped")
 TEST_STATUS_VALUES = ("pending", "doing", "passed", "failed", "na")
 DEV_COMPLETE = {"done", "rejected", "dropped"}
 TEST_COMPLETE = {"passed", "na"}
+
+
+def object_closed(item: dict[str, Any]) -> bool:
+    """对象是否已闭环（BUG-v1.23.39-01）。
+
+    需求对象（独立需求/依赖需求）不再设测试状态，开发状态 done 即闭环；
+    缺陷对象仍须开发 done 且测试状态 passed/na 才视为闭环。
+    """
+    if item.get("dev") not in DEV_COMPLETE:
+        return False
+    if item.get("kind") == "bug":
+        return item.get("test") in TEST_COMPLETE
+    return True
 REASON_FIELDS = ("证据", "阶段证据", "剩余事项", "放弃理由", "理由", "备注", "迁移说明")
 NA_REASON_FIELD = "测试不适用理由"
 NA_ADJUDICATOR_FIELD = "测试裁决人"
@@ -629,6 +642,39 @@ def validate_row_write(
     na_ids = [fid for fid in _na_field_ids(fields) if fid]
     na_set = set(na_ids)
     submitted_values = submitted or {}
+    kind = object_kind(fields)
+    if kind in ("indep", "dep"):
+        # BUG-v1.23.39-01：需求对象不再具有测试通过/不通过与不适用裁决语义；
+        # 测试结论只落在用例/缺陷。字段保留用于历史读取/旧契约兼容，禁止新写入。
+        blocked = [test_fid, *na_ids]
+        if creating:
+            explicit = [
+                fid for fid in blocked
+                if fid != test_fid and merged.get(fid) not in (None, "", [])
+            ]
+            if merged.get(test_fid) not in (None, "", "pending"):
+                explicit.append(test_fid)
+            if explicit:
+                raise WriteError(
+                    "需求对象（独立需求/依赖需求）不再设测试状态/不适用裁决；"
+                    "测试结论只落在用例/缺陷，历史值只读保留",
+                    status=400,
+                )
+        else:
+            changed = any(
+                merged.get(fid) != previous.get(fid) for fid in blocked
+            )
+            touched = any(
+                fid in submitted_values
+                and submitted_values.get(fid) != previous.get(fid)
+                for fid in blocked
+            )
+            if changed or touched:
+                raise WriteError(
+                    "需求对象（独立需求/依赖需求）不再设测试状态/不适用裁决；"
+                    "测试状态写入已停用，测试结论只落在用例/缺陷，历史值只读保留",
+                    status=400,
+                )
     if creating:
         if role == "dev" and merged.get(test_fid) not in (None, "", "pending"):
             raise WriteError("开发 Agent 不能创建时直接写非 pending 的测试状态", status=403, code="forbidden")
@@ -776,15 +822,20 @@ def version_objects(
                 data = json.loads(row["data"]) or {}
             except ValueError:
                 data = {}
+            # BUG-v1.23.39-01：需求对象不再设测试状态/na 裁决；历史值只读保留但不参与
+            # 双状态语义、顺延快照、门禁或进度判定（仅缺陷读取测试状态）。
+            raw_test = data.get(test_fid)
+            semantic_test = raw_test if kind == "bug" else None
+            missing = na_missing_fields(tfields, data) if kind == "bug" else []
             out.append({
                 "table_id": target_table,
                 "table_name": table_row["name"],
                 "row_id": str(row_id),
                 "kind": kind,
                 "dev": data.get(dev_fid),
-                "test": data.get(test_fid),
-                "na_missing": na_missing_fields(tfields, data),
-                "test_reason_ok": not na_missing_fields(tfields, data),
+                "test": semantic_test,
+                "na_missing": missing,
+                "test_reason_ok": not missing,
                 "fields": tfields,
                 "values": data,
             })
@@ -887,8 +938,11 @@ def _test_problems(
     project_id: str | None = None,
     version_id: str | None = None,
 ) -> list[str]:
+    # BUG-v1.23.39-01：⑤⑥测试验收与发布只校验缺陷（真实测试对象）的测试状态；
+    # 独立需求/依赖需求不再设测试状态，不参与⑥对象测试闭环门禁。
+    test_objects = [item for item in objects if item.get("kind") == "bug"]
     return _scope_problems(
-        conn, objects, project_id=project_id, version_id=version_id,
+        conn, test_objects, project_id=project_id, version_id=version_id,
         require_dev=True, require_test=True,
     )
 

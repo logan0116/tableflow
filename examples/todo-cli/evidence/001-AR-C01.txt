@@ -1,0 +1,5 @@
+用例 001-AR-C01：两条任务的JSON字段与顺序正确
+命令：TODO_FILE=临时文件 python3 examples/todo-cli/todo.py list --json
+stdout: [{"id": 1, "text": "buy milk", "done": false}, {"id": 2, "text": "write demo", "done": false}]
+exit: 0
+assert: 字段 id/text/done 与顺序正确

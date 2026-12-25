@@ -541,20 +541,22 @@ def test_170_cli_readonly_analysis_review_reanalysis_zero_writes_and_gaps_non_bl
         assert not (repo / "test-plan.md").exists()
         # 缺口/风险提示不阻断既有写路径：清单为空但规格有来源用例，正常 tf-test-plan --apply 可写入并推进②
         code, report, raw = run_skill(
-            "tf-test-plan", ["--version", VERSION, "--repo-root", str(repo), "--apply"], base=base
+            "tf-test-plan", ["--version", VERSION, "--link-case", "042-AR-C01",
+                             "--repo-root", str(repo), "--apply"], base=base
         )
         assert code == 0, raw[-3000:]
         row = json.loads(_snapshot(db)["version"])
         assert row["v-case-list"] == ["042-AR-C01"]
         assert row["v-node-1"] == "done"
-        # 缺失来源用例的既有确认校验仍拒绝写入（分析提示不替代既有门禁）
+        # BUG-v1.23.39-01：需求来源用例不再自动全量纳入；未显式选例时保留空清单并可推进②
         board2 = skill_board(cases=[], spec_dir="specs/170-cli", version_case_list=[])
         board2["projects"][0]["tables"][0]["rows"][0]["values"]["v-node-0"] = "done"
         with running_board(board2, tmp_path / "board2") as (base2, db2):
             code, _, raw = run_skill(
                 "tf-test-plan", ["--version", VERSION, "--repo-root", str(repo), "--apply"], base=base2
             )
-            assert code != 0, raw[-2000:]
-            assert "tf-create-case" in raw
+            assert code == 0, raw[-2000:]
+            row2 = json.loads(_snapshot(db2)["version"])
+            assert row2["v-case-list"] == [] and row2["v-node-1"] == "done"
     # 分析模式全程只读，不生成 test-plan.md 或第二数据源
     assert not (repo / "test-plan.md").exists()

@@ -319,7 +319,7 @@ def test_118_role_state_permissions_and_bug_flow(dual_env):
     dev_key, test_key = keys["dev"], keys["test"]
     indep = fids["t-indep"]
     bug = fids["t-bug"]
-    # 开发写开发状态允许；写测试状态拒绝
+    # 开发写开发状态允许；需求对象测试状态写入对所有角色一律拒绝（BUG-v1.23.39-01）
     r = client.patch(
         "/api/agent/tables/t-indep/rows/REQ-1",
         json={"values": {indep["开发状态"]: "doing"}}, headers=_h(dev_key),
@@ -329,42 +329,40 @@ def test_118_role_state_permissions_and_bug_flow(dual_env):
         "/api/agent/tables/t-indep/rows/REQ-1",
         json={"values": {indep["测试状态"]: "passed"}}, headers=_h(dev_key),
     )
-    assert r.status_code == 403, r.text
-    # 测试写测试状态允许；写开发状态拒绝
+    assert r.status_code == 400, r.text
     r = client.patch(
         "/api/agent/tables/t-indep/rows/REQ-1",
         json={"values": {indep["测试状态"]: "failed"}}, headers=_h(test_key),
     )
-    assert r.status_code == 200, r.text
+    assert r.status_code == 400, r.text
     r = client.patch(
         "/api/agent/tables/t-indep/rows/REQ-1",
         json={"values": {indep["开发状态"]: "done"}}, headers=_h(test_key),
     )
     assert r.status_code == 403, r.text
-    # na 缺本次裁决三字段拒绝；历史阶段证据不得充数
+    # bug：开发解决 -> na 缺裁决字段拒绝 -> 测试失败回流 -> 测试通过
     r = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
-        json={"values": {indep["测试状态"]: "na"}}, headers=_h(test_key),
+        "/api/agent/tables/t-bug/rows/BUG-1",
+        json={"values": {bug["测试状态"]: "na"}}, headers=_h(test_key),
     )
     assert r.status_code == 400, r.text
-    values = {indep["测试状态"]: "na", indep["阶段证据"]: "豁免理由：历史功能不适用"}
+    values = {bug["测试状态"]: "na", bug["剩余事项"]: "豁免理由：历史功能不适用"}
     r = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": values}, headers=_h(test_key),
     )
     assert r.status_code == 400, r.text
     values = {
-        indep["测试状态"]: "na",
-        indep["测试不适用理由"]: "本次功能不适用",
-        indep["测试裁决人"]: "测试 Agent",
-        indep["测试证据"]: "本次评审记录",
+        bug["测试状态"]: "na",
+        bug["测试不适用理由"]: "本次功能不适用",
+        bug["测试裁决人"]: "测试 Agent",
+        bug["测试证据"]: "本次评审记录",
     }
     r = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": values}, headers=_h(test_key),
     )
     assert r.status_code == 200, r.text
-    # bug：开发解决 -> 测试失败回流 -> 测试通过
     for key, values, expect in (
         (dev_key, {bug["开发状态"]: "done"}, 200),
         (dev_key, {bug["测试状态"]: "passed"}, 403),
@@ -413,7 +411,7 @@ def test_118_stage_gates_three_four_six_and_release(dual_env):
         json={"values": {vfid["开发验收"]: "done"}}, headers=_h(dev_key),
     )
     assert r.status_code == 200, r.text
-    # ⑤测试先完成，⑥测试验收：对象测试 pending 拒绝
+    # ⑤测试先完成，⑥测试验收：仅缺陷测试 pending 拒绝；需求历史测试状态不再参与闭环门禁
     r = client.patch(
         "/api/agent/tables/t-ver/rows/v1.0.0",
         json={"values": {vfid["测试"]: "done"}}, headers=_h(test_key),
@@ -423,15 +421,18 @@ def test_118_stage_gates_three_four_six_and_release(dual_env):
         "/api/agent/tables/t-ver/rows/v1.0.0",
         json={"values": {vfid["测试验收"]: "done"}}, headers=_h(test_key),
     )
+    assert r.status_code == 400 and "BUG-1" in r.text, r.text
+    # 需求对象测试状态写入已停用；仅需通过缺陷测试状态
+    r = client.patch(
+        "/api/agent/tables/t-indep/rows/REQ-1",
+        json={"values": {indep["测试状态"]: "passed"}}, headers=_h(test_key),
+    )
     assert r.status_code == 400, r.text
-    for table, row, f in (
-        ("t-indep", "REQ-1", indep), ("t-dep", "DEP-1", dep), ("t-bug", "BUG-1", bug),
-    ):
-        r = client.patch(
-            f"/api/agent/tables/{table}/rows/{row}",
-            json={"values": {f["测试状态"]: "passed"}}, headers=_h(test_key),
-        )
-        assert r.status_code == 200, r.text
+    r = client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-1",
+        json={"values": {bug["测试状态"]: "passed"}}, headers=_h(test_key),
+    )
+    assert r.status_code == 200, r.text
     r = client.patch(
         "/api/agent/tables/t-ver/rows/v1.0.0",
         json={"values": {vfid["测试验收"]: "done"}}, headers=_h(test_key),

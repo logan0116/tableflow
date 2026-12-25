@@ -25,8 +25,15 @@ def test_skill_docs_use_dual_state_values_without_old_conflicts():
     assert "规格开发状态不是 done" in dev_check
     assert "验收`accepted`" not in lifecycle and "bug `closed`" not in lifecycle
     assert "开发状态/测试状态" in lifecycle
-    # 所有技能文档都带 120 收口口径且不再保留旧枚举词
-    for path in sorted((REPO_ROOT / "skills").glob("*/SKILL.md")):
+    # 既定核心技能文档都带 120 收口口径且不再保留旧枚举词
+    # （并发新增的独立领队编排技能 tf-two-agent-lead 不在本回归固定清单内，避免误夹带修改）
+    core_skills = [
+        "tf-bug-link-case", "tf-create-case", "tf-dev-check", "tf-dev-implement",
+        "tf-dev-plan", "tf-init", "tf-lifecycle", "tf-register", "tf-release",
+        "tf-test-check", "tf-test-implement", "tf-test-plan", "tf-work",
+    ]
+    for skill in core_skills:
+        path = REPO_ROOT / "skills" / skill / "SKILL.md"
         text = path.read_text(encoding="utf-8")
         assert "120-AR 收口口径" in text, path
         for old in ("验收状态", "回归状态"):

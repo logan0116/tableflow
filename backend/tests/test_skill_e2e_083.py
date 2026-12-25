@@ -517,7 +517,8 @@ def test_s6_semver_version_derives_cases(tmp_path) -> None:
     with running_board(data, tmp_path) as (base, db):
         code, report, raw = run_skill(
             "tf-test-plan",
-            ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
+            ["--version", VERSION, "--link-case", case_id,
+             "--repo-root", str(REPO_ROOT), "--apply"],
             base=base,
         )
         assert code == 0, raw[-1500:]
@@ -529,7 +530,7 @@ def test_s6_semver_version_derives_cases(tmp_path) -> None:
 
 
 def test_s6_non_semver_version_is_rejected(tmp_path) -> None:
-    """087：版本用例清单不再受run的semver命名约束；无来源用例才被拒绝。"""
+    """087：版本用例清单不再受run的semver命名约束；BUG-v1.23.39-01：无显式选例不再阻断②。"""
     version_id = "4.0.0_001"
     nodes = {f"v-node-{i}": ("done" if i < 1 else "todo") for i in range(6)}
     version = {"id": version_id, "values": {
@@ -543,8 +544,8 @@ def test_s6_non_semver_version_is_rejected(tmp_path) -> None:
             ["--version", version_id, "--repo-root", str(REPO_ROOT), "--apply"],
             base=base,
         )
-        assert code != 0, raw[-1500:]
-        assert "tf-create-case" in raw
+        assert code == 0, raw[-1500:]
+        assert _row(_db, "t-ver", version_id)["v-case-list"] == []
 
 
 def test_s2_implement_keeps_plan_task_evidence(tmp_path) -> None:
@@ -580,7 +581,7 @@ def test_s2_implement_keeps_plan_task_evidence(tmp_path) -> None:
 
 
 def test_s6_numbered_scenario_prefix_parsed(tmp_path) -> None:
-    """087：旧spec派生入口已删除；没有来源用例时提示用tf-create-case，不再生成case。"""
+    """087：旧spec派生入口已删除；BUG-v1.23.39-01：需求无显式选例不自动派生也不阻断。"""
     data = skill_board()
     data["projects"][0]["tables"][0]["rows"][0]["values"]["v-node-0"] = "done"
     with running_board(data, tmp_path) as (base, db):
@@ -589,8 +590,7 @@ def test_s6_numbered_scenario_prefix_parsed(tmp_path) -> None:
             ["--version", VERSION, "--repo-root", str(REPO_ROOT), "--apply"],
             base=base,
         )
-        assert code != 0, raw[-1500:]
-        assert "tf-create-case" in raw
+        assert code == 0, raw[-1500:]
         import sqlite3
 
         conn = sqlite3.connect(db)

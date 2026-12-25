@@ -6,23 +6,31 @@
 失败也算已执行；有效 na 不冒充 passed且不替代必测旅程/run 通过结论）；本版发现非空时
 ⑥不得 done（DEP-25-BR：版本应转 failed+dropped 并写关闭理由/时间，失败用例确认登记
 新 bug 同样处置）。dry-run 与 apply 使用同一判据：按 R-ACCEPT-007 只读查询版本进度视图，
-检查 board@8 有效范围内对象测试状态全部 passed 或有效 na（范围外/有效顺延豁免不误报，
-未闭环/非法 na 列出对象并失败，不写⑥done）；不把对象状态当做 run 通过/放行/必测旅程
+检查 board@8 有效范围内缺陷对象测试状态全部 passed 或有效 na（需求对象不再设测试状态；范围外/有效顺延豁免不误报，
+未闭环/非法 na 列出对象并失败，不写⑥done）；不把缺陷对象状态当做 run 通过/放行/必测旅程
 的替代旁证，不读依赖需求/缺陷作为 run 通过/放行旁证，不自动登记“变更回归未通过”bug。
 版本进度只读接口 /progress 读取失败（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、
 缺必要字段/响应格式异常）属于环境/接口读取错误，不是对象测试状态未闭环或验收失败结论：
 dry-run 与 apply 均保持零灯位/业务写入（不写 ver.测试验收=failed/done），返回失败/未知
 三态语义并给出接口路径/HTTP 状态、协调端 health/version 与 OpenAPI 检查、升级到包含
 该只读路由的当前构建或切换兼容协调端的提示；不输出凭据、不自动升级协调端。
-不通过时先写 ``ver.测试验收=failed``；对已完成但未通过的 run 逐条生成 bug候选，
-经独立 skill ``tf-register`` 生成确认单（不写）；用户确认后带 ``--confirm <id>``
-再调用 ``tf-register`` 写入（来源 test）。确认号不一致/未确认不写bug。
+BUG-v1.23.39-01：需求对象（独立需求/依赖需求）不再设测试状态，不再参与⑥对象测试
+闭环门禁；⑥只校验缺陷（真实测试对象）的测试状态。历史需求测试状态值只读保留。
+
+BUG-v1.23.39-02：tf-register 只做登记；tf-test-check 按失败/通过结果登记缺陷测试状态
+并梳理失败缺陷。失败用例来源为既有缺陷（用例.来源bug）时，把该缺陷测试状态登记为
+``failed`` 并复用继续验证，不关闭该缺陷、不生成新缺陷候选；验证通过则登记 ``passed``。
+来源缺陷缺失/异常定位用例与缺失编号后拒绝，不静默按无来源新失败生成候选。仅无来源
+缺陷的新失败才生成 bug 候选，经独立 skill ``tf-register`` 生成确认单（不写）；用户确认
+后带 ``--confirm <id>`` 再调用 ``tf-register`` 写入（来源 test）。来源悬空/确认号不一致
+/未确认不写bug。状态写入与重放幂等（已是目标状态不重复写/不重复审计）。
 
 158-AR：⑥测试验收与 run 推进不自动代写对象测试状态/passed/关闭；对象测试状态与
 不适用裁决只由当前有效挂载版本的最新有效测试责任人按 142-AR 规则写入，来源历史责任只读。
 
-表作用域：读 ``ver``/``run``/``case``，并只读版本进度视图核对有效范围对象测试状态；
-写 ``ver`` 节点；不写对象测试状态/测试裁决；bug 由 tf-register 写。
+表作用域：读 ``ver``/``run``/``case``/``bug``，并只读版本进度视图核对有效范围缺陷测试
+状态；写 ``ver`` 节点与缺陷测试状态（仅测试主体/当前有效测试责任，来源缺陷场景）；
+不写需求测试状态/不新建缺陷行；新缺陷行由 tf-register 确认后登记。
 """
 
 from __future__ import annotations
@@ -46,7 +54,7 @@ from _tf_common import (
     stage_done,
 )
 
-ALLOWED = ("ver", "run", "case")
+ALLOWED = ("ver", "run", "case", "bug")
 NODE = "测试验收"
 
 
@@ -76,7 +84,13 @@ def is_waived(flag, approver, reason) -> bool:
 def build_parser():
     # 统一参数 --dry-run/--apply/--no-stage 由 _tf_common.base_parser 提供。
     parser = base_parser(
-        "仅测试 Agent 执行⑥测试验收：需②测试设计及①-⑤完成；dry-run/apply 同判据——校验当前闭合清单 run 全部 done 且每条 pass 或有效放行、必测旅程独立通过、本版发现为空，并按 R-ACCEPT-007 只读检查 board@8 有效范围对象测试状态全部 passed 或有效 na（范围外/有效顺延豁免不误报，未闭环/非法na列出对象并失败）才写 ver.测试验收=done；⑤不要求全部 pass/对象测试状态全 passed；对象状态不作 run 旁证；版本进度只读接口 /progress 读取失败（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺必要字段）按环境/接口读取错误处理，不归类为对象未闭环或验收失败结论，dry-run/apply 零灯位写入（不写⑥failed/done）并输出接口/HTTP、协调端 health/version 与 OpenAPI 检查、升级到含该路由当前构建或切换兼容协调端的提示；不输出凭据、不自动升级；不通过先写failed，失败用例经tf-register确认后登记bug；本版发现非空不得done"
+        "仅测试 Agent 执行⑥测试验收：需②测试设计及①-⑤完成；dry-run/apply 同判据——校验当前闭合清单 run 全部 done 且每条 pass 或有效放行、必测旅程独立通过、本版发现为空，并按 R-ACCEPT-007 只读检查 board@8 有效范围缺陷测试状态全部 passed 或有效 na（需求对象不再设测试状态、不参与⑥闭环门禁；范围外/有效顺延豁免不误报，未闭环/非法na列出对象并失败）才写 ver.测试验收=done；按失败/通过结果登记缺陷测试状态：失败用例来源为缺陷时不关闭该缺陷、登记原缺陷测试状态failed并复用，不再生成新缺陷候选；通过则登记passed；来源缺陷缺失/异常拒绝；仅无来源缺陷的新失败生成候选经tf-register确认登记；重放幂等；⑤不要求全部 pass/对象测试状态全 passed；对象状态不作 run 旁证；版本进度只读接口 /progress 读取失败（HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺必要字段）按环境/接口读取错误处理，不归类为对象未闭环或验收失败结论，dry-run/apply 零灯位写入（不写⑥failed/done）并输出接口/HTTP、协调端 health/version 与 OpenAPI 检查、升级到含该路由当前构建或切换兼容协调端的提示；不输出凭据、不自动升级；不通过先写failed，失败用例经tf-register确认后登记bug；本版发现非空不得done"
+    )
+    parser.add_argument(
+        "--operation-id",
+        dest="operation_id",
+        default=None,
+        help="可选稳定操作号/重放标识（状态写入按当前值幂等，同请求重放不重复写/审计）",
     )
     parser.add_argument(
         "--severity",
@@ -143,11 +157,20 @@ def _failed_run_bug_items(
     run_table, case_table, version: str, not_passed_runs: list[str],
     run_results: dict, severity: str | None,
 ) -> list[dict]:
-    """一条“已完成但未通过”的run对应一条bug候选（来源test，复用该run的用例）。"""
+    """无来源缺陷的“已完成但未通过”run生成候选（来源test，复用该run的用例）。
+
+    BUG-v1.23.39-02：同一用例多个失败 run 去重为一条候选；来源为既有缺陷的失败
+    run 不进入本函数（由 tf-test-check 直接登记原缺陷测试状态 failed）。
+    """
     items: list[dict] = []
+    seen: set[str] = set()
     for run_id in not_passed_runs:
         linked = run_table.relation(run_id, "用例") if run_table.fid("用例", required=False) else []
         case_id = linked[0] if linked else str(run_table.value(run_id, "用例号", default="") or "").strip()
+        dedupe_key = f"case:{case_id}" if case_id else f"run:{run_id}"
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
         case_name = ""
         if case_id and case_table.row_exists(case_id):
             case_name = str(case_table.value(case_id, "用例名", default="") or "").strip()
@@ -169,6 +192,28 @@ def _failed_run_bug_items(
     return items
 
 
+def _run_case_id(run_table, run_id: str) -> str:
+    linked = run_table.relation(run_id, "用例") if run_table.fid("用例", required=False) else []
+    if linked:
+        return str(linked[0])
+    return str(run_table.value(run_id, "用例号", default="") or "").strip()
+
+
+def _case_source_bugs(case_table, case_id: str) -> list[str]:
+    """读取用例「来源bug」关联（兼容字符串/数组/空值）；缺字段视为无来源bug。"""
+    if not case_id or not case_table.row_exists(case_id):
+        return []
+    fid = case_table.fid("来源bug", required=False)
+    if fid is None:
+        return []
+    raw = case_table.value(case_id, "来源bug")
+    if isinstance(raw, str):
+        return [raw.strip()] if raw.strip() else []
+    if isinstance(raw, list):
+        return [str(item).strip() for item in raw if str(item or "").strip()]
+    return []
+
+
 def _write_failed(client, ver, version: str, report, *, dry_run: bool, no_stage: bool) -> None:
     if dry_run or no_stage:
         return
@@ -184,6 +229,39 @@ def _write_failed(client, ver, version: str, report, *, dry_run: bool, no_stage:
             state=detail["state"],
         )
     report.check("测试验收失败状态", True, "已写 failed")
+
+
+def _write_bug_status_targets(
+    client, bug_table, targets: dict[str, str], report, *, dry_run: bool, no_stage: bool
+) -> None:
+    """按失败/通过结果登记缺陷测试状态（重放幂等：已是目标状态跳过写入/审计）。"""
+    for bug_id, target in sorted(targets.items()):
+        current = bug_table.value(bug_id, "测试状态")
+        if ("" if current is None else str(current)) == target:
+            report.write(
+                f"bug/{bug_id}", "测试状态", target, "skipped",
+                error="已是目标状态（重放幂等，不重复写/审计）",
+            )
+            continue
+        if dry_run or no_stage:
+            report.write(
+                f"bug/{bug_id}", "测试状态", target, "skipped",
+                error=("dry-run" if dry_run else "no-stage") + "：未写",
+            )
+            continue
+        fid = bug_table.fid("测试状态")
+        detail = client.write_verified(
+            "update", "bug", bug_id, {fid: target}, {"测试状态": target}
+        )
+        report.write(
+            f"bug/{bug_id}", "测试状态", target, detail["state"],
+            detail.get("http"), detail.get("error"),
+        )
+        if detail["state"] != "success":
+            raise SkillFailure(
+                f"登记缺陷 {bug_id} 测试状态={target} 失败：{detail.get('error') or '回读不一致'}",
+                state=detail["state"],
+            )
 
 
 class ProgressReadError(Exception):
@@ -452,11 +530,14 @@ def _validate_progress_payload(payload: dict, endpoint: str) -> tuple[dict | Non
     return data, "board8"
 
 
-def _object_closure_check(client, version):
-    """R-ACCEPT-007：只读检查 board@8 有效范围对象测试状态闭环；旧契约不套双状态。
+def _object_closure_check(client, version, *, bug_status_overrides: dict[str, str] | None = None):
+    """R-ACCEPT-007：只读检查 board@8 有效范围缺陷测试状态闭环；旧契约不套双状态。
 
     读取失败/响应畸形抛 ProgressReadError（环境/接口错误，不归类为对象未闭环）；
-    正常 board@8 返回未闭环对象列表；legacy 跳过双状态对象闭环。
+    正常 board@8 返回未闭环缺陷列表；legacy 跳过双状态对象闭环。
+    BUG-v1.23.39-01：需求对象（独立需求/依赖需求）不再设测试状态，不参与⑥对象测试
+    闭环门禁；只校验缺陷对象。``bug_status_overrides`` 用于按本次失败/通过结果
+    预判缺陷测试状态（dry-run 只读、apply 写入前同一判据）。
     """
     path = f"/api/projects/{client.project}/versions/{version}/progress"
     payload = _fetch_progress_payload(client, path)
@@ -464,10 +545,9 @@ def _object_closure_check(client, version):
     if mode == "legacy":
         return [], {"mode": "legacy", "skipped": True}
     assert data is not None
-    raw_objects = list(data.get("objects") or [])
     bugs = data.get("bugs") or {}
-    if isinstance(bugs, dict):
-        raw_objects.extend(bugs.get("objects") or [])
+    raw_objects = list(bugs.get("objects") or []) if isinstance(bugs, dict) else []
+    overrides = bug_status_overrides or {}
     problems = []
     checked = 0
     for item in raw_objects:
@@ -479,12 +559,13 @@ def _object_closure_check(client, version):
         row_id = item.get("row_id") or item.get("id") or "?"
         kind = item.get("kind") or "object"
         dev = item.get("dev_status")
-        test = item.get("test_status")
+        test = overrides.get(str(row_id), item.get("test_status"))
+        predicted = str(row_id) in overrides
         if dev != "done":
             problems.append(f"{kind}/{row_id}(开发状态={dev or '空'}，未完成)")
             continue
         if test == "na":
-            if (
+            if not predicted and (
                 item.get("na_kind") not in ("valid", "historical")
                 or item.get("na_missing")
                 or item.get("na_round_valid") is not True
@@ -564,6 +645,54 @@ def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug
     waived_runs = [run_id for run_id, kind in kinds.items() if kind == "waived"]
     not_passed_runs = [run_id for run_id, kind in kinds.items() if kind == "failed"]
 
+    # BUG-v1.23.39-02：先按失败/通过用例来源分流并做数据完整性预检（异常零写入）。
+    bug_table = client.table("bug")
+    run_case = {run_id: _run_case_id(run_table, run_id) for run_id in run_ids}
+    source_bugs = {
+        run_id: _case_source_bugs(case_table, run_case.get(run_id, ""))
+        for run_id in run_ids
+    }
+    missing_sources: list[tuple[str, str, str]] = []
+    for run_id in run_ids:
+        for bug_id in source_bugs.get(run_id, []):
+            if not bug_table.row_exists(bug_id):
+                missing_sources.append((run_id, run_case.get(run_id) or "?", bug_id))
+    if missing_sources:
+        missing_ids = sorted({bug_id for _, _, bug_id in missing_sources})
+        detail = "、".join(
+            f"用例 {case_id}（run {run_id}）来源bug {bug_id}"
+            for run_id, case_id, bug_id in missing_sources
+        )
+        raise SkillFailure(
+            "来源缺陷数据异常/悬空：" + detail
+            + "；缺失缺陷编号 " + "、".join(missing_ids)
+            + "；拒绝按无来源新失败生成缺陷候选，不篡改用例来源字段，不写半成品",
+            state="failed",
+        )
+    source_failed_runs = [run_id for run_id in not_passed_runs if source_bugs.get(run_id)]
+    non_source_failed_runs = [run_id for run_id in not_passed_runs if not source_bugs.get(run_id)]
+    bug_status_targets: dict[str, str] = {}
+    for run_id in not_passed_runs:
+        for bug_id in source_bugs.get(run_id, []):
+            bug_status_targets[bug_id] = "failed"
+    pass_source_bugs: list[str] = []
+    for run_id in run_ids:
+        if kinds.get(run_id) == "pass":
+            for bug_id in source_bugs.get(run_id, []):
+                pass_source_bugs.append(bug_id)
+                bug_status_targets.setdefault(bug_id, "passed")
+    report.note("source_bug_failures", sorted({
+        bug_id for run_id in source_failed_runs for bug_id in source_bugs.get(run_id, [])
+    }))
+    report.note("source_bug_passes", sorted(set(pass_source_bugs)))
+    report.note("source_bug_vs_new_failure", {
+        "source_bug_failed_runs": source_failed_runs,
+        "new_bug_candidate_runs": non_source_failed_runs,
+        "bug_status_targets": bug_status_targets,
+    })
+    if getattr(args, "operation_id", None):
+        report.note("operation_id", str(args.operation_id))
+
     case_done = not pending_runs
     result_ok = not not_passed_runs
     report.check(
@@ -596,7 +725,9 @@ def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug
     if pending_runs:
         blockers.append(f"用例未全部执行：{pending_runs}")
     try:
-        object_problems, object_info = _object_closure_check(client, args.version)
+        object_problems, object_info = _object_closure_check(
+            client, args.version, bug_status_overrides=bug_status_targets
+        )
     except ProgressReadError as exc:
         report.note("progress_read_error", exc.diagnostic)
         report.check("版本进度只读接口可用", False, str(exc))
@@ -612,54 +743,67 @@ def main(args, report) -> None:  # P25：只验收测试；失败先failed，bug
             else "未闭环：" + "、".join(object_problems)
         )
     report.check(
-        "有效范围对象测试状态闭环",
+        "有效范围缺陷测试状态闭环",
         not object_problems,
         object_detail,
     )
     if object_problems:
         blockers.append("有效范围内对象测试状态未闭环：" + "、".join(object_problems))
+    # 按失败/通过结果登记缺陷测试状态（dry-run 只读；重放幂等跳过已一致状态）。
+    _write_bug_status_targets(
+        client, bug_table, bug_status_targets, report,
+        dry_run=args.dry_run, no_stage=args.no_stage,
+    )
     if blockers:
         # 先写 failed：todo 表示「还没验收」，failed 才是「验收没过」。
         _write_failed(client, ver, args.version, report, dry_run=args.dry_run, no_stage=args.no_stage)
-        if not_passed_runs:
+        if non_source_failed_runs:
             raw_items = _failed_run_bug_items(
-                run_table, case_table, args.version, not_passed_runs,
+                run_table, case_table, args.version, non_source_failed_runs,
                 run_results, getattr(args, "severity", None),
             )
-            preview = _invoke_register(client, args, raw_items, apply=False, confirm=None)
-            confirmation_id = preview.get("confirmation_id")
-            report.note("bug_confirmation_id", confirmation_id)
-            report.note("bug_confirmation", preview.get("confirmation") or [])
-            report.note("bug_candidates", [
-                {"run": run_id, "case": (item.get("cases") or [None])[0], "title": item.get("title")}
-                for run_id, item in zip(not_passed_runs, raw_items)
-            ])
-            report.check(
-                "失败用例bug确认单",
-                True,
-                f"{len(raw_items)} 项；确认号 {confirmation_id}；未确认前不写bug",
-            )
-            if args.confirm:
-                if args.dry_run:
-                    raise SkillFailure("--dry-run 不能确认登记bug")
-                if str(args.confirm) != str(confirmation_id):
-                    raise SkillFailure(
-                        f"确认号不一致：当前确认单为 {confirmation_id}，传入 {args.confirm}；"
-                        "请重新运行预览并交给用户确认"
+            if raw_items:
+                preview = _invoke_register(client, args, raw_items, apply=False, confirm=None)
+                confirmation_id = preview.get("confirmation_id")
+                report.note("bug_confirmation_id", confirmation_id)
+                report.note("bug_confirmation", preview.get("confirmation") or [])
+                report.note("bug_candidates", [
+                    {
+                        "run": non_source_failed_runs[index]
+                        if index < len(non_source_failed_runs) else None,
+                        "case": (item.get("cases") or [None])[0],
+                        "title": item.get("title"),
+                    }
+                    for index, item in enumerate(raw_items)
+                ])
+                report.check(
+                    "失败用例bug确认单",
+                    True,
+                    f"{len(raw_items)} 项（仅无来源缺陷的新失败）；确认号 {confirmation_id}；未确认前不写bug",
+                )
+                if args.confirm:
+                    if args.dry_run:
+                        raise SkillFailure("--dry-run 不能确认登记bug")
+                    if str(args.confirm) != str(confirmation_id):
+                        raise SkillFailure(
+                            f"确认号不一致：当前确认单为 {confirmation_id}，传入 {args.confirm}；"
+                            "请重新运行预览并交给用户确认"
+                        )
+                    applied = _invoke_register(
+                        client, args, raw_items, apply=True, confirm=str(args.confirm)
                     )
-                applied = _invoke_register(
-                    client, args, raw_items, apply=True, confirm=str(args.confirm)
-                )
-                report.note("bugs_registered", applied.get("applied") or applied.get("writes") or [])
-                report.check("失败用例bug已登记", True, f"确认号 {args.confirm}；来源=test")
-            elif not args.dry_run and not args.no_stage:
-                report.note(
-                    "next_step",
-                    f"已写测试验收=failed；把 bug_confirmation 交给用户确认，"
-                    f"确认后重跑 tf-test-check --version {args.version} --confirm {confirmation_id} 由tf-register登记",
-                )
+                    report.note("bugs_registered", applied.get("applied") or applied.get("writes") or [])
+                    report.check("失败用例bug已登记", True, f"确认号 {args.confirm}；来源=test")
+                elif not args.dry_run and not args.no_stage:
+                    report.note(
+                        "next_step",
+                        f"已写测试验收=failed；把 bug_confirmation 交给用户确认，"
+                        f"确认后重跑 tf-test-check --version {args.version} --confirm {confirmation_id} 由tf-register登记",
+                    )
+            elif args.confirm:
+                raise SkillFailure("失败用例均来源于既有缺陷，已登记原缺陷测试状态，无需确认登记新缺陷")
         elif args.confirm:
-            raise SkillFailure("没有已完成但未通过的用例，无需确认登记bug")
+            raise SkillFailure("没有无来源缺陷的失败用例需要确认登记新缺陷（来源缺陷已复用并登记测试状态）")
         raise SkillFailure("测试验收未满足：" + "；".join(blockers))
 
     if args.confirm:

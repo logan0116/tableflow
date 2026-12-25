@@ -43,7 +43,8 @@ def _ten_indep_seed(*, passed: int = 8, failed: int = 2, test_accept: str = "fai
         values[rf["编号"]] = rid
         values[rf["条款"]] = f"条款 {rid}"
         values[rf["规格目录"]] = "specs/144"
-        values[rf["开发状态"]] = "done"
+        # BUG-v1.23.39-01：需求完成按开发状态 done；历史测试状态只读保留不再参与
+        values[rf["开发状态"]] = "done" if i <= passed else "pending"
         values[rf["测试状态"]] = "passed" if i <= passed else "failed"
         tables["t-indep"]["rows"].append({"id": rid, "values": values})
         ver[vf["独立需求管理"]].append(rid)
@@ -107,16 +108,19 @@ def test_144_original_plan_8_of_10_constant_across_four_phases(make_env):
     source = _row(client, "t-ver", "v1.0.0")
     assert len(source[vf["独立需求管理"]]) == 10
     assert source[vf["独立需求已完成/总数"]] == "8/10"
+    devs = {
+        rid: _row(client, "t-indep", rid)[rf["开发状态"]]
+        for rid in source[vf["独立需求管理"]]
+    }
+    assert sum(1 for v in devs.values() if v == "done") == 8
+    assert sum(1 for v in devs.values() if v == "pending") == 2
     statuses = {
         rid: _row(client, "t-indep", rid)[rf["测试状态"]]
         for rid in source[vf["独立需求管理"]]
     }
+    # 历史测试状态只读保留，不参与需求完成率/门禁
     assert sum(1 for v in statuses.values() if v == "passed") == 8
     assert sum(1 for v in statuses.values() if v == "failed") == 2
-    assert all(
-        _row(client, "t-indep", rid)[rf["开发状态"]] == "done"
-        for rid in source[vf["独立需求管理"]]
-    )
     _create_target(client, dev)
     # 部分重挂 1 项
     remount = client.post(
@@ -146,24 +150,30 @@ def test_144_original_plan_8_of_10_constant_across_four_phases(make_env):
     assert target[vf["独立需求管理"]] == ["REQ-09", "REQ-10"]
     assert target[vf["独立需求已完成/总数"]] == "0/2"
     assert {r["object_id"] for r in _ledger(db)} == {"REQ-09", "REQ-10"}
-    # 目标版本完成对应对象：源历史保持 8/10，目标自身 2/2
+    # 目标版本完成对应对象（开发 done）：源历史保持 8/10，目标自身 2/2
     for rid in ("REQ-09", "REQ-10"):
         assert client.patch(
             f"/api/agent/tables/t-indep/rows/{rid}",
-            json={"values": {rf["测试状态"]: "passed"}}, headers=_h(test),
+            json={"values": {rf["开发状态"]: "done"}}, headers=_h(dev),
         ).status_code == 200
+        # 需求测试状态写入已停用，不能作为需求完成凭据
+        assert client.patch(
+            f"/api/agent/tables/t-indep/rows/{rid}",
+            json={"values": {rf["测试状态"]: "passed"}}, headers=_h(test),
+        ).status_code == 400
     source = _row(client, "t-ver", "v1.0.0")
     target = _row(client, "t-ver", "v1.1.0")
     assert len(source[vf["独立需求管理"]]) == 10
     assert source[vf["独立需求已完成/总数"]] == "8/10"
     assert target[vf["独立需求已完成/总数"]] == "2/2"
-    # 源版本原计划结论仍取顺延快照（2 项 failed），不因目标完成被写成 passed
+    # 源版本原计划结论仍取顺延快照（2 项 dev pending），不因目标完成改写
     ledger = {r["object_id"]: r for r in _ledger(db)}
-    assert all(ledger[rid]["source_test_status"] == "failed" for rid in ("REQ-09", "REQ-10"))
+    assert all(ledger[rid]["source_test_status"] is None for rid in ("REQ-09", "REQ-10"))
     assert all(
-        ledger[rid]["source_dev_status"] == "done" for rid in ("REQ-09", "REQ-10")
+        ledger[rid]["source_dev_status"] == "pending" for rid in ("REQ-09", "REQ-10")
     )
-    assert _row(client, "t-indep", "REQ-09")[rf["测试状态"]] == "passed"
+    assert _row(client, "t-indep", "REQ-09")[rf["开发状态"]] == "done"
+    assert _row(client, "t-indep", "REQ-09")[rf["测试状态"]] == "failed"
     # 有效交付范围独立：原计划 10 项 - active 顺延 2 项 = 8 项
     active = [r for r in _ledger(db) if r["status"] == "active"]
     effective_scope = [
@@ -197,18 +207,20 @@ def test_144_categories_dev_test_na_and_migration(make_env, tmp_path, monkeypatc
     vf, rf = fids["t-ver"], fids["t-indep"]
     source = _row(client, "t-ver", "v1.0.0")
     assert len(source[vf["独立需求管理"]]) == 3
-    # 开发完成 3、测试通过 1（failed/na 均不计入）、原计划 1/3
-    assert source[vf["独立需求已完成/总数"]] == "1/3"
+    # BUG-v1.23.39-01：需求完成只看开发 done（REQ-01/REQ-03 done、REQ-02 pending），
+    # 历史测试状态 passed/failed/na 只读保留但不计入完成率/门禁
+    assert source[vf["独立需求已完成/总数"]] == "2/3"
     assert source[vf["独立需求是否完成"]] is False
     statuses = {
         rid: _row(client, "t-indep", rid)[rf["测试状态"]]
         for rid in source[vf["独立需求管理"]]
     }
     assert statuses == {"REQ-01": "passed", "REQ-02": "failed", "REQ-03": "na"}
-    assert all(
-        _row(client, "t-indep", rid)[rf["开发状态"]] == "done"
+    devs = {
+        rid: _row(client, "t-indep", rid)[rf["开发状态"]]
         for rid in source[vf["独立需求管理"]]
-    )
+    }
+    assert devs == {"REQ-01": "done", "REQ-02": "pending", "REQ-03": "done"}
     # 三类对象：独立需求/依赖需求/缺陷各自原计划按真实测试结论计算
     three_seed = _dual_seed()
     fids3 = three_seed.pop("field_ids")
@@ -232,7 +244,7 @@ def test_144_categories_dev_test_na_and_migration(make_env, tmp_path, monkeypatc
             rid = f"{prefix}-{idx}"
             values = copy.deepcopy(template)
             values[f["编号"]] = rid
-            values[f["开发状态"]] = "done"
+            values[f["开发状态"]] = "done" if idx == 1 or table == "t-bug" else "pending"
             values[f["测试状态"]] = "passed" if idx == 1 else "failed"
             for name, val in (extra.get(table) or {}).items():
                 values[f[name]] = val
@@ -271,18 +283,18 @@ def test_144_categories_dev_test_na_and_migration(make_env, tmp_path, monkeypatc
         assert tgt2[vf3["独立需求已完成/总数"]] == "0/1"
         assert tgt2[vf3["依赖需求已完成/总数"]] == "0/1"
         assert tgt2[vf3["Bug已修复/总数"]] == "0/1"
-        for table, row, field_name in (
-            ("t-indep", "REQ-2", "测试状态"),
-            ("t-dep", "DEP-2", "测试状态"),
-            ("t-bug", "BUG-2", "测试状态"),
+        for table, row, field_name, actor in (
+            ("t-indep", "REQ-2", "开发状态", keys2["dev"]),
+            ("t-dep", "DEP-2", "开发状态", keys2["dev"]),
+            ("t-bug", "BUG-2", "测试状态", keys2["test"]),
         ):
             f = {fld["name"]: fld["id"] for fld in c2.get(
                 f"/api/tables/{table}/table"
             ).json()["fields"]}
             assert c2.patch(
                 f"/api/agent/tables/{table}/rows/{row}",
-                json={"values": {f[field_name]: "passed"}},
-                headers=_h(keys2["test"]),
+                json={"values": {f[field_name]: "done" if table != "t-bug" else "passed"}},
+                headers=_h(actor),
             ).status_code == 200
         tgt2 = _row(c2, "t-ver", "v1.1.0")
         src2 = _row(c2, "t-ver", "v1.0.0")
@@ -341,40 +353,54 @@ def test_144_categories_dev_test_na_and_migration(make_env, tmp_path, monkeypatc
                     " AND name IN ('独立需求已完成/总数','独立需求是否完成')"
                 ).fetchall()
             }
+            mig_indep_dev = conn.execute(
+                "SELECT id FROM fields WHERE table_id='t-indep' AND name='开发状态'"
+            ).fetchone()[0]
             assert field_opts["独立需求已完成/总数"]["progress"]["mode"] == "original_plan"
             assert field_opts["独立需求是否完成"]["progress"]["mode"] == "original_plan"
-            assert field_opts["独立需求已完成/总数"]["where"]["field_id"] == "t-indep-test-status"
+            # BUG-v1.23.39-01：迁移后的计算字段按开发 done 判定，不再引用需求测试状态
+            assert field_opts["独立需求已完成/总数"]["progress"]["dev_field_id"] == mig_indep_dev
+            assert "test_field_id" not in field_opts["独立需求已完成/总数"]["progress"]
+            assert "where" not in field_opts["独立需求已完成/总数"]
         finally:
             conn.close()
         mig_vf = {f["name"]: f["id"] for f in cm.get("/api/tables/t-ver/table").json()["fields"]}
         row = cm.get("/api/tables/t-ver/rows/v0.8.3").json()["row"]["values"]
-        # 旧 accepted -> 测试状态 na（不计入测试通过/原计划完成），不虚增为 1/1
+        # 旧 accepted -> 开发状态 done（历史测试状态 na 只读保留），按开发 done 完成 1/1
         assert row[mig_vf["独立需求管理"]] == ["042-AR"]
-        assert row[mig_vf["独立需求已完成/总数"]] == "0/1"
+        assert row[mig_vf["独立需求已完成/总数"]] == "1/1"
 
 
 def test_144_progress_does_not_loosen_release_close_gates(make_env):
-    # 源版本六灯完成但有 2 项 failed：无有效顺延预检/发布/关闭拒绝；有效顺延后放行
+    # BUG-v1.23.39-01：⑥/发布/关闭闭环以缺陷为测试对象；需求原计划进度不松开未闭环缺陷门禁
     def all_done_seed():
         seed, fids = _ten_indep_seed(passed=8, failed=2, test_accept="done")
         tables = {t["id"]: t for t in seed["projects"][0]["tables"]}
         vf = fids["t-ver"]
+        bf = fids["t-bug"]
         vv = tables["t-ver"]["rows"][0]["values"]
         for name in ("开发", "开发验收", "测试", "测试验收"):
             vv[vf[name]] = "done"
         vv[vf["发布状态"]] = "planned"
         vv[vf["alive"]] = False
+        # 未闭环缺陷（开发 done、测试 pending）+ 关联到版本范围
+        tables["t-bug"]["rows"] = [{"id": "BUG-1", "values": {
+            bf["编号"]: "BUG-1", bf["标题"]: "未闭环缺陷", bf["严重度"]: "major",
+            bf["来源"]: "test", bf["发现版本号"]: ["v0.9.0"], bf["证据"]: "复现证据",
+            bf["开发状态"]: "done", bf["测试状态"]: "pending",
+        }}]
+        vv[vf["关联的已知bug"]] = ["BUG-1"]
         return seed, fids
 
     client, db, keys, fids = make_env(all_done_seed)
     dev, test = keys["dev"], keys["test"]
-    vf, rf = fids["t-ver"], fids["t-indep"]
+    vf, rf, bf = fids["t-ver"], fids["t-indep"], fids["t-bug"]
     assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "8/10"
     pre = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev),
     )
-    assert pre.status_code == 400 and "REQ-09" in pre.text
+    assert pre.status_code == 400 and "BUG-1" in pre.text
     rel = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release",
         json={}, headers=_h(dev),
@@ -391,26 +417,29 @@ def test_144_progress_does_not_loosen_release_close_gates(make_env):
     )
     assert close.status_code == 400, close.text
     _create_target(client, dev)
-    for rid in ("REQ-09", "REQ-10"):
-        resp = client.post(
-            f"/api/agent/projects/{PROJECT}/versions/v1.0.0/carry-over",
-            json={"target_version": "v1.1.0", "object_id": rid, "reason": "顺延"},
-            headers=_h(dev),
-        )
-        assert resp.status_code == 200, resp.text
+    resp = client.post(
+        f"/api/agent/projects/{PROJECT}/versions/v1.0.0/carry-over",
+        json={"target_version": "v1.1.0", "object_id": "BUG-1", "reason": "顺延"},
+        headers=_h(dev),
+    )
+    assert resp.status_code == 200, resp.text
     pre_ok = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev),
     )
     assert pre_ok.status_code == 200, pre_ok.text
-    # 对象状态变化使顺延快照失效后门禁恢复拒绝
+    # 缺陷状态变化使顺延快照失效后门禁恢复拒绝；需求历史测试状态变化不再参与
     assert client.patch(
         "/api/agent/tables/t-indep/rows/REQ-09",
         json={"values": {rf["测试状态"]: "doing"}}, headers=_h(test),
+    ).status_code == 400
+    assert client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-1",
+        json={"values": {bf["测试状态"]: "doing"}}, headers=_h(test),
     ).status_code == 200
     stale = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev),
     )
-    assert stale.status_code == 400 and "REQ-09" in stale.text
+    assert stale.status_code == 400 and "BUG-1" in stale.text
     assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "8/10"

@@ -1,0 +1,21 @@
+测试Agent 独立验收 v0.1.0 / 001-AR
+命令：在临时 TODO_FILE 上直接运行示例 CLI，并用 Python json.loads 断言
+added 1
+added 2
+--- list --json ---
+[{"id": 1, "text": "买牛奶 \"加急\"", "done": false}, {"id": 2, "text": "write demo", "done": false}]
+exit=0
+JSON_PARSE_OK
+--- list plain ---
+[ ] 1 买牛奶 "加急"
+[ ] 2 write demo
+--- list --json extra ---
+error: unsupported arguments: --json extra
+exit=2
+--- missing file ---
+[]
+exit=0
+--- unittest ---
+Ran 8 tests in 0.436s
+
+OK

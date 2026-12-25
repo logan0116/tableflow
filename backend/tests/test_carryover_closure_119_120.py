@@ -136,10 +136,7 @@ def test_119_explicit_carryover_idempotent_and_rejections(tmp_path, monkeypatch)
             "/api/agent/tables/t-indep/rows/REQ-1",
             json={"values": {fids["t-indep"]["开发状态"]: "done"}}, headers=_h(dev_key),
         )
-        client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-1",
-            json={"values": {fids["t-indep"]["测试状态"]: "passed"}}, headers=_h(keys["test"]),
-        )
+        # BUG-v1.23.39-01：需求对象不再设测试状态，开发 done 即需求完成（无需测试状态）
         r4 = client.post(
             f"/api/agent/projects/{PROJECT}/versions/v1.0.0/carry-over",
             json={"target_version": "v1.2.0", "object_id": "REQ-1", "reason": "已完成"},
@@ -157,35 +154,28 @@ def test_119_release_and_close_require_valid_carryover(tmp_path, monkeypatch):
     )
     dev_key = keys["dev"]
     try:
-        # 源版本对象 REQ-1 开发 done/测试 pending；其余对象先闭环
+        # BUG-v1.23.39-01：⑥/发布对象测试闭环以缺陷为测试对象；BUG-1 开发 done/测试 pending
         for table, row, f in (
-            ("t-dep", "DEP-1", fids["t-dep"]), ("t-bug", "BUG-1", fids["t-bug"]),
+            ("t-indep", "REQ-1", fids["t-indep"]),
+            ("t-dep", "DEP-1", fids["t-dep"]),
+            ("t-bug", "BUG-1", fids["t-bug"]),
         ):
             r = client.patch(
                 f"/api/agent/tables/{table}/rows/{row}",
                 json={"values": {f["开发状态"]: "done"}}, headers=_h(dev_key),
             )
             assert r.status_code == 200, r.text
-            r = client.patch(
-                f"/api/agent/tables/{table}/rows/{row}",
-                json={"values": {f["测试状态"]: "passed"}}, headers=_h(keys["test"]),
-            )
-            assert r.status_code == 200, r.text
-        client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-1",
-            json={"values": {fids["t-indep"]["开发状态"]: "done"}}, headers=_h(dev_key),
-        )
         pre = client.post(
             f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
             json={}, headers=_h(dev_key),
         )
         assert pre.status_code == 400, pre.text
-        assert "顺延" in pre.text
+        assert "顺延" in pre.text and "BUG-1" in pre.text
         # 目标版本 planned 后显式顺延
         _create_version(client, dev_key, "v1.1.0")
         r = client.post(
             f"/api/agent/projects/{PROJECT}/versions/v1.0.0/carry-over",
-            json={"target_version": "v1.1.0", "object_id": "REQ-1", "reason": "尚未测试完成"},
+            json={"target_version": "v1.1.0", "object_id": "BUG-1", "reason": "尚未测试完成"},
             headers=_h(dev_key),
         )
         assert r.status_code == 200, r.text
@@ -194,7 +184,7 @@ def test_119_release_and_close_require_valid_carryover(tmp_path, monkeypatch):
             json={}, headers=_h(dev_key),
         )
         assert pre2.status_code == 200, pre2.text
-        # 目标版本关闭时对象未闭环且无有效顺延（已携带 REQ-1），拒绝关闭
+        # 目标版本关闭时对象未闭环且无有效顺延（已携带 BUG-1），拒绝关闭
         vfid = fids["t-ver"]
         close = client.patch(
             "/api/agent/tables/t-ver/rows/v1.1.0",
@@ -212,7 +202,7 @@ def test_119_release_and_close_require_valid_carryover(tmp_path, monkeypatch):
         _end_source(db, fids, "v1.1.0")
         r2 = client.post(
             f"/api/agent/projects/{PROJECT}/versions/v1.1.0/carry-over",
-            json={"target_version": "v1.2.0", "object_id": "REQ-1", "reason": "继续顺延"},
+            json={"target_version": "v1.2.0", "object_id": "BUG-1", "reason": "继续顺延"},
             headers=_h(dev_key),
         )
         assert r2.status_code == 200, r2.text
@@ -244,8 +234,13 @@ def test_120_closure_doc_and_skill_traceability():
         assert token in text, token
     for forbidden in ("草案", "待定", "TBD", "TODO"):
         assert forbidden not in text, forbidden
-    skills = sorted(p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir())
-    assert len(skills) == 13
+    available = {p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir()}
+    skills = sorted({
+        "tf-bug-link-case", "tf-create-case", "tf-dev-check", "tf-dev-implement",
+        "tf-dev-plan", "tf-init", "tf-lifecycle", "tf-register", "tf-release",
+        "tf-test-check", "tf-test-implement", "tf-test-plan", "tf-work",
+    })
+    assert set(skills) <= available
     for skill in skills:
         skill_doc = (REPO_ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
         assert "120-AR 收口口径" in skill_doc, skill

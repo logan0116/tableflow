@@ -436,7 +436,7 @@ svg { display: block; }
 .step[data-state="doing"] .step-dot { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); }
 .step[data-state="unknown"] .step-dot { border-style: dashed; }
 .step-label { font-size: 12.5px; line-height: 1.35; color: var(--ink); }
-.step-state { font-size: 11px; color: var(--ink-3); }
+.step-state { font-size: 11px; color: var(--ink-2); }
 .step[data-state="done"] .step-state { color: var(--ok); }
 .step[data-state="failed"] .step-state { color: var(--bad); }
 .step[data-state="doing"] .step-state { color: var(--accent); }
@@ -520,6 +520,7 @@ svg { display: block; }
 .fact dt { font-size: 11.5px; color: var(--ink-3); margin-bottom: 1px; }
 .fact dd { margin: 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .fact dd.quiet { color: var(--ink-3); }
+.progress-facts .fact dt, .progress-facts .fact dd.quiet { color: var(--ink-2); }
 .facts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .id-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .id-chip {
@@ -1829,6 +1830,7 @@ svg { display: block; }
 .version-overview td:nth-child(8) { width: 24px; padding-left: 0; padding-right: 12px; }
 .version-overview td { vertical-align: top; overflow-wrap: anywhere; }
 .version-overview .cell-stack { white-space: normal; min-width: 0; }
+.version-overview .cell-stack .quiet { color: var(--ink-2); }
 .version-overview .ver-cell { flex-wrap: wrap; white-space: normal; }
 .version-overview .row-chevron { margin-top: 3px; }
 .case-progress {
@@ -1853,18 +1855,14 @@ svg { display: block; }
 }
 .case-progress-line[data-kind="execution"] { color: var(--ink-2); }
 .acceptance-label { color: var(--ink-2); font-size: 11.5px; }
-.release-history-line,
-.delivery-line,
-.deployment-line {
+.release-summary {
   display: block;
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.45;
   color: var(--ink-2);
+  font-size: 11.5px;
 }
-.release-history-line b,
-.delivery-line b,
-.deployment-line b { font-weight: 500; color: var(--ink); }
 .release-fact-note {
   margin: 12px 0 0;
   font-size: 12px;
@@ -1994,26 +1992,13 @@ svg { display: block; }
   color: var(--ink-2);
 }
 .rail.rail-identity {
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 12px 14px;
+  display: block;
 }
-.rail-identity .rail-responsibility,
-.rail-identity .rail-order-note {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1.55;
-}
-.rail-identity .rail-order-note {
-  margin: -4px 0 0;
-  color: var(--ink-2);
-  font-size: 11.5px;
-  line-height: 1.5;
+.rail-identity .rail-identity-steps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px 12px;
+  align-items: start;
 }
 .rail-identity .step-title {
   display: flex;
@@ -2026,31 +2011,32 @@ svg { display: block; }
   font-size: 11px;
   color: var(--ink-2);
 }
-.rail-identity .rail-group-head { flex-wrap: wrap; row-gap: 4px; }
-.rail-identity .rail-group-head .owner { max-width: 100%; overflow-wrap: anywhere; }
-.rail-identity .rail-group.dev .rail-steps,
-.rail-identity .rail-group.test .rail-steps {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.rail-identity .step { min-width: 0; }
+.rail-identity .step { min-width: 0; align-content: flex-start; }
 .rail-identity .step-label { color: var(--ink); }
 .rail-identity .step-owner {
   font-size: 10.5px;
   line-height: 1.4;
   color: var(--ink-2);
 }
+.rail-identity .step-seal {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 1px 6px;
+  border: 1px dashed var(--line-2);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 10px;
+  line-height: 1.4;
+}
 @media (max-width: 860px) {
-  .rail.rail-identity { grid-template-columns: minmax(0, 1fr); }
-  .rail-identity .rail-group.dev .rail-steps,
-  .rail-identity .rail-group.test .rail-steps {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  .rail-identity .rail-identity-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .rail-identity .rail-steps { gap: 10px 12px; }
 }
 @media (max-width: 560px) {
-  .rail-identity .rail-group.dev .rail-steps,
-  .rail-identity .rail-group.test .rail-steps {
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  .rail-identity .rail-identity-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

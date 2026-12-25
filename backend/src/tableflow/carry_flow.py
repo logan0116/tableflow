@@ -163,7 +163,7 @@ def valid_carryover_source(conn: sqlite3.Connection, project_id: str, source_ver
     )
     if current is None:
         return False
-    if current["dev"] in dual_state.DEV_COMPLETE and current["test"] in dual_state.TEST_COMPLETE:
+    if dual_state.object_closed(current):
         return False
     revision = object_state_revision(conn, current)
     for row in rows:
@@ -270,7 +270,7 @@ def carry_over(
         raise WriteError(
             f"对象 {object_id} 不在源版本 {source_version} 范围内，或不是 board@8 双状态对象"
         )
-    if item["dev"] in dual_state.DEV_COMPLETE and item["test"] in dual_state.TEST_COMPLETE:
+    if dual_state.object_closed(item):
         raise WriteError(f"对象 {object_id} 已闭环，无需顺延", status=409)
     if _creates_cycle(conn, project_id, source_version, target_version, object_id):
         raise WriteError(f"对象 {object_id} 顺延会形成跨版本循环或目标无效", status=409)
@@ -449,7 +449,7 @@ def remount(
                 status=409,
             )
         source_version, _source_data, item = candidates[0]
-    if item["dev"] in dual_state.DEV_COMPLETE and item["test"] in dual_state.TEST_COMPLETE:
+    if dual_state.object_closed(item):
         raise WriteError(f"对象 {object_id} 已闭环，无需重新挂载", status=409)
     kind = item["kind"] if item["kind"] in RELATION_BY_KIND else None
     if kind is None:

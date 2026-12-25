@@ -280,16 +280,20 @@ def test_121_cleanup_preserves_active_carryover_mounts(tmp_path, monkeypatch):
                 json={"version": "v1.1.0"},
             )
             assert rr.status_code == 200, rr.text
-            for table, row, role, values in (
-                ("t-indep", "REQ-1", "dev", {fids["t-indep"]["开发状态"]: "done"}),
-                ("t-indep", "REQ-1", "test", {fids["t-indep"]["测试状态"]: "failed"}),
-            ):
-                rr = c.patch(
-                    f"/api/agent/tables/{table}/rows/{row}",
-                    headers={"X-API-Key": keys[role], "X-Origin": "agent"},
-                    json={"values": values},
-                )
-                assert rr.status_code == 200, rr.text
+            # BUG-v1.23.39-01：需求对象不再设测试状态；开发 done 即允许作为未闭环对象显式顺延
+            # BUG-v1.23.39-01：需求开发 done 即闭环不可再顺延；用未完成（pending）需求验证 cleanup 保留活动顺延
+            rr = c.patch(
+                "/api/agent/tables/t-indep/rows/REQ-1",
+                headers={"X-API-Key": dev_key, "X-Origin": "agent"},
+                json={"values": {fids["t-indep"]["开发状态"]: "pending"}},
+            )
+            assert rr.status_code == 200, rr.text
+            rr = c.patch(
+                "/api/agent/tables/t-indep/rows/REQ-1",
+                headers={"X-API-Key": keys["test"], "X-Origin": "agent"},
+                json={"values": {fids["t-indep"]["测试状态"]: "failed"}},
+            )
+            assert rr.status_code == 400, rr.text
             rr = c.post(
                 f"/api/agent/projects/{POST}/versions/v1.0.0/carry-over",
                 headers={"X-API-Key": dev_key, "X-Origin": "agent"},

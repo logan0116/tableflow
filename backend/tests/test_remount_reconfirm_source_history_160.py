@@ -81,15 +81,17 @@ def test_160_c01_first_snapshot_formed_before_remount_and_original_plan_8_of_10(
     assert snapshot["snapshot_id"].startswith("first-conclusion:")
     assert snapshot["original_plan_total"] == 10
     assert snapshot["original_plan_passed"] == 8
-    assert snapshot["original_plan_failed"] == 2
+    # BUG-v1.23.39-01：需求完成只看开发状态 done；测试状态不再存在，不统计 failed
+    assert snapshot["original_plan_failed"] == 0
     assert snapshot["original_plan_completion_rate"] == "8/10"
     assert len(snapshot["members"]) == 10
     assert {m["row_id"] for m in snapshot["members"]} == {f"REQ-{i:02d}" for i in range(1, 11)}
-    statuses = {m["row_id"]: m["test_status_original"] for m in snapshot["members"]}
-    assert [rid for rid, st in statuses.items() if st == "passed"] == [f"REQ-{i:02d}" for i in range(1, 9)]
-    assert statuses["REQ-09"] == "failed" and statuses["REQ-10"] == "failed"
+    dev_statuses = {m["row_id"]: m["dev_status_original"] for m in snapshot["members"]}
+    assert [rid for rid, st in dev_statuses.items() if st == "done"] == [f"REQ-{i:02d}" for i in range(1, 9)]
+    assert dev_statuses["REQ-09"] == "pending" and dev_statuses["REQ-10"] == "pending"
+    assert all(m["test_status_original"] is None for m in snapshot["members"])
     assert data["total"] == 10 and data["test_passed_count"] == 8
-    assert data["failed_count"] == 2
+    assert data["failed_count"] == 0
     assert data["original_plan_completion_rate"] == "8/10"
     assert data["original_plan_members"] == [f"REQ-{i:02d}" for i in range(1, 11)]
     assert data["effective_scope_total"] == 10
@@ -98,10 +100,11 @@ def test_160_c01_first_snapshot_formed_before_remount_and_original_plan_8_of_10(
     assert data["snapshots"]["business_confirmations"] == []
     objects = {o["row_id"]: o for o in data["objects"]}
     for rid in ("REQ-09", "REQ-10"):
-        assert objects[rid]["test_status_original"] == "failed"
-        assert objects[rid]["dev_status_original"] == "done"
+        assert objects[rid]["test_status_original"] is None
+        assert objects[rid]["dev_status_original"] == "pending"
         assert objects[rid]["first_conclusion_snapshot"]["snapshot_id"].startswith("first-conclusion:")
-        assert objects[rid]["carry_snapshot"]["source_test_status"] == "failed"
+        assert objects[rid]["carry_snapshot"]["source_dev_status"] == "pending"
+        assert objects[rid]["carry_snapshot"]["source_test_status"] is None
     # 两次读取快照标识/内容稳定
     again = _progress(client)["data"]
     assert again["first_conclusion_snapshot"] == snapshot
@@ -146,18 +149,25 @@ def test_160_c02_c03_c04_doing_passed_reconfirm_never_rewrites_source_8_of_10(de
     _create_target(client, dev)
     for rid in ("REQ-09", "REQ-10"):
         assert _remount(client, dev, rid).status_code == 200
-    # 目标把 REQ-09 改为 doing；来源仍 8/10，目标独立 0/2
-    assert client.patch(
+    # 目标把 REQ-09 开发状态改为 doing；来源仍 8/10，目标独立 0/2
+    # BUG-v1.23.39-01：需求测试状态写入已停用，目标状态变化只通过开发状态发生
+    denied = client.patch(
         "/api/agent/tables/t-indep/rows/REQ-09",
         json={"values": {rf["测试状态"]: "doing"}}, headers=_h(test),
+    )
+    assert denied.status_code == 400, denied.text
+    assert client.patch(
+        "/api/agent/tables/t-indep/rows/REQ-09",
+        json={"values": {rf["开发状态"]: "doing"}}, headers=_h(dev),
     ).status_code == 200
     doing_src = _progress(client)["data"]
     doing_tgt = _progress(client, "v1.1.0")["data"]
     assert doing_src["original_plan_completion_rate"] == "8/10"
     assert doing_src["test_passed_count"] == 8
-    assert doing_src["failed_count"] == 2
+    assert doing_src["failed_count"] == 0
     assert doing_src["first_conclusion_snapshot"] == baseline
-    assert doing_tgt["doing_count"] == 1 and doing_tgt["test_passed_count"] == 0
+    assert doing_tgt["dev_completion_rate"] == "0/2"
+    assert doing_tgt["test_passed_count"] == 0
     assert doing_tgt["original_plan_completion_rate"] == "0/2"
     # 目标 doing 后重新确认同一目标：新增后续业务确认快照/账本，首次快照不动
     reconfirm = _remount_with_reason(client, dev, "REQ-09", "160-AR 重新确认")
@@ -165,12 +175,14 @@ def test_160_c02_c03_c04_doing_passed_reconfirm_never_rewrites_source_8_of_10(de
     assert reconfirm.json()["already"] is False
     ledger = _ledger(db_path)
     assert [row["status"] for row in ledger] == ["stale", "active", "active"]
-    assert ledger[0]["source_test_status"] == "failed"
-    assert ledger[2]["source_test_status"] == "doing"
+    assert ledger[0]["source_test_status"] is None
+    assert ledger[0]["source_dev_status"] == "pending"
+    assert ledger[2]["source_dev_status"] == "doing"
+    assert ledger[2]["source_test_status"] is None
     after_confirm = _progress(client)["data"]
     assert after_confirm["first_conclusion_snapshot"] == baseline
     assert after_confirm["original_plan_completion_rate"] == "8/10"
-    assert after_confirm["test_passed_count"] == 8 and after_confirm["failed_count"] == 2
+    assert after_confirm["test_passed_count"] == 8 and after_confirm["failed_count"] == 0
     assert after_confirm["effective_scope_total"] == 8
     assert after_confirm["effective_scope_completion_rate"] == "8/8"
     assert len(after_confirm["business_confirmation_snapshots"]) == 3
@@ -186,24 +198,24 @@ def test_160_c02_c03_c04_doing_passed_reconfirm_never_rewrites_source_8_of_10(de
     assert repeated.status_code == 200 and repeated.json()["already"] is True
     assert len(_ledger(db_path)) == 3
     assert _progress(client)["data"]["first_conclusion_snapshot"] == baseline
-    # 目标对象 passed 并完成目标版本：目标 2/2，来源仍 8/10
+    # 目标对象开发 done 并完成目标版本：目标 2/2，来源仍 8/10
     for rid in ("REQ-09", "REQ-10"):
         assert client.patch(
             "/api/agent/tables/t-indep/rows/" + rid,
-            json={"values": {rf["测试状态"]: "passed"}}, headers=_h(test),
+            json={"values": {rf["开发状态"]: "done"}}, headers=_h(dev),
         ).status_code == 200
     done_src = _progress(client)["data"]
     done_tgt = _progress(client, "v1.1.0")["data"]
     assert done_src["first_conclusion_snapshot"] == baseline
     assert done_src["original_plan_completion_rate"] == "8/10"
-    assert done_src["test_passed_count"] == 8 and done_src["failed_count"] == 2
+    assert done_src["test_passed_count"] == 8 and done_src["failed_count"] == 0
     assert _row(client, "t-ver", "v1.0.0")[vf["独立需求已完成/总数"]] == "8/10"
     assert done_tgt["original_plan_completion_rate"] == "2/2"
     assert done_tgt["test_passed_count"] == 2
-    # 目标对象在 failed/doing/passed 间变化不影响来源首次快照
+    # 目标对象开发状态在 doing/pending/done 间变化不影响来源首次快照
     assert client.patch(
         "/api/agent/tables/t-indep/rows/REQ-09",
-        json={"values": {rf["测试状态"]: "failed"}}, headers=_h(test),
+        json={"values": {rf["开发状态"]: "doing"}}, headers=_h(dev),
     ).status_code == 200
     cycle_src = _progress(client)["data"]
     assert cycle_src["first_conclusion_snapshot"] == baseline
@@ -211,13 +223,13 @@ def test_160_c02_c03_c04_doing_passed_reconfirm_never_rewrites_source_8_of_10(de
     assert _progress(client, "v1.1.0")["data"]["original_plan_completion_rate"] == "1/2"
     assert client.patch(
         "/api/agent/tables/t-indep/rows/REQ-09",
-        json={"values": {rf["测试状态"]: "doing"}}, headers=_h(test),
+        json={"values": {rf["开发状态"]: "pending"}}, headers=_h(dev),
     ).status_code == 200
     assert _progress(client)["data"]["first_conclusion_snapshot"] == baseline
     assert _progress(client, "v1.1.0")["data"]["original_plan_completion_rate"] == "1/2"
     assert client.patch(
         "/api/agent/tables/t-indep/rows/REQ-09",
-        json={"values": {rf["测试状态"]: "passed"}}, headers=_h(test),
+        json={"values": {rf["开发状态"]: "done"}}, headers=_h(dev),
     ).status_code == 200
     assert _progress(client)["data"]["first_conclusion_snapshot"] == baseline
     assert _progress(client)["data"]["original_plan_completion_rate"] == "8/10"
@@ -239,7 +251,8 @@ def test_160_c05_c06_c10_ledger_history_classification_and_scope_traceability(de
     assert all(r["is_first_conclusion_snapshot"] for r in data["carry_overs"])
     assert all(r["snapshot_type"] == "first_conclusion" for r in data["carry_overs"])
     assert all(
-        r["first_conclusion_snapshot"]["source_test_status"] == "failed"
+        r["first_conclusion_snapshot"]["source_dev_status"] == "pending"
+        and r["first_conclusion_snapshot"]["source_test_status"] is None
         and r["first_conclusion_snapshot"]["immutable"] is True
         for r in data["carry_overs"]
     )
@@ -264,7 +277,8 @@ def test_160_c05_c06_c10_ledger_history_classification_and_scope_traceability(de
     assert old["is_first_conclusion_snapshot"] is True
     assert old["snapshot_type"] == "first_conclusion"
     assert old["snapshot_id"] == first_ids["REQ-09"]
-    assert old["first_conclusion_snapshot"]["source_test_status"] == "failed"
+    assert old["first_conclusion_snapshot"]["source_dev_status"] == "pending"
+    assert old["first_conclusion_snapshot"]["source_test_status"] is None
     assert new["is_first_conclusion_snapshot"] is False
     assert new["snapshot_type"] == "business_confirmation"
     assert new["snapshot_id"] == f"business-confirmation:{ledger[2]['id']}"

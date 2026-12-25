@@ -102,7 +102,7 @@ def _insert_delegation(db, agent_id, *, dev_id=None, test_agent=None,
         conn.close()
 
 
-def _insert_carryover(db, fids, source="v1.0.0", target="v1.1.0", objects=("REQ-1",)):
+def _insert_carryover(db, fids, source="v1.0.0", target="v1.1.0", objects=("BUG-1",)):
     kind_map = {
         "REQ-1": ("t-indep", "indep"),
         "DEP-1": ("t-dep", "dep"),
@@ -127,7 +127,7 @@ def _insert_carryover(db, fids, source="v1.0.0", target="v1.1.0", objects=("REQ-
 
 def _setup_remount(
     db, fids, ctx, *,
-    objects=("REQ-1",),
+    objects=("BUG-1",),
     target_agent="测试乙",
     source_agent="测试甲",
     with_carryover=True,
@@ -141,7 +141,7 @@ def _setup_remount(
     target_data[vf["发布状态"]] = "planned"
     for node in ("开发", "开发验收", "测试", "测试验收"):
         target_data[vf[node]] = "todo"
-    target_data[vf["独立需求管理"]] = ["REQ-1"] if target_mounts and "REQ-1" in objects else []
+    target_data[vf["独立需求管理"]] = ["BUG-1"] if target_mounts and "BUG-1" in objects else []
     target_data[vf["依赖需求管理"]] = ["DEP-1"] if target_mounts and "DEP-1" in objects else []
     target_data[vf["关联的已知bug"]] = ["BUG-1"] if target_mounts and "BUG-1" in objects else []
     if vf.get("alive"):
@@ -189,27 +189,27 @@ def _object_value(db, fids, table_id, row_id, field_name):
 def test_158_target_agent_can_write_and_source_historical_agent_denied(make_env):
     client, db, ctx = make_env()
     fids = ctx["fids"]
-    _setup_remount(db, fids, ctx, objects=("REQ-1",))
+    _setup_remount(db, fids, ctx, objects=("BUG-1",))
     target_test = ctx["keys"]["测试乙"]
     source_test = ctx["keys"]["测试甲"]
-    f = fids["t-indep"]
+    f = fids["t-bug"]
     ok = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "passed"}},
         headers=_h(target_test),
     )
     assert ok.status_code == 200, ok.text
-    assert _object_value(db, fids, "t-indep", "REQ-1", "测试状态") == "passed"
-    before = _load_row(db, "t-indep", "REQ-1")
+    assert _object_value(db, fids, "t-bug", "BUG-1", "测试状态") == "passed"
+    before = _load_row(db, "t-bug", "BUG-1")
     denied = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "failed"}},
         headers=_h(source_test),
     )
     assert denied.status_code == 403, denied.text
     assert "v1.1.0" in denied.text
     assert ctx["agents"]["测试乙"]["id"] in denied.text
-    assert _load_row(db, "t-indep", "REQ-1") == before
+    assert _load_row(db, "t-bug", "BUG-1") == before
     # 来源甲不能推进目标版本灯位
     vf = fids["t-ver"]
     target_lights_before = _load_row(db, "t-ver", "v1.1.0")
@@ -225,17 +225,17 @@ def test_158_target_agent_can_write_and_source_historical_agent_denied(make_env)
 def test_158_target_without_effective_delegation_rejects_all_agents(make_env):
     client, db, ctx = make_env()
     fids = ctx["fids"]
-    _setup_remount(db, fids, ctx, objects=("REQ-1",), target_agent=None)
-    f = fids["t-indep"]
-    before = _load_row(db, "t-indep", "REQ-1")
+    _setup_remount(db, fids, ctx, objects=("BUG-1",), target_agent=None)
+    f = fids["t-bug"]
+    before = _load_row(db, "t-bug", "BUG-1")
     for key_name in ("测试甲", "测试乙", "开发"):
         resp = client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-1",
+            "/api/agent/tables/t-bug/rows/BUG-1",
             json={"values": {f["测试状态"]: "passed"}},
             headers=_h(ctx["keys"][key_name]),
         )
         assert resp.status_code in (400, 403, 409), (key_name, resp.text)
-        assert _load_row(db, "t-indep", "REQ-1") == before
+        assert _load_row(db, "t-bug", "BUG-1") == before
     # 目标建立有效责任人后仅该责任人可写
     conn = sqlite3.connect(db)
     try:
@@ -248,13 +248,13 @@ def test_158_target_without_effective_delegation_rejects_all_agents(make_env):
     finally:
         conn.close()
     ok = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "passed"}},
         headers=_h(ctx["keys"]["测试乙"]),
     )
     assert ok.status_code == 200, ok.text
     denied = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "failed"}},
         headers=_h(ctx["keys"]["测试甲"]),
     )
@@ -264,23 +264,23 @@ def test_158_target_without_effective_delegation_rejects_all_agents(make_env):
 def test_158_responsibility_change_round_and_history_retained(make_env):
     client, db, ctx = make_env()
     fids = ctx["fids"]
-    _setup_remount(db, fids, ctx, objects=("REQ-1",), target_agent="测试乙")
+    _setup_remount(db, fids, ctx, objects=("BUG-1",), target_agent="测试乙")
     _insert_delegation(
         db, ctx["agents"]["测试丙"]["id"], dev_id=ctx["agents"]["开发"]["id"],
         test_agent=ctx["agents"]["测试丙"]["id"], version="v1.1.0", revision=2,
         status="effective",
     )
-    f = fids["t-indep"]
-    before = _load_row(db, "t-indep", "REQ-1")
+    f = fids["t-bug"]
+    before = _load_row(db, "t-bug", "BUG-1")
     old = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "failed"}},
         headers=_h(ctx["keys"]["测试乙"]),
     )
     assert old.status_code == 403, old.text
-    assert _load_row(db, "t-indep", "REQ-1") == before
+    assert _load_row(db, "t-bug", "BUG-1") == before
     new = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "passed"}},
         headers=_h(ctx["keys"]["测试丙"]),
     )
@@ -308,33 +308,33 @@ def test_158_pre_remount_source_agent_allowed_then_remount_denied(make_env):
         test_agent=ctx["agents"]["测试甲"]["id"], version="v1.0.0", revision=1,
         status="effective",
     )
-    f = fids["t-indep"]
-    data = _load_row(db, "t-indep", "REQ-1")
+    f = fids["t-bug"]
+    data = _load_row(db, "t-bug", "BUG-1")
     data[f["开发状态"]] = "done"
-    _save_row(db, "t-indep", "REQ-1", data)
+    _save_row(db, "t-bug", "BUG-1", data)
     pre = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "failed"}},
         headers=_h(ctx["keys"]["测试甲"]),
     )
     assert pre.status_code == 200, pre.text
     # 重挂到目标并建立目标乙责任
-    _setup_remount(db, fids, ctx, objects=("REQ-1",), target_agent="测试乙")
-    before = _load_row(db, "t-indep", "REQ-1")
+    _setup_remount(db, fids, ctx, objects=("BUG-1",), target_agent="测试乙")
+    before = _load_row(db, "t-bug", "BUG-1")
     denied = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "passed"}},
         headers=_h(ctx["keys"]["测试甲"]),
     )
     assert denied.status_code == 403, denied.text
-    assert _load_row(db, "t-indep", "REQ-1") == before
+    assert _load_row(db, "t-bug", "BUG-1") == before
     allowed = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "passed"}},
         headers=_h(ctx["keys"]["测试乙"]),
     )
     assert allowed.status_code == 200, allowed.text
-    assert _object_value(db, fids, "t-indep", "REQ-1", "测试状态") == "passed"
+    assert _object_value(db, fids, "t-bug", "BUG-1", "测试状态") == "passed"
 
 
 def test_158_three_object_kinds_unified(make_env):
@@ -342,60 +342,71 @@ def test_158_three_object_kinds_unified(make_env):
     fids = ctx["fids"]
     objects = ("REQ-1", "DEP-1", "BUG-1")
     _setup_remount(db, fids, ctx, objects=objects, target_agent="测试乙")
-    for table_id, object_id in (
-        ("t-indep", "REQ-1"), ("t-dep", "DEP-1"), ("t-bug", "BUG-1")
-    ):
+    # BUG-v1.23.39-01：需求对象不再设测试状态（任何角色写入一律 400 零写入）；
+    # 缺陷对象测试状态仅当前有效挂载版本的最新有效测试责任人可写（BUG-v1.23.39-02 职责边界）。
+    for table_id, object_id in (("t-indep", "REQ-1"), ("t-dep", "DEP-1")):
         f = fids[table_id]
         before = _load_row(db, table_id, object_id)
-        denied = client.patch(
-            f"/api/agent/tables/{table_id}/rows/{object_id}",
-            json={"values": {f["测试状态"]: "passed"}},
-            headers=_h(ctx["keys"]["测试甲"]),
-        )
-        assert denied.status_code == 403, (table_id, denied.text)
-        assert _load_row(db, table_id, object_id) == before
-        ok = client.patch(
-            f"/api/agent/tables/{table_id}/rows/{object_id}",
-            json={"values": {f["测试状态"]: "passed"}},
-            headers=_h(ctx["keys"]["测试乙"]),
-        )
-        assert ok.status_code == 200, (table_id, ok.text)
-        assert _object_value(db, fids, table_id, object_id, "测试状态") == "passed"
+        for key_name in ("测试甲", "测试乙", "开发"):
+            denied = client.patch(
+                f"/api/agent/tables/{table_id}/rows/{object_id}",
+                json={"values": {f["测试状态"]: "passed"}},
+                headers=_h(ctx["keys"][key_name]),
+            )
+            assert denied.status_code == 400, (table_id, key_name, denied.text)
+            assert _load_row(db, table_id, object_id) == before
+    table_id, object_id = "t-bug", "BUG-1"
+    f = fids[table_id]
+    before = _load_row(db, table_id, object_id)
+    denied = client.patch(
+        f"/api/agent/tables/{table_id}/rows/{object_id}",
+        json={"values": {f["测试状态"]: "passed"}},
+        headers=_h(ctx["keys"]["测试甲"]),
+    )
+    assert denied.status_code == 403, (table_id, denied.text)
+    assert _load_row(db, table_id, object_id) == before
+    ok = client.patch(
+        f"/api/agent/tables/{table_id}/rows/{object_id}",
+        json={"values": {f["测试状态"]: "passed"}},
+        headers=_h(ctx["keys"]["测试乙"]),
+    )
+    assert ok.status_code == 200, (table_id, ok.text)
+    assert _object_value(db, fids, table_id, object_id, "测试状态") == "passed"
 
 
 def test_158_ambiguous_mount_rejected_with_candidates(make_env):
     client, db, ctx = make_env()
     fids = ctx["fids"]
-    _setup_remount(db, fids, ctx, objects=("REQ-1",), with_carryover=False)
-    f = fids["t-indep"]
-    before = _load_row(db, "t-indep", "REQ-1")
+    _setup_remount(db, fids, ctx, objects=("BUG-1",), with_carryover=False)
+    f = fids["t-bug"]
+    before = _load_row(db, "t-bug", "BUG-1")
     resp = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "passed"}},
         headers=_h(ctx["keys"]["测试乙"]),
     )
     assert resp.status_code in (400, 403, 409), resp.text
     assert "v1.0.0" in resp.text and "v1.1.0" in resp.text
-    assert _load_row(db, "t-indep", "REQ-1") == before
+    assert _load_row(db, "t-bug", "BUG-1") == before
 
     client2, db2, ctx2 = make_env()
     fids2 = ctx2["fids"]
-    _setup_remount(db2, fids2, ctx2, objects=("REQ-1",), target_mounts=False)
-    before2 = _load_row(db2, "t-indep", "REQ-1")
+    _setup_remount(db2, fids2, ctx2, objects=("BUG-1",), target_mounts=False)
+    before2 = _load_row(db2, "t-bug", "BUG-1")
     resp2 = client2.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
-        json={"values": {fids2["t-indep"]["测试状态"]: "passed"}},
+        "/api/agent/tables/t-bug/rows/BUG-1",
+        json={"values": {fids2["t-bug"]["测试状态"]: "passed"}},
         headers=_h(ctx2["keys"]["测试乙"]),
     )
     assert resp2.status_code in (400, 403, 409), resp2.text
-    assert _load_row(db2, "t-indep", "REQ-1") == before2
+    assert _load_row(db2, "t-bug", "BUG-1") == before2
 
 
 def test_158_na_round_and_bypass_entrypoints(make_env):
     client, db, ctx = make_env()
     fids = ctx["fids"]
-    _setup_remount(db, fids, ctx, objects=("REQ-1",), target_agent="测试乙")
-    f = fids["t-indep"]
+    _setup_remount(db, fids, ctx, objects=("BUG-1",), target_agent="测试乙")
+    f = fids["t-bug"]
     full = {
         f["测试状态"]: "na",
         f["测试不适用理由"]: "本轮不适用",
@@ -403,32 +414,32 @@ def test_158_na_round_and_bypass_entrypoints(make_env):
         f["测试证据"]: "本轮证据",
     }
     ok = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": full}, headers=_h(ctx["keys"]["测试乙"]),
     )
     assert ok.status_code == 200, ok.text
-    assert _object_value(db, fids, "t-indep", "REQ-1", "测试状态") == "na"
+    assert _object_value(db, fids, "t-bug", "BUG-1", "测试状态") == "na"
     assert client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "failed"}},
         headers=_h(ctx["keys"]["测试乙"]),
     ).status_code == 200
     reentry = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "na"}},
         headers=_h(ctx["keys"]["测试乙"]),
     )
     assert reentry.status_code == 400, reentry.text
-    before = _load_row(db, "t-indep", "REQ-1")
+    before = _load_row(db, "t-bug", "BUG-1")
     denied_na = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": full}, headers=_h(ctx["keys"]["测试甲"]),
     )
     assert denied_na.status_code == 403, denied_na.text
-    assert _load_row(db, "t-indep", "REQ-1") == before
+    assert _load_row(db, "t-bug", "BUG-1") == before
     # 开发/批量/来源责任统一拒绝
     dev = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {f["测试状态"]: "passed"}},
         headers=_h(ctx["keys"]["开发"]),
     )
@@ -436,13 +447,13 @@ def test_158_na_round_and_bypass_entrypoints(make_env):
     batch = client.post(
         "/api/agent/tables/batch",
         json={"operations": [{
-            "op": "update", "table_id": "t-indep", "row_id": "REQ-1",
+            "op": "update", "table_id": "t-bug", "row_id": "BUG-1",
             "values": {f["测试状态"]: "passed"},
         }]},
         headers=_h(ctx["keys"]["测试甲"]),
     )
     assert batch.status_code == 403, batch.text
-    assert _load_row(db, "t-indep", "REQ-1") == before
+    assert _load_row(db, "t-bug", "BUG-1") == before
     conn = sqlite3.connect(db)
     try:
         failed_audits = conn.execute(

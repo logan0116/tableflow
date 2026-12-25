@@ -168,9 +168,20 @@ def test_124_contract_template_and_migration_add_na_fields(tmp_path):
 def test_124_na_write_requires_this_round_fields_on_three_tables(make_env):
     client, db, keys, fids = make_env()
     test_key, dev_key = keys["test"], keys["dev"]
+    # BUG-v1.23.39-01：na 裁决仅适用于缺陷对象；独立需求/依赖需求不再设测试状态/na 裁决
+    for table, row_id in (("t-indep", "REQ-1"), ("t-dep", "DEP-1")):
+        f = fids[table]
+        for key in (test_key, dev_key):
+            r = client.patch(
+                f"/api/agent/tables/{table}/rows/{row_id}",
+                json={"values": {f["测试状态"]: "na", f["测试不适用理由"]: "本次不适用",
+                                 f["测试裁决人"]: "测试 Agent", f["测试证据"]: "本次裁决证据"}},
+                headers=_h(key),
+            )
+            assert r.status_code == 400, (table, r.text)
+            assert "不再设测试状态" in r.text
+        assert client.get(f"/api/tables/{table}/rows/{row_id}").json()["row"]["values"][f["测试状态"]] == "pending"
     targets = (
-        ("t-indep", "REQ-1", "阶段证据", "历史阶段说明"),
-        ("t-dep", "DEP-1", "证据", "历史变更证据"),
         ("t-bug", "BUG-1", "证据", "历史复现证据"),
     )
     for table, row_id, history_field, history_text in targets:
@@ -239,34 +250,32 @@ def test_124_na_gates_sixth_light_release_preflight_and_release(make_env):
     test_key = keys["test"]
     vfid = fids["t-ver"]
     indep, dep = fids["t-indep"], fids["t-dep"]
-    # REQ-1：dev done + 无本次裁决字段的无效 na；其余对象合法 closed
-    _update_row_data(db, "t-indep", "REQ-1", {
-        indep["开发状态"]: "done",
-        indep["测试状态"]: "na",
-        indep["阶段证据"]: "历史阶段证据",
-    })
-    _update_row_data(db, "t-dep", "DEP-1", {
-        dep["开发状态"]: "done", dep["测试状态"]: "passed",
-    })
+    # BUG-v1.23.39-01：na 裁决/⑥/发布闭环仅校验缺陷；REQ-1/DEP-1 不再参与
+    bug = fids["t-bug"]
+    _update_row_data(db, "t-indep", "REQ-1", {indep["开发状态"]: "done"})
+    _update_row_data(db, "t-dep", "DEP-1", {dep["开发状态"]: "done"})
+    # BUG-1：dev done + 无本次裁决字段的无效 na
     _update_row_data(db, "t-bug", "BUG-1", {
-        fids["t-bug"]["开发状态"]: "done", fids["t-bug"]["测试状态"]: "passed",
+        bug["开发状态"]: "done",
+        bug["测试状态"]: "na",
+        bug["证据"]: "历史复现证据",
     })
-    # ⑥测试验收：拒绝并列对象与缺失字段
+    # ⑥测试验收：拒绝缺陷无效 na 与缺失字段
     r = client.patch(
         "/api/agent/tables/t-ver/rows/v1.0.0",
         json={"values": {vfid["测试验收"]: "done"}}, headers=_h(test_key),
     )
     assert r.status_code == 400, r.text
-    assert "REQ-1" in r.text and "测试不适用理由" in r.text
+    assert "BUG-1" in r.text and "测试不适用理由" in r.text
     row = client.get("/api/tables/t-ver/rows/v1.0.0").json()["row"]["values"]
     assert row[vfid["测试验收"]] == "todo"
     # 补齐有效 na 后 ⑥通过
     r = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {
-            indep["测试不适用理由"]: "本次不适用",
-            indep["测试裁决人"]: "测试 Agent",
-            indep["测试证据"]: "本次裁决证据",
+            bug["测试不适用理由"]: "本次不适用",
+            bug["测试裁决人"]: "测试 Agent",
+            bug["测试证据"]: "本次裁决证据",
         }},
         headers=_h(test_key),
     )
@@ -284,16 +293,12 @@ def test_124_na_gates_sixth_light_release_preflight_and_release(make_env):
     vf2, ind2, dep2, bug2 = (
         fids2["t-ver"], fids2["t-indep"], fids2["t-dep"], fids2["t-bug"]
     )
-    _update_row_data(db2, "t-indep", "REQ-1", {
-        ind2["开发状态"]: "done",
-        ind2["测试状态"]: "na",
-        ind2["阶段证据"]: "历史阶段证据",
-    })
-    _update_row_data(db2, "t-dep", "DEP-1", {
-        dep2["开发状态"]: "done", dep2["测试状态"]: "passed",
-    })
+    _update_row_data(db2, "t-indep", "REQ-1", {ind2["开发状态"]: "done"})
+    _update_row_data(db2, "t-dep", "DEP-1", {dep2["开发状态"]: "done"})
     _update_row_data(db2, "t-bug", "BUG-1", {
-        bug2["开发状态"]: "done", bug2["测试状态"]: "passed",
+        bug2["开发状态"]: "done",
+        bug2["测试状态"]: "na",
+        bug2["证据"]: "历史复现证据",
     })
     # 直接改库后触发一次版本行写，确保计算字段（本版发现数）已落库
     r = client2.patch(
@@ -306,7 +311,7 @@ def test_124_na_gates_sixth_light_release_preflight_and_release(make_env):
         json={}, headers=_h(keys2["dev"]),
     )
     assert pre.status_code == 400, pre.text
-    assert "REQ-1" in pre.text and "测试不适用理由" in pre.text
+    assert "BUG-1" in pre.text and "测试不适用理由" in pre.text
     rel = client2.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release",
         json={}, headers=_h(keys2["dev"]),
@@ -316,11 +321,11 @@ def test_124_na_gates_sixth_light_release_preflight_and_release(make_env):
     assert row2[vf2["发布状态"]] == "planned"
     # 补齐本次裁决字段后预检与正式发布一致放行，原历史证据保留
     r = client2.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
+        "/api/agent/tables/t-bug/rows/BUG-1",
         json={"values": {
-            ind2["测试不适用理由"]: "本次不适用",
-            ind2["测试裁决人"]: "测试 Agent",
-            ind2["测试证据"]: "本次裁决证据",
+            bug2["测试不适用理由"]: "本次不适用",
+            bug2["测试裁决人"]: "测试 Agent",
+            bug2["测试证据"]: "本次裁决证据",
         }},
         headers=_h(keys2["test"]),
     )
@@ -337,6 +342,6 @@ def test_124_na_gates_sixth_light_release_preflight_and_release(make_env):
     assert rel2.status_code == 200, rel2.text
     row2 = client2.get("/api/tables/t-ver/rows/v1.0.0").json()["row"]["values"]
     assert row2[vf2["发布状态"]] == "released"
-    req2 = client2.get("/api/tables/t-indep/rows/REQ-1").json()["row"]["values"]
-    assert req2[ind2["阶段证据"]] == "历史阶段证据"
-    assert req2[ind2["测试证据"]] == "本次裁决证据"
+    bug_row = client2.get("/api/tables/t-bug/rows/BUG-1").json()["row"]["values"]
+    assert bug_row[bug2["证据"]] == "历史复现证据"
+    assert bug_row[bug2["测试证据"]] == "本次裁决证据"

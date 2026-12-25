@@ -74,29 +74,42 @@
   statement: |
     tf-test-check 只按 ver、run、case 判断 run 测试结果与缺陷候选，不把依赖需求/缺陷旁证作为
     run 通过/放行或变更回归的证据，不自动登记变更回归 bug；另按 R-ACCEPT-007 以只读有效范围
-    视图检查 board@8 有效范围内对象测试状态是否全部 passed 或有效 na（dry-run 与 apply 判据
+    视图检查 board@8 有效范围内**缺陷**测试状态是否全部 passed 或有效 na（dry-run 与 apply 判据
     一致；范围外/有效顺延/重挂载豁免不误报；不把对象状态当作 run 通过/放行/必测旅程的替代
-    旁证）。版本进度只读接口 GET /api/projects/{project}/versions/{version}/progress 读取失败
+    旁证）。BUG-v1.23.39-01：独立需求/依赖需求不再设测试状态，不进入⑥/发布对象测试闭环门禁；
+    需求历史测试状态 pending/doing/failed/na/passed 不影响验收；测试结论只落在用例/缺陷。
+    BUG-v1.23.39-02：tf-register 只做登记（缺陷行/证据/关联用例），不判断测试通过与否、不改
+    原缺陷测试状态；tf-test-check 按失败/通过结果登记缺陷测试状态并梳理失败缺陷：失败用例
+    来源为既有缺陷（用例.来源bug）时，不关闭该缺陷、把该缺陷测试状态登记为 failed 并复用
+    继续验证，不生成新缺陷候选；验证通过则登记该缺陷测试状态 passed；状态写入幂等（已是
+    目标状态/重放不重复写/不重复审计）；来源缺陷缺失/悬空时定位用例与缺失编号后拒绝零写入，
+    不静默按无来源新失败生成候选、不篡改来源；多失败混合时按来源分流并去重，仅无来源缺陷的
+    新失败才生成缺陷候选经确认后交 tf-register 登记新缺陷。版本进度只读接口
+    GET /api/projects/{project}/versions/{version}/progress 读取失败
     （HTTP 404/401/403/5xx、超时、连接异常、非 JSON、缺少必要字段或响应格式异常）属于环境/
     接口读取错误，不是对象测试状态未闭环，也不是验收失败结论：dry-run 与 apply 均保持零灯位/
     业务写入（不写 ver.测试验收=failed/done），返回失败/未知三态语义（不静默成功），并输出
     接口路径/HTTP 状态、协调端 health/version 与 OpenAPI 检查、升级到包含该只读路由的当前
     构建或切换兼容协调端的可定位诊断；不输出 API Key/管理口令等凭据、不自动升级协调端。
-    仅当 progress 正常返回 board@8 且有效范围对象测试状态未闭环（或其它业务判据不通过）时才
+    仅当 progress 正常返回 board@8 且有效范围缺陷测试状态未闭环（或其它业务判据不通过）时才
     进入不通过写 failed 流程；旧契约 mode=legacy 不误套双状态对象闭环。通过条件为所有 run
-    执行状态=done 且每条 pass 或有效放行、有效范围内对象测试状态闭环；执行状态≠done 视为
+    执行状态=done 且每条 pass 或有效放行、有效范围内缺陷测试状态闭环；执行状态≠done 视为
     未通过且不生成缺陷候选；done 且结果 fail/blocked/skip 且未有效放行视为未通过，每条 run
-    生成一条缺陷候选；有效放行要求 run.放行标记=waived 且批准人与理由均非空。必测用户旅程
+    按来源分流（来源缺陷登记原缺陷 failed 并复用；无来源才生成新缺陷候选，同用例去重）；
+    有效放行要求 run.放行标记=waived 且批准人与理由均非空。必测用户旅程
     仍须独立实测通过，放行和空清单均不能代替。全部满足且本版发现为空时写 ver.测试验收=done；
     本版发现非空时⑥不得为 done，须由缺陷登记处置转为 failed + 发布状态 dropped 并写关闭
     理由/时间，测试验收尝试置 done 一律拒绝；业务不通过先写 ver.测试验收=failed，⑤保持 done；
     只有待执行项时没有缺陷候选；--dry-run 或 --no-stage 不写验收灯位。测试验收不封版、不发布。
   check: |
-    test_check ⇒ 只读 ver/run/case + 有效范围对象测试状态（不读对象作run旁证）；
+    test_check ⇒ 读 ver/run/case/bug + 有效范围缺陷测试状态（不读对象作run旁证）；
+    失败用例来源缺陷 ⇒ 原缺陷测试状态=failed ∧ 不新建缺陷/不关闭原缺陷 ∧ 复用继续验证；
+    通过用例来源缺陷 ⇒ 原缺陷测试状态=passed；来源悬空 ⇒ 拒绝零写入并定位用例+缺失编号；
+    无来源新失败 ⇒ 仅确认后经tf-register登记；重放幂等不重复写/审计；
     progress 读取失败 ⇒ 环境/接口错误 ∧ 不归类对象未闭环 ∧ dry-run/apply 零灯位写入且不写
     ver.测试验收=failed/done ∧ 失败/未知语义 ∧ 诊断含接口/HTTP、协调端 health/version/OpenAPI、
     升级或切换兼容协调端提示 ∧ 无凭据泄露；
-    通过 ⇔ run 全 done ∧ 每条 pass/有效放行 ∧ board@8有效范围内对象测试状态全passed/有效na
+    通过 ⇔ run 全 done ∧ 每条 pass/有效放行 ∧ board@8有效范围内缺陷测试状态全passed/有效na
     ∧ 必测旅程独立实测通过 ∧ 本版发现为空；本版发现非空 ⇒ ⑥不得 done；
     业务不通过 ⇒ 先写 failed ∧ 未确认不写 bug
   counterexample: |
@@ -107,6 +120,9 @@
     dry-run 不预检对象测试状态而 apply 才失败；范围外或有效顺延/重挂载豁免对象被误报；
     正常 board@8 未闭环/非法na对象未列出或 apply 未按既有不通过口径写 failed；
     旧契约 mode=legacy 被误套对象闭环；
+    需求历史测试状态被当作⑥闭环门禁；失败用例来源为缺陷仍新建重复缺陷/不登记原缺陷
+    测试状态/关闭原缺陷；来源悬空被静默当无来源新失败生成候选或改写来源；重放重复写
+    状态/重复审计；多失败混合重复候选或来源 bug 失败混入新缺陷候选；
     本版发现非空仍写到⑥done；未确认就写 bug；把待执行 run 当 bug 候选；放行缺少批准人或理由。
 
 - id: R-TEST-004
@@ -159,11 +175,15 @@
     - backend/tests/test_found_bug_version_disposal_dep25.py
   design_refs: [RULES_v2.md@2bb5a06#2.4.6]
   statement: |
-    tf-test-check 预览失败用例时返回 bug_confirmation 和 bug_confirmation_id；标题含版本和
-    用例，证据取 run 的执行结果、备注、证据；严重度默认 major，可用 --severity 指定。
+    BUG-v1.23.39-02：仅无来源缺陷（用例.来源bug 为空）的失败用例才进入新缺陷确认登记；
+    tf-test-check 预览这些失败用例时返回 bug_confirmation 和 bug_confirmation_id；标题含版本和
+    用例，证据取 run 的执行结果、备注、证据；严重度默认 major，可用 --severity 指定；同用例
+    多个失败 run 去重为一条候选。
     用户确认后执行 tf-test-check --version V --confirm <id>，重新生成确认单，确认号不匹配
     时不写缺陷，按新单重新确认。登记时 tf-register 写 bug.来源=test、发现版本号=当前被测
     版本、状态=open；复用原用例，tf-bug-link-case 追加 bug.关联用例，不改用例来源。
+    来源为既有缺陷的失败用例不进入确认/新缺陷候选：由 tf-test-check 登记原缺陷测试状态
+    failed、不关闭该缺陷并复用继续验证；来源缺陷缺失/悬空时拒绝零写入并定位用例+缺失编号。
     ⑥已先写为 failed 时仍按 DEP-25-BR 处置：tf-register 的 version_effect 不为 null，
     登记成功后该版本发布状态转 dropped、⑥保持 failed，并补写关闭理由/关闭时间；
     若⑥原本 done/todo/doing 则转 failed 后再 dropped。重复登记/重放保持幂等，不覆盖
@@ -176,4 +196,6 @@
     ∧ 关闭理由/时间写入 ∧ 回读 bugs_registered 避免重复
   counterexample: |
     未确认或确认号不匹配写入缺陷；⑥failed 后登记 bug 仍保持 planned 或 version_effect=null；
-    重复处置改写关闭时间/失败历史；不核对 bugs_registered 因验收仍失败重复登记。
+    重复处置改写关闭时间/失败历史；不核对 bugs_registered 因验收仍失败重复登记；
+    来源为既有缺陷的失败用例仍生成新缺陷候选/新建重复缺陷/关闭原缺陷；来源悬空被当无来源
+    新失败生成候选；多失败混合重复候选。

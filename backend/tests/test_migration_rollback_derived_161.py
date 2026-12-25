@@ -193,12 +193,12 @@ def test_161_continuous_5_7_8_7_5_rollback_restores_computed_fields_via_business
     assert _computed(conn, "t-ver", VERSION)["v-change-ratio"] == "2/2"
     assert _computed(conn, "t-ver", VERSION)["v-bug-ratio"] == "1/1"
     pm7, pm8 = _migrate_to_8(conn, db, tmp_path)
-    # 7→8 迁移后：旧 accepted→na，board@8 原计划口径按真实测试 passed 计算，派生值改变
+    # 7→8 迁移后：旧 accepted→开发 done（历史测试状态 na 只读保留）；BUG-v1.23.39-01 需求完成按开发 done，派生值保持 2/2
     assert contract_binding.binding(conn, PROJECT)["migration_id"] == pm8
     assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"].endswith("/2")
-    assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "0/2"
-    assert _computed(conn, "t-ver", VERSION)["v-spec-done"] is False
-    assert _computed(conn, "t-ver", VERSION)["v-change-ratio"] == "0/2"
+    assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "2/2"
+    assert _computed(conn, "t-ver", VERSION)["v-spec-done"] is True
+    assert _computed(conn, "t-ver", VERSION)["v-change-ratio"] == "2/2"
     conn.close()
 
     monkeypatch.setenv("TABLEFLOW_DB", str(db))
@@ -207,9 +207,9 @@ def test_161_continuous_5_7_8_7_5_rollback_restores_computed_fields_via_business
     with TestClient(app) as client:
         # 迁移后通过业务读取接口看到 board@8 派生值
         row8 = client.get(f"/api/tables/t-ver/rows/{VERSION}").json()["row"]["values"]
-        assert row8["v-spec-ratio"] == "0/2"
-        assert row8["v-spec-done"] is False
-        assert row8["v-change-ratio"] == "0/2"
+        assert row8["v-spec-ratio"] == "2/2"
+        assert row8["v-spec-done"] is True
+        assert row8["v-change-ratio"] == "2/2"
         fields8 = {f["name"] for f in client.get("/api/tables/t-indep/table").json()["fields"]}
         assert "测试状态" in fields8 and "验收状态" not in fields8
         # 回退 8→7：绑定/原始值/计算字段全部恢复，账本保留并标记 rolled_back
@@ -264,8 +264,8 @@ def test_161_continuous_5_7_8_7_5_rollback_restores_computed_fields_via_business
         try:
             pm7b, pm8b = _migrate_to_8(conn, db, tmp_path)
             assert contract_binding.binding(conn, PROJECT)["migration_id"] == pm8b
-            assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "0/2"
-            assert _computed(conn, "t-ver", VERSION)["v-spec-done"] is False
+            assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "2/2"
+            assert _computed(conn, "t-ver", VERSION)["v-spec-done"] is True
             ledger = conn.execute(
                 "SELECT id, state FROM project_migrations WHERE project_id=? ORDER BY id",
                 (PROJECT,),
@@ -277,8 +277,8 @@ def test_161_continuous_5_7_8_7_5_rollback_restores_computed_fields_via_business
         finally:
             conn.close()
         row8b = client.get(f"/api/tables/t-ver/rows/{VERSION}").json()["row"]["values"]
-        assert row8b["v-spec-ratio"] == "0/2"
-        assert row8b["v-spec-done"] is False
+        assert row8b["v-spec-ratio"] == "2/2"
+        assert row8b["v-spec-done"] is True
 
 
 def test_161_new_writes_reject_rollback_zero_write(tmp_path):
@@ -303,7 +303,7 @@ def test_161_new_writes_reject_rollback_zero_write(tmp_path):
             assert exc.value.code == "migration_new_writes"
             assert _snapshot(conn) == before
             # 计算字段/派生值保持迁移后现状，不先回退部分值
-            assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "0/2"
+            assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "2/2"
     finally:
         conn.close()
 
@@ -313,9 +313,10 @@ def test_161_failed_rollback_atomic_audit_and_retry(tmp_path, monkeypatch):
     conn = _prepare_db(db)
     pm7, pm8 = _migrate_to_8(conn, db, tmp_path)
     before = _snapshot(conn)
+    # 注入回退双状态字段删除阶段失败：核对整事务回滚（绑定/字段/行/计算值/账本全部不变）
     conn.execute(
-        "CREATE TRIGGER fail_161 BEFORE UPDATE ON computed_values"
-        " WHEN NEW.value = '\"0/2\"' OR NEW.value = '\"2/2\"'"
+        "CREATE TRIGGER fail_161 BEFORE DELETE ON fields"
+        " WHEN OLD.name = '测试状态'"
         " BEGIN SELECT RAISE(ABORT, 'boom-161'); END"
     )
     conn.commit()
@@ -349,7 +350,7 @@ def test_161_failed_rollback_atomic_audit_and_retry(tmp_path, monkeypatch):
             assert after["fields"] == before["fields"]
             assert after["computed"] == before["computed"]
             assert after["migrations"] == before["migrations"]
-            assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "0/2"
+            assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "2/2"
             conn.execute("DROP TRIGGER fail_161")
             conn.commit()
         finally:
@@ -401,7 +402,7 @@ def test_161_missing_corrupt_snapshot_and_mismatch_reject_zero_write(tmp_path):
                 project_migration.rollback_migration(conn, pm8)
             assert exc.value.code == "migration_snapshot_invalid"
             assert _snapshot(conn) == before
-            assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "0/2"
+            assert _computed(conn, "t-ver", VERSION)["v-spec-ratio"] == "2/2"
         conn.execute("UPDATE project_migrations SET preflight=? WHERE id=?", (raw, pm8))
         conn.commit()
         # 身份错配：拒绝且零写入

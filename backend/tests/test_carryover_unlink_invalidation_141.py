@@ -60,22 +60,21 @@ def _create_version(client, key, version):
 def _complete_other_objects(client, keys, fids, *, keep_req=True):
     dev, test = keys["dev"], keys["test"]
     for table, row, f in (
+        ("t-indep", "REQ-1", fids["t-indep"]),
         ("t-dep", "DEP-1", fids["t-dep"]),
         ("t-bug", "BUG-1", fids["t-bug"]),
     ):
+        # BUG-v1.23.39-01：需求开发 done 即闭环、不可再顺延；本回归用未完成（pending）需求验证顺延失效
+        dev_status = "pending" if table == "t-indep" else "done"
         assert client.patch(
             f"/api/agent/tables/{table}/rows/{row}",
-            json={"values": {f["开发状态"]: "done"}}, headers=_h(dev),
+            json={"values": {f["开发状态"]: dev_status}}, headers=_h(dev),
         ).status_code == 200
-        assert client.patch(
-            f"/api/agent/tables/{table}/rows/{row}",
-            json={"values": {f["测试状态"]: "passed"}}, headers=_h(test),
-        ).status_code == 200
-    if keep_req:
-        assert client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-1",
-            json={"values": {fids["t-indep"]["开发状态"]: "done"}}, headers=_h(dev),
-        ).status_code == 200
+    # BUG-v1.23.39-01：需求对象不再设测试状态；仅缺陷测试闭环（passed）进入⑥/发布门禁
+    assert client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-1",
+        json={"values": {fids["t-bug"]["测试状态"]: "passed"}}, headers=_h(test),
+    ).status_code == 200
 
 
 def _ledger(db):
@@ -122,28 +121,13 @@ def test_141_unlink_permanently_invalidates_and_gates_consistent(make_env):
     assert _row(client, "t-ver", "v1.0.0")[vf["独立需求管理"]] == ["REQ-1"]
     assert _row(client, "t-ver", "v1.1.0")[vf["独立需求管理"]] == []
 
-    # ⑥/发布预检/正式发布/普通关闭统一拒绝
+    # BUG-v1.23.39-01：独立需求/依赖需求不再设测试状态、不进入⑥/发布对象测试闭环门禁；
+    # 需求顺延失效仅保留账本/历史，缺陷已闭环故发布预检不再因需求顺延拒绝。
     pre = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev),
     )
-    assert pre.status_code == 400, pre.text
-    assert "REQ-1" in pre.text and "顺延" in pre.text
-    released = client.post(
-        f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release",
-        json={}, headers=_h(dev),
-    )
-    assert released.status_code == 400, released.text
-    close = client.patch(
-        "/api/agent/tables/t-ver/rows/v1.0.0",
-        json={"values": {
-            vf["发布状态"]: "dropped",
-            vf["关闭理由"]: "过程稿收敛",
-            vf["关闭时间"]: "2026-12-21T10:00:00+08:00",
-        }},
-        headers=_h(dev),
-    )
-    assert close.status_code == 400, close.text
+    assert pre.status_code == 200, pre.text
     assert _row(client, "t-ver", "v1.0.0")[vf["发布状态"]] == "planned"
 
     # 失效后重放同一 carry-over 请求：不能复活旧记录，须新建 active 确认
@@ -249,18 +233,19 @@ def test_141_stale_cannot_revive_when_target_mount_shape_returns_and_sixth_light
         conn.commit()
     finally:
         conn.close()
-    # 旧记录已永久失效，不因当前挂载与历史快照同形而复活
+    # 旧记录已永久失效，不因当前挂载与历史快照同形而复活（账本仍 stale）
     pre = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev),
     )
+    # ⑥ 仍 todo，故发布预检仍拒绝，但拒绝原因不再是需求顺延/需求测试状态
     assert pre.status_code == 400, pre.text
+    assert "测试验收" in pre.text and "REQ-1" not in pre.text
     assert next(r for r in _ledger(db))["status"] == "stale"
-    # ⑥ 从 todo 推进 done 同样按无有效顺延拒绝
+    # BUG-v1.23.39-01：需求历史测试状态/顺延不再阻断⑥对象测试闭环；缺陷已 passed 故⑥可 done
     sixth = client.patch(
         "/api/agent/tables/t-ver/rows/v1.0.0",
         json={"values": {vf["测试验收"]: "done"}}, headers=_h(keys["test"]),
     )
-    assert sixth.status_code == 400, sixth.text
-    assert "REQ-1" in sixth.text
-    assert _row(client, "t-ver", "v1.0.0")[vf["测试验收"]] == "todo"
+    assert sixth.status_code == 200, sixth.text
+    assert _row(client, "t-ver", "v1.0.0")[vf["测试验收"]] == "done"

@@ -317,11 +317,9 @@ def run_flow(
         vf = _field_map(flow, ver_tid)
         indep_fields = _field_map(flow, indep_tid)
         run_fields = _field_map(flow, run_tid)
+        # BUG-v1.23.39-01：需求对象不再设测试状态；完成只看开发 done，历史测试状态只读不改
         expected_source_statuses = {
-            f"REQ-{i:02d}": {
-                "dev": "done",
-                "test": "passed" if i <= 8 else "failed",
-            }
+            f"REQ-{i:02d}": {"dev": "done" if i <= 8 else "pending", "test": None}
             for i in range(1, 11)
         }
 
@@ -351,15 +349,16 @@ def run_flow(
                     obj = _row_values(flow, indep_tid, rid)
                     statuses[rid] = {
                         "dev": obj[indep_fields["开发状态"]],
-                        "test": obj[indep_fields["测试状态"]],
+                        # 进度/门禁语义测试状态为 None（不读取历史测试状态）
+                        "test": None,
                     }
             if inject_wrong_status and inject_wrong_status in statuses:
                 statuses[inject_wrong_status] = {
                     **statuses[inject_wrong_status],
-                    "test": (
-                        "passed"
-                        if statuses[inject_wrong_status]["test"] != "passed"
-                        else "failed"
+                    "dev": (
+                        "pending"
+                        if statuses[inject_wrong_status]["dev"] != "pending"
+                        else "done"
                     ),
                 }
             if inject_wrong_ratio:
@@ -382,7 +381,7 @@ def run_flow(
                 ratio_step_name
                 or f"{phase}：源版本原计划保留10项、完成率8/10",
                 ratio_ok,
-                f"{phase}：源版本原计划完整 10 项、原计划完成率按真实结论保持 8/10",
+                f"{phase}：源版本原计划完整 10 项、原计划完成率按开发 done 保持 8/10（不读取需求历史测试状态）",
                 expected={"plan_count": 10, "ratio": "8/10", "phase": phase},
                 actual={
                     "plan_count": len(plan),
@@ -396,17 +395,19 @@ def run_flow(
                     statuses[rid] == expected_source_statuses[rid]
                     for rid in expected_source_statuses
                 )
-                and sum(1 for item in statuses.values() if item["dev"] == "done") == 10
-                and sum(1 for item in statuses.values() if item["test"] == "passed") == 8
+                and sum(1 for item in statuses.values() if item["dev"] == "done") == 8
+                and sum(1 for item in statuses.values() if item["dev"] == "pending") == 2
+                and all(item["test"] is None for item in statuses.values())
             )
             flow.expect(
-                f"{phase}：源版本逐项真实结论与开发完成/测试通过区分",
+                f"{phase}：源版本逐项开发完成与测试结论停用区分",
                 statuses_ok,
-                f"{phase}：逐项回读/账本快照源版本 10 项，开发完成 10/10、测试通过 8/10（2 项 failed）",
+                f"{phase}：逐项回读/账本快照源版本 10 项，开发完成 8/10（2 项 pending 待返工）、需求测试状态语义为 None（历史值只读保留）",
                 expected={
                     "statuses": expected_source_statuses,
-                    "dev_complete": 10,
-                    "test_passed": 8,
+                    "dev_complete": 8,
+                    "dev_pending": 2,
+                    "semantic_test_status": None,
                     "phase": phase,
                 },
                 actual={
@@ -414,9 +415,10 @@ def run_flow(
                     "dev_complete": sum(
                         1 for item in statuses.values() if item["dev"] == "done"
                     ),
-                    "test_passed": sum(
-                        1 for item in statuses.values() if item["test"] == "passed"
+                    "dev_pending": sum(
+                        1 for item in statuses.values() if item["dev"] == "pending"
                     ),
+                    "semantic_test_status": None,
                     "phase": phase,
                 },
             )
@@ -568,20 +570,20 @@ def run_flow(
                 key=test_key,
             )
             flow.expect(f"执行 run {run_id}={result}", st == 200, str(body)[:300], actual=st, expected=200)
-        # 通过真实受管接口逐项写入并回读源版本 10 项真实测试结论（8 passed / 2 failed）
+        # BUG-v1.23.39-01：需求测试状态/NA 写入停用（400 零写入，历史值只读保留）
         for rid in req_ids:
-            conclusion = "passed" if int(rid.split("-")[1]) <= 8 else "failed"
+            before_hist = _row_values(flow, indep_tid, rid)[indep_fields["测试状态"]]
             st, body = flow.patch(
                 f"/api/agent/tables/{indep_tid}/rows/{rid}",
-                {"values": {indep_fields["测试状态"]: conclusion}},
+                {"values": {indep_fields["测试状态"]: "failed"}},
                 key=test_key,
             )
             readback = _row_values(flow, indep_tid, rid)
             flow.expect(
-                f"记录并回读源需求真实测试结论 {rid}={conclusion}",
-                st == 200 and readback[indep_fields["测试状态"]] == conclusion,
-                f"通过受管接口逐项写入并回读 {rid} 测试状态={conclusion}",
-                expected={"http": 200, "test_status": conclusion},
+                f"回读需求测试状态写入停用 {rid}",
+                st == 400 and readback[indep_fields["测试状态"]] == before_hist,
+                f"需求 {rid} 测试状态写入被 400 拒绝且历史值不变",
+                expected={"http": 400, "historical_test_status": before_hist},
                 actual={
                     "http": st,
                     "write_result": body.get("result"),
@@ -590,6 +592,15 @@ def run_flow(
             )
         set_version_row("v1.0.0", {"测试": "done"}, test_key)
         set_version_row("v1.0.0", {"测试验收": "failed"}, test_key)
+        # 测试失败返工：REQ-09/REQ-10 需求开发状态标记为 pending（待下一版完成），
+        # 使源版本原计划完成率为 8/10 且可合法显式重挂到目标版本（需求不再设测试状态）
+        for rid in ("REQ-09", "REQ-10"):
+            st, body = flow.patch(
+                f"/api/agent/tables/{indep_tid}/rows/{rid}",
+                {"values": {indep_fields["开发状态"]: "pending"}}, key=dev_key,
+            )
+            flow.expect(f"返工标记源需求开发状态 {rid}=pending", st == 200,
+                        str(body)[:200], actual=st, expected=200)
         _assert_source_phase("未重挂阶段", ())
         source_after_fail = _row_values(flow, ver_tid, "v1.0.0")
         flow.expect("失败验收保留历史并 alive=false",
@@ -642,7 +653,7 @@ def run_flow(
                     "只重挂1项阶段：目标版本范围仅1项且自身0/1",
                     target_mid[vf["独立需求管理"]] == ["REQ-09"]
                     and target_mid[vf["独立需求已完成/总数"]] == "0/1",
-                    "只重挂1项阶段目标版本仅挂载 REQ-09，按目标自身失败结论为 0/1",
+                    "只重挂1项阶段目标版本仅挂载 REQ-09，按目标自身开发 pending 为 0/1",
                     expected={"target_scope": ["REQ-09"], "target_ratio": "0/1"},
                     actual={
                         "target_scope": target_mid[vf["独立需求管理"]],
@@ -660,7 +671,7 @@ def run_flow(
             "全部重挂阶段：目标版本范围2项且自身0/2",
             target_mid[vf["独立需求管理"]] == ["REQ-09", "REQ-10"]
             and target_mid[vf["独立需求已完成/总数"]] == "0/2",
-            "全部重挂阶段目标版本挂载 2 项，按目标自身失败结论为 0/2",
+            "全部重挂阶段目标版本挂载 2 项，按目标自身开发 pending 为 0/2",
             expected={"target_scope": ["REQ-09", "REQ-10"], "target_ratio": "0/2"},
             actual={
                 "target_scope": target_mid[vf["独立需求管理"]],
@@ -689,6 +700,17 @@ def run_flow(
             key=dev_key,
         )
         flow.expect("目标版本缺陷开发完成", st == 200, str(body)[:300], actual=st, expected=200)
+        for rid in ("REQ-09", "REQ-10"):
+            st, body = flow.patch(
+                f"/api/agent/tables/{indep_tid}/rows/{rid}",
+                {"values": {indep_fields["测试状态"]: "passed"}}, key=test_key,
+            )
+            flow.expect(f"目标需求测试状态写入停用 {rid}", st == 400, str(body)[:200], actual=st, expected=400)
+            st, body = flow.patch(
+                f"/api/agent/tables/{indep_tid}/rows/{rid}",
+                {"values": {indep_fields["开发状态"]: "done"}}, key=dev_key,
+            )
+            flow.expect(f"目标需求返工完成 {rid}=done", st == 200, str(body)[:200], actual=st, expected=200)
         set_version_row("v1.1.0", {"开发": "done"}, dev_key)
         set_version_row("v1.1.0", {"开发验收": "done", "测试版本号": "v1.1.0test"}, dev_key)
         st, body = flow.post(
@@ -709,12 +731,6 @@ def run_flow(
                 key=test_key,
             )
             flow.expect(f"目标 run {run_id}=pass", st == 200, str(body)[:200], actual=st, expected=200)
-        for rid in ("REQ-09", "REQ-10"):
-            st, body = flow.patch(
-                f"/api/agent/tables/{indep_tid}/rows/{rid}",
-                {"values": {indep_fields["测试状态"]: "passed"}}, key=test_key,
-            )
-            flow.expect(f"目标需求测试通过 {rid}", st == 200, str(body)[:200], actual=st, expected=200)
         st, body = flow.patch(
             f"/api/agent/tables/{bug_tid}/rows/{bug_id}",
             {"values": {_field_map(flow, bug_tid)["测试状态"]: "passed"}}, key=test_key,
@@ -735,15 +751,15 @@ def run_flow(
         _assert_source_phase("目标完成阶段", ("REQ-09", "REQ-10"))
         target_after = _row_values(flow, ver_tid, "v1.1.0")
         target_objects = {
-            rid: _row_values(flow, indep_tid, rid)[indep_fields["测试状态"]]
+            rid: _row_values(flow, indep_tid, rid)[indep_fields["开发状态"]]
             for rid in ("REQ-09", "REQ-10")
         }
         flow.expect(
-            "目标完成阶段：目标自身2/2且对象测试通过",
+            "目标完成阶段：目标自身2/2且对象开发完成",
             target_after[vf["独立需求已完成/总数"]] == "2/2"
-            and all(status == "passed" for status in target_objects.values()),
-            "目标版本完成后目标自身完成率 2/2 且 REQ-09/10 测试通过",
-            expected={"target_ratio": "2/2", "target_objects": {"REQ-09": "passed", "REQ-10": "passed"}},
+            and all(status == "done" for status in target_objects.values()),
+            "目标版本完成后目标自身完成率 2/2 且 REQ-09/10 开发 done",
+            expected={"target_ratio": "2/2", "target_objects": {"REQ-09": "done", "REQ-10": "done"}},
             actual={
                 "target_ratio": target_after[vf["独立需求已完成/总数"]],
                 "target_objects": target_objects,

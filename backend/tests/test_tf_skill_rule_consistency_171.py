@@ -136,7 +136,7 @@ def test_171_rules_mapping_and_skill_docs_consistent() -> None:
     assert "源版清单为空时按 R-STAGE-018 回退" in test_plan_md
     assert "不读取旧 `project_inits` 设备/入口/联测作为阻断" in test_plan_md
     test_check_md = (ROOT / "skills/tf-test-check/SKILL.md").read_text(encoding="utf-8")
-    assert "以只读有效范围视图校验对象测试状态闭环" in test_check_md
+    assert "以只读有效范围视图校验缺陷对象测试状态闭环" in test_check_md
     assert "dry-run 与 apply" in test_check_md
     dev_check_md = (ROOT / "skills/tf-dev-check/SKILL.md").read_text(encoding="utf-8")
     assert "不因遗留旧 `managed_pilot` 自动封版" in dev_check_md and "显式 `--seal`" in dev_check_md
@@ -367,36 +367,43 @@ def test_171_test_check_object_closure_check_modes_and_exclusions() -> None:
             assert path == "/api/projects/p171/versions/v1.0.0/progress"
             return self.payload
 
-    def payload(objects, mode="board8"):
-        return {"result": "success", "data": {"mode": mode, "objects": objects, "bugs": {"objects": []}}}
+    def payload(objects, bugs=None, mode="board8"):
+        return {"result": "success", "data": {
+            "mode": mode, "objects": objects, "bugs": {"objects": bugs or []},
+        }}
 
+    # BUG-v1.23.39-01：需求对象不再设测试状态、不参与⑥闭环；仅缺陷进入对象测试闭环
+    reqs = [
+        {"kind": "indep", "row_id": "REQ-1", "dev_status": "done", "test_status": "failed", "effective_scope": True},
+        {"kind": "dep", "row_id": "DEP-1", "dev_status": "done", "test_status": "pending", "effective_scope": True},
+    ]
     good = [
-        {"kind": "indep", "row_id": "REQ-1", "dev_status": "done", "test_status": "passed", "effective_scope": True},
-        {"kind": "dep", "row_id": "DEP-1", "dev_status": "done", "test_status": "na",
+        {"kind": "bug", "row_id": "BUG-1", "dev_status": "done", "test_status": "passed", "effective_scope": True},
+        {"kind": "bug", "row_id": "BUG-NA", "dev_status": "done", "test_status": "na",
          "na_kind": "valid", "na_missing": [], "na_round_valid": True, "effective_scope": True},
-        {"kind": "dep", "row_id": "DEP-H", "dev_status": "done", "test_status": "na",
+        {"kind": "bug", "row_id": "BUG-H", "dev_status": "done", "test_status": "na",
          "na_kind": "historical", "na_missing": [], "na_round_valid": True, "effective_scope": True},
-        {"kind": "dep", "row_id": "DEP-OUT", "dev_status": "pending", "test_status": "pending",
+        {"kind": "bug", "row_id": "BUG-OUT", "dev_status": "pending", "test_status": "pending",
          "effective_scope": False},
     ]
-    problems, info = module._object_closure_check(FakeClient(payload(good)), "v1.0.0")
+    problems, info = module._object_closure_check(FakeClient(payload(reqs, good)), "v1.0.0")
     assert problems == [] and info["mode"] == "board8" and info["effective_objects_checked"] == 3
 
     bad = [
-        {"kind": "indep", "row_id": "REQ-1", "dev_status": "done", "test_status": "passed", "effective_scope": True},
         {"kind": "bug", "row_id": "BUG-1", "dev_status": "done", "test_status": "pending", "effective_scope": True},
-        {"kind": "dep", "row_id": "DEP-2", "dev_status": "done", "test_status": "na",
+        {"kind": "bug", "row_id": "BUG-2", "dev_status": "done", "test_status": "na",
          "na_kind": "invalid", "na_missing": ["测试不适用理由"], "na_round_valid": False, "effective_scope": True},
     ]
-    problems, info = module._object_closure_check(FakeClient(payload(bad)), "v1.0.0")
+    problems, info = module._object_closure_check(FakeClient(payload(reqs, bad)), "v1.0.0")
     assert any("BUG-1" in item for item in problems)
-    assert any("DEP-2" in item and "na" in item for item in problems)
+    assert any("BUG-2" in item and "na" in item for item in problems)
+    assert not any("REQ-1" in item or "DEP-1" in item for item in problems)
     assert len(problems) == 2
     # 旧契约不误套双状态对象闭环
-    problems, info = module._object_closure_check(FakeClient(payload([], mode="legacy")), "v1.0.0")
+    problems, info = module._object_closure_check(FakeClient(payload([], [], mode="legacy")), "v1.0.0")
     assert problems == [] and info["skipped"] is True
     source = (script_dir / "tf_test_check.py").read_text(encoding="utf-8")
-    assert "_object_closure_check" in source and "有效范围对象测试状态闭环" in source
+    assert "_object_closure_check" in source and "有效范围缺陷测试状态闭环" in source
 
 
 def test_171_dev_check_seal_rule_identity_vs_legacy() -> None:

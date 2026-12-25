@@ -83,7 +83,7 @@ def _end_source(db, fids):
 
 def test_bug_119_c04_carryover_not_double_counted(tmp_path, monkeypatch):
     client, db, keys, fids = _env(tmp_path, monkeypatch)
-    dev_key, test_key = keys["dev"], keys["test"]
+    dev_key = keys["dev"]
     try:
         _end_source(db, fids)
         _create_version(client, dev_key, "v1.1.0")
@@ -101,10 +101,6 @@ def test_bug_119_c04_carryover_not_double_counted(tmp_path, monkeypatch):
             assert client.patch(
                 f"/api/agent/tables/{table}/rows/{row}",
                 json={"values": {f["开发状态"]: "done"}}, headers=_h(dev_key),
-            ).status_code == 200
-            assert client.patch(
-                f"/api/agent/tables/{table}/rows/{row}",
-                json={"values": {f["测试状态"]: "passed"}}, headers=_h(test_key),
             ).status_code == 200
         vf = fids["t-ver"]
         src = client.get("/api/tables/t-ver/rows/v1.0.0").json()["row"]["values"]
@@ -124,28 +120,27 @@ def test_bug_119_c05_stale_or_unmounted_carryover_rejected(tmp_path, monkeypatch
         tmp_path, monkeypatch,
         version_done=("开发", "开发验收", "测试", "测试验收"),
     )
-    dev_key, test_key = keys["dev"], keys["test"]
+    dev_key = keys["dev"]
     try:
-        # 其余对象闭环，仅 REQ-1 未闭环
+        # BUG-v1.23.39-01：⑥/发布对象测试闭环只校验缺陷；需求历史测试状态不再阻断。
+        # 其余对象先满足开发完成；BUG-1 为待闭环缺陷，用有效顺延豁免。
         for table, row, f in (
-            ("t-dep", "DEP-1", fids["t-dep"]), ("t-bug", "BUG-1", fids["t-bug"]),
+            ("t-indep", "REQ-1", fids["t-indep"]),
+            ("t-dep", "DEP-1", fids["t-dep"]),
         ):
             assert client.patch(
                 f"/api/agent/tables/{table}/rows/{row}",
                 json={"values": {f["开发状态"]: "done"}}, headers=_h(dev_key),
             ).status_code == 200
-            assert client.patch(
-                f"/api/agent/tables/{table}/rows/{row}",
-                json={"values": {f["测试状态"]: "passed"}}, headers=_h(test_key),
-            ).status_code == 200
+        # 缺陷开发 done 但测试 pending（未闭环）；必须由有效顺延豁免
         assert client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-1",
-            json={"values": {fids["t-indep"]["开发状态"]: "done"}}, headers=_h(dev_key),
+            "/api/agent/tables/t-bug/rows/BUG-1",
+            json={"values": {fids["t-bug"]["开发状态"]: "done"}}, headers=_h(dev_key),
         ).status_code == 200
         _create_version(client, dev_key, "v1.1.0")
         carry = client.post(
             f"/api/agent/projects/{PROJECT}/versions/v1.0.0/carry-over",
-            json={"target_version": "v1.1.0", "object_id": "REQ-1", "reason": "未测试"},
+            json={"target_version": "v1.1.0", "object_id": "BUG-1", "reason": "未闭环"},
             headers=_h(dev_key),
         )
         assert carry.status_code == 200, carry.text
@@ -161,7 +156,7 @@ def test_bug_119_c05_stale_or_unmounted_carryover_rejected(tmp_path, monkeypatch
                 "SELECT data FROM row_records WHERE table_id='t-ver' AND id='v1.1.0'"
             ).fetchone()
             data = json.loads(row[0])
-            data[fids["t-ver"]["独立需求管理"]] = []
+            data[fids["t-ver"]["关联的已知bug"]] = []
             conn.execute(
                 "UPDATE row_records SET data=? WHERE table_id='t-ver' AND id='v1.1.0'",
                 (json.dumps(data, ensure_ascii=False),),
@@ -174,29 +169,44 @@ def test_bug_119_c05_stale_or_unmounted_carryover_rejected(tmp_path, monkeypatch
             json={}, headers=_h(dev_key),
         )
         assert pre2.status_code == 400, pre2.text
-        # 目标版本恢复挂载，源对象先 passed 再 failed 回流，过期顺延应拒绝
+        # 目标版本恢复挂载，源缺陷先 passed 再 failed 回流，过期顺延应拒绝
         conn = sqlite3.connect(db)
         try:
             row = conn.execute(
                 "SELECT data FROM row_records WHERE table_id='t-ver' AND id='v1.1.0'"
             ).fetchone()
             data = json.loads(row[0])
-            data[fids["t-ver"]["独立需求管理"]] = ["REQ-1"]
+            data[fids["t-ver"]["关联的已知bug"]] = ["BUG-1"]
             conn.execute(
                 "UPDATE row_records SET data=? WHERE table_id='t-ver' AND id='v1.1.0'",
                 (json.dumps(data, ensure_ascii=False),),
             )
+            row = conn.execute(
+                "SELECT data FROM row_records WHERE table_id='t-bug' AND id='BUG-1'"
+            ).fetchone()
+            bug = json.loads(row[0])
+            bug[fids["t-bug"]["测试状态"]] = "passed"
+            conn.execute(
+                "UPDATE row_records SET data=? WHERE table_id='t-bug' AND id='BUG-1'",
+                (json.dumps(bug, ensure_ascii=False),),
+            )
             conn.commit()
         finally:
             conn.close()
-        assert client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-1",
-            json={"values": {fids["t-indep"]["测试状态"]: "passed"}}, headers=_h(test_key),
-        ).status_code == 200
-        assert client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-1",
-            json={"values": {fids["t-indep"]["测试状态"]: "failed"}}, headers=_h(test_key),
-        ).status_code == 200
+        conn = sqlite3.connect(db)
+        try:
+            row = conn.execute(
+                "SELECT data FROM row_records WHERE table_id='t-bug' AND id='BUG-1'"
+            ).fetchone()
+            bug = json.loads(row[0])
+            bug[fids["t-bug"]["测试状态"]] = "failed"
+            conn.execute(
+                "UPDATE row_records SET data=? WHERE table_id='t-bug' AND id='BUG-1'",
+                (json.dumps(bug, ensure_ascii=False),),
+            )
+            conn.commit()
+        finally:
+            conn.close()
         pre3 = client.post(
             f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
             json={}, headers=_h(dev_key),
@@ -248,8 +258,13 @@ def test_bug_119_c07_unlink_on_dual_state_board8(tmp_path, monkeypatch):
 
 
 def test_bug_120_cli_docs_fields_traceability_closure():
-    skills = sorted(p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir())
-    assert len(skills) == 13
+    available = {p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir()}
+    skills = sorted({
+        "tf-bug-link-case", "tf-create-case", "tf-dev-check", "tf-dev-implement",
+        "tf-dev-plan", "tf-init", "tf-lifecycle", "tf-register", "tf-release",
+        "tf-test-check", "tf-test-implement", "tf-test-plan", "tf-work",
+    })
+    assert set(skills) <= available
     tokens = ("双状态", "显式顺延", "board@8", "旧契约")
     for skill in skills:
         script = next((REPO_ROOT / "skills" / skill / "scripts").glob("tf_*.py"))

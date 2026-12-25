@@ -1089,8 +1089,6 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
             dep.fid("影响面"): impact,
             dep.fid(dep_field): dep_default,
         }
-        if _is_dual(dep) and dep.fid("测试状态", required=False):
-            values[dep.fid("测试状态")] = "pending"
         affected_id = dep.fid("受影响条款", required=False)
         if affected_id:
             values[affected_id] = affected
@@ -1144,8 +1142,6 @@ def _requirement_plan(item: dict, tables: dict, reserved: set[tuple[str, str]]) 
         acceptance_id = indep.fid(dev_field, required=False)
         if acceptance_id:
             values[acceptance_id] = "pending"
-        if _is_dual(indep) and indep.fid("测试状态", required=False):
-            values[indep.fid("测试状态")] = "pending"
         reserved.add(("indep", target_id))
         expected = {"编号": target_id, "条款": clause, dev_field: "pending"}
         return {

@@ -16,9 +16,11 @@ import { CaseProgressView } from "./CaseProgressView";
 import {
   deploymentForTarget,
   deploymentSummary,
+  releaseListSummary,
   versionReleaseFacts,
   type DisplayContext,
 } from "../release-history";
+import { KpiStrip } from "./KpiStrip";
 
 function ReleaseChip({ value, mini = false }: { value: unknown; mini?: boolean }) {
   return (
@@ -37,24 +39,32 @@ function Chevron() {
 }
 
 export function VersionManagement({
+  projectId,
   versions,
   latest,
   filter,
   version,
   data,
   overview,
+  overviewLoading,
+  overviewError,
+  onRetryOverview,
   health,
   identityModel,
   contract,
   onFilterChange,
   onOpenVersion,
 }: {
+  projectId: string;
   versions: Row[];
   latest: string | null;
   filter: string;
   version: Row | null;
   data: WorkspaceData | null;
   overview: ProjectOverview | null;
+  overviewLoading?: boolean;
+  overviewError?: string | null;
+  onRetryOverview?: () => void;
   health: Health | null;
   identityModel?: boolean | null;
   contract?: string | null;
@@ -80,6 +90,13 @@ export function VersionManagement({
 
   return (
     <div className="page-workspace">
+      <KpiStrip
+        projectId={projectId}
+        overview={overview}
+        loading={overviewLoading}
+        error={overviewError}
+        onRetry={onRetryOverview}
+      />
       <div className="card page-card">
         <div className="table-toolbar">
           <span className="toolbar-label">版本</span>
@@ -125,6 +142,7 @@ export function VersionManagement({
                   // BUG-v1.23.17-01：用例清单（设计清单）与 run 执行进度分离展示，避免二灯后显示 0/0。
                   const caseInfo = caseProgress(row);
                   const releaseFacts = versionReleaseFacts(row, data, displayContext);
+                  const releaseSummary = releaseListSummary(releaseFacts, allDeployments, row.id);
                   const found = Number(valueOf(row, "-v-found-count") ?? 0);
                   const owner = valueOf(row, "-v-owner");
                   const note = valueOf(row, "-v-note");
@@ -159,9 +177,9 @@ export function VersionManagement({
                         >
                           <ReleaseChip value={status} />
                           <span className={condition ? "cond-yes" : "quiet"}>发布条件 {conditionLabel(condition)}</span>
-                          <span className="release-history-line">历史正式发布 <b>{releaseFacts.historical.label}</b></span>
-                          <span className="delivery-line">交付记录 <b>{releaseFacts.delivery.label}</b></span>
-                          <span className="deployment-line">当前部署 <b>{allDeployments.label}</b></span>
+                          {releaseSummary ? (
+                            <span className="release-summary">{releaseSummary}</span>
+                          ) : null}
                         </span>
                       </td>
                       <td data-label="范围">

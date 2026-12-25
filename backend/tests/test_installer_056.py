@@ -1,6 +1,6 @@
 """056：技能一键安装脚本。
 
-十三个独立技能 + `scripts/install-skills.sh`：一条命令装齐、目标目录由调用者决定、
+十五个独立技能 + `scripts/install-skills.sh`：一条命令装齐、目标目录由调用者决定、
 重复安装即升级、不带缓存。
 """
 
@@ -17,7 +17,8 @@ EXPECTED = (
     "tf-dev-plan", "tf-dev-implement", "tf-dev-check",
     "tf-test-plan", "tf-test-implement", "tf-test-check",
     "tf-register", "tf-release", "tf-lifecycle", "tf-init", "tf-work",
-    "tf-create-case", "tf-bug-link-case",
+    "tf-create-case", "tf-bug-link-case", "tf-two-agent-lead",
+    "tf-rule-consistency",
 )
 
 
@@ -29,7 +30,7 @@ def _run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
 
 
 def test_nine_independent_skills_exist() -> None:
-    """056/096-FR-001：十三个技能目录各自带 SKILL.md 与脚本。"""
+    """056/096-FR-001：十五个技能目录各自带 SKILL.md 与脚本。"""
     for name in EXPECTED:
         assert (SKILLS / name / "SKILL.md").is_file(), name
         assert any((SKILLS / name / "scripts").glob("*.py")), name
@@ -41,7 +42,7 @@ def test_merged_package_removed() -> None:
 
 
 def test_install_all_into_target(tmp_path: Path) -> None:
-    """056/096-US1-AS1：一条命令装出十三个技能目录。"""
+    """056/096-US1-AS1：一条命令装出十五个技能目录。"""
     result = _run(str(tmp_path))
     assert result.returncode == 0, result.stderr
     installed = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
@@ -134,7 +135,7 @@ def test_install_removes_retired_release_status(tmp_path: Path) -> None:
 
 
 def test_install_includes_case_skills_and_register_locates_them(tmp_path: Path) -> None:
-    """096-A3：安装13个技能，tf-register 能在安装目标内找到两个用例技能脚本。"""
+    """096-A3：安装15个技能，tf-register 能在安装目标内找到两个用例技能脚本。"""
     result = _run(str(tmp_path))
     assert result.returncode == 0, result.stderr
     for name in ("tf-create-case", "tf-bug-link-case"):

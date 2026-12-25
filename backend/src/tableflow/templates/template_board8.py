@@ -150,7 +150,8 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 "boolean",
                 {"default": True, "constraints": {"required": True}},
             ))
-            # 144：原计划进度按真实完成/测试通过结论独立计算，不随顺延/重挂载改变。
+            # BUG-v1.23.39-01：需求对象不再设测试状态，需求完成按开发状态 done 判定；
+            # 测试结论只落在用例/缺陷。缺陷相关计算字段仍按缺陷测试状态 passed 判定。
             progress_map = {
                 "独立需求已完成/总数": "indep",
                 "独立需求是否完成": "indep",
@@ -162,20 +163,16 @@ def build_tables(table_prefix: str, field_prefix: str) -> list[dict]:
                 key = progress_map.get(name)
                 if key is not None and isinstance(options, dict):
                     opts = copy.deepcopy(options)
-                    dev_fid, test_fid = new_ids_by_kind[key]
+                    dev_fid, _test_fid = new_ids_by_kind[key]
+                    # 144/131/132 原计划进度语义保留（源版本首次结论快照），完成口径改为开发状态 done
+                    opts.pop("where", None)
+                    opts.pop("field_id", None)
+                    opts.pop("equals", None)
                     opts["progress"] = {
                         "mode": "original_plan",
                         "dev_field_id": dev_fid,
-                        "test_field_id": test_fid,
                         "dev_done_values": ["done"],
-                        "test_passed": "passed",
-                        "test_resolved": ["passed", "failed", "na"],
                     }
-                    if name.endswith("是否完成"):
-                        opts["field_id"] = test_fid
-                        opts["equals"] = "passed"
-                    else:
-                        opts["where"] = {"field_id": test_fid, "equals": "passed"}
                     options = opts
                 updated_fields.append((fid, name, ftype, options))
             table["fields"] = updated_fields

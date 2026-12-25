@@ -791,19 +791,8 @@ def analyze_context(repo_root: Path, context: dict, changes: list[str] | None = 
             "case_ids": [c["id"] for c in item_cases],
             "depth_policy": "high_risk_six_directions" if level == "high" else "basic_risk_matched",
         }
-        # deterministic existing consistency errors
-        if item["type"] == "indep" and not any(
-            item["id"] in (c.get("sources", {}).get("indep") or []) for c in selected_cases
-        ):
-            deterministic_errors.append({
-                "category": "deterministic_error", "type": "deterministic_error",
-                "code": "spec_without_source_case",
-                "basis": f"既有第二灯确认校验：独立规格 {item['id']} 至少一条来源用例",
-                "locator": f"spec/{item['id']}",
-                "responsible_party": "测试 Agent（按既有确认校验补来源用例）",
-                "suggested_action": "通过 tf-create-case 为规格补充来源用例；报告不自动创建/改写用例",
-                "blocking_write": True, "new_gate": False, "blocking": False,
-            })
+        # BUG-v1.23.39-01：需求不再设测试状态；不再把“独立规格缺来源用例”作为既有确认
+        # 确定性错误（测试设计按需显式选例），仅保留为覆盖分析中的普通缺口/评审提示。
         rule_items = _rule_evidence(item, rules, mapping)
         item_note["rule_evidence"] = rule_items
         rule_evidence.extend(rule_items)

@@ -35,7 +35,8 @@ def _closed_seed(seed, f):
     dep[df["测试状态"]] = "passed"
     bug = tables["t-bug"]["rows"][0]["values"]
     bug[bf["开发状态"]] = "done"
-    bug[bf["测试状态"]] = "passed"
+    # BUG-v1.23.39-01：需求测试状态不再参与⑥/发布闭环，用未闭环缺陷保持预检应拒绝场景
+    bug[bf["测试状态"]] = "failed"
     vv[vf["独立需求管理"]] = ["REQ-1", "REQ-2"]
     vv[vf["依赖需求管理"]] = ["DEP-1"]
     vv[vf["关联的已知bug"]] = ["BUG-1"]

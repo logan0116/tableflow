@@ -1,0 +1,6 @@
+用例 001-AR-C04：不带json时纯文本输出不变
+有任务 stdout:
+[ ] 1 buy milk
+[ ] 2 write demo
+exit: 0
+空存储 stdout: (empty) exit: 0

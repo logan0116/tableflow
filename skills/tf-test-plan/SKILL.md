@@ -1,6 +1,6 @@
 ---
 name: tf-test-plan
-description: "场景5（087/089/170）：推进版本第 2 节点「测试设计」（身份模型项目由测试 Agent 执行；①③④归开发、②⑤⑥归测试，开发只读；旧契约保留兼容）。tf-test-plan内部调用/包含tf-create-case；把已有用例写入显式版本设计清单`版本.用例清单`（→case），不派生case、不创建run（run只属于测试阶段）。纳入版本规格来源case、显式--link-case、--reuse-from源版本清单、版本关联的已知bug的全部关联用例；第四灯开发验收done后拒绝追加；四灯前追加时第二灯保持done、第三/四灯退回todo。170-AR 新增只读风险驱动覆盖矩阵/缺口报告、第二灯设计评审三类分层（不新增强制阻断）与变化后受影响设计重分析/复用建议，沿用现有字段/规则/规格/清单，不新增第二数据源或 test-plan.md。触发词：tf-test-plan、测试设计、版本用例清单、关联用例、第四灯门禁、第2节点、覆盖矩阵、缺口报告、设计评审、受影响重分析。"
+description: "场景5（087/089/170）：推进版本第 2 节点「测试设计」（身份模型项目由测试 Agent 执行；①③④归开发、②⑤⑥归测试，开发只读；旧契约保留兼容）。tf-test-plan内部调用/包含tf-create-case；把已有用例写入显式版本设计清单`版本.用例清单`（→case），不派生case、不创建run（run只属于测试阶段）。BUG-v1.23.39-01：需求对象不再设测试状态，不因需求状态自动全量纳入来源用例；仅按需纳入显式--link-case、--reuse-from源版本清单与版本关联的已知bug的全部关联用例；第四灯开发验收done后拒绝追加；四灯前追加时第二灯保持done、第三/四灯退回todo。170-AR 新增只读风险驱动覆盖矩阵/缺口报告、第二灯设计评审三类分层（不新增强制阻断）与变化后受影响设计重分析/复用建议，沿用现有字段/规则/规格/清单，不新增第二数据源或 test-plan.md。触发词：tf-test-plan、测试设计、版本用例清单、关联用例、第四灯门禁、第2节点、覆盖矩阵、缺口报告、设计评审、受影响重分析。"
 ---
 
 # tf-test-plan：版本用例清单（测试设计；测试 Agent）
@@ -9,13 +9,13 @@ description: "场景5（087/089/170）：推进版本第 2 节点「测试设计
 
 ## 关键约束
 
-- **内部调用 tf-create-case**：Agent 在 `tf-test-plan` 流程内部按 `tf-create-case` 说明，为版本关联规格/场景设计并记录用例；不再从`spec.md`直接派生case；没有来源用例时脚本拒绝并提示先用 create-case。
+- **内部调用 tf-create-case**：Agent 在 `tf-test-plan` 流程内部按 `tf-create-case` 说明，为版本关联规格/场景设计并记录用例；不再从`spec.md`直接派生case；BUG-v1.23.39-01 起需求来源用例不自动全量纳入，也不因无来源用例阻断②；仅按需显式选例/复用/缺陷关联用例。
 - **显式清单**：版本的用例设计清单是`版本.用例清单`（relation→case）；`版本.测试用例`（relation→run）只用于测试阶段实施。
-- **纳入范围**：
-  - 版本`独立需求管理`/`依赖需求管理`来源的已有case（按case的来源字段自动纳入）；
-  - 显式`--link-case`指定的已有case（可来自未挂本版本的独立需求，B5-52）；
+- **纳入范围（BUG-v1.23.39-01：不按需求状态全量重复纳入来源用例）**：
+  - 显式`--link-case`指定的本次变更/回归所需已有case（可来自未挂本版本的独立需求，B5-52）；
   - `--reuse-from`源版本用例清单（可用`--case`过滤；源版清单为空时按 R-STAGE-018 回退读取源版`测试用例`执行编号提取用例号，只复用清单不带结果/证据）；
   - 版本`关联的已知bug`的全部`bug.关联用例`（bug登记必有全部关联用例；缺用例视为数据损坏并拒绝）；
+  - 不再自动纳入版本独立需求/依赖需求来源的全部case，也不因需求历史测试状态非 passed 自动编排全量重测；未显式选例时可按需保留空清单推进②（④/⑤有范围时的清单非空校验另行执行）；
   - 不自动纳入无关case。
 - **第四灯门禁**：只看`版本.开发验收=done`：
   - `done`后拒绝向版本追加新case（测试版本清单已闭合）；
@@ -36,7 +36,7 @@ description: "场景5（087/089/170）：推进版本第 2 节点「测试设计
 - **覆盖维度（10 类）与三态**：业务规则、验收条件、异常分支、边界、状态组合、生命周期、跨对象/跨版本、历史数据、失败恢复、界面实际可用性；每维明确 `covered`/`gap`/`insufficient_evidence`/`not_applicable` 与理由/定位/建议；适用且有具体断言的可核对用例才算已覆盖，空泛/仅路径关联按证据不足，不适用不列缺口；不以用例数量或覆盖百分比作唯一质量门禁。
 - **覆盖矩阵与缺口报告**：矩阵行回链风险/维度/规格或规则/验收条件/已有用例/证据/定位；缺口报告明细列出缺覆盖、证据不足、重复/近似用例、无效/断链引用、适用范围不明并给建议动作；同一用例多引用标注主来源/关系；不自动改写/创建/删除用例，不伪造覆盖，不自动改写规则追踪映射。
 - **第二灯设计评审三类分层**：`deterministic_errors`（仅既有已确认的格式/来源/清单/引用一致性错误等；保留 `blocking_write=true` 表示既有校验，`new_gate=false`）、`agent_review_risks`（高风险覆盖薄弱、证据可判定性不足、重复/近似、规则证据弱等，需 Agent/人工复核，`blocking=false`）、`user_decisions`（口径冲突/待确认/取舍/是否接受风险，列出候选/影响/需拍板点，需用户决定，`blocking=false`），互不混淆。
-- **第一阶段不新增强制阻断**：覆盖缺口与风险提示仅报告/评审提示，不阻断清单写入或第二灯推进；既有已确认校验（唯一来源、每份独立规格至少一条来源用例、已知缺陷全部关联用例纳入、第四灯 done 冻结/授权调整等）保持不变；未来若新增阻断须另提具体规则、影响与回退方案并经用户确认。
+- **第一阶段不新增强制阻断**：覆盖缺口与风险提示仅报告/评审提示，不阻断清单写入或第二灯推进；既有已确认校验（唯一来源、已知缺陷全部关联用例纳入、第四灯 done 冻结/授权调整等）保持不变；BUG-v1.23.39-01 起不再要求每份独立规格来源用例入清单，不自动全量纳入需求来源用例；未来若新增阻断须另提具体规则、影响与回退方案并经用户确认。
 - **变化后重分析/复用**：覆盖新增需求、需求变更、历史缺陷、拆分、解除关联、范围调整、用例新增/修改/失效、测试责任变化、规则更新、清单变化；输出受影响规格/规则/维度/已有用例/新缺口与复用建议，优先复用已有具体可判定用例并保留来源关系，不强制重复新建、不自动改清单；冻结版本仅报告并沿用既有授权 `manifest/adjust` 的权限/预期修订/原因/审计/历史语义。
 - **职责边界与报告示例**：Agent/人工负责业务理解、风险分级、维度适用性、方法选择、设计质量与用户决策；脚本只做既有数据上的确定性统计/矩阵/定位/提示/既有规格结构前置校验与报告；帮助/docstring/提示词一致；完整方法、报告 JSON 示例与旧契约兼容说明见 [references/risk-coverage-guide.md](references/risk-coverage-guide.md)，测试 Agent 提示词见 [references/test-agent-test-plan-prompt.md](references/test-agent-test-plan-prompt.md)；59 条 `path_only` 治理评估及另立规则覆盖质量提升专项的建议见 `docs/proposals/rule-test-traceability-path-only-assessment.md`。
 - **报告核心字段**（JSON 输出）：`data_sources`、`risk_levels`、`risk_analysis`、`high_risk_domains`、`risk_tips`、`coverage_dimensions`、`dimension_applicability`、`coverage_matrix`、`gap_report`、`duplicate_cases`、`invalid_references`、`review_checklist`、`deterministic_errors`、`agent_review_risks`、`user_decisions`、`reanalysis`（含 `reuse_suggestions`）、`non_blocking`、`new_blocking_gate`、`responsibility_boundary`、`writes=[]`、`errors=[]`；分析入口可重复运行、只读、不产生 `test-plan.md`/新字段。
@@ -47,7 +47,7 @@ description: "场景5（087/089/170）：推进版本第 2 节点「测试设计
 export TF_BASE=http://localhost:8090 TF_PROJECT=tableflow2 TF_API_KEY=...
 # 预览
 python3 scripts/tf_test_plan.py --version v1.20.8 --dry-run
-# 关联（自动来源case + bug用例 + 显式/复用）
+# 关联（显式link-case + 已知缺陷用例 + 复用；不自动全量纳入需求来源用例）
 python3 scripts/tf_test_plan.py --version v1.20.8 --link-case 087-US1-AS1 --apply
 python3 scripts/tf_test_plan.py --version v1.20.8 --reuse-from v1.20.7 --apply
 ```
@@ -77,7 +77,7 @@ python3 scripts/tf_test_plan.py --version v1.20.8 --reuse-from v1.20.7 --apply
 
 ## 146-AR 清单安全追加与授权调整边界
 
-- ④前普通追加（`--link-case`/来源自动纳入/`--reuse-from`）只做新增：服务端在写事务内基于最新清单安全合并旧快照，保留原有成员顺序并把新增项按提交顺序追加到末尾；不得整单覆盖丢失已加入成员。
+- ④前普通追加（`--link-case`/`--reuse-from`/已知缺陷关联用例）只做新增：服务端在写事务内基于最新清单安全合并旧快照，保留原有成员顺序并把新增项按提交顺序追加到末尾；不得整单覆盖丢失已加入成员。
 - 删除/重排/替换现有成员或旧快照尝试删除会被普通入口拒绝（409 `manifest_append_only`）且零写入；重复追加/无实际新增重放幂等成功且不产生业务变更、写审计、退灯或代次变化。
 - 仅实际新增时由服务端同事务退回「开发」「开发验收」为 `todo` 一次，`测试设计` 保持 `done`；拒绝/冲突不退灯。
 - ④开发验收 `done` 或已封版后普通追加一律拒绝（含新成员/重复/空新增/旧快照），原清单与证据保留；显式变更必须走独立授权清单调整受管命令 `POST /api/agent/projects/{project}/versions/{version}/manifest/adjust`（action `version.manifest.adjust`）：仅当前测试责任的测试 Agent、非空 `reason`、整数 `expected_revision`（当前清单业务变更修订，冲突返回 409 `revision_conflict`）、`cases` 完整目标清单（可增删改序），独立审计/历史；冻结后授权调整会重新退回③④待复核。

@@ -285,10 +285,17 @@ def object_first_snapshot_for(
     fallback_dev: Any = None,
     fallback_test: Any = None,
     object_kind: str | None = None,
+    dev_based: bool = False,
 ) -> dict[str, Any] | None:
     rows = rows_for_object(conn, project_id, source_version, table_id, object_id)
     if rows:
         return first_snapshot_from_row(rows[0])
+    # BUG-v1.23.39-01：需求对象不再有测试结论，首次结论快照按开发状态是否已开始/完成派生
+    # （历史测试状态仅只读，不用于触发或记录需求快照）。
+    if dev_based:
+        return derived_first_snapshot(
+            source_version, table_id, object_id, object_kind, fallback_dev, None
+        )
     if fallback_test in ("passed", "failed", "na", "doing"):
         return derived_first_snapshot(
             source_version, table_id, object_id, object_kind, fallback_dev, fallback_test

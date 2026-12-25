@@ -53,6 +53,15 @@ export function responsibilitySummary(identity: boolean): string {
   return identity ? IDENTITY_RESPONSIBILITY : "开发 1–4 灯，验收 5–6 灯";
 }
 
+/** 单灯责任主体展示：负责人名称与角色标签相同时只保留一份，避免“开发 Agent · 开发 Agent”。 */
+export function stageOwnerDisplay(roleLabel: string, ownerName: string): string {
+  const role = roleLabel.trim();
+  const owner = ownerName.trim();
+  if (!owner) return role;
+  if (owner === role || owner.startsWith(role)) return owner;
+  return `${role} · ${owner}`;
+}
+
 export function stageOwnerFallback(name: string | null | undefined, role: StageRole, identity: boolean): string {
   if (name) return name;
   if (identity) return "未指派";

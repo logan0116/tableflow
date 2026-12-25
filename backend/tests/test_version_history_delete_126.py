@@ -65,21 +65,29 @@ def _prepare_all_closed(client, keys, fids):
             json={"values": {f["开发状态"]: "done"}}, headers=_h(dev_key),
         )
         assert r.status_code == 200, r.text
-        r = client.patch(
-            f"/api/agent/tables/{table}/rows/{row}",
-            json={"values": {f["测试状态"]: "passed"}}, headers=_h(test_key),
-        )
-        assert r.status_code == 200, r.text
+    # BUG-v1.23.39-01：需求对象不再接受测试状态写入；需求完成按开发 done，缺陷登记测试状态
+    r = client.patch(
+        "/api/agent/tables/t-indep/rows/REQ-1",
+        json={"values": {fids["t-indep"]["测试状态"]: "passed"}}, headers=_h(test_key),
+    )
+    assert r.status_code == 400, r.text
+    r = client.patch(
+        "/api/agent/tables/t-bug/rows/BUG-1",
+        json={"values": {fids["t-bug"]["测试状态"]: "passed"}}, headers=_h(test_key),
+    )
+    assert r.status_code == 200, r.text
 
 
 def test_126_dropped_version_with_carryover_cannot_be_deleted_or_updated(make_env):
     client, db, keys, fids = make_env(
         version_done=("开发", "开发验收", "测试", "测试验收")
     )
-    dev_key, test_key = keys["dev"], keys["test"]
+    dev_key = keys["dev"]
     vfid, indep = fids["t-ver"], fids["t-indep"]
-    # 构造带顺延账本与范围的源版本：REQ-1 未闭环，先顺延到目标版本再关闭源版本
+    # 构造带顺延账本与范围的源版本：BUG-1 测试未闭环，先顺延到目标版本再关闭源版本
+    # （BUG-v1.23.39-01：需求对象不再设测试状态，⑥/发布闭环与顺延以缺陷为测试对象）
     for table, row, f in (
+        ("t-indep", "REQ-1", fids["t-indep"]),
         ("t-dep", "DEP-1", fids["t-dep"]),
         ("t-bug", "BUG-1", fids["t-bug"]),
     ):
@@ -87,22 +95,10 @@ def test_126_dropped_version_with_carryover_cannot_be_deleted_or_updated(make_en
             f"/api/agent/tables/{table}/rows/{row}",
             json={"values": {f["开发状态"]: "done"}}, headers=_h(dev_key),
         ).status_code == 200
-        assert client.patch(
-            f"/api/agent/tables/{table}/rows/{row}",
-            json={"values": {f["测试状态"]: "passed"}}, headers=_h(test_key),
-        ).status_code == 200
-    assert client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
-        json={"values": {indep["开发状态"]: "done"}}, headers=_h(dev_key),
-    ).status_code == 200
-    assert client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
-        json={"values": {indep["测试状态"]: "failed"}}, headers=_h(test_key),
-    ).status_code == 200
     _create_version(client, dev_key, "v1.1.0")
     carried = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/carry-over",
-        json={"target_version": "v1.1.0", "object_id": "REQ-1", "reason": "顺延"},
+        json={"target_version": "v1.1.0", "object_id": "BUG-1", "reason": "顺延"},
         headers=_h(dev_key),
     )
     assert carried.status_code == 200, carried.text
@@ -133,7 +129,7 @@ def test_126_dropped_version_with_carryover_cannot_be_deleted_or_updated(make_en
     ).json()["data"]["carry_overs"]
     assert after_ledger == before_ledger
     target = client.get("/api/tables/t-ver/rows/v1.1.0").json()["row"]["values"]
-    assert "REQ-1" in target[vfid["独立需求管理"]]
+    assert "BUG-1" in target[vfid["关联的已知bug"]]
     # PATCH 任意字段与批量写统一拒绝；历史保护先于字段校验；批量整批回滚
     owner_fid = vfid["负责人"]
     patched = client.patch(
@@ -170,7 +166,7 @@ def test_126_dropped_version_with_carryover_cannot_be_deleted_or_updated(make_en
     assert unlink.status_code in (400, 409), unlink.text
     carry2 = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/carry-over",
-        json={"target_version": "v1.1.0", "object_id": "REQ-1", "reason": "再次顺延"},
+        json={"target_version": "v1.1.0", "object_id": "BUG-1", "reason": "再次顺延"},
         headers=_h(dev_key),
     )
     assert carry2.status_code in (400, 409), carry2.text

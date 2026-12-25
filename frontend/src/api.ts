@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import type { WorkspaceData } from "./workspace-data";
 import { parseProjectIdentity, parseProjectInit } from "./read-state";
+import { parseBucketPayload, parseOverviewPayload } from "./overview-parse";
 
 const TIMEOUT_MS = 5000;
 
@@ -50,20 +51,42 @@ export function fetchTable(tableId: string): Promise<TableResponse> {
   return getJson<TableResponse>(`/api/tables/${encodeURIComponent(tableId)}/table`);
 }
 
-export function fetchOverview(projectId: string): Promise<ProjectOverview> {
-  return getJson<ProjectOverview>(
-    `/api/projects/${encodeURIComponent(projectId)}/overview`,
-  );
+export async function fetchOverview(projectId: string): Promise<ProjectOverview> {
+  try {
+    const raw = await getJson<unknown>(
+      `/api/projects/${encodeURIComponent(projectId)}/overview`,
+    );
+    return parseOverviewPayload(raw);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new Error("项目概览响应不是有效 JSON");
+    }
+    if (error instanceof TypeError) {
+      throw new Error("项目概览网络连接失败，请重试");
+    }
+    throw error;
+  }
 }
 
 /** 069 修订：点击需求计数时按桶读取明细，条数与计数同源。 */
-export function fetchOverviewBucket(
+export async function fetchOverviewBucket(
   projectId: string,
   bucket: BucketName,
 ): Promise<BucketResponse> {
-  return getJson<BucketResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/overview/bucket/${bucket}`,
-  );
+  try {
+    const raw = await getJson<unknown>(
+      `/api/projects/${encodeURIComponent(projectId)}/overview/bucket/${bucket}`,
+    );
+    return parseBucketPayload(raw);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new Error("项目概览明细响应不是有效 JSON");
+    }
+    if (error instanceof TypeError) {
+      throw new Error("项目概览明细网络连接失败，请重试");
+    }
+    throw error;
+  }
 }
 
 export function fetchRow(tableId: string, rowId: string): Promise<RowDetailResponse> {

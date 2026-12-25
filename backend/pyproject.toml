@@ -1,6 +1,6 @@
 [project]
 name = "tableflow"
-version = "1.23.39"
+version = "1.23.42"
 description = "TableFlow 只读状态看板后端"
 requires-python = ">=3.11"
 dependencies = [

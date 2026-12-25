@@ -156,11 +156,23 @@ def _percent(numerator: int, denominator: int) -> float:
 def _build_scope_metrics(objects: list[dict[str, Any]]) -> dict[str, Any]:
     total = len(objects)
     dev_done = sum(1 for item in objects if item["dev_status_original"] == "done")
-    passed = sum(1 for item in objects if item["test_status_original"] == "passed")
-    failed = sum(1 for item in objects if item["test_status_original"] == "failed")
-    pending = sum(1 for item in objects if item["test_status_original"] in (None, "", "pending"))
-    doing = sum(1 for item in objects if item["test_status_original"] == "doing")
-    na_items = [item for item in objects if item["test_status_original"] == "na"]
+    dev_based = bool(objects) and all(
+        item.get("completion_basis") == "dev" for item in objects
+    )
+    if dev_based:
+        # BUG-v1.23.39-01：需求对象不再有测试状态，完成按其开发状态 done 判定；
+        # 测试结论只落在用例/缺陷（缺陷对象仍按测试状态 passed/有效 na 判定）。
+        passed = dev_done
+        failed = 0
+        pending = 0
+        doing = 0
+        na_items = []
+    else:
+        passed = sum(1 for item in objects if item["test_status_original"] == "passed")
+        failed = sum(1 for item in objects if item["test_status_original"] == "failed")
+        pending = sum(1 for item in objects if item["test_status_original"] in (None, "", "pending"))
+        doing = sum(1 for item in objects if item["test_status_original"] == "doing")
+        na_items = [item for item in objects if item["test_status_original"] == "na"]
     valid_na = [item for item in na_items if item["na_kind"] == "valid"]
     invalid_na = [item for item in na_items if item["na_kind"] == "invalid"]
     historical_na = [item for item in na_items if item["na_kind"] == "historical"]
@@ -170,12 +182,17 @@ def _build_scope_metrics(objects: list[dict[str, Any]]) -> dict[str, Any]:
     test_accept = objects[0].get("_version_test_accept") if objects else None
     runs_started = bool(objects[0].get("_version_runs")) if objects else False
     test_started = bool(
-        test_stage not in (None, "", "todo")
-        or test_accept not in (None, "", "todo")
-        or runs_started
-        or any(
-            item["test_status_original"] in ("passed", "failed", "na", "doing")
-            for item in objects
+        dev_based and total > 0
+    ) or bool(
+        not dev_based
+        and (
+            test_stage not in (None, "", "todo")
+            or test_accept not in (None, "", "todo")
+            or runs_started
+            or any(
+                item["test_status_original"] in ("passed", "failed", "na", "doing")
+                for item in objects
+            )
         )
     )
     if total == 0:
@@ -187,9 +204,14 @@ def _build_scope_metrics(objects: list[dict[str, Any]]) -> dict[str, Any]:
 
     effective_objects = [item for item in objects if item["effective_scope"]]
     effective_total = len(effective_objects)
-    effective_passed = sum(
-        1 for item in effective_objects if item["test_status"] == "passed"
-    )
+    if dev_based:
+        effective_passed = sum(
+            1 for item in effective_objects if item["dev_status"] == "done"
+        )
+    else:
+        effective_passed = sum(
+            1 for item in effective_objects if item["test_status"] == "passed"
+        )
 
     dev_ratio = f"{dev_done}/{total}" if total else "0/0"
     test_ratio = f"{passed}/{total}" if total else "0/0"
@@ -363,6 +385,7 @@ def _objects_for_relation(
             (str(snap.get("object_table") or ""), str(snap.get("object_id") or "")), []
         ).append(snap)
     rows = []
+    dev_based_completion = dual_pairs is not None and kind != "bug"
     for row_id in relation_ids:
         data = _row_data(conn, table_id, str(row_id))
         if data is None:
@@ -370,14 +393,16 @@ def _objects_for_relation(
         if dual_pairs is not None:
             dev_fid, test_fid = dual_pairs
             dev = data.get(dev_fid)
-            test = data.get(test_fid)
+            # BUG-v1.23.39-01：需求对象不再有测试状态语义；历史值保留在行数据/审计中，
+            # 进度模型不再读取也不参与任何门禁或完成率计算。
+            test = data.get(test_fid) if kind == "bug" else None
             def _val(name: str) -> str:
                 field = fields.get(name)
                 return str(data.get(field["id"]) or "") if field is not None else ""
 
-            na_reason = _val("测试不适用理由")
-            na_adjudicator = _val("测试裁决人")
-            na_evidence = _val("测试证据")
+            na_reason = _val("测试不适用理由") if kind == "bug" else ""
+            na_adjudicator = _val("测试裁决人") if kind == "bug" else ""
+            na_evidence = _val("测试证据") if kind == "bug" else ""
             missing = dual_state.na_missing_fields(fields_by_id, data) if test == "na" else []
             round_valid = (
                 bool(dual_state.na_round_is_valid(conn, table_id, str(row_id), fields_by_id, data))
@@ -415,16 +440,17 @@ def _objects_for_relation(
         snapshot = carry_history.object_first_snapshot_for(
             conn, project_id, version_id, table_id, str(row_id),
             fallback_dev=dev, fallback_test=test, object_kind=kind,
+            dev_based=dev_based_completion,
         )
         carry_rows = carry_history.rows_for_object(
             conn, project_id, version_id, table_id, str(row_id)
         )
         if snapshot is not None:
             dev_orig = snapshot["source_dev_status"]
-            test_orig = snapshot["source_test_status"]
+            test_orig = snapshot["source_test_status"] if not dev_based_completion else None
         else:
             dev_orig = dev
-            test_orig = test
+            test_orig = test if not dev_based_completion else None
         business_snaps = business_by_object.get((table_id, str(row_id)), [])
         item = {
             "id": str(row_id),
@@ -436,6 +462,7 @@ def _objects_for_relation(
             "test_status": test,
             "dev_status_original": dev_orig,
             "test_status_original": test_orig,
+            "completion_basis": "dev" if dev_based_completion else "test",
             "original_plan": True,
             "effective_scope": str(row_id) not in active_ids,
             "carry_snapshot": carry_history.legacy_carry_snapshot(snapshot, carry_rows),
@@ -499,8 +526,18 @@ def _version_snapshot_view(
         for item in requirements
     ]
     total = len(members)
-    passed = sum(1 for member in members if member["test_status_original"] == "passed")
-    failed = sum(1 for member in members if member["test_status_original"] == "failed")
+    def _snapshot_passed(member: dict[str, Any]) -> bool:
+        if member["kind"] != "bug" and not member.get("legacy", False):
+            return member["dev_status_original"] == "done"
+        return member["test_status_original"] == "passed"
+
+    def _snapshot_failed(member: dict[str, Any]) -> bool:
+        if member["kind"] != "bug" and not member.get("legacy", False):
+            return False
+        return member["test_status_original"] == "failed"
+
+    passed = sum(1 for member in members if _snapshot_passed(member))
+    failed = sum(1 for member in members if _snapshot_failed(member))
     first_id = carry_history.version_first_snapshot_id(version_id, members)
     ratio = f"{passed}/{total}" if total else "0/0"
     return {
@@ -602,11 +639,19 @@ def version_progress(
     )
     bug_total = len(bug_objs)
     bug_passed = sum(1 for item in bug_objs if item["test_status"] == "passed")
+    bug_metrics = _build_scope_metrics(bug_objs)
     bug_fixed = {
         "total": bug_total,
         "passed_count": bug_passed,
         "ratio": f"{bug_passed}/{bug_total}" if bug_total else "0/0",
         "percent": _percent(bug_passed, bug_total),
+        "test_passed_count": bug_passed,
+        "valid_na_count": bug_metrics["valid_na_count"],
+        "invalid_na_count": bug_metrics["invalid_na_count"],
+        "historical_na_count": bug_metrics["historical_na_count"],
+        "valid_na": bug_metrics["valid_na"],
+        "invalid_na": bug_metrics["invalid_na"],
+        "historical_na": bug_metrics["historical_na"],
         "note": "已知缺陷既有口径仍按测试状态 passed 判定；有效 na 不冒充 passed",
     }
     combined = _alias_metrics(_build_scope_metrics(all_requirements))
@@ -636,15 +681,16 @@ def version_progress(
         "mode": "board8" if is_board8 else "legacy",
         "legacy_behavior": not is_board8,
         "definitions": {
-            "dev_completion_rate": "开发状态 done 数 / 原计划总数",
-            "test_pass_rate": "测试状态 passed 数 / 原计划总数",
-            "original_plan_completion_rate": "原计划完整成员真实测试 passed 数 / 原计划总数（不缩减分母、不以开发 done 兜底、来源版本使用首次结论快照）",
-            "effective_scope_completion_rate": "当前有效交付范围内真实测试 passed 数 / 当前有效范围成员数",
-            "valid_na": "有效 na 单列，不冒充 passed，不计入测试通过/原计划完成；无效/历史映射 na 单独标注",
+            "dev_completion_rate": "需求对象开发状态 done 数 / 原计划总数；缺陷开发状态独立展示",
+            "test_pass_rate": "需求对象不再设测试状态，需求完成按开发状态 done 判定；测试结论只落在用例/缺陷（缺陷测试状态见 bugs 口径）",
+            "original_plan_completion_rate": "原计划完整成员完成数 / 原计划总数（需求按开发 done；缺陷按测试 passed；不缩减分母、来源版本使用首次结论快照）",
+            "effective_scope_completion_rate": "当前有效交付范围内完成数 / 当前有效范围成员数（需求按开发 done；缺陷按测试 passed）",
+            "valid_na": "有效 na 仅适用于缺陷对象，单列不冒充 passed，不计入测试通过/原计划完成；无效/历史映射 na 单独标注",
             "known_bugs": "已知缺陷既有指标按测试状态 passed 判定，不被需求口径误套",
             "first_conclusion_snapshot": "来源版本首次结论快照记录原计划完整成员、逐项首次结论与历史完成率，不可被目标后续操作/重新确认覆盖",
             "business_confirmation_snapshot": "后续业务确认快照记录重挂/重新确认的目标关系、有效交付范围、确认时间/操作与账本引用，不覆盖首次结论快照",
             "snapshot_separation": "原计划进度只读首次结论快照；当前有效交付范围按有效账本/最新确认单独计算；目标版本进度独立计算",
+            "requirement_test_status": "需求对象（独立需求/依赖需求）不再设测试状态；历史值只读保留，不参与⑥门禁/完成率/进度判定",
         },
         "objects": _clean_objects(all_requirements),
         "indep": types["indep"],

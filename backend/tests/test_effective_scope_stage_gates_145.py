@@ -188,7 +188,11 @@ def test_145_no_carry_unclosed_rejected_every_stage_and_state_regression_recheck
             json={"values": {field_id: "done"}}, headers=_h(key),
         )
         assert resp.status_code == 400, (field_id, resp.text)
-        assert "REQ-09" in resp.text and "REQ-10" in resp.text
+        if field_id != vf["测试验收"]:
+            assert "REQ-09" in resp.text and "REQ-10" in resp.text
+        else:
+            # BUG-v1.23.39-01：需求不再进入⑥对象闭环门禁；⑥因前序节点未完成被拒
+            assert "前序节点" in resp.text and "REQ-09" not in resp.text
         assert _row(client, "t-ver", "v1.0.0")[field_id] in ("todo", "failed")
 
     # ③④已 done 后对象状态回退：推进⑤及发布门禁重核拒绝，且不自动伪造反向
@@ -283,7 +287,11 @@ def test_145_three_object_kinds_and_release_close_unified(make_env):
             json={"values": {vf[field]: "done"}}, headers=_h(key),
         )
         assert r.status_code == 400, (field, r.text)
-        assert "DEP-1" in r.text and "BUG-1" in r.text
+        if field != "测试验收":
+            assert "DEP-1" in r.text and "BUG-1" in r.text
+        else:
+            # BUG-v1.23.39-01：⑥对象闭环仅校验缺陷（需求不参与），此处因前序节点未完成拒绝
+            assert "BUG-1" in r.text and "DEP-1" not in r.text
     _create_target(client, dev)
     for object_id in ("DEP-1", "BUG-1"):
         r = client.post(
@@ -300,16 +308,16 @@ def test_145_three_object_kinds_and_release_close_unified(make_env):
         assert r.status_code == 200, (field, r.text)
     assert _row(client, "t-dep", "DEP-1")[df["测试状态"]] == "pending"
     assert _row(client, "t-bug", "BUG-1")[bf["测试状态"]] == "pending"
-    # 状态变化使顺延失效后发布预检/发布/关闭一致拒绝
+    # 状态变化使顺延失效后发布预检/发布/关闭一致拒绝（仅缺陷为测试对象）
     assert client.patch(
-        "/api/agent/tables/t-dep/rows/DEP-1",
-        json={"values": {df["开发状态"]: "doing"}}, headers=_h(dev),
+        "/api/agent/tables/t-bug/rows/BUG-1",
+        json={"values": {bf["测试状态"]: "failed"}}, headers=_h(test),
     ).status_code == 200
     pre = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev),
     )
-    assert pre.status_code == 400 and "DEP-1" in pre.text
+    assert pre.status_code == 400 and "BUG-1" in pre.text
     rel = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release",
         json={}, headers=_h(dev),

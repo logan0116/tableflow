@@ -107,6 +107,15 @@ interface VersionProgressRates {
   test_passed_count: number;
   total: number;
   effective_scope_total: number;
+  bugs?: {
+    total?: number;
+    passed_count?: number;
+    ratio?: string;
+    percent?: number;
+    valid_na_count?: number;
+    invalid_na_count?: number;
+    historical_na_count?: number;
+  };
 }
 
 export function VersionModal({
@@ -314,38 +323,40 @@ export function VersionModal({
 
           <Section title="进度口径">
             {progressRates ? (
-              <div className="facts">
+              <div className="facts progress-facts">
                 <Fact name="开发完成率">
                   {progressRates.dev_completion_rate}
-                  <span className="quiet">（开发 done / 原计划总数）</span>
+                  <span className="quiet">（原计划需求开发 done / 原计划总数）</span>
                 </Fact>
-                <Fact name="测试通过率">
-                  {progressRates.test_started ? progressRates.test_pass_rate : `未开始/0（${progressRates.test_pass_rate}）`}
-                  <span className="quiet">（passed / 原计划总数）</span>
+                <Fact name="需求完成率">
+                  {progressRates.dev_completion_rate}
+                  <span className="quiet">（需求不再设测试状态，按开发 done 判定；测试结论只落在用例/缺陷）</span>
                 </Fact>
                 <Fact name="原计划完成率">
-                  {progressRates.test_started
-                    ? progressRates.original_plan_completion_rate
-                    : `未开始/0（${progressRates.original_plan_completion_rate}）`}
-                  <span className="quiet">（原计划完整成员真实 passed；不用开发 done 兜底）</span>
+                  {progressRates.original_plan_completion_rate}
+                  <span className="quiet">（原计划完整成员按需求开发 done 首次结论快照 / 原计划总数；不因重挂/顺延缩减，目标版本独立计算）</span>
+                </Fact>
+                <Fact name="缺陷测试通过率">
+                  {progressRates.bugs
+                    ? `${progressRates.bugs.passed_count ?? 0}/${progressRates.bugs.total ?? 0}（${progressRates.bugs.ratio ?? "0/0"}）`
+                    : "0/0"}
+                  <span className="quiet">（已知缺陷测试状态 passed / 缺陷总数，有效 na 单列）</span>
                 </Fact>
                 <Fact name="有效交付范围完成率">
                   {progressRates.effective_scope_completion_rate}
-                  <span className="quiet">（按当前有效范围单独计算）</span>
+                  <span className="quiet">（按当前有效范围单独计算；需求按开发 done，缺陷按测试 passed）</span>
                 </Fact>
-                <Fact name="有效 na">
-                  {progressRates.valid_na_count} 项（单列，不计入通过/完成）
-                  {progressRates.historical_na_count > 0
-                    ? `；历史映射 na ${progressRates.historical_na_count} 项（兼容标注，不计通过）`
+                <Fact name="有效 na（缺陷）">
+                  {progressRates.bugs?.valid_na_count ?? 0} 项（单列，不计入通过/完成）
+                  {(progressRates.bugs?.historical_na_count ?? 0) > 0
+                    ? `；历史映射 na ${progressRates.bugs?.historical_na_count ?? 0} 项（兼容标注，不计通过）`
                     : ""}
-                  {progressRates.invalid_na_count > 0
-                    ? `；无效 na ${progressRates.invalid_na_count} 项（不计通过/完成）`
+                  {(progressRates.bugs?.invalid_na_count ?? 0) > 0
+                    ? `；无效 na ${progressRates.bugs?.invalid_na_count ?? 0} 项（不计通过/完成）`
                     : ""}
                 </Fact>
-                <Fact name="测试状态">
-                  {progressRates.test_started
-                    ? "已开始（仅真实 passed 计入测试通过/原计划完成）"
-                    : "未开始（不回看开发状态）"}
+                <Fact name="需求测试状态">
+                  已停用（需求对象不再设测试通过/不通过；历史值只读保留，不参与⑥门禁/完成率）
                 </Fact>
               </div>
             ) : (

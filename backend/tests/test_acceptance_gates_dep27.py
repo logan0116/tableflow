@@ -267,10 +267,11 @@ def test_dep27_05_complete_rejects_unfinished_missing_runs_and_missing_links(mak
 
 
 def test_dep27_06_accept_requires_pass_or_valid_waiver_and_keeps_valid_na_boundary(make_env):
-    # 有效放行 + 对象有效 na：⑥允许 done，na 不冒充 passed
+    # 有效放行 + 缺陷有效 na：⑥允许 done，na 不冒充 passed（BUG-v1.23.39-01：需求不设测试状态）
     client, db, keys, fids = make_env(
         nodes={"测试": "done", "测试验收": "todo"},
         manifest=("CASE-1", "CASE-2"),
+        link_all_objects=True,
         runs=(
             {"id": "v1.0.0--CASE-1", "result": "pass"},
             {"id": "v1.0.0--CASE-2", "result": "fail", "waiver": "waived",
@@ -279,20 +280,25 @@ def test_dep27_06_accept_requires_pass_or_valid_waiver_and_keeps_valid_na_bounda
     )
     test = keys["test"]
     vf = fids["t-ver"]
+    # 需求对象测试状态/na 写入已停用，400 零写入
+    req_denied = _set_object(
+        client, test, fids, "t-indep", "REQ-1", {"测试状态": "na"},
+    )
+    assert req_denied.status_code == 400, req_denied.text
     na_ok = _set_object(
-        client, test, fids, "t-indep", "REQ-1",
+        client, test, fids, "t-bug", "BUG-1",
         {
             "测试状态": "na",
             "测试不适用理由": "本版不涉及该外部系统接口",
             "测试裁决人": "测试负责人甲",
-            "测试证据": "evidence/na-REQ-1.md",
+            "测试证据": "evidence/na-BUG-1.md",
         },
     )
     assert na_ok.status_code == 200, na_ok.text
     accepted = _patch(client, test, "t-ver", "v1.0.0", {vf["测试验收"]: "done"})
     assert accepted.status_code == 200, accepted.text
     assert _row(client, "t-ver", "v1.0.0")[vf["测试验收"]] == "done"
-    assert _row(client, "t-indep", "REQ-1")[fids["t-indep"]["测试状态"]] == "na"
+    assert _row(client, "t-bug", "BUG-1")[fids["t-bug"]["测试状态"]] == "na"
     assert _row(client, "t-run", "v1.0.0--CASE-2")[fids["t-run"]["执行结果"]] == "fail"
     # 无有效放行拒绝
     client2, db2, keys2, fids2 = make_env(
@@ -334,32 +340,38 @@ def test_dep27_06_accept_requires_pass_or_valid_waiver_and_keeps_valid_na_bounda
     assert _row(client4, "t-run", "v1.0.0--CASE-1")[rf4["放行标记"]] in ("none", None)
     bad4 = _patch(client4, keys4["test"], "t-ver", "v1.0.0", {fids4["t-ver"]["测试验收"]: "done"})
     assert bad4.status_code in (400, 409), bad4.text
-    # 对象 na 缺三字段拒绝，不能冒充 passed；开发 Agent 写测试状态拒绝
+    # 缺陷 na 缺三字段拒绝，不能冒充 passed；开发 Agent 写缺陷测试状态拒绝；需求写入一律 400
     client5, db5, keys5, fids5 = make_env(
         nodes={"测试": "done", "测试验收": "todo"},
         manifest=("CASE-1",),
+        link_all_objects=True,
         runs=({"id": "v1.0.0--CASE-1", "result": "pass"},),
     )
     test5, dev5 = keys5["test"], keys5["dev"]
     denied_na = _set_object(
-        client5, test5, fids5, "t-indep", "REQ-1",
+        client5, test5, fids5, "t-bug", "BUG-1",
         {"测试状态": "na", "测试不适用理由": "", "测试裁决人": "裁决人", "测试证据": ""},
     )
     assert denied_na.status_code in (400, 409), denied_na.text
-    assert _row(client5, "t-indep", "REQ-1")[fids5["t-indep"]["测试状态"]] == "passed"
+    assert _row(client5, "t-bug", "BUG-1")[fids5["t-bug"]["测试状态"]] == "passed"
     role_denied = _set_object(
-        client5, dev5, fids5, "t-indep", "REQ-1", {"测试状态": "failed"},
+        client5, dev5, fids5, "t-bug", "BUG-1", {"测试状态": "failed"},
     )
     assert role_denied.status_code in (403, 400), role_denied.text
-    assert _row(client5, "t-indep", "REQ-1")[fids5["t-indep"]["测试状态"]] == "passed"
+    assert _row(client5, "t-bug", "BUG-1")[fids5["t-bug"]["测试状态"]] == "passed"
+    req_na = _set_object(
+        client5, test5, fids5, "t-indep", "REQ-1", {"测试状态": "na"},
+    )
+    assert req_na.status_code == 400, req_na.text
     # 有效 na 仍不能替代 run 通过：run fail 无放行，⑥拒绝
     client6, db6, keys6, fids6 = make_env(
         nodes={"测试": "done", "测试验收": "todo"},
         manifest=("CASE-1",),
+        link_all_objects=True,
         runs=({"id": "v1.0.0--CASE-1", "result": "fail"},),
     )
     assert _set_object(
-        client6, keys6["test"], fids6, "t-indep", "REQ-1",
+        client6, keys6["test"], fids6, "t-bug", "BUG-1",
         {
             "测试状态": "na", "测试不适用理由": "不适用",
             "测试裁决人": "裁决人", "测试证据": "evidence/na.md",

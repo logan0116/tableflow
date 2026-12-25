@@ -423,9 +423,10 @@ def guard_ordinary_scope_ownership(
     complete = False
     if pairs is not None:
         dev_fid, test_fid = pairs
-        complete = (
-            data.get(dev_fid) in dual_state.DEV_COMPLETE
-            and data.get(test_fid) in dual_state.TEST_COMPLETE
+        # BUG-v1.23.39-01：需求对象开发 done 即闭环；缺陷仍需测试状态 passed/na
+        kind = dual_state.object_kind(fields)
+        complete = data.get(dev_fid) in dual_state.DEV_COMPLETE and (
+            kind != "bug" or data.get(test_fid) in dual_state.TEST_COMPLETE
         )
     history = "、".join(prior)
     if complete:

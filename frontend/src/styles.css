@@ -352,7 +352,7 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0 0 12px;
+  margin: 0 0 14px;
 }
 
 .kpi-row {
@@ -365,31 +365,35 @@ h1 {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
+  gap: 3px;
+  padding: 10px 12px;
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-card);
   background: var(--color-surface);
 }
 
 .kpi-label {
-  overflow: hidden;
+  overflow: visible;
   color: var(--color-muted);
   font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .kpi-value {
-  overflow: hidden;
+  overflow: visible;
   color: var(--role-accent-deep);
   font-size: 20px;
   font-weight: 600;
-  line-height: 26px;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .kpi-item.is-link {
@@ -412,13 +416,58 @@ h1 {
   color: var(--color-muted);
 }
 
-.kpi-error {
+.kpi-strip.is-error {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.kpi-state {
   margin: 0;
-  padding: 8px 12px;
+  color: var(--color-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.kpi-loading-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kpi-error {
+  flex: 1 1 240px;
+  margin: 0;
+  padding: 10px 12px;
   border: 1px dashed var(--color-border);
   border-radius: var(--radius-card);
-  color: var(--color-muted);
+  color: var(--ink-2);
   font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.kpi-retry {
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--role-accent-deep);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kpi-retry:hover {
+  border-color: var(--role-accent);
+  background: var(--role-accent-weak);
+}
+
+.kpi-retry:focus-visible {
+  outline: 2px solid var(--role-accent);
+  outline-offset: 2px;
 }
 
 @media (max-width: 900px) {

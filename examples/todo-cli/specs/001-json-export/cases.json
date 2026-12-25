@@ -1,0 +1,54 @@
+{
+  "items": [
+    {
+      "case_id": "001-AR-C01",
+      "name": "两条任务的JSON字段与顺序正确",
+      "source": "indep",
+      "source_id": "001-AR",
+      "precondition": "TODO_FILE指向临时存储，已执行add添加buy milk和write demo两条任务",
+      "steps": "执行python3 todo.py list --json，用json.loads解析stdout",
+      "expect": "退出码0；stdout可被json.loads解析为数组，长度2；元素依次为{id:1,text:'buy milk',done:false}和{id:2,text:'write demo',done:false}",
+      "priority": "P1"
+    },
+    {
+      "case_id": "001-AR-C02",
+      "name": "中文引号换行文本JSON往返一致",
+      "source": "indep",
+      "source_id": "001-AR",
+      "precondition": "TODO_FILE指向临时存储，已添加文本包含中文、双引号和换行的任务",
+      "steps": "执行python3 todo.py list --json并解析JSON",
+      "expect": "退出码0；解析后任务的text与写入文本逐字符一致，中文未被转义成\\u序列",
+      "priority": "P1"
+    },
+    {
+      "case_id": "001-AR-C03",
+      "name": "空存储和缺失文件输出空数组",
+      "source": "indep",
+      "source_id": "001-AR",
+      "precondition": "TODO_FILE指向不存在的文件，随后再指向内容为[]的文件",
+      "steps": "分别执行python3 todo.py list --json",
+      "expect": "两种情况下退出码都为0，stdout.strip()都等于[]，可直接被json.loads解析为空列表",
+      "priority": "P1"
+    },
+    {
+      "case_id": "001-AR-C04",
+      "name": "不带json时纯文本输出不变",
+      "source": "indep",
+      "source_id": "001-AR",
+      "precondition": "TODO_FILE中有任务[ ] 1 buy milk和[ ] 2 write demo",
+      "steps": "执行python3 todo.py list（不带--json）",
+      "expect": "退出码0；stdout两行分别为[ ] 1 buy milk和[ ] 2 write demo；空存储输出(empty)",
+      "priority": "P1"
+    },
+    {
+      "case_id": "001-AR-C05",
+      "name": "非法参数返回退出码2且不污染stdout",
+      "source": "indep",
+      "source_id": "001-AR",
+      "precondition": "TODO_FILE中有任意任务或为空",
+      "steps": "分别执行python3 todo.py list --json extra和python3 todo.py list --xml",
+      "expect": "退出码都是2；stderr包含usage或error说明；stdout为空字符串",
+      "priority": "P1"
+    }
+  ]
+}

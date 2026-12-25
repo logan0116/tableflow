@@ -288,4 +288,4 @@ def test_123_test_plan_select_dry_run_is_read_only(tmp_path, monkeypatch):
         assert after[0]["test_agent"] != before[0]["test_agent"]
         assert after[0]["revision"] == before[0]["revision"] + 1
         assert after[2][fids["t-ver"]["测试设计"]] == "todo"
-        assert after[2][fids["t-ver"]["用例清单"]] == before[2][fids["t-ver"]["用例清单"]]
+        assert after[2].get(fids["t-ver"]["用例清单"]) == before[2].get(fids["t-ver"]["用例清单"])

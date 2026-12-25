@@ -257,3 +257,34 @@ export function deploymentSummary(receipts: WorkspaceDeployment[]): DeploymentSu
     label: facts.map((fact) => `${fact.target} ${fact.label}`).join("；"),
   };
 }
+
+/**
+ * BUG-v1.23.39-03：版本列表“发布”列只展示真实存在的发布/交付/部署事实摘要。
+ * 无事实（未核实/无记录占位）返回 null，由详情弹窗“版本事实”区完整承载，列表不重复堆叠。
+ */
+export function releaseListSummary(
+  facts: VersionReleaseFacts,
+  deployments: DeploymentSummary,
+  versionId?: string,
+): string | null {
+  const parts: string[] = [];
+  if (facts.historical.state === "released") {
+    parts.push(`历史发布 ${facts.historical.label}`);
+  }
+  if (facts.delivery.state === "released") {
+    parts.push("交付 已发布");
+  } else if (facts.delivery.state === "sealed") {
+    parts.push("交付 已封版");
+  } else if (facts.delivery.state === "other") {
+    parts.push(`交付 ${facts.delivery.label}`);
+  }
+  const deployed = deployments.facts.filter(
+    (fact) =>
+      (fact.state === "deployed" || fact.state === "rolled_back") &&
+      (versionId === undefined || fact.versionId === versionId),
+  );
+  if (deployed.length > 0) {
+    parts.push(`部署 ${deployed.map((fact) => `${fact.target} ${fact.label}`).join("；")}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : null;
+}

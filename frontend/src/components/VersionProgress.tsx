@@ -3,10 +3,10 @@ import { agentName, glyphs, stageFacts, statuses } from "../workspace";
 import {
   IDENTITY_RESPONSIBILITY,
   isIdentityModel,
-  identityStageGroups,
   roleDisplayLabel,
   stageOrdinal,
   stageOwner,
+  stageOwnerDisplay,
   stageOwnerFallback,
   stageDisplayName,
 } from "../responsibility";
@@ -82,19 +82,20 @@ export function StageRail({
       "test",
       true,
     );
-    const groups = identityStageGroups(facts);
     const step = (fact: (typeof facts)[number], index: number) => {
       const role = stageOwner(index, true);
       const ownerName = role === "dev" ? dev : test;
       const roleLabel = roleDisplayLabel(role, true);
+      const ownerLabel = stageOwnerDisplay(roleLabel, ownerName);
       return (
         <li
           className="step"
+          tabIndex={0}
           data-state={fact.state}
           data-owner={role}
           data-stage-index={index + 1}
           key={`${index}-${fact.label}`}
-          aria-label={`${stageOrdinal(index)}${fact.label}，责任主体：${roleLabel} ${ownerName}，状态：${statuses[fact.state]}`}
+          aria-label={`${stageOrdinal(index)}${fact.label}，责任主体：${ownerLabel}，状态：${statuses[fact.state]}`}
         >
           <span className="step-dot" aria-hidden="true">
             {glyphs[fact.state]}
@@ -106,8 +107,13 @@ export function StageRail({
             <span className="step-label">{fact.label}</span>
           </span>
           <span className="step-owner">
-            {roleLabel} · {ownerName}
+            {ownerLabel}
           </span>
+          {index === 3 ? (
+            <span className="step-seal" aria-hidden="true">
+              封版
+            </span>
+          ) : null}
           <span className="step-state">{statuses[fact.state]}</span>
         </li>
       );
@@ -117,39 +123,9 @@ export function StageRail({
         className="rail rail-identity"
         aria-label={`六节点进度：${IDENTITY_RESPONSIBILITY}`}
       >
-        <p className="rail-responsibility">{IDENTITY_RESPONSIBILITY}</p>
-        <p className="rail-order-note">
-          阶段顺序：①版本需求设计 → ②测试设计 → ③开发 → ④开发验收 → ⑤测试 → ⑥测试验收
-        </p>
-        <div
-          className="rail-group dev"
-          role="group"
-          aria-label={`开发 Agent ${dev} 负责①版本需求设计、③开发、④开发验收`}
-        >
-          <div className="rail-group-head">
-            <b>开发 Agent</b>
-            <span className="owner">{dev} · ①③④</span>
-          </div>
-          <ol className="rail-steps">
-            {groups.dev.map(({ fact, index }) => step(fact, index))}
-          </ol>
-        </div>
-        <div className="seal-mark" aria-hidden="true">
-          <span>封版</span>
-        </div>
-        <div
-          className="rail-group test"
-          role="group"
-          aria-label={`测试 Agent ${test} 负责②测试设计、⑤测试、⑥测试验收`}
-        >
-          <div className="rail-group-head">
-            <b>测试 Agent</b>
-            <span className="owner">{test} · ②⑤⑥</span>
-          </div>
-          <ol className="rail-steps">
-            {groups.test.map(({ fact, index }) => step(fact, index))}
-          </ol>
-        </div>
+        <ol className="rail-steps rail-identity-steps">
+          {facts.map((fact, index) => step(fact, index))}
+        </ol>
       </div>
     );
   }

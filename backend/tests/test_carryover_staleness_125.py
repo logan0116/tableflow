@@ -73,9 +73,11 @@ def _update_row_data(db: Path, table_id: str, row_id: str, values: dict) -> None
 
 
 def _prepare_source(client, keys, fids):
-    dev_key, test_key = keys["dev"], keys["test"]
-    # 其余对象闭环
+    dev_key = keys["dev"]
+    # BUG-v1.23.39-01：需求对象不再设测试状态，⑥/发布闭环以缺陷为测试对象；
+    # BUG-1 开发 done、测试 pending（可显式顺延的未闭环对象），REQ-1/DEP-1 开发 done。
     for table, row, f in (
+        ("t-indep", "REQ-1", fids["t-indep"]),
         ("t-dep", "DEP-1", fids["t-dep"]),
         ("t-bug", "BUG-1", fids["t-bug"]),
     ):
@@ -84,22 +86,6 @@ def _prepare_source(client, keys, fids):
             json={"values": {f["开发状态"]: "done"}}, headers=_h(dev_key),
         )
         assert r.status_code == 200, r.text
-        r = client.patch(
-            f"/api/agent/tables/{table}/rows/{row}",
-            json={"values": {f["测试状态"]: "passed"}}, headers=_h(test_key),
-        )
-        assert r.status_code == 200, r.text
-    # REQ-1 开发 done、测试 failed（可显式顺延的未闭环对象）
-    r = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
-        json={"values": {fids["t-indep"]["开发状态"]: "done"}}, headers=_h(dev_key),
-    )
-    assert r.status_code == 200, r.text
-    r = client.patch(
-        "/api/agent/tables/t-indep/rows/REQ-1",
-        json={"values": {fids["t-indep"]["测试状态"]: "failed"}}, headers=_h(test_key),
-    )
-    assert r.status_code == 200, r.text
 
 
 def _carry(client, dev_key, source, target, object_id):
@@ -115,7 +101,7 @@ def test_125_stale_carryover_rejects_release_close_and_recarry_preserves_history
         version_done=("开发", "开发验收", "测试", "测试验收")
     )
     dev_key, test_key = keys["dev"], keys["test"]
-    vfid, indep = fids["t-ver"], fids["t-indep"]
+    vfid = fids["t-ver"]
     _prepare_source(client, keys, fids)
     _create_version(client, dev_key, "v1.1.0")
     pre = client.post(
@@ -123,18 +109,18 @@ def test_125_stale_carryover_rejects_release_close_and_recarry_preserves_history
         json={}, headers=_h(dev_key),
     )
     assert pre.status_code == 400 and "顺延" in pre.text
-    carried = _carry(client, dev_key, "v1.0.0", "v1.1.0", "REQ-1")
+    carried = _carry(client, dev_key, "v1.0.0", "v1.1.0", "BUG-1")
     assert carried.status_code == 200, carried.text
     first = carried.json()["carry_over"]
     assert first["source_state_revision"] is not None
     assert first["reason"] == "未完成顺延"
     # 有效重复请求幂等，不新增账本/挂载
-    again = _carry(client, dev_key, "v1.0.0", "v1.1.0", "REQ-1")
+    again = _carry(client, dev_key, "v1.0.0", "v1.1.0", "BUG-1")
     assert again.status_code == 200, again.text
     assert again.json()["already"] is True
     assert again.json()["carry_over"]["id"] == first["id"]
     target = client.get("/api/tables/t-ver/rows/v1.1.0").json()["row"]["values"]
-    assert target[vfid["独立需求管理"]].count("REQ-1") == 1
+    assert target[vfid["关联的已知bug"]].count("BUG-1") == 1
     ledger = client.get(
         f"/api/projects/{PROJECT}/versions/v1.0.0/carry-overs"
     ).json()["data"]["carry_overs"]
@@ -148,8 +134,8 @@ def test_125_stale_carryover_rejects_release_close_and_recarry_preserves_history
     # 字面值回到 failed 但经过 passed→failed，轮次已变 -> 旧顺延失效
     for value in ("passed", "failed"):
         r = client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-1",
-            json={"values": {indep["测试状态"]: value}}, headers=_h(test_key),
+            "/api/agent/tables/t-bug/rows/BUG-1",
+            json={"values": {fids["t-bug"]["测试状态"]: value}}, headers=_h(test_key),
         )
         assert r.status_code == 200, r.text
     pre_stale = client.post(
@@ -157,7 +143,7 @@ def test_125_stale_carryover_rejects_release_close_and_recarry_preserves_history
         json={}, headers=_h(dev_key),
     )
     assert pre_stale.status_code == 400, pre_stale.text
-    assert "REQ-1" in pre_stale.text and "顺延" in pre_stale.text
+    assert "BUG-1" in pre_stale.text and "顺延" in pre_stale.text
     rel_stale = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release",
         json={}, headers=_h(dev_key),
@@ -180,7 +166,7 @@ def test_125_stale_carryover_rejects_release_close_and_recarry_preserves_history
         vfid["发布状态"]
     ] == "planned"
     # 过期后相同请求建立新快照，旧记录保留但失效
-    recarried = _carry(client, dev_key, "v1.0.0", "v1.1.0", "REQ-1")
+    recarried = _carry(client, dev_key, "v1.0.0", "v1.1.0", "BUG-1")
     assert recarried.status_code == 200, recarried.text
     second = recarried.json()["carry_over"]
     assert recarried.json()["already"] is False
@@ -194,7 +180,7 @@ def test_125_stale_carryover_rejects_release_close_and_recarry_preserves_history
     assert old_row["status"] == "stale"
     assert next(row for row in ledger if row["id"] == second["id"])["status"] == "active"
     target = client.get("/api/tables/t-ver/rows/v1.1.0").json()["row"]["values"]
-    assert target[vfid["独立需求管理"]].count("REQ-1") == 1
+    assert target[vfid["关联的已知bug"]].count("BUG-1") == 1
     pre_ok2 = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev_key),
@@ -203,8 +189,8 @@ def test_125_stale_carryover_rejects_release_close_and_recarry_preserves_history
     # 再次多轮变化后旧快照不复活
     for value in ("doing", "failed"):
         r = client.patch(
-            "/api/agent/tables/t-indep/rows/REQ-1",
-            json={"values": {indep["测试状态"]: value}}, headers=_h(test_key),
+            "/api/agent/tables/t-bug/rows/BUG-1",
+            json={"values": {fids["t-bug"]["测试状态"]: value}}, headers=_h(test_key),
         )
         assert r.status_code == 200, r.text
     pre_stale2 = client.post(
@@ -212,7 +198,7 @@ def test_125_stale_carryover_rejects_release_close_and_recarry_preserves_history
         json={}, headers=_h(dev_key),
     )
     assert pre_stale2.status_code == 400, pre_stale2.text
-    assert "REQ-1" in pre_stale2.text
+    assert "BUG-1" in pre_stale2.text
 
 
 def test_125_target_invalid_and_missing_snapshot_are_conservatively_rejected(make_env):
@@ -223,20 +209,20 @@ def test_125_target_invalid_and_missing_snapshot_are_conservatively_rejected(mak
     vfid = fids["t-ver"]
     _prepare_source(client, keys, fids)
     _create_version(client, dev_key, "v1.1.0")
-    carried = _carry(client, dev_key, "v1.0.0", "v1.1.0", "REQ-1")
+    carried = _carry(client, dev_key, "v1.0.0", "v1.1.0", "BUG-1")
     assert carried.status_code == 200, carried.text
     # 目标摘除挂载 -> 顺延失效
-    _update_row_data(db, "t-ver", "v1.1.0", {vfid["独立需求管理"]: []})
+    _update_row_data(db, "t-ver", "v1.1.0", {vfid["关联的已知bug"]: []})
     pre = client.post(
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev_key),
     )
-    assert pre.status_code == 400 and "REQ-1" in pre.text
+    assert pre.status_code == 400 and "BUG-1" in pre.text
     # 重新顺延补回挂载并建立新快照
-    recarried = _carry(client, dev_key, "v1.0.0", "v1.1.0", "REQ-1")
+    recarried = _carry(client, dev_key, "v1.0.0", "v1.1.0", "BUG-1")
     assert recarried.status_code == 200 and recarried.json()["already"] is False
     target = client.get("/api/tables/t-ver/rows/v1.1.0").json()["row"]["values"]
-    assert "REQ-1" in target[vfid["独立需求管理"]]
+    assert "BUG-1" in target[vfid["关联的已知bug"]]
     # 模拟旧库缺轮次快照字段的记录：保守判无效
     conn = sqlite3.connect(db)
     try:
@@ -252,9 +238,9 @@ def test_125_target_invalid_and_missing_snapshot_are_conservatively_rejected(mak
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev_key),
     )
-    assert pre_old.status_code == 400 and "REQ-1" in pre_old.text
+    assert pre_old.status_code == 400 and "BUG-1" in pre_old.text
     # 显式重新顺延产生带快照的新记录后放行
-    fresh = _carry(client, dev_key, "v1.0.0", "v1.1.0", "REQ-1")
+    fresh = _carry(client, dev_key, "v1.0.0", "v1.1.0", "BUG-1")
     assert fresh.status_code == 200 and fresh.json()["already"] is False
     assert fresh.json()["carry_over"]["source_state_revision"] is not None
     pre_ok = client.post(
@@ -265,7 +251,7 @@ def test_125_target_invalid_and_missing_snapshot_are_conservatively_rejected(mak
     # 目标版本关闭后源顺延失效
     _create_version(client, dev_key, "v1.2.0")
     _update_row_data(db, "t-ver", "v1.1.0", {vfid["测试验收"]: "failed", vfid["alive"]: False})
-    chained = _carry(client, dev_key, "v1.1.0", "v1.2.0", "REQ-1")
+    chained = _carry(client, dev_key, "v1.1.0", "v1.2.0", "BUG-1")
     assert chained.status_code == 200, chained.text
     close = client.patch(
         "/api/agent/tables/t-ver/rows/v1.1.0",
@@ -281,4 +267,4 @@ def test_125_target_invalid_and_missing_snapshot_are_conservatively_rejected(mak
         f"/api/agent/projects/{PROJECT}/versions/v1.0.0/release/preflight",
         json={}, headers=_h(dev_key),
     )
-    assert pre_closed.status_code == 400 and "REQ-1" in pre_closed.text
+    assert pre_closed.status_code == 400 and "BUG-1" in pre_closed.text

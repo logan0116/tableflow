@@ -525,8 +525,10 @@ def split_spec(
 
     base_values: dict[str, Any] = {acceptance["id"]: "pending"}
     test_status_field = _test_status_field(fields)
-    if test_status_field is not None:
-        base_values[test_status_field["id"]] = "pending"
+    if test_status_field is not None and test_status_field["id"] in (target_values or {}):
+        raise WriteError(
+            "需求对象（独立需求/依赖需求）不再设测试状态；拆分承接需求不得写入测试状态"
+        )
     id_field = _by_name(fields, "编号")
     clause_field = _by_name(fields, "条款")
     if id_field is not None:

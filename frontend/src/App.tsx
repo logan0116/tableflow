@@ -262,12 +262,16 @@ export default function App() {
       <EmptyState kind="loading" />
     ) : (
       <VersionManagement
+        projectId={projectId}
         versions={versions}
         latest={latest}
         filter={filter}
         version={currentVersion}
         data={workspace.data}
         overview={overview.data}
+        overviewLoading={overview.loading}
+        overviewError={overview.error}
+        onRetryOverview={() => setTick((value) => value + 1)}
         health={health.data}
         identityModel={identity.data?.identity_model}
         contract={identity.data?.contract ?? null}

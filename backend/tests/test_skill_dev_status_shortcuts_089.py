@@ -142,7 +142,8 @@ def test_dev_plan_to_2_runs_test_plan_internally(tmp_path) -> None:
         assert calls and calls[0]["skill"] == "tf-test-plan"
         ver = _row(db, "t-ver", VERSION)
         assert ver["v-node-1"] == "done"
-        assert ver["v-case-list"] == [case_id]
+        # BUG-v1.23.39-01：测试设计不再自动全量纳入需求来源用例；未显式选例时清单保持空
+        assert ver.get("v-case-list") in (None, [])
         assert not ver.get("v-runs")
         assert _row(db, "t-case", case_id)["c-spec"] == [SPEC_ID]
         conn = sqlite3.connect(db)
@@ -158,7 +159,8 @@ def test_dev_plan_to_4_runs_all_three_internal_skills(tmp_path) -> None:
     data = skill_board(
         indep_accept="pending",
         cases=[{"id": case_id, "values": {"c-id": case_id, "c-name": "用例", "c-spec": [SPEC_ID]}}],
-        version_case_list=[], version_runs=[],
+        # BUG-v1.23.39-01：测试设计不再自动纳入需求来源用例；旧 --to 4 编排前置需已有显式清单成员
+        version_case_list=[case_id], version_runs=[],
     )
     # 预置 speckit 五阶段 done（dev-plan 也会做校验/推进）
     indep = data["projects"][0]["tables"][1]["rows"][0]["values"]

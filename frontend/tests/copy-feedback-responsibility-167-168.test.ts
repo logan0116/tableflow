@@ -10,6 +10,7 @@ import {
   roleDisplayLabel,
   stageOrdinal,
   stageOwner,
+  stageOwnerDisplay,
   stageOwnerFallback,
 } from "../src/responsibility.ts";
 import { buildVersionTopology } from "../src/topology.ts";
@@ -55,6 +56,12 @@ test("168-AR 身份模型责任口径：开发 Agent 负责①③④，测试 Ag
   assert.equal(stageOwnerFallback(null, "dev", false), "A");
   assert.equal(stageOwnerFallback(null, "test", false), "B");
   assert.equal(stageOwnerFallback("开发甲", "dev", true), "开发甲");
+  assert.equal(stageOwnerDisplay("开发 Agent", "开发 Agent"), "开发 Agent");
+  assert.equal(stageOwnerDisplay("测试 Agent", "测试 Agent"), "测试 Agent");
+  assert.equal(stageOwnerDisplay("开发 Agent", "开发 Agent 名称很长"), "开发 Agent 名称很长");
+  assert.equal(stageOwnerDisplay("测试 Agent", "测试 Agent 长名"), "测试 Agent 长名");
+  assert.equal(stageOwnerDisplay("开发 Agent", "开发甲"), "开发 Agent · 开发甲");
+  assert.equal(stageOwnerDisplay("测试 Agent", "未指派"), "测试 Agent · 未指派");
   assert.equal(isIdentityModel(true, null), true);
   assert.equal(isIdentityModel(undefined, "board@8/protocol@5"), true);
   assert.equal(isIdentityModel(false, "board@7/protocol@4"), false);
@@ -115,22 +122,25 @@ test("168-AR 版本拓扑按当前契约输出责任标签与真实 Agent 名称
   assert.match(topologySource, /②⑤⑥/);
 });
 
-test("168-AR 阶段栏非连续分组、真实名称/未指派回退与旧契约分支并存", () => {
-  assert.ok(progress.includes("identityStageGroups"));
-  assert.ok(progress.includes("rail-responsibility"));
-  assert.ok(progress.includes("rail-order-note"));
-  assert.ok(progress.includes("阶段顺序：①版本需求设计 → ②测试设计 → ③开发 → ④开发验收 → ⑤测试 → ⑥测试验收"));
+test("BUG-v1.23.39-04 六节点按①→⑥连续顺序、说明条移除、责任文案去重且旧契约分支保留", () => {
+  // 身份模型：不再渲染顶部两条说明条，不再按开发/测试三栏分组打乱顺序
+  assert.ok(!progress.includes("rail-responsibility"));
+  assert.ok(!progress.includes("rail-order-note"));
+  assert.ok(!progress.includes("阶段顺序：①版本需求设计 → ②测试设计 → ③开发 → ④开发验收 → ⑤测试 → ⑥测试验收"));
+  assert.ok(!progress.includes("identityStageGroups"));
+  assert.ok(progress.includes("rail-identity-steps"));
+  assert.ok(progress.includes("facts.map((fact, index) => step(fact, index))"));
+  assert.ok(progress.includes("data-stage-index={index + 1}"));
   assert.ok(progress.includes("data-owner={role}"));
   assert.ok(progress.includes("IDENTITY_RESPONSIBILITY"));
-  assert.ok(progress.includes("开发 Agent"));
-  assert.ok(progress.includes("测试 Agent"));
-  assert.ok(progress.includes("①③④"));
-  assert.ok(progress.includes("②⑤⑥"));
+  assert.ok(progress.includes("stageOwnerDisplay"));
+  assert.ok(progress.includes("step-seal"));
+  assert.ok(progress.includes("roleDisplayLabel(role, true)"));
   assert.ok(progress.includes("stageOwnerFallback"));
   assert.ok(read("../src/responsibility.ts").includes("未指派"));
+  // 旧契约仍保留原开发/验收分组与文案，不误套身份模型逻辑
   assert.ok(progress.includes('className="rail-group dev"'));
   assert.ok(progress.includes('className="rail-group test"'));
-  // 旧契约兼容文案集中在非身份模型分支
   assert.ok(progress.includes("1–4 灯"));
   assert.ok(progress.includes("5–6 灯"));
   assert.ok(progress.includes('className="rail" aria-label="六节点进度"'));
@@ -149,6 +159,9 @@ test("168-AR 阶段栏非连续分组、真实名称/未指派回退与旧契约
   assert.ok(initView.includes("默认测试 Agent"));
   assert.ok(initView.includes("默认验收"));
   assert.ok(workspaceCss.includes(".rail.rail-identity"));
+  assert.ok(workspaceCss.includes(".rail-identity .rail-identity-steps"));
+  assert.ok(workspaceCss.includes("grid-template-columns: repeat(6, minmax(0, 1fr))"));
+  assert.ok(workspaceCss.includes(".rail-identity .step-seal"));
   assert.ok(workspaceCss.includes(".identity-responsibility"));
   assert.ok(workspaceCss.includes("overflow-wrap: anywhere"));
 });

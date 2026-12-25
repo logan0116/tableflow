@@ -170,40 +170,50 @@ def test_1239_progress_read_failures_are_environment_errors_not_object_unclosed(
 
 def test_1239_object_closure_normal_gate_valid_na_legacy_and_unclosed():
     mod = _load_test_check()
+    # BUG-v1.23.39-01：需求对象不再设测试状态、不参与⑥闭环；仅缺陷对象进入测试闭环。
+    reqs = [
+        {"kind": "indep", "row_id": "REQ-1", "dev_status": "done", "test_status": "failed", "effective_scope": True},
+        {"kind": "dep", "row_id": "DEP-1", "dev_status": "done", "test_status": "pending", "effective_scope": True},
+    ]
     good = [
-        {"kind": "indep", "row_id": "REQ-1", "dev_status": "done", "test_status": "passed", "effective_scope": True},
-        {"kind": "dep", "row_id": "DEP-1", "dev_status": "done", "test_status": "na",
+        {"kind": "bug", "row_id": "BUG-1", "dev_status": "done", "test_status": "passed", "effective_scope": True},
+        {"kind": "bug", "row_id": "BUG-NA", "dev_status": "done", "test_status": "na",
          "na_kind": "valid", "na_missing": [], "na_round_valid": True, "effective_scope": True},
-        {"kind": "dep", "row_id": "DEP-H", "dev_status": "done", "test_status": "na",
+        {"kind": "bug", "row_id": "BUG-H", "dev_status": "done", "test_status": "na",
          "na_kind": "historical", "na_missing": [], "na_round_valid": True, "effective_scope": True},
         {"kind": "bug", "row_id": "BUG-OUT", "dev_status": "pending", "test_status": "pending",
          "effective_scope": False},
     ]
     problems, info = mod._object_closure_check(
-        GetClient(payload={"result": "success", "data": {"mode": "board8", "objects": good, "bugs": {"objects": []}}}),
+        GetClient(payload={"result": "success", "data": {
+            "mode": "board8", "objects": reqs, "bugs": {"objects": good},
+        }}),
         "v1.0.0",
     )
     assert problems == [] and info["mode"] == "board8" and info["effective_objects_checked"] == 3
 
-    bad = [
-        {"kind": "indep", "row_id": "REQ-P", "dev_status": "done", "test_status": "pending", "effective_scope": True},
-        {"kind": "dep", "row_id": "DEP-D", "dev_status": "done", "test_status": "doing", "effective_scope": True},
+    bad_bugs = [
+        {"kind": "bug", "row_id": "BUG-P", "dev_status": "done", "test_status": "pending", "effective_scope": True},
+        {"kind": "bug", "row_id": "BUG-D", "dev_status": "done", "test_status": "doing", "effective_scope": True},
         {"kind": "bug", "row_id": "BUG-F", "dev_status": "done", "test_status": "failed", "effective_scope": True},
-        {"kind": "dep", "row_id": "DEP-NA", "dev_status": "done", "test_status": "na",
+        {"kind": "bug", "row_id": "BUG-NA", "dev_status": "done", "test_status": "na",
          "na_kind": "invalid", "na_missing": ["测试不适用理由"], "na_round_valid": False, "effective_scope": True},
         {"kind": "bug", "row_id": "BUG-OK", "dev_status": "done", "test_status": "passed", "effective_scope": True},
     ]
     problems, info = mod._object_closure_check(
-        GetClient(payload={"result": "success", "data": {"mode": "board8", "objects": bad, "bugs": {"objects": []}}}),
+        GetClient(payload={"result": "success", "data": {
+            "mode": "board8", "objects": reqs, "bugs": {"objects": bad_bugs},
+        }}),
         "v1.0.0",
     )
     joined = "、".join(problems)
-    for token in ("REQ-P", "pending", "DEP-D", "doing", "BUG-F", "failed", "DEP-NA", "na"):
+    for token in ("BUG-P", "pending", "BUG-D", "doing", "BUG-F", "failed", "BUG-NA", "na"):
         assert token in joined, (token, problems)
     assert "BUG-OK" not in joined and len(problems) == 4
+    assert "REQ-1" not in joined and "DEP-1" not in joined
 
     legacy = mod._object_closure_check(
-        GetClient(payload={"result": "success", "data": {"mode": "legacy", "objects": bad}}),
+        GetClient(payload={"result": "success", "data": {"mode": "legacy", "objects": reqs}}),
         "v1.0.0",
     )
     assert legacy == ([], {"mode": "legacy", "skipped": True})
@@ -364,13 +374,21 @@ def _prepare_fixture(tmp_path: Path, monkeypatch, *, unclosed: bool):
                 headers={"X-API-Key": keys["dev"], "X-Origin": "agent"},
             )
             assert r.status_code == 200, (tid, r.text)
-            test_value = "pending" if unclosed and tid == "t-indep" else "passed"
+        # BUG-v1.23.39-01：需求对象不再接受测试状态写入（历史值只读）；仅缺陷登记测试状态
+        for tid, rid in (("t-indep", "REQ-1"), ("t-dep", "DEP-1")):
             r = client.patch(
                 f"/api/agent/tables/{tid}/rows/{rid}",
-                json={"values": {values["测试状态"]: test_value}},
+                json={"values": {fids[tid]["测试状态"]: "passed"}},
                 headers={"X-API-Key": keys["test"], "X-Origin": "agent"},
             )
-            assert r.status_code == 200, (tid, r.text)
+            assert r.status_code == 400, (tid, r.text)
+        bug_test = "pending" if unclosed else "passed"
+        r = client.patch(
+            "/api/agent/tables/t-bug/rows/BUG-1",
+            json={"values": {fids["t-bug"]["测试状态"]: bug_test}},
+            headers={"X-API-Key": keys["test"], "X-Origin": "agent"},
+        )
+        assert r.status_code == 200, r.text
     conn = sqlite3.connect(db)
     try:
         conn.execute(
@@ -457,7 +475,8 @@ def test_1239_cli_normal_unclosed_objects_dry_run_and_apply_fail(tmp_path, monke
         code, report, raw = _run_check(proxy_base, project, test_key, ["--dry-run"])
         assert code != 0 and report and report.get("result") == "failed", raw[-2000:]
         errors = " ".join(report.get("errors") or [])
-        assert "未闭环" in errors and "REQ-1" in errors and "pending" in errors
+        assert "未闭环" in errors and "BUG-1" in errors and "pending" in errors
+        assert "REQ-1" not in errors
         assert "环境/接口读取失败" not in errors
         assert report.get("writes") == []
         assert _node6(base) == "todo"
@@ -466,7 +485,8 @@ def test_1239_cli_normal_unclosed_objects_dry_run_and_apply_fail(tmp_path, monke
         code, report, raw = _run_check(proxy_base, project, test_key, ["--apply"])
         assert code != 0 and report and report.get("result") == "failed", raw[-2000:]
         errors = " ".join(report.get("errors") or [])
-        assert "未闭环" in errors and "REQ-1" in errors and "pending" in errors
+        assert "未闭环" in errors and "BUG-1" in errors and "pending" in errors
+        assert "REQ-1" not in errors
         assert _node6(base) == "failed"
         writes = [(m, p) for m, p in state["requests"][before:] if m != "GET"]
         assert writes == [("PATCH", "/api/agent/tables/t-ver/rows/v1.0.0")], writes

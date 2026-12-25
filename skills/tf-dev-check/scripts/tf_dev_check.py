@@ -387,8 +387,9 @@ def _case_source_values(case_table, values: dict, names: tuple[str, ...]) -> set
 def close_case_manifest(client, ver, args, report) -> None:  # P18：第四灯发布测试版本并闭合用例清单
     """087：开发验收通过时校验并闭合版本用例清单（设计清单）。
 
-    第四灯闭合点是``开发验收=done``：此函数只做闭合前校验，拒绝空清单、缺用例、
-    规格无来源用例、已知bug有关联用例未纳入清单；闭合后由tf-test-plan门禁拒绝追加。
+    第四灯闭合点是``开发验收=done``：此函数只做闭合前校验，拒绝引用不存在的用例、
+    已知bug有关联用例未纳入清单；BUG-v1.23.39-01 起需求对象不再设测试状态，
+    测试设计按需选例，不再强制每份规格来源用例全量入清单（允许需求版按需/空清单闭合）。
     旧项目（版本表无`用例清单`字段）跳过，不阻断历史项目。
     """
     if ver.fid(CASE_MANIFEST_FIELD, required=False) is None:
@@ -397,8 +398,8 @@ def close_case_manifest(client, ver, args, report) -> None:  # P18：第四灯�
     manifest = list(ver.relation(args.version, CASE_MANIFEST_FIELD))
     specs = list(ver.relation(args.version, "独立需求管理"))
     bugs = list(ver.relation(args.version, "关联的已知bug")) if ver.fid("关联的已知bug", required=False) else []
-    if not manifest and not specs and not bugs:
-        report.check("版本用例清单闭合", True, f"{args.version}：无规格/无已知bug，空清单闭合")
+    if not manifest and not bugs:
+        report.check("版本用例清单闭合", True, f"{args.version}：无已知bug，空清单闭合")
         report.note("case_manifest", [])
         return
     if not manifest:
@@ -410,22 +411,6 @@ def close_case_manifest(client, ver, args, report) -> None:  # P18：第四灯�
     missing = [cid for cid in manifest if not case_table.row_exists(cid)]
     if missing:
         raise SkillFailure("版本用例清单引用的用例不存在：" + "、".join(missing))
-
-    uncovered: list[str] = []
-    for spec_id in specs:
-        covered = False
-        for case_id in manifest:
-            values = case_table.rows.get(case_id) or {}
-            if spec_id in _case_source_values(case_table, values, SOURCE_INDEP_FIELDS):
-                covered = True
-                break
-        if not covered:
-            uncovered.append(spec_id)
-    if uncovered:
-        raise SkillFailure(
-            "以下本版规格在用例清单中没有来源用例：" + "、".join(uncovered)
-            + "；请先通过 tf-create-case/tf-test-plan 补齐后再发布测试版本"
-        )
 
     if bugs:
         bug_table = client.table("bug")

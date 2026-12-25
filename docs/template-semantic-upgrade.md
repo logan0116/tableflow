@@ -10,7 +10,7 @@ backend/.venv/bin/python backend/scripts/upgrade_board8_template.py preview --pr
 ```
 
 - 当前模板新建 board@8 项目：`status=current_template`，`affected_fields=[]`，`10 项 8 passed/2 failed` 未重挂/重挂一条/全部重挂均 8/10。
-- 同契约历史旧模板 board@8 项目：`status=needs_upgrade`，列出 `affected_fields`（字段/当前 options/目标 options/来源）、`semantics_diff`（旧 10/10→9/10 vs 当前始终 8/10）。
+- 同契约历史旧模板 board@8 项目：`status=needs_upgrade`，列出 `affected_fields`（字段/当前 options/目标 options/来源）、`semantics_diff`（旧 8/10→7/10（已开发完成项重挂随范围变化）vs 当前始终 8/10（按需求开发 done 首次结论快照））。
 - 旧契约 board@5/6/7 与显式迁移项目：`status=legacy_contract`，不误套 board@8 升级，不改绑/补写/静默迁移。
 - 部分匹配/未知指纹/缺计算配置字段：`status=unknown|partial`，如实报告差异、`upgrade_applicable=false`，不猜测/不自动补齐。
 - 预览全程只读、可重复，返回 `preview_token`（配置/契约/写入代次快照摘要，用于判断过期）；不写业务行/配置/绑定/历史。

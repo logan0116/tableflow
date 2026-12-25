@@ -327,15 +327,16 @@ def test_r14_test_design_rechecks_range_after_unlink(env):
 def test_r14_test_design_checks_spec_and_bug_coverage(env):
     client = env.client
     key = env.keys["dev"]["key"]
-    # 独立需求没有来源用例 -> ②拒绝
+    # BUG-v1.23.39-01：需求不再自动全量纳入来源用例；仅挂需求未显式选例时②可按需 done
     _create_requirement(client, key, "104-COV")
     assert _create_version(env, "v1.20.36", requirements=["104-COV"]).status_code == 200
     assert _patch_ver(env, "v1.20.36", 版本需求设计="done").status_code == 200
-    missing = _patch_ver(env, "v1.20.36", 用例清单=[], 测试设计="done")
-    assert missing.status_code == 400 and "用例" in missing.json()["error"]
+    ok_empty = _patch_ver(env, "v1.20.36", 用例清单=[], 测试设计="done")
+    assert ok_empty.status_code == 200, ok_empty.text
+    # 创建来源用例不会自动回写版本清单/自动全量纳入
     assert _create_case(client, key, "104-COV-P1", spec="104-COV").status_code == 200
-    ok = _patch_ver(env, "v1.20.36", 用例清单=["104-COV-P1"], 测试设计="done")
-    assert ok.status_code == 200, ok.text
+    row = client.get("/api/tables/tf-ver/rows/v1.20.36").json()["row"]["values"]
+    assert row[_fields(client, "tf-ver")["用例清单"]] in (None, [], "[]")
 
     # 已知缺陷无关联用例 -> ②拒绝；关联并纳入清单后通过
     assert _create_bug(client, key, "BUG-COV", found="v1.20.2", evidence="复现证据").status_code == 200

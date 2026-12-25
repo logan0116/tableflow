@@ -223,10 +223,11 @@ def test_140_explicit_remount_carryover_ledger_and_source_history(make_env):
         "/api/agent/tables/t-indep/rows/REQ-9",
         json={"values": {rf["开发状态"]: "done"}}, headers=_h(dev),
     ).status_code == 200
+    # BUG-v1.23.39-01：需求对象不再设测试状态；完成按开发 done 判定（测试状态写入拒绝）
     assert client.patch(
         "/api/agent/tables/t-indep/rows/REQ-9",
         json={"values": {rf["测试状态"]: "passed"}}, headers=_h(test),
-    ).status_code == 200
+    ).status_code == 400
     source = _row(client, "t-ver", "v1.0.0")
     target_done = _row(client, "t-ver", "v1.1.0")
     assert len(source[vf["独立需求管理"]]) == 10
@@ -250,7 +251,7 @@ def test_140_explicit_remount_carryover_ledger_and_source_history(make_env):
     assert client.patch(
         "/api/agent/tables/t-indep/rows/REQ-10",
         json={"values": {rf["测试状态"]: "passed"}}, headers=_h(test),
-    ).status_code == 200
+    ).status_code == 400
     source_after = _row(client, "t-ver", "v1.0.0")
     target2 = _row(client, "t-ver", "v1.2.0")
     assert len(source_after[vf["独立需求管理"]]) == 10

@@ -3,121 +3,449 @@
 [![CI](https://github.com/logan0116/tableflow/actions/workflows/ci.yml/badge.svg)](https://github.com/logan0116/tableflow/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**TableFlow 是一款面向 AI Agent 协作的自托管研发看板。** 打开一个版本，就能查看这次交付包含哪些需求、谁负责开发和验收、测试留下了什么证据，以及还有什么问题会阻止发布。
+**TableFlow是一款给"一个人 + 三个AI Agent"用的自托管研发流程看板。** 三个Agent分别是：领队（只读看板、拆版本、派单）、开发（用开发Key写代码和证据）、测试（用测试Key独立设计用例并验收）。一条需求从登记到发布要经过六个节点，看板上的灯位和证据就是"到底做没做完"的答案。
 
-团队成员在浏览器里查看业务数据。开发 Agent 负责前四个节点，独立测试 Agent 负责最后两个节点。管理员可以维护设备、Agent 和凭据。业务变更通过带身份的写接口提交，SQLite 保存业务事实和审计记录。
+**这份README只做一件事：带你用Docker服务器 + 本地DSH三个会话，把一个真实小项目`todo-cli`从空看板走到六节点全绿。** 每一步都给出可复制的命令/提示词和实际看板截图；示例项目的真实成品在[examples/todo-cli](examples/todo-cli)。
 
-[快速开始](#快速开始) · [读懂一个版本](#读懂一个版本) · [接入团队](#接入团队) · [本地开发](#本地开发) · [文档导航](docs/README.md) · [Agent 操作约定](AGENTS.md)
+[视频演示](#视频演示) · [准备什么](#你需要准备什么) · [第1步-起服务](#第1步在服务器用docker启动tableflow) · [第2步-装技能](#第2步在pc安装技能到dsh) · [第3步-初始化项目](#第3步初始化项目并保存三份环境文件) · [第4步-开三个会话](#第4步在dsh开三个会话) · [第5步-完整示例](#第5步完整示例todo-cli走完六个节点) · [常见问题](#常见问题)
 
-## 快速开始
+![todo-cli示例最终看板](docs/images/todo-cli/01-final-board.png)
 
-准备 Git 和 Docker，在仓库根目录运行以下命令。容器只监听本机，使用独立的数据卷。首次使用空卷时，容器会复制仓库自带的 `demo` 示例库，已有数据库会保留。
+## 视频演示
+
+[![视频封面](docs/video/tableflow-three-agent-walkthrough-cover.png)](docs/video/tableflow-three-agent-walkthrough.mp4)
+
+约1分钟实机演示：三个Agent按顺序完成`todo-cli`的`001-AR`需求，看板从空项目逐步变成六灯全绿。视频说明见[docs/video/README.md](docs/video/README.md)。
+
+## 你需要准备什么
+
+| 物品 | 要求 | 说明 |
+|---|---|---|
+| 服务器 | 一台常开的Linux/Windows机器，装好Docker | 放TableFlow服务，监听8090端口；不需要在PC上装Docker |
+| 开发PC | 装好DSH | 在DSH里开三个会话，通过HTTP连服务器 |
+| 项目仓库 | 任意Git仓库（示例在本仓库`examples/todo-cli/`） | 代码、`spec.md`/`plan.md`/`tasks.md`、测试证据都在这里 |
+| 管理员口令 | 至少8位，自己生成一个 | 只在初始化项目时用，不写进仓库/日志 |
+
+角色与边界（后面每个会话的提示词都会反复强调）：
+
+| 角色 | 用什么Key | 负责 | 不负责 |
+|---|---|---|---|
+| 领队Agent | 只读看板，不需要Key | 看现状、拆版本、给开发/测试会话派单、回读结果 | 不写源码、不写用例、不改灯位、不发布 |
+| 开发Agent | 开发Key（`TF_AGENT=dev-agent`） | 登记需求/缺陷、①版本需求设计、③开发、④开发验收 | 不写②测试设计、不写⑤⑥ |
+| 测试Agent | 测试Key（`TF_AGENT=test-agent`） | ②测试设计、⑤测试、⑥测试验收、独立取证 | 不改业务实现、不替开发补证据 |
+
+> 当前交付形态：Docker和源码运行可用；Node启动器、DSH插件在规划中。TableFlow服务端是Python FastAPI + SQLite，Agent侧运行技能脚本只需要Python 3.11+和HTTP访问。
+
+## 第1步：在服务器用Docker启动TableFlow
+
+在服务器的仓库根目录执行（没有仓库就先`git clone`）：
 
 ```bash
-docker build --build-arg GIT_SHA="$(git rev-parse HEAD)" -t tableflow:local .
-docker run --detach --name tableflow-demo \
-  --publish 127.0.0.1:8090:8090 \
-  --volume tableflow-demo-data:/data \
+export TABLEFLOW_ADMIN_TOKEN='换成至少8位的管理口令'
+
+docker build -t tableflow:local .
+docker run --detach --name tableflow \
+  --publish 8090:8090 \
+  --volume tableflow-data:/data \
+  --env TABLEFLOW_AUTH_MODE=enforced \
+  --env TABLEFLOW_ADMIN_TOKEN="$TABLEFLOW_ADMIN_TOKEN" \
   tableflow:local
 ```
 
-容器就绪后打开 [版本管理](http://127.0.0.1:8090/)，选择 `demo` 项目，点开一行版本查看详情。示例库用来熟悉页面，包含历史格式的数据。浏览示例无需配置管理口令。
+确认服务和端口：
 
-| 想确认什么 | 本机入口 |
+```bash
+curl http://<服务器IP>:8090/api/health
+# 预期输出包含 {"status":"ok","version":"1.23.42","commit":...}
+```
+
+浏览器打开`http://<服务器IP>:8090/`，此时还没有项目，页面是空的。服务器防火墙只放行你的内网访问；**业务读接口默认不需要认证**，暴露公网前请加反向代理鉴权或只开放内网，详见[SECURITY.md](SECURITY.md)。
+
+## 第2步：在PC安装技能到DSH
+
+在PC上准备一份本仓库（或把`skills/`和`scripts/install-skills.sh`复制过来），把技能安装到DSH实际加载的目录并校验：
+
+```bash
+bash scripts/install-skills.sh ~/.dsh/skills
+(cd ~/.dsh/skills && sha256sum -c MANIFEST.sha256)
+```
+
+预期看到：
+
+```text
+已安装 15 个技能到：/home/<你>/.dsh/skills
+...
+MANIFEST.sha256: 全部 OK
+```
+
+仓库共有15个技能，其中**`tf-two-agent-lead`**是领队技能：领队会话加载它后按"只读核对→派单→回读"工作；`tf-rule-consistency`用于 web 服务项目内置规则一致性只读校验；其余`tf-*`是开发/测试的具体动作。完整清单见[skills/](skills/)。
+
+## 第3步：初始化项目并保存三份环境文件
+
+在PC上执行（`TF_BASE`指向服务器）：
+
+```bash
+cd <tableflow仓库目录>
+export TF_BASE=http://<服务器IP>:8090
+export TF_ADMIN_TOKEN='第1步设置的管理口令'
+
+python3 skills/tf-init/scripts/tf_init.py init \
+  --project todo-cli --name "todo-cli演示" \
+  --dev-name "开发Agent" --test-name "测试Agent" --apply
+```
+
+输出会显示`ready: true`、`board@8/protocol@5`、六张业务表，以及**两把只显示一次的API Key**（开发Key和测试Key）。把三份环境分别存成权限`600`的文件，不要互相混用：
+
+```bash
+mkdir -p ~/.tableflow && chmod 700 ~/.tableflow
+
+cat > ~/.tableflow/dev.env <<'EOF'
+export TF_BASE=http://<服务器IP>:8090
+export TF_PROJECT=todo-cli
+export TF_AGENT=dev-agent
+export TF_ORIGIN=agent
+export TF_API_KEY='开发Agent的Key'
+export TF_SKILLS_DIR="$HOME/.dsh/skills"
+EOF
+
+cat > ~/.tableflow/test.env <<'EOF'
+export TF_BASE=http://<服务器IP>:8090
+export TF_PROJECT=todo-cli
+export TF_AGENT=test-agent
+export TF_ORIGIN=agent
+export TF_API_KEY='测试Agent的Key'
+export TF_SKILLS_DIR="$HOME/.dsh/skills"
+EOF
+
+cat > ~/.tableflow/lead.env <<'EOF'
+export TF_BASE=http://<服务器IP>:8090
+export TF_PROJECT=todo-cli
+export TF_AGENT=lead-agent
+export TF_ORIGIN=agent
+export TF_SKILLS_DIR="$HOME/.dsh/skills"
+EOF
+
+chmod 600 ~/.tableflow/*.env
+```
+
+注意：`TF_AGENT`是HTTP头`X-Agent-Id`的值，**必须用ASCII**（如`dev-agent`/`test-agent`/`lead-agent`）；项目名和Agent显示名可以用中文。
+
+## 第4步：在DSH开三个会话
+
+在PC的DSH里开三个会话窗口，分别当作领队、开发、测试；三个会话共用`~/.dsh/skills`里安装的技能，但使用不同的环境文件和提示词。会话工作目录设成你的项目仓库（示例为`examples/todo-cli`的副本或你的实际项目）。
+
+把下面三段作为三个会话的**首条消息**粘贴：
+
+**领队会话**
+
+```text
+请加载 tf-two-agent-lead 技能，作为 todo-cli 项目的领队。
+先执行：set -a; source ~/.tableflow/lead.env; set +a
+只读核对看板：python3 "$TF_SKILLS_DIR/tf-two-agent-lead/scripts/lead_status.py"
+项目仓库在 ~/todo-cli。
+我的需求：001-AR 给 todo-cli 的 list 命令增加 --json 输出。
+请先给出本轮版本计划和第一条要发给开发Agent的消息。只读，不写代码/用例，不改灯位。
+```
+
+**开发会话**
+
+```text
+你是 todo-cli 项目的开发Agent。
+每次执行技能前先执行：set -a; source ~/.tableflow/dev.env; set +a
+只负责登记需求/缺陷、①版本需求设计、③开发、④开发验收；不要写②⑤⑥，不要用测试Key。
+先待命，等我粘贴领队给的派单。
+```
+
+**测试会话**
+
+```text
+你是 todo-cli 项目的测试Agent。
+每次执行技能前先执行：set -a; source ~/.tableflow/test.env; set +a
+独立负责②测试设计、⑤测试、⑥测试验收；不要改业务源码，不要用开发Key。
+先待命，等我粘贴领队给的派单。
+```
+
+领队会话会先运行`lead_status.py`，看到空看板后给出计划并输出"发给开发Agent"的消息。你把消息复制到开发会话（如果给领队配置了Herdr等终端调度工具，它可以直接发送）即可。**下面每一步都是你实际要粘贴的提示词和Agent实际会执行的命令。**
+
+## 第5步：完整示例——`todo-cli`走完六个节点
+
+示例项目在本仓库[examples/todo-cli](examples/todo-cli)：一个只有`add/list/done`三个命令的Python小CLI。本次需求`001-AR`是"`list`支持`--json`，同时保持原纯文本输出"；完整成品包括：
+
+- 代码：[examples/todo-cli/todo.py](examples/todo-cli/todo.py)
+- 单测：[examples/todo-cli/tests/test_todo.py](examples/todo-cli/tests/test_todo.py)
+- 规格/计划/任务：[examples/todo-cli/specs/001-json-export/](examples/todo-cli/specs/001-json-export/)
+- 测试Agent独立证据：[examples/todo-cli/evidence/](examples/todo-cli/evidence/)
+
+如果读者跟着操作，下面命令假设你在自己的项目仓库`~/todo-cli`里；用示例仓库时把`~/todo-cli`换成`examples/todo-cli`。
+
+### 5.1 开发Agent：登记需求`001-AR`
+
+把这条粘贴到**开发会话**：
+
+```text
+先帮我登记需求001-AR（独立规格需求），条款："为todo-cli的list命令增加--json输出，返回任务对象数组，同时保持现有纯文本输出不变。"，规格目录 specs/001-json-export/。先用 tf-register 只做 dry-run 出确认单，不要写入；把确认单和运行命令发给我。
+```
+
+开发会话会执行（先预览）：
+
+```bash
+source ~/.tableflow/dev.env
+python3 "$TF_SKILLS_DIR/tf-register/scripts/tf_register.py" \
+  --clause "为todo-cli的list命令增加--json输出，返回任务对象数组，同时保持现有纯文本输出不变。" \
+  --id 001-AR --dir specs/001-json-export/ --kind new_spec
+```
+
+输出里会有`confirmation_id`（例如`772fc29e9833`，每次运行不同）。你确认内容后告诉开发会话"确认，写入"，它再执行：
+
+```bash
+python3 "$TF_SKILLS_DIR/tf-register/scripts/tf_register.py" \
+  --clause "为todo-cli的list命令增加--json输出，返回任务对象数组，同时保持现有纯文本输出不变。" \
+  --id 001-AR --dir specs/001-json-export/ --kind new_spec \
+  --apply --confirm <确认单里的confirmation_id>
+```
+
+**此时去看**：打开`http://<服务器IP>:8090/?project=todo-cli`→"独立规格需求"页出现`001-AR`；"版本管理"还是0条。
+
+![登记后独立规格需求页](docs/images/todo-cli/03-registered.png)
+
+### 5.2 开发Agent：①版本需求设计
+
+把这条粘贴到**开发会话**：
+
+```text
+现在做版本v0.1.0的第一灯：为001-AR写spec.md（至少2个User Story、5个验收场景、6条功能需求、3条边界），再运行 tf-dev-plan --version v0.1.0 --requirement 001-AR --repo-root ~/todo-cli，先dry-run再apply。完成第一灯就停下汇报，不要实现代码、不要碰第二灯。
+```
+
+开发会先写`~/todo-cli/specs/001-json-export/spec.md`，再执行：
+
+```bash
+python3 "$TF_SKILLS_DIR/tf-dev-plan/scripts/tf_dev_plan.py" \
+  --version v0.1.0 --requirement 001-AR --repo-root ~/todo-cli --dry-run
+python3 "$TF_SKILLS_DIR/tf-dev-plan/scripts/tf_dev_plan.py" \
+  --version v0.1.0 --requirement 001-AR --repo-root ~/todo-cli --apply
+```
+
+**此时去看**："版本管理"出现`v0.1.0`，六节点只有①绿色，需求范围`独立 0/1`，发布条件`否`，用例`0/0`。
+
+![①完成后的看板](docs/images/todo-cli/04-after-plan.png)
+
+### 5.3 测试Agent：②测试设计
+
+把这条粘贴到**测试会话**（不是开发会话）：
+
+```text
+v0.1.0已建版并完成第一灯，范围001-AR，规格在~/todo-cli/specs/001-json-export/spec.md。请你作为测试Agent独立完成第二灯：用 tf-create-case 设计并写入覆盖5个验收场景的来源用例，再用 tf-test-plan 纳入版本用例清单并推进第二灯。完成就停下汇报，不进入开发。
+```
+
+测试Agent会写用例（示例用例清单见[examples/todo-cli/specs/001-json-export/cases.json](examples/todo-cli/specs/001-json-export/cases.json)）并执行：
+
+```bash
+python3 "$TF_SKILLS_DIR/tf-create-case/scripts/tf_create_case.py" --payload specs/001-json-export/cases.json --dry-run
+python3 "$TF_SKILLS_DIR/tf-create-case/scripts/tf_create_case.py" --payload specs/001-json-export/cases.json --apply
+python3 "$TF_SKILLS_DIR/tf-test-plan/scripts/tf_test_plan.py" --version v0.1.0 --repo-root ~/todo-cli --apply
+```
+
+**此时去看**：`v0.1.0`的②变绿，用例列显示`已设计 5 条 · 已执行 0 条`；"测试用例"页出现`001-AR-C01`~`C05`。注意：还没有执行记录，不等于测过了。
+
+![②完成后的看板](docs/images/todo-cli/05-after-testplan.png)
+
+![测试用例页](docs/images/todo-cli/08-cases.png)
+
+### 5.4 开发Agent：③开发与④开发验收
+
+把这条粘贴到**开发会话**：
+
+```text
+请继续完成v0.1.0的③④：按spec和5条用例实现 todo.py 的 list --json，保持原纯文本输出；补充单元测试；补齐 plan.md 和 tasks.md（每条勾选任务写"｜证据：..."并回链全部场景）。然后运行 tf-dev-implement --version v0.1.0 --repo-root ~/todo-cli --test-cmd "python3 -m unittest discover -s tests -v" --apply，再运行 tf-dev-check --version v0.1.0 --repo-root ~/todo-cli --apply。完成③④就停下汇报，不发布。
+```
+
+开发会在`~/todo-cli`里实现`todo.py`和测试，实际单测输出：
+
+```text
+Ran 8 tests in 0.430s
+
+OK
+```
+
+然后执行：
+
+```bash
+python3 "$TF_SKILLS_DIR/tf-dev-implement/scripts/tf_dev_implement.py" \
+  --version v0.1.0 --repo-root ~/todo-cli \
+  --test-cmd "python3 -m unittest discover -s tests -v" --apply
+python3 "$TF_SKILLS_DIR/tf-dev-check/scripts/tf_dev_check.py" \
+  --version v0.1.0 --repo-root ~/todo-cli --apply
+```
+
+**此时去看**：①②③④都是绿色；测试版本号显示`v0.1.0test`；`001-AR`的开发状态为`done`、测试状态还是`pending`；用例列仍是`已设计5条 · 已执行0条`。
+
+![④完成后的看板](docs/images/todo-cli/06-after-devcheck.png)
+
+### 5.5 测试Agent：⑤测试与⑥测试验收
+
+把这条粘贴到**测试会话**：
+
+```text
+v0.1.0开发完成，①②③④done，测试版本号v0.1.0test，清单5条：001-AR-C01~C05。请你独立验收：自己运行 todo.py 验证5条场景，每条用例用自己的证据文件（evidence/001-AR-C0X.txt），逐条回写 run 结果；全部回写后把001-AR的测试状态写成passed，再用 tf-test-check 推⑥。若失败保留证据并报告候选，不要改实现。
+```
+
+测试Agent先选版并逐条执行（每条用例用独立的证据文件）：
+
+```bash
+python3 "$TF_SKILLS_DIR/tf-test-implement/scripts/tf_test_implement.py" --version v0.1.0 --select --dry-run
+python3 "$TF_SKILLS_DIR/tf-test-implement/scripts/tf_test_implement.py" --version v0.1.0 --select --apply
+
+for c in C01 C02 C03 C04 C05; do
+  python3 "$TF_SKILLS_DIR/tf-test-implement/scripts/tf_test_implement.py" \
+    --version v0.1.0 --case "001-AR-$c" --result pass \
+    --evidence "evidence/001-AR-$c.txt" --executor test-agent --apply
+done
+```
+
+然后把对象测试状态写为`passed`（测试Agent用测试Key通过通用行写接口；`tf-test-check`不会代写）：
+
+```bash
+python3 - <<'PY'
+import json, os, urllib.request
+base, project, key = os.environ["TF_BASE"], os.environ["TF_PROJECT"], os.environ["TF_API_KEY"]
+def get(path):
+    with urllib.request.urlopen(base + path, timeout=15) as r: return json.load(r)
+table = get(f"/api/tables/{project}-indep/table")
+field = next(f["id"] for f in table["fields"] if f["name"] == "测试状态")
+req = urllib.request.Request(
+    f"{base}/api/agent/tables/{project}-indep/rows/001-AR",
+    data=json.dumps({"values": {field: "passed"}}).encode(),
+    method="PATCH",
+    headers={"Content-Type": "application/json", "X-API-Key": key,
+             "X-Agent-Id": os.environ["TF_AGENT"], "X-Origin": "agent"},
+)
+with urllib.request.urlopen(req, timeout=15) as r: json.load(r)
+PY
+```
+
+再执行测试验收：
+
+```bash
+python3 "$TF_SKILLS_DIR/tf-test-check/scripts/tf_test_check.py" --version v0.1.0 --dry-run
+python3 "$TF_SKILLS_DIR/tf-test-check/scripts/tf_test_check.py" --version v0.1.0 --apply
+```
+
+**此时去看**："版本管理"的六节点全部变绿，发布条件`是`，用例列`已设计 5 条 · 已执行 5/5`，本版发现`0`。
+
+![⑤测试完成后的看板](docs/images/todo-cli/07-after-test.png)
+
+![⑥测试验收完成后的看板](docs/images/todo-cli/01-final-board.png)
+
+版本详情弹窗能看到开发/测试分工、六节点、测试版本号`v0.1.0test`和发布条件：
+
+![版本详情](docs/images/todo-cli/02-version-detail.png)
+
+### 5.6 领队回读，并决定是否发布
+
+把这条粘贴到**领队会话**：
+
+```text
+请只读回读 v0.1.0 的最新状态，确认六灯、run、001-AR 状态和发布条件，并告诉我是否还有未闭环对象。
+```
+
+领队执行`lead_status.py`，应看到`v0.1.0`六节点全部`done`、`release_condition: true`、`pending_objects`全部为空、`bugs_unresolved: 0`。
+
+发布由你决定。TableFlow的[`tf-release`](skills/tf-release/SKILL.md)可以做发布前只读核验：
+
+```bash
+python3 "$TF_SKILLS_DIR/tf-release/scripts/tf_release.py" --version v0.1.0 --dry-run
+```
+
+示例项目只做到"发布条件成立、发布状态=计划中"，没有执行`--apply`（那会打Git标签、推送并创建GitHub Release；需要仓库版本号和远程仓库就绪）。**部署上线仍需使用你自己的发布流程。**
+
+### 如果测试发现缺陷怎么办
+
+1. 测试Agent保留失败run和证据；`tf-test-check --apply`会先把⑥写成`failed`并输出失败用例的bug确认单。
+2. 开发Agent用`tf-register --bug`按确认号登记缺陷（标题、严重度、来源、发现版本、证据）。新缺陷使版本"本版发现"非空时，TableFlow会自动把该版本转为⑥`failed`、发布状态`dropped`，发布条件变为`否`；其他五灯、清单、run和历史证据保留。
+3. 下一版（如`v0.1.1`）承接修复：测试Agent为这个BUG新建来源为BUG的回归用例并关联，再走②③④⑤⑥。失败版本不会被改回绿色。
+
+### 项目拓扑与结果入口
+
+"项目拓扑"页展示开发/测试两个Agent的身份和Key状态（截图里的Key已打码）：
+
+![项目拓扑](docs/images/todo-cli/09-topology.png)
+
+| 想看什么 | 去哪里看 |
 |---|---|
-| 服务是否就绪、正在运行哪个提交 | [健康检查](http://127.0.0.1:8090/api/health) |
-| 有哪些项目 | [项目列表](http://127.0.0.1:8090/api/projects) |
-| 示例项目的版本表如何返回 | [版本表数据](http://127.0.0.1:8090/api/tables/fd-ver/table) |
-| 接口接受哪些参数 | [交互式接口文档](http://127.0.0.1:8090/docs) |
+| 版本六节点、发布条件、范围、用例进度 | `/?project=todo-cli`"版本管理"；点击版本行看详情 |
+| 需求与场景/规格目录 | "独立规格需求"页 |
+| 用例资产（C01~C05） | "测试用例"页 |
+| 每个用例的执行记录与证据 | 版本详情/`run`表（`版本号--用例号`） |
+| Agent身份与Key状态 | "项目拓扑"页 |
+| 只读状态汇总 | `python3 "$TF_SKILLS_DIR/tf-two-agent-lead/scripts/lead_status.py"` |
+| 服务健康与构建版本 | `/api/health`；接口文档`/docs` |
 
-用 `docker stop tableflow-demo` 停止示例，之后用 `docker start tableflow-demo` 重新启动。首次启动失败时用 `docker logs tableflow-demo` 检查日志。
+## 常见问题
 
-> 人侧业务读接口默认无需认证。部署到团队环境前，请先读[安全策略](SECURITY.md)，限制访问范围，并为正式数据使用独立的持久卷。管理口令和 Agent 凭据通过受控渠道注入，切勿写进镜像、命令示例或仓库。
+**Q：为什么开发/测试Agent执行技能时报`UnicodeEncodeError`？**
+`TF_AGENT`会被放进HTTP请求头，必须是ASCII（如`dev-agent`/`test-agent`）。项目名、Agent显示名可以用中文。
 
-## 读懂一个版本
+**Q：`tf-register`为什么没有直接写入？**
+默认只生成确认单。你先`--dry-run`拿`confirmation_id`，用户确认后再带`--apply --confirm <id>`写入。需求登记后不挂版本，挂版本由`tf-dev-plan`完成。
 
-在「版本管理」中，先看六个节点，再看「发布」列里的发布条件和当前状态。右侧最末的「项目拓扑」页签用于核对项目身份、设备、Agent、版本和分工：`board@8` 身份模型项目显示「项目身份」视图（开发/测试 Agent 卡片、独立 Key 状态与管理动作），旧契约/兼容项目显示「设备 ↔ Agent」「版本 ↔ Agent」两幅可交互拓扑图，保留版本筛选、本版事实、入口/隔离/演练详情、节点拖动与重置、键盘/读屏路径和只读/管理解锁边界。独立规格需求、依赖变更需求、缺陷、测试用例四个表页支持按版本查看。
+**Q：为什么①报"结构下限不满足"？**
+`spec.md`必须满足：User Story≥2、验收场景≥5、功能需求≥6、边界≥3，且章节`User Scenarios & Testing`、`Functional Requirements`、`Edge Cases`齐全；场景行用`1. **Given** ... **When** ... **Then** ...`格式。可直接对照[示例spec](examples/todo-cli/specs/001-json-export/spec.md)。
 
-### 六个节点如何交接
+**Q：为什么⑤回写run时提示"证据已被占用"？**
+每条用例必须有自己的证据文件，不能把同一个文件路径同时填给多条run。
 
-| 节点 | 负责方 | 完成时应有的结果 | 技能 |
-|---|---|---|---|
-| ① 版本需求设计 | 开发 A | 明确交付范围，规格可核验，已知缺陷有复现证据 | [tf-dev-plan](skills/tf-dev-plan/SKILL.md) |
-| ② 测试设计 | 测试 B（身份模型项目约定） | 按场景设计并选定本版要测的用例，写入设计清单；④前普通追加在事务内安全合并或拒绝过期快照，④后冻结 | [tf-test-plan](skills/tf-test-plan/SKILL.md) |
-| ③ 开发 | 开发 A | 完成实现与单测，逐项记录需求验收、变更回归和缺陷处理结果 | [tf-dev-implement](skills/tf-dev-implement/SKILL.md) |
-| ④ 开发验收 | 开发 A | 核对证据和用例覆盖，闭合设计清单，记录测试版本号；闭合后清单冻结，仅受管授权调整或测试命令按规则处理 | [tf-dev-check](skills/tf-dev-check/SKILL.md) |
-| ⑤ 测试 | 测试 B | 确认被测版本，从成品入口实测，逐例留下结果和证据 | [tf-test-implement](skills/tf-test-implement/SKILL.md) |
-| ⑥ 测试验收 | 测试 B | 核对执行结果、有效放行和适用的必测旅程；本版发现非空时不得为 done，按规则转 failed+dropped；记录验收结论 | [tf-test-check](skills/tf-test-check/SKILL.md) |
+**Q：为什么`tf-test-check`说对象测试状态未闭环？**
+`board@8` 中独立需求/依赖需求不再设`测试状态`（历史值只读、写入拒绝）；只需把有效范围内缺陷的`测试状态`写成`passed`（或有效`na`），需求完成按开发状态 `done` 判定。失败用例来源既有缺陷时，`tf-test-check` 会登记原缺陷测试状态（失败 `failed`、通过 `passed`）并复用，不新建/不关闭原缺陷；仅无来源新失败生成候选并经用户确认后由 `tf-register` 登记。
 
-**④完成后，为什么有测试用例却没有执行记录？** 版本表的「用例清单」记录计划测试的场景，「测试用例」关联本版的执行记录。受管版本到⑤开始执行时才补齐记录。版本管理「用例」列现在明确区分两份事实：二灯完成且清单已有 N 条、尚无 run 时显示 `已设计 N 条 · 已执行 0 条`；有 run 后显示 `已设计 N 条 · 已执行 M/N`；空清单/空 run 保持 `0/0`。后端 `用例总数`、`已完成用例数`、`用例是否完成` 仍是 run 执行口径，空 run 时 `用例是否完成` 为真；不要只看这个布尔值，必须对照设计清单与执行记录。计划测 6 条、实际只跑了 5 条，即使全部通过，仍有 1 条待测。
+**Q：Key丢了怎么办？**
+Key只在初始化时显示一次，但服务端保存了由管理口令加密的密文：管理员在项目拓扑页用管理口令可以重新复制或换发Key；不要把Key写进日志、聊天或提交。
 
-### 六张表如何关联
+**Q：不想让AB两个Key互串？**
+每个会话只`source`自己的env文件；开发会话拿不到`test.env`，测试会话拿不到`dev.env`。领队的`lead.env`没有`TF_API_KEY`，只能读。
 
-| 表 | 一行记录什么 | 如何追溯 |
+**Q：为什么不能在测试Agent验收期间改源码？**
+测试Agent可能从快照或成品入口独立取证；此时开发改源码/测试/样式会污染验收。验收期间开发只能做其他未到③版本的文档/看板工作。
+
+**Q：怎么让领队自动给开发和测试会话发消息？**
+本示例中是用户手动复制领队的派单到对应会话。如果你给领队配置了Herdr等终端调度工具，领队技能`tf-two-agent-lead`支持直接检查会话空闲并发送；未配置时它会输出派单文本让你复制。不要把Key放在领队会话里。
+
+## 配置项
+
+### 服务端（Docker运行环境）
+
+| 变量 | 默认/示例 | 说明 |
 |---|---|---|
-| 版本管理 `ver` | 一次计划交付 | 从版本号找到交付范围、六个节点、两份清单和发布状态 |
-| 独立规格需求 `indep` | 一项独立能力 | 从需求编号找到规格、阶段证据和验收状态 |
-| 依赖变更需求 `dep` | 对已验收规格的一次变更 | 查看受影响的规格、条款和回归结果 |
-| 缺陷 `bug` | 一项已登记的问题 | 分开查看发现版本、解决版本和验证用例 |
-| 测试用例 `case` | 一个可复用的验证场景 | 追溯到独立需求、依赖需求或缺陷中的一个来源 |
-| 用例执行情况 `run` | 某个版本执行某条用例的结果 | 用 `版本号--用例号` 定位该版的执行结论和证据 |
+| `TABLEFLOW_DB` | 容器内`/data/tableflow.db`；源码默认`data/tableflow.db` | SQLite WAL数据库路径，唯一业务数据源 |
+| `TABLEFLOW_STATIC_DIR` | 容器内`/app/frontend/dist` | 构建好的前端静态文件目录 |
+| `TABLEFLOW_AUTH_MODE` | `enforced` | 强制API Key鉴权；非法配置启动即失败 |
+| `TABLEFLOW_ADMIN_TOKEN` | 至少8位随机字符串 | 管理员初始化/管理口令，不用于日常业务写入 |
+| `TABLEFLOW_RELEASE_DIR` | 默认`release/`，容器可挂载`/release` | 封版原件归档根目录 |
+| `PORT` | `8090` | 容器监听端口 |
 
-> 版本表的「本版发现」由系统按缺陷的发现版本自动维护（发现版本等于本版的缺陷进入此集合）；「关联的已知bug」是人工挂载的、发现于更早版本的待清缺陷集合。本版发现的缺陷不能再挂入本版「关联的已知bug」。
+### Agent侧（运行技能）
 
-### 怎样判断能否发布
+| 变量 | 示例 | 说明 |
+|---|---|---|
+| `TF_BASE` | `http://<服务器IP>:8090` | TableFlow服务地址 |
+| `TF_PROJECT` | `todo-cli` | 项目ID |
+| `TF_API_KEY` | 开发/测试各自的Key | 只通过`X-API-Key`请求头发送，不进日志 |
+| `TF_AGENT` | `dev-agent`/`test-agent`/`lead-agent` | 必须是ASCII；用于审计和归属 |
+| `TF_ORIGIN` | `agent`/`human-request`/`seed` | 来源标记 |
+| `TF_SKILLS_DIR` | `$HOME/.dsh/skills` | DSH技能安装目录，方便定位技能脚本 |
+| `TF_ADMIN_TOKEN` | 仅初始化时 | 兼容`TABLEFLOW_ADMIN_TOKEN`，仅`tf-init init/onboard`使用 |
 
-**看板发布条件 = 六个节点全部 `done`，且本版发现数为 0（本版发现关系为空）。** 发布条件回答当前是否满足公式，发布状态记录版本处于计划中、已发布还是已废弃。
+## 与已有GitHub/CI流程的关系
 
-**本版发现判定（155）**：仅旧契约缺少「本版发现」/「本版发现数」字段按旧兼容；新契约字段存在但关系为空/无值/空数组且计数 0 视为无发现正常版本，缺陷处置不得关版；关系非空且计数一致为有效发现；关系与计数不一致按数据异常拒绝关闭/处置/预检/发布并报告实际值，不擅自清空。
-
-**本版发现缺陷的版本不得保持绿色或 planned。** 只要版本「本版发现」非空，⑥测试验收不得为 `done`：无论缺陷是在⑥完成前还是完成后登记，版本都应转为 `测试验收=failed`、`发布状态=dropped`，写入关闭理由和关闭时间，发布条件变为 `false`。这覆盖六灯全 `done` 后再登记新 bug、先登记 bug 再尝试推进⑥、测试验收失败后登记 bug 等路径；处置保留其余五灯、范围、用例清单、run、测试版本号、缺陷关联、历史证据以及封版/发布事实，已发布版本不能改回 planned。追加已有 bug 的证据不重选发现版本、不重复触发处置。`tf-release --drop-for-bug` 是专用处置动作，普通 `--close`/`--close-drafts`、通用行写或伪造 run 都不能绕过。
-
-**对象删除保护（153）**：被当前或历史版本范围、本版发现、缺陷首次发现/解决版本等引用过的独立需求、依赖需求、已知缺陷禁止物理删除；单条/批量删除与生命周期入口统一拒绝并保留对象行与历史关系，只能走 unlink/drop 等受管动作；存量悬空引用在阶段推进、发布预检与正式发布中明确报出缺失对象类型与编号并阻断。
-
-例如，在 `v1.2.0` 发现缺陷，由 `v1.2.1` 修复。缺陷关闭后，`v1.2.0` 的发现数仍为 1。`v1.2.1` 将它列入关联的已知缺陷，并用自己的执行记录证明修复有效。两版可以复用同一条用例。
-
-[tf-release](skills/tf-release/SKILL.md) 默认只读判定。正式发布前还要通过服务端预检，核对仓库版本、提交、标签和适用的封版原件。已封版的交付如果新增失败尝试，即使六灯仍为绿色，也不能发布。执行发布会推送 Git 标签、创建或复用 GitHub Release、在看板记账。回读一致后，按规则关闭更低版本的未封版过程稿。构建镜像和部署由独立流程完成，详见[发布规程](docs/release-process.md)。
-
-## 接入团队
-
-以下流程面向已创建的团队项目。先核对项目编号、契约绑定和六张业务表。新身份模型项目使用 [board@8](docs/rules/contracts/board@8.yaml) 与 [protocol@5](docs/rules/contracts/protocol@5.md)；旧契约项目保留 [board@7](docs/rules/contracts/board@7.yaml)/[protocol@4](docs/rules/contracts/protocol@4.md) 只读兼容与显式迁移。
-
-**新建项目先选初始化路径。** 全新 `board@8/protocol@5` identity 项目可用 `tf-init init` 一次创建/复用项目、绑定契约、补齐六张业务表与字段、登记开发/测试 Agent 及各自独立 Key（默认预览，`--apply` 写入；需要管理口令；重复执行幂等；已绑定旧契约或已有历史数据的项目不会静默改绑，需走显式契约迁移）：
-
-```bash
-export TF_BASE=http://localhost:8090
-export TF_ADMIN_TOKEN=...  # 仅受控初始化使用，不写入日志或仓库
-python3 skills/tf-init/scripts/tf_init.py init --project <项目ID> --name "<项目名>" \
-  --dev-name "开发 Agent" --test-name "测试 Agent" --apply
-```
-
-已有空拓扑的旧契约项目用 `tf-init onboard` 配置设备、入口和 Agent；旧项目迁到 `board@8/protocol@5` 必须走显式 preflight/begin/apply 迁移流程。新签发凭据只按主体交付一次，日常业务不使用管理口令。
-
-1. **配置团队。** 管理员用 [tf-init](skills/tf-init/SKILL.md) 的 `onboard` 在尚未配置团队的项目中建立设备和 Agent 的绑定，至少配置一名开发 Agent 和一名独立测试 Agent。新签发的凭据存放在权限为 `0600` 的一次性交付文件中。每个 Agent 只领取自己的凭据，再独立执行 `connect`。
-2. **登记工作。** 通过 [tf-register](skills/tf-register/SKILL.md) 预览需求、变更或缺陷，核对确认单后再写入。开发方用 `tf-dev-plan` 建版和挂接范围。拆分、解除关联、放弃需求由 [tf-lifecycle](skills/tf-lifecycle/SKILL.md) 处理。
-3. **准备验证。** 用 [tf-create-case](skills/tf-create-case/SKILL.md) 创建场景用例，用 [tf-bug-link-case](skills/tf-bug-link-case/SKILL.md) 将已有用例关联到缺陷。复用用例保留原来源。
-4. **协作交接。** 按上表推进六个节点。需要领取待办、提问、答复或核对操作回执时用 [tf-work](skills/tf-work/SKILL.md)。领取待办不会推进版本节点。
-
-仓库提供 13 个技能。以下命令使用 Bash、Python 3.11+ 和 `sha256sum`，将全套技能安装到新的临时目录，便于检查内容。正式使用时选择 Agent 实际加载的技能目录。安装会覆盖目标目录中的同名技能，并清理已退役的 `tf-release-status`。
-
-```bash
-skill_dir="$(mktemp -d)"
-bash scripts/install-skills.sh "$skill_dir"
-(cd "$skill_dir" && sha256sum -c MANIFEST.sha256)
-python3 "$skill_dir/tf-release/scripts/tf_release.py" --help
-```
-
-环境变量、凭据使用、写入确认和失败处理见 [AGENTS.md](AGENTS.md)。
+TableFlow不要求迁移GitHub Issues、GitHub Actions或部署平台，也不做CI/CD执行器：代码、CI和部署仍在你的平台；TableFlow保存交付范围、六节点、用例执行证据和发布门禁，测试证据路径或CI产物地址可直接写进run的"证据"字段。
 
 ## 本地开发
 
-后端使用 Python 3.11+、FastAPI 和 SQLite WAL。前端使用 React、TypeScript、Vite 和 TanStack Table。准备 Bash、uv、Node.js 24、npm 和 curl，在仓库根目录运行以下命令。
+后端Python 3.11+、FastAPI、SQLite WAL；前端React、TypeScript、Vite、TanStack Table。准备Bash、uv、Node.js 24、npm和curl，在仓库根目录运行：
 
 ```bash
 uv sync --frozen --directory backend
 npm --prefix frontend ci
 
-# 仅首次体验时复制示例库，已有本地数据时跳过
 if [ ! -e data/tableflow.db ]; then
   cp data/demo-seed.db data/tableflow.db
 fi
@@ -125,11 +453,7 @@ fi
 TABLEFLOW_AUTH_MODE=enforced bash scripts/dev.sh --no-seed
 ```
 
-打开 [本地前端](http://127.0.0.1:5173/) 或 [后端接口文档](http://127.0.0.1:8000/docs)。Vite 将 `/api` 代理到后端。按 `Ctrl+C` 停止，日志位于 `.dev-logs/`。需要空库时，在全新检出中跳过复制示例库的步骤。
-
-启动时请保留上面的 `enforced`，开发脚本的旧默认值 `legacy` 会被后端拒绝。后端写接口要求有效凭据，仅提供 `X-Agent-Id` 无法写入。
-
-### 运行检查
+打开`http://127.0.0.1:5173/`或`http://127.0.0.1:8000/docs`。运行检查：
 
 ```bash
 (cd backend && .venv/bin/python -m pytest -q)
@@ -138,18 +462,18 @@ TABLEFLOW_AUTH_MODE=enforced bash scripts/dev.sh --no-seed
 python3 scripts/contrast_check.py
 ```
 
-完整检查见 [CI](.github/workflows/ci.yml) 和 [AGENTS.md](AGENTS.md)。修改契约、模板、技能或发布行为之前，先读[项目宪法](.specify/memory/constitution.md)和[现行规则](docs/RULES.md)。版本进度以协调端看板为准；规则与文档入口见 [docs/README.md](docs/README.md)，规则源见 [docs/rules/README.md](docs/rules/README.md)，历史场景见[归档](docs/RULES.md)。
-
-需要复核完整业务闭环时，可在临时目录/临时库运行 `backend/scripts/validate_business_flow_135.py --out <临时输出目录> --report <临时报告路径>`；历史交付证据用独立只读入口 `backend/scripts/verify_historical_delivery_evidence.py --root <历史证据目录>` 核验，原件不改写。UI 改动应在真实浏览器生成桌面/窄屏截图，并附结构/样式/对比度（正常文本至少 4.5:1）与可访问性断言；截图和验证证据放 `release/`，不提交进源码。
-
-## 交付方式
-
-**源码运行与 Docker 交付是当前正式支持的交付方式**：本地按上文使用 `uv sync`/`npm ci` 或 `scripts/dev.sh`，团队环境使用根目录 `Dockerfile` 构建镜像并通过容器数据卷运行。`Dockerfile` 以源码 + `data/` 运行，会同时复制包内模板资源与仓库 `data/` 兼容文件。
-
-**wheel 独立安装的产品正式支持范围待确认（`pending_confirmation`）**：后端已将 `template_board8.py`、`template_board5.py` 及加载依赖作为 `tableflow.templates` 包资源随 wheel 交付，并用 `importlib.resources` 加载；源码树外安装、空库初始化、六表与首版创建的技术验证可通过。但 README、CI 与发布规程尚未承诺 wheel 独立安装/升级流程，不能把“wheel 能构建、技术验证可用”等同于“产品已确认支持独立 wheel 交付”，也不能把该项标为已修复或从待确认清单删除。核对依据、影响面、未验证内容与复验步骤见 [150 delivery-review](specs/150-wheel-template-resources/delivery-review.md)；在正式确认 wheel 交付方式前，不以 wheel 替代源码或 Docker 正式交付。
+完整检查见[CI](.github/workflows/ci.yml)与[AGENTS.md](AGENTS.md)；规则以[docs/RULES.md](docs/RULES.md)、[项目宪法](.specify/memory/constitution.md)为准。
 
 ## 身份模型与兼容契约
 
-新身份模型项目使用 `board@8/protocol@5`：项目双 Agent（开发/测试）独立 API Key、六灯按开发/测试分段、三表（独立需求/依赖需求/缺陷）统一 `开发状态`/`测试状态` 双状态、未闭环对象跨版本需显式顺延并留目标/原因；④后冻结设计清单，测试阶段由授权命令 `version.test_runs.materialize` 按闭合清单生成 run。旧契约 `board@7/protocol@4`、`board@6/protocol@3`、`board@5/protocol@2` 保持只读兼容与显式迁移；未显式迁移的项目按原绑定读取，`identity/init` 不会对已有历史数据的旧项目静默改绑或补写新状态。迁移回退需校验迁移身份和写入代次，有新写入时拒绝回退并保留全部迁移记录。收口说明与 111–120 追溯矩阵见 [改造收口说明](docs/product/next/2026-12-20-redesign-rollout-closure.md)，迁移与生命周期规则以 [docs/RULES.md](docs/RULES.md) 和契约/协议文件为准。
+新身份模型项目使用`board@8/protocol@5`：项目双Agent（开发/测试）独立API Key、六灯按开发/测试分段、独立需求/依赖需求/缺陷统一`开发状态`（需求对象不再设`测试状态`，历史值只读保留）与缺陷`测试状态`；④后冻结设计清单，测试阶段由授权命令按闭合清单生成run。旧契约`board@7/protocol@4`、`board@6/protocol@3`、`board@5/protocol@2`保持只读兼容与显式迁移。详见[docs/RULES.md](docs/RULES.md)和[docs/product/next/2026-12-20-redesign-rollout-closure.md](docs/product/next/2026-12-20-redesign-rollout-closure.md)。
 
-[贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [安全策略](SECURITY.md) · [MIT 许可证](LICENSE)
+## 交付方式与支持范围
+
+- **源码运行和Docker交付是当前正式支持的交付方式**。
+- **Node启动器、DSH插件**：规划中，尚未提供可用实现和命令。
+- **wheel独立安装**：技术验证可通过，产品正式支持范围仍为待确认（`pending_confirmation`），见[150 delivery-review](specs/150-wheel-template-resources/delivery-review.md)。
+
+## 文档导航
+
+[三个Agent协作手册](docs/three-agent-playbook.md) · [领队技能](skills/tf-two-agent-lead/SKILL.md) · [现行规则](docs/RULES.md) · [文档入口](docs/README.md) · [AGENTS.md](AGENTS.md) · [发布规程](docs/release-process.md) · [安全策略](SECURITY.md) · [变更记录](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [MIT许可证](LICENSE)

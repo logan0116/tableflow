@@ -617,17 +617,20 @@ def _progress_completed(
     snapshot: sqlite3.Row | None,
     policy: dict[str, Any],
 ) -> bool:
-    """DEP-26：原计划完成率只按真实测试通过结论计算。
+    """需求完成口径（BUG-v1.23.39-01）：需求对象不再有测试状态。
 
-    来源版本存在首次顺延/重挂载快照时使用首次快照；无快照时使用当前测试状态。
-    ``failed``/``na``/``pending``/``doing`` 一律不计入完成，不以开发 done 兜底。
+    需求（独立需求/依赖需求）完成按其开发状态 ``done`` 判定；承载原计划进度的
+    旧字段/旧模板 options 即使仍带 test_field_id 也忽略需求测试状态，保持
+    历史库可读。来源版本存在首次顺延/重挂载快照时使用首次开发结论快照。
+    缺陷对象不经过本函数计算（其"Bug已修复/总数"仍按测试状态 passed 判定）。
     """
-    test_fid = policy.get("test_field_id")
+    dev_fid = policy.get("dev_field_id")
+    dev_done = policy.get("dev_done_values") or ["done"]
     if snapshot is not None:
-        test = snapshot["source_test_status"]
+        dev = snapshot["source_dev_status"]
     else:
-        test = values.get(test_fid) if test_fid else None
-    return test == policy.get("test_passed", "passed")
+        dev = values.get(dev_fid) if dev_fid else None
+    return dev in dev_done
 
 
 def _compute_relation_kind(
