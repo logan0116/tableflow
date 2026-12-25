@@ -15,7 +15,7 @@
 
 [![视频封面](docs/video/tableflow-three-agent-walkthrough-cover.png)](docs/video/tableflow-three-agent-walkthrough.mp4)
 
-约1分钟实机演示：三个Agent按顺序完成`todo-cli`的`001-AR`需求，看板从空项目逐步变成六灯全绿。视频说明见[docs/video/README.md](docs/video/README.md)。
+36秒动画：三个Agent协作完成`todo-cli`的`001-AR`需求，上方六节点灯依次变绿、下方三个Agent并排推进。视频说明见[docs/video/README.md](docs/video/README.md)。
 
 ## 你需要准备什么
 
