@@ -13,9 +13,9 @@
 
 ## 视频演示
 
-[![视频封面](docs/video/tableflow-three-agent-walkthrough-cover.png)](docs/video/tableflow-three-agent-walkthrough.mp4)
+[![视频封面](docs/video/tableflow-three-agent-walkthrough-cover.png)](https://www.bilibili.com/video/BV155SuzbE9e/)
 
-36秒动画：三个Agent协作完成`todo-cli`的`001-AR`需求，上方六节点灯依次变绿、下方三个Agent并排推进。视频说明见[docs/video/README.md](docs/video/README.md)。
+36秒动画：三个Agent协作完成`todo-cli`的`001-AR`需求，上方六节点灯依次变绿、下方三个Agent并排推进。在[B站观看](https://www.bilibili.com/video/BV155SuzbE9e/)，视频说明见[docs/video/README.md](docs/video/README.md)。
 
 ## 你需要准备什么
 
