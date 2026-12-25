@@ -2072,6 +2072,15 @@ rules:
   old_ids: []
   design_refs:
   - specs/117-object-dual-state-schema/spec.md
+- id: R-SCHEMA-009
+  title: 项目概览统计按 board@8 双状态与旧契约判据字段自适应
+  target: platform/dual-state.yaml
+  status: active
+  scope: universal
+  action: new
+  old_ids: []
+  design_refs:
+  - specs/069-systems-kpi-strip/spec.md
 - id: R-ACCEPT-001
   title: 开发 Agent 只写开发状态
   target: platform/dual-state.yaml

@@ -5281,6 +5281,36 @@ legacy_contract ⇒ 既有测试责任/状态字段读写与验收兼容 ∧ 不
 
 旧契约缺字段被误套当前挂载判定；静默迁移；历史记录被破坏；既有回归退化。
 
+#### R-SCHEMA-009　项目概览统计按 board@8 双状态与旧契约判据字段自适应
+
+- 状态：active ｜ 范围：universal ｜ 执行方：engine
+- 来源文件：`docs/rules/current/platform/dual-state.yaml`
+- 校验测试：`backend/tests/test_overview_069.py`, `backend/tests/test_bugfix_v12343_overview_board8.py`
+
+**规则**
+
+项目概览八项统计与四个需求计数弹窗同源，不得新增第二套口径或状态字段；board@8
+双状态项目独立需求/依赖需求按「开发状态」统计（done 已处理；pending/doing/rejected
+未处理；dropped 不计），缺陷未解决按「测试状态」统计（passed/na 闭环不计；
+pending/doing/failed 计入，开发状态 done 但测试未闭环仍算未解决）；同一表同时存在
+双状态字段与旧字段时只认双状态，旧字段值不参与统计。旧契约 board@5/6/7 继续按
+「验收状态」/「回归状态」/「状态」及旧枚举（accepted/pending/rejected、
+passed/todo/doing/failed、非 closed），行为不变。弹窗桶与计数共用判据字段/枚举，
+条数与计数一致；缺表或缺判据字段按 0/空集降级且不报错，未知项目/桶 404。
+
+**判定**
+
+board@8 表存在「开发状态」∧ 需求计数与桶使用开发状态；
+缺陷表存在「测试状态」∧ 未解决只按测试状态闭环值判定（读 测试状态，不读旧 状态）；
+仅旧字段表按「验收状态」/「回归状态」/「状态」旧枚举；弹窗 status_field/行集合与计数同源；
+冲突字段优先双状态 ∧ 缺字段降级 0 ∧ 只读零写入
+
+**反例**
+
+board@8 表因缺少旧「验收状态」/「回归状态」/「状态」字段把 5 项计数全部返回 0；
+缺陷按开发状态或旧状态误判未解决；弹窗与计数使用两套字段/枚举导致条数不一致；
+旧契约项目被误套双状态字段或双状态项目读取冲突旧字段值。
+
 #### R-ID-001　项目配置仅管理口令；Agent Key 显式 scope 且不能改项目名册
 
 - 状态：active ｜ 范围：new ｜ 执行方：engine, skill

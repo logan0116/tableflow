@@ -3,13 +3,21 @@
 只读、不缓存：每次请求现算，口径与看板已有的判据字段一致，不新增状态字段。
 
 - 版本：发布状态 ``released`` 取语义序最大者，``planned`` 只取语义序最大者（至多一个）；
-- 独立需求：验收状态 ``accepted`` 为已处理，``pending``/``rejected`` 为未处理，``dropped`` 不计数；
-- 依赖需求：回归状态 ``passed`` 为已处理，``todo``/``doing``/``failed`` 为未处理；
-- 缺陷：状态不为 ``closed`` 即未解决；
+- 独立需求（board@8）：开发状态 ``done`` 为已处理，``pending``/``doing``/``rejected`` 为未处理，
+  ``dropped`` 不计数；
+- 依赖需求（board@8）：开发状态 ``done`` 为已处理，``pending``/``doing``/``rejected`` 为未处理，
+  ``dropped`` 不计数；
+- 缺陷（board@8）：测试状态 ``passed``/``na`` 为闭环不计未解决，``pending``/``doing``/``failed``
+  计入未解决（开发状态 done 但测试状态未闭环仍算未解决）；
+- 旧契约 board@5/6/7：独立需求按验收状态（``accepted`` 已处理；``pending``/``rejected``
+  未处理；``dropped`` 不计），依赖需求按回归状态（``passed`` 已处理；``todo``/``doing``/
+  ``failed`` 未处理），缺陷按状态（非 ``closed`` 即未解决）；
+- 同一表同时存在双状态字段与旧字段时只认双状态字段，旧字段值不参与统计；
 - 用例：用例表行数，不按版本或执行状态过滤。
 
-项目缺表、缺字段或未迁到 board@5 时按空集计（0 或 ``null``），不报错；只有项目本身
-不存在才返回 ``None``，由路由转 404。
+项目缺表、缺判据字段或未迁到 board@5 时按空集计（0 或 ``null``），不报错；只有项目本身
+不存在才返回 ``None``，由路由转 404。四个需求计数的弹窗桶与计数共用同一判据字段/枚举，
+保证弹窗条数与计数一致。
 """
 
 from __future__ import annotations
@@ -31,23 +39,30 @@ TABLE_SUFFIXES = {
 }
 
 VERSION_STATUS_FIELD = "发布状态"
+# 旧契约 board@5/6/7 判据字段与枚举。
 SPEC_ACCEPTANCE_FIELD = "验收状态"
 CHANGE_REGRESS_FIELD = "回归状态"
 BUG_STATUS_FIELD = "状态"
+# board@8 双状态判据字段；存在时优先于旧字段。
+DEV_STATUS_FIELD = "开发状态"
+BUG_TEST_STATUS_FIELD = "测试状态"
 
 PROCESSED_ACCEPTANCE = ("accepted",)
 PENDING_ACCEPTANCE = ("pending", "rejected")
 PROCESSED_REGRESS = ("passed",)
 PENDING_REGRESS = ("todo", "doing", "failed")
 UNRESOLVED_BUG_STATUSES = ("open", "fixing", "verifying")
+PROCESSED_DEV = ("done",)
+PENDING_DEV = ("pending", "doing", "rejected")
+UNRESOLVED_TEST_STATUSES = ("pending", "doing", "failed")
 
 # 069 修订：四个需求计数的弹窗明细。桶名即计数键，判据与计数共用同一组取值，
-# 保证「弹窗条数 = 计数」不靠前端再算一遍。
+# 保证「弹窗条数 = 计数」不靠前端再算一遍；字段名与枚举按表实际字段自适应。
 BUCKETS = {
-    "specs_processed": ("indep", SPEC_ACCEPTANCE_FIELD, PROCESSED_ACCEPTANCE, "处理的独立需求数"),
-    "specs_pending": ("indep", SPEC_ACCEPTANCE_FIELD, PENDING_ACCEPTANCE, "未处理独立需求数"),
-    "changes_processed": ("dep", CHANGE_REGRESS_FIELD, PROCESSED_REGRESS, "处理的依赖需求数"),
-    "changes_pending": ("dep", CHANGE_REGRESS_FIELD, PENDING_REGRESS, "未处理依赖需求数"),
+    "specs_processed": ("indep", "processed", "处理的独立需求数"),
+    "specs_pending": ("indep", "pending", "未处理独立需求数"),
+    "changes_processed": ("dep", "processed", "处理的依赖需求数"),
+    "changes_pending": ("dep", "pending", "未处理依赖需求数"),
 }
 
 
@@ -111,6 +126,43 @@ def _total(conn: sqlite3.Connection, table_id: str | None) -> int:
     return int(row["n"]) if row else 0
 
 
+def _dev_criteria(
+    conn: sqlite3.Connection,
+    table_id: str | None,
+    old_field: str,
+    old_processed: tuple[str, ...],
+    old_pending: tuple[str, ...],
+) -> tuple[str, str | None, tuple[str, ...], tuple[str, ...]]:
+    """需求判据字段/枚举：存在 board@8 ``开发状态`` 时优先双状态，否则旧契约字段。"""
+    if table_id is not None:
+        dev_id = _field_id(conn, table_id, DEV_STATUS_FIELD)
+        if dev_id is not None:
+            return DEV_STATUS_FIELD, dev_id, PROCESSED_DEV, PENDING_DEV
+        old_id = _field_id(conn, table_id, old_field)
+        if old_id is not None:
+            return old_field, old_id, old_processed, old_pending
+    return old_field, None, old_processed, old_pending
+
+
+def _bug_criteria(
+    conn: sqlite3.Connection, table_id: str | None
+) -> tuple[str | None, tuple[str, ...]]:
+    """缺陷未解决判据：board@8 按测试状态闭环值，旧契约按旧 ``状态``。"""
+    if table_id is None:
+        return None, ()
+    test_id = _field_id(conn, table_id, BUG_TEST_STATUS_FIELD)
+    if test_id is not None:
+        return test_id, UNRESOLVED_TEST_STATUSES
+    # 表里已有 board@8 开发状态标记却缺测试状态字段时按缺判据字段降级，
+    # 不回退读取可能残留的旧 ``状态`` 字段（冲突时只认双状态）。
+    if _field_id(conn, table_id, DEV_STATUS_FIELD) is not None:
+        return None, ()
+    old_id = _field_id(conn, table_id, BUG_STATUS_FIELD)
+    if old_id is not None:
+        return old_id, UNRESOLVED_BUG_STATUSES
+    return None, ()
+
+
 def _version_sort_key(version_id: str) -> tuple[int, tuple[int, int, int], str]:
     """可解析的版本号排在不可解析之前；同段内按语义序，再按行 id 兜底保证稳定。"""
     key = board_rules.semver_key(version_id)
@@ -148,22 +200,40 @@ def project_overview(conn: sqlite3.Connection, project_id: str) -> dict[str, Any
         key=_version_sort_key,
     )
 
-    spec_acceptance = _field_id(conn, table_ids["indep"], SPEC_ACCEPTANCE_FIELD)
-    change_regress = _field_id(conn, table_ids["dep"], CHANGE_REGRESS_FIELD)
-    bug_status = _field_id(conn, table_ids["bug"], BUG_STATUS_FIELD)
+    _, spec_field, spec_processed, spec_pending = _dev_criteria(
+        conn,
+        table_ids["indep"],
+        SPEC_ACCEPTANCE_FIELD,
+        PROCESSED_ACCEPTANCE,
+        PENDING_ACCEPTANCE,
+    )
+    _, change_field, change_processed, change_pending = _dev_criteria(
+        conn,
+        table_ids["dep"],
+        CHANGE_REGRESS_FIELD,
+        PROCESSED_REGRESS,
+        PENDING_REGRESS,
+    )
+    bug_status, bug_unresolved = _bug_criteria(conn, table_ids["bug"])
 
     return {
         "project": project_id,
         "latest_released_version": released[-1] if released else None,
         "in_progress_version": planned[-1] if planned else None,
-        "specs_processed": _count(conn, table_ids["indep"], spec_acceptance, PROCESSED_ACCEPTANCE),
-        "specs_pending": _count(conn, table_ids["indep"], spec_acceptance, PENDING_ACCEPTANCE),
-        "changes_processed": _count(
-            conn, table_ids["dep"], change_regress, PROCESSED_REGRESS
+        "specs_processed": _count(
+            conn, table_ids["indep"], spec_field, spec_processed
         ),
-        "changes_pending": _count(conn, table_ids["dep"], change_regress, PENDING_REGRESS),
+        "specs_pending": _count(conn, table_ids["indep"], spec_field, spec_pending),
+        "changes_processed": _count(
+            conn, table_ids["dep"], change_field, change_processed
+        ),
+        "changes_pending": _count(
+            conn, table_ids["dep"], change_field, change_pending
+        ),
         "cases_total": _total(conn, table_ids["case"]),
-        "bugs_unresolved": _count(conn, table_ids["bug"], bug_status, UNRESOLVED_BUG_STATUSES),
+        "bugs_unresolved": _count(
+            conn, table_ids["bug"], bug_status, bug_unresolved
+        ),
     }
 
 
@@ -211,9 +281,25 @@ def bucket_rows(
         return None
     if not _project_exists(conn, project_id):
         return None
-    table_key, status_field_name, statuses, label = BUCKETS[bucket]
+    table_key, bucket_kind, label = BUCKETS[bucket]
     table_id = _table_id(conn, project_id, TABLE_SUFFIXES[table_key])
-    field_id = _field_id(conn, table_id, status_field_name)
+    if table_key == "indep":
+        status_field_name, field_id, processed, pending = _dev_criteria(
+            conn,
+            table_id,
+            SPEC_ACCEPTANCE_FIELD,
+            PROCESSED_ACCEPTANCE,
+            PENDING_ACCEPTANCE,
+        )
+    else:
+        status_field_name, field_id, processed, pending = _dev_criteria(
+            conn,
+            table_id,
+            CHANGE_REGRESS_FIELD,
+            PROCESSED_REGRESS,
+            PENDING_REGRESS,
+        )
+    statuses = processed if bucket_kind == "processed" else pending
     rows: list[dict[str, str]] = []
     if table_id is not None and field_id is not None:
         meta = _status_meta(conn, field_id)
